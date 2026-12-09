@@ -13,10 +13,11 @@ The key words MUST, MUST NOT, SHOULD, and MAY are used as in RFC 2119.
 | touch credentials, data directories, network, or third-party code | `docs/security.md` |
 | write an OpenSpec artifact | `openspec/config.yaml` |
 | rely on prior research | `docs/research/README.md` |
+| choose libraries, write UI motion, or touch the core runtime | `docs/architecture/adr/0001-tech-stack.md` |
 
 ## 2. Current stage: 02–04 in parallel — discovery, architecture, tech-stack ADR
 
-- R0. No OpenSpec change before the tech-stack ADR is signed (vision D-009).
+- R0. Tech stack is fixed by `docs/architecture/adr/0001-tech-stack.md`, including the binding motion conventions M1–M5. Do not introduce other languages, frameworks, or JS-driven animation without a new ADR.
 - R1. You MUST NOT write product code before step 05 (acceptance criteria) is signed off by the user. Docs, research, and spikes are allowed; spikes live in `spikes/` and their conclusions go into a design doc.
 - R2. Advancing to the next stage requires the user's sign-off, recorded in `docs/process/stages.md`.
 

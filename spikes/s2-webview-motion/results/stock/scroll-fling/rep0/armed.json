@@ -1,0 +1,34 @@
+{
+  "dpr": 2,
+  "geometry": {
+    "inner": [
+      80,
+      120,
+      2800,
+      1720
+    ],
+    "outer": [
+      80,
+      120,
+      2800,
+      1720
+    ],
+    "scale": 2
+  },
+  "overflowAnchorSupported": false,
+  "rects": {
+    "lab": [
+      1008,
+      8,
+      384,
+      220
+    ],
+    "transcript": [
+      0,
+      0,
+      999,
+      828
+    ]
+  },
+  "scenario": "scroll-fling"
+}

@@ -1,9 +1,10 @@
 # ADR 0001 — Tech stack and frameworks
 
-- **Status:** Proposed (pending spikes S1–S2 and owner sign-off)
+- **Status:** Accepted (owner decision 2026-12-09: option A; chrome motion limited to compositor CSS/WAAPI)
 - **Date:** 2026-12-09
 - **Deciders:** the owner (sign-off), Claude (lead)
 - **Serves:** vision P3, P4, P6, P8, P9; D-003, D-009, D-010, D-011
+- **Evidence:** `spikes/s1-core-runtime/REPORT.md`, `spikes/s2-webview-motion/REPORT.md`, `docs/research/README.md` (Tech stack)
 
 ## 1. Context
 
@@ -17,67 +18,65 @@ Electron is rejected (D-003). There is no language preference (D-011).
 
 ## 2. Evidence summary
 
-Full findings: `docs/research/README.md` (Tech-stack section).
-
 **Agent integration by core language**
 
 | Integration | TypeScript | Rust | Go | Swift |
 |---|---|---|---|---|
 | ACP (agy, omp) | official SDK 2.x | official crate 5.x (4 breaking majors in 5 months) | community / hand-written | stale community / hand-written |
 | Codex app-server (experimental) | generated (`codex app-server generate-ts`) | generated from JSON schema | hand-written | hand-written |
-| Claude Code | official Agent SDK (approval callbacks, hooks, in-process MCP) | `--permission-prompt-tool` MCP route, or undocumented control protocol, or Node sidecar | same as Rust | same as Rust |
+| Claude Code | official Agent SDK (approval callbacks, hooks, in-process MCP) | `--permission-prompt-tool` MCP route, undocumented control protocol, or Node sidecar | same as Rust | same as Rust |
 
-Every surveyed client (Orca, T3Code, multica) still keeps per-agent dialect code; the language changes the plumbing, not the dialect work.
+Every surveyed client (Orca, T3Code, multica) keeps per-agent dialect code; the language changes the plumbing, not the dialect work.
 
-**Shell and UI**
+**Spike S1 (PASS)** — a compiled Bun binary, ad-hoc signed inside an `.app`, drove all four agents with first-party libraries: start, stream, per-request approval deny/allow, resume (Claude, Codex), cancel (agy, omp); Keychain via `bun:ffi`. Binary ≈90 MB; core ≈49 MB RSS / 27 MB footprint idle, ≈56 MB / 30 MB with three sessions. Hardened runtime requires JIT entitlements (crash without them).
 
-- Bundle: Tauri ≈5 MB vs Electron ≈268 MB (reproducible benchmark). A compiled Bun core adds ≈89 MB on disk, ≈11 MB RSS idle (measured locally).
-- Tauri kills its sidecar children on quit, so the core must run as a LaunchAgent (SMAppService), not as a Tauri sidecar.
-- WKWebView caps `requestAnimationFrame` near 60 fps; no public opt-out (WebKit bug 294338). Native scrolling and compositor-only CSS/WAAPI animations may reach 120 Hz — unverified.
-- Web ecosystem covers the workbench surfaces (shadcn + Base UI/Radix, Streamdown, @pierre/diffs, xterm.js/ghostty-web, CodeMirror 6, TanStack Virtual, XState, cmdk, sonner). The native SwiftUI ecosystem has no mature diff viewer and unproven streaming Markdown.
+**Spike S2 (fails the absolute criterion; native fails it too)** — on the ProMotion display, measured against native AppKit with the same probe:
+- CSS/WAAPI `transform`/`opacity` during streaming: 117–120 fps, **parity with native Core Animation**.
+- Drag scrolling: 110–112 fps vs native 114–118 fps (near native).
+- Anything on the web main thread (rAF, streaming text, JS autoscroll, Motion springs incl. `x`): ≤ 60 fps — WKWebView's 60 fps cap is on in macOS 26.7.3.
+- Momentum scroll: ≈52 fps with synthetic events vs native ≈92 — inconclusive (real-trackpad check not done).
+- Scroll anchoring: 0 px drift (virtualizer-driven). Cold start 1.8 s unoptimized; idle footprint 178 MiB.
+- Option B would keep the transcript in WKWebView, so it fixes none of the failing items; it only adds 120 Hz JS/physics motion to native chrome.
 
 ## 3. Options
 
 | Option | Core | Shell / UI | Strength | Main risk |
 |---|---|---|---|---|
-| A | TypeScript on Bun (compiled, LaunchAgent) | Tauri 2 + React | Only stack with first-party libraries for all four agents; reference patterns port directly; largest component ecosystem | WKWebView 60 fps cap vs P9; Bun binary size and JIT entitlements |
-| B | TypeScript on Bun (LaunchAgent) | SwiftUI/AppKit chrome + one WKWebView content surface (transcript, diff) | Native 120 Hz chrome and macOS integration | Two UI stacks and two design systems; harder to enforce by types and CI |
-| C | Rust (LaunchAgent) | Tauri 2 + React | Smallest footprint; one native language | Claude Code limited to the documented approval route or fragile frames; ACP crate churn; schema pipeline for Codex |
-| D | Any | Pure SwiftUI/AppKit | Highest motion ceiling | No mature diff or streaming Markdown; most custom work; agents weaker on SwiftUI |
+| **A (chosen)** | TypeScript on Bun (compiled, LaunchAgent) | Tauri 2 + React | First-party libraries for all four agents; one language; largest component ecosystem | Chrome motion limited to compositor CSS/WAAPI; transcript main-thread work must be kept light |
+| B | TypeScript on Bun | SwiftUI/AppKit chrome + WKWebView transcript/diff | 120 Hz physics motion in chrome | Two UI stacks and design systems; transcript limits unchanged |
+| C | Rust | Tauri 2 + React | Smallest footprint | Claude Code integration degraded; ACP crate churn |
+| D | Any | Pure SwiftUI/AppKit | Highest motion ceiling, native transcript | No mature diff / streaming Markdown; most custom work |
 
-## 4. Proposed decision (provisional)
+## 4. Decision
 
-**Core: TypeScript (strict) on Bun, compiled to a single binary, registered as a LaunchAgent.**
-- Agents: Claude Agent SDK; Codex app-server with types generated from a pinned schema (CI fails on drift); ACP SDK for agy and omp; one adapter per agent behind a capability-declaring interface.
+**Core: TypeScript (strict) on Bun, compiled to a single binary, registered as a LaunchAgent (SMAppService).**
+- Signed with hardened runtime plus the JIT entitlements Bun requires (minimal set to be confirmed).
+- Agents: Claude Agent SDK; Codex app-server with types generated from a pinned schema (CI fails on drift); ACP SDK for agy and omp; one adapter per agent behind a capability-declaring interface. Each adapter declares its **approval coverage** (e.g. omp does not gate new-file writes) and its **config-isolation policy** (e.g. Codex loads the user's `~/.codex` hooks and MCP servers).
 - State: SQLite (`bun:sqlite`); event + projection + receipt + outbox in one transaction; lane and approval lifecycles as explicit state machines.
-- Transport to clients: Unix socket (0600, peer-UID check, token); localhost WebSocket with token for the WebView.
+- Secrets: macOS Keychain via `bun:ffi` to Security.framework.
+- Transport to clients: Unix socket (0600, peer-UID check, token); localhost WebSocket with token for the WebView. Proxy and PATH are explicit core settings (a LaunchAgent inherits neither).
 
-**Shell: chosen by spike S2.**
-- If S2 passes → **A: Tauri 2 + React 19 + TypeScript strict + Vite + Tailwind v4**, shadcn on Base UI, Streamdown, @pierre/diffs, xterm.js (ghostty-web as alternate), CodeMirror 6, TanStack Virtual, XState, cmdk, sonner, Motion restricted to compositor properties.
-- If S2 fails → **B**: native SwiftUI/AppKit chrome; the same web stack only inside the transcript and diff surface.
+**Shell: Tauri 2 + React 19 + TypeScript strict + Vite + Tailwind v4**, shadcn on Base UI, Streamdown, @pierre/diffs, xterm.js (ghostty-web as alternate), CodeMirror 6, TanStack Virtual, XState, cmdk, sonner.
 
-Option C stays the fallback if S1 shows the Bun runtime cannot run the agent SDKs reliably or cannot be signed.
+**Motion and rendering conventions (binding):**
+- M1. All UI motion uses CSS transitions/animations or WAAPI on `transform` and `opacity` only. No JS-driven animation (no per-frame JS, no Motion springs). Springs are expressed as `linear()` easing curves generated from motion tokens.
+- M2. Never animate layout properties (height, width, top, left) of live content; use transform/clip techniques.
+- M3. Markdown parsing and syntax highlighting run off the main thread or incrementally; streaming must not produce main-thread frames over 50 ms.
+- M4. Long lists are virtualized with dynamic measurement; scroll anchoring lives in the virtualizer.
+- M5. Every translate/scale animation respects `prefers-reduced-motion`.
 
-## 5. Spikes (code lives in `spikes/`, never in product code)
+## 5. Spikes (completed)
 
-**S1 — Core runtime and agent integration**
-Pass when, from a compiled Bun binary on this machine (all four agents green and item 4 verified):
-1. Claude Code: start, stream, receive an approval request, deny and allow it, resume a session.
-2. Codex app-server: same, using types generated by `codex app-server generate-ts`.
-3. agy (`agy acp`) and omp (`omp acp`): initialize, read modes and models, prompt, receive `session/request_permission`, cancel.
-4. The binary, ad-hoc signed (`codesign -s -`) with the JIT entitlements Bun requires, runs from inside an app bundle and passes `codesign --verify --strict`. Notarization is deferred to step 09 (no Developer ID yet).
-5. Keychain read and write from the core works (FFI to Security.framework or the `security` CLI).
-6. Core RSS with three concurrent agent sessions is recorded.
+**S1 — Core runtime and agent integration: PASS.** See `spikes/s1-core-runtime/REPORT.md`.
 
-**S2 — WKWebView motion and transcript**
-On a ProMotion Mac, in a stock Tauri 2 window:
-1. 1,000+ message virtualized transcript with tool groups, approval cards, code, tables, while 3 streams append tokens.
-2. Frame timing for native scroll, CSS/WAAPI `transform`/`opacity` animation, and autoscroll during streaming. **Pass: native scroll and compositor animations at 120 Hz with no frame over 16.7 ms during streaming.** Record what `tauri-plugin-macos-fps` changes, but a private-API dependency does not count as a pass.
-3. Scroll anchoring holds the reading position when a tool group expands.
-4. Cold start and idle memory recorded.
+**S2 — WKWebView motion and transcript.** See `spikes/s2-webview-motion/REPORT.md`. The original absolute criterion ("120 Hz, no frame over 16.7 ms") is superseded: native AppKit fails it under the same method. **Revised criterion for future checks:** fps ≥ 95% of a native baseline measured the same way in the same session, and intervals over 16.7 ms ≤ 1.5× native; momentum scroll and main-thread-driven updates are tracked separately.
 
 ## 6. Consequences
 
-- Positive: reuse of first-party agent SDKs; one language across core and UI (option A); types generated from upstream schemas keep agent protocols checkable in CI.
-- Negative: ≈89 MB Bun binary; Codex app-server is experimental and will change; option B (if chosen) doubles the design-system work.
-- Follow-ups after acceptance: dev conventions (lint, format, type-check, test) and CI added to `AGENTS.md` §5; agent hooks and the shared guard script.
+- Positive: first-party agent SDKs; one language across core and UI; schema-generated agent protocol types checkable in CI; compositor motion at native parity.
+- Negative: ≈90 MB Bun binary; Codex app-server is experimental and will change; physics-driven, interruptible chrome motion is not available (owner accepted); ad-hoc signing changes identity per build, so Keychain prompts are expected until a Developer ID (step 09).
+- Open risks:
+  - R1. Momentum (inertial) scrolling in WKWebView is unverified with a real trackpad; synthetic input measured ≈52 fps. Re-check at step 06 with a working trackpad. If it is ~60 Hz, it limits the transcript under A and B alike; only option D would address it.
+  - R2. Claude Agent SDK cannot locate its bundled CLI inside the compiled binary; the core uses the installed `claude` (version skew risk).
+  - R3. LaunchAgent environment (PATH, proxy) untested.
+- Follow-ups: dev conventions (lint, format, type-check, test) and CI in `AGENTS.md` §5; agent hooks and the shared guard script; ADR 0002 (design workflow and tooling).

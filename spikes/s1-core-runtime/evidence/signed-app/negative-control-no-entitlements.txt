@@ -1,0 +1,13 @@
+14627 |   qG();
+14628 |   Fi();
+14629 |   xn();
+14630 |   JG();
+14631 |   aW = new Set(["EXDEV", "EPERM", "EEXIST", "EBUSY"]);
+14632 |   mW = Array.from({ length: fW - 1 }, () => gW), hW = [100, 200, 400], XCt = hW.length + 2, aBe = mW.slice(1), Xk = de(new Set, (e) => e.clear()), Qk = de(new Set, (e) => e.clear()), QCt = new Int32Array(new SharedArrayBuffer(4));
+                                                                                                                                                                                                                                         ^
+ReferenceError: SharedArrayBuffer is not defined
+      at <anonymous> (/$bunfs/root/s1-core:14632:226)
+      at <anonymous> (/$bunfs/root/s1-core:148:12)
+      at /$bunfs/root/s1-core:25461:3
+
+Bun v1.4.4 (macOS arm64)

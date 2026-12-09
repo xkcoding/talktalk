@@ -1,6 +1,6 @@
 # talktalk — Product Vision (North Star)
 
-- **Version:** 0.5
+- **Version:** 0.6
 - **Last updated:** 2026-12-09
 - **Owner / sole approver:** the user
 - **Status:** Active. Agents MUST read this before proposing any change. Agents MUST NOT edit this file; propose edits instead (see §10).
@@ -83,6 +83,7 @@ One user (the owner). An engineer who:
 | D-010 | 2026-12-09 | Target platform: macOS on Apple silicon (arm64) only | User decision; removes cross-platform constraints |
 | D-011 | 2026-12-09 | No language preference; choose the stack on evidence and best practice | Agents write the code; quality comes from P8 |
 | D-012 | 2026-12-09 | Every UI screen and interaction has a design artifact before it is built; design tool chosen by evaluation (Open Design, Pencil, Figma) | Designs are the owner's main review surface when agents write the code (P8, P9) |
+| D-013 | 2026-12-09 | Tech stack: TypeScript core on Bun (compiled, LaunchAgent) + Tauri 2 + React shell; UI motion limited to compositor CSS/WAAPI (ADR 0001) | Spikes S1 (pass) and S2; the transcript is the main surface and behaves the same under every web-based option |
 
 ## 8. Candidate directions (not decided — reviewed at steps 03–04)
 
@@ -96,7 +97,7 @@ Each item is a hypothesis with its source. See docs/research/README.md.
 - **Event + projection + receipt + outbox in one transaction.** — T3Code
 - **Deterministic group routing**; an uncertain routing decision falls back to the default owner, never drops the message. — multica, Orca; Mowen failure observed
 - **Optional reuse:** magpie as a model provider when detected; zvec for hybrid retrieval; herdr for human takeover of live terminals.
-- **Tech stack:** Tauri 2 + Rust core is the leading candidate; decided by ADR at step 04.
+- ~~**Tech stack:** Tauri 2 + Rust core is the leading candidate~~ — decided by D-013 (ADR 0001).
 
 ## 9. Open questions
 
@@ -122,3 +123,4 @@ Each item is a hypothesis with its source. See docs/research/README.md.
 | 0.3 | 2026-12-09 | Added P8 (quality by mechanism), D-010 (macOS arm64 only), D-011 (no language preference) — user decisions |
 | 0.4 | 2026-12-09 | Added P9 (experience above all: system absorbs complexity, self-explanatory UI, Apple-level motion) — user decision |
 | 0.5 | 2026-12-09 | Added D-012: design artifacts required before UI build — user decision |
+| 0.6 | 2026-12-09 | Added D-013: tech stack accepted (ADR 0001) — user decision |
