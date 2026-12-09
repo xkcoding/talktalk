@@ -49,3 +49,11 @@ All entries researched on 2026-12-09 from source code (shallow clone, read-only)
 
 - Sources: 34 Claude Code sessions, ~70 hand-written requests to other agents, ~1,900 commits in 12 repos, 133 OpenSpec changes.
 - Produced the use-case table behind `docs/product/vision.md` §5 and the evidence in §1.
+
+## Tech stack (2026-12-09)
+
+- **Agent integration:** TypeScript is the only core language with first-party libraries for all four agents (ACP SDK, `codex app-server generate-ts`, Claude Agent SDK). Rust has the official ACP crate (frequent breaking majors), Codex via generated schema types, Claude only via `--permission-prompt-tool` MCP, the undocumented control protocol, or a Node sidecar. All serious clients keep per-agent dialect code.
+- **Shell:** Tauri ≈5 MB bundle; a compiled Bun core adds ≈89 MB disk, ≈11 MB idle RSS (measured). Tauri kills sidecar children on quit → run the core as a LaunchAgent via SMAppService.
+- **Motion:** WKWebView caps `requestAnimationFrame` near 60 fps with no public opt-out (WebKit bug 294338); native scroll and compositor-only animations may reach 120 Hz (unverified). Reference apps that feel smooth are Electron/Chromium.
+- **UI components:** reference apps converge on React + Tailwind + shadcn on Base UI/Radix, Shiki, cmdk, sonner, TanStack Virtual, @pierre/diffs or CodeMirror/Monaco; none uses an agent chat kit. assistant-ui (ACP adapter, approval gates) and Vercel AI Elements are the best kits to borrow from. Native SwiftUI lacks a mature diff viewer and proven streaming Markdown.
+- Decision record: `docs/architecture/adr/0001-tech-stack.md`.

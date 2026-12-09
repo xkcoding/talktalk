@@ -1,0 +1,11 @@
+# IDE
+.openidea/
+.idea/
+.vscode/
+.DS_Store
+
+# Build and dependency artifacts (spikes and product)
+node_modules/
+target/
+dist/
+*.log
