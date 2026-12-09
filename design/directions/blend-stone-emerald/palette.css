@@ -1,0 +1,67 @@
+/* @extends blend
+ * talktalk/directions/blend-stone-emerald/palette.css — colour layer only.
+ *
+ * Stone and emerald: warm stone paper and glass, one rich emerald for the
+ * action, the owner in sand. Grounded and calm, like a well-made notebook.
+ * Everything else is blend's.
+ *   - Light: deep emerald fill, white label. Dark: the same hue lit to jade
+ *     with a deep green label, so the button glows on the dark stone.
+ *   - Success shifts to a leaf green (warmer, yellower) and the accent leans
+ *     blue-green, so "done" never reads as "act".
+ *   - External = burnt orange, irreversible / credential = red; code types in
+ *     burnt orange answer the emerald functions.
+ */
+:root {
+  /* Private helpers */
+  --_ink:       light-dark(#1d1b17, #f2f0ea);
+  --_emerald:   light-dark(#0a6449, #34d3a8);
+  --_owner:     light-dark(#e8dfcf, #3b352b);
+  --_owner-ink: light-dark(#3d321f, #efe6d5);
+  --_rim:       light-dark(rgb(60 45 20 / 0.11), rgb(255 255 255 / 0.10));
+  --_shadow-2:  light-dark(rgb(60 45 20 / 0.12), rgb(0 0 0 / 0.50));
+  --_glow-a:    light-dark(rgb(255 214 160 / 0.20), rgb(255 200 140 / 0.05));
+  --_glow-b:    light-dark(rgb(30 160 120 / 0.08), rgb(40 200 150 / 0.05));
+  --_hairline:  light-dark(rgb(60 45 20 / 0.13), rgb(255 255 255 / 0.11));
+
+  /* Neutrals: warm stone */
+  --label-secondary:  light-dark(#5d584e, #aca69a);
+  --label-tertiary:   light-dark(#a19b8f, #6d685e);
+  --label-quaternary: light-dark(#d9d4ca, #37342e);
+  --separator:        light-dark(rgb(60 45 20 / 0.09), rgb(255 255 255 / 0.08));
+  --separator-strong: light-dark(rgb(60 45 20 / 0.16), rgb(255 255 255 / 0.14));
+  --fill-primary:     light-dark(rgb(80 60 30 / 0.12), rgb(255 255 255 / 0.13));
+  --fill-secondary:   light-dark(rgb(80 60 30 / 0.09), rgb(255 255 255 / 0.10));
+  --fill-tertiary:    light-dark(rgb(80 60 30 / 0.065), rgb(255 255 255 / 0.07));
+  --fill-quaternary:  light-dark(rgb(80 60 30 / 0.045), rgb(255 255 255 / 0.045));
+  --bg-grouped:       light-dark(#f2efe9, #161513);
+  --bg-content:       light-dark(rgb(255 254 251 / 0.74), rgb(44 42 38 / 0.72));
+  --bg-window:        light-dark(#dfdad1, #0d0c0b);
+  --shadow-color:     light-dark(rgb(60 45 20 / 0.07), rgb(0 0 0 / 0.35));
+  --material-bar:     light-dark(rgb(242 239 233 / 0.70), rgb(22 21 19 / 0.70));
+  --material-hud:     light-dark(rgb(255 254 251 / 0.72), rgb(44 42 38 / 0.72));
+  --inset-bg:         light-dark(rgb(80 60 30 / 0.055), rgb(0 0 0 / 0.22));
+  --control-bg-active: light-dark(#f6f3ee, rgb(255 255 255 / 0.15));
+
+  /* System hues (semantic fills) */
+  --system-blue:   light-dark(#4b6bd8, #8ea6ff);
+  --system-green:  light-dark(#4f9a1e, #9fdc62);
+  --system-orange: light-dark(#e8801f, #ffb066);
+  --system-yellow: light-dark(#e2b01c, #ffd666);
+  --system-red:    light-dark(#e0393f, #ff8a8a);
+  --system-gray:   light-dark(#928c80, #78736a);
+
+  /* Accent: emerald (light) / lit jade (dark) */
+  --accent:      var(--_emerald);
+  --accent-on:   light-dark(#fbfffd, #032419);
+  --accent-text: light-dark(#0a6650, #5fe0bd);
+  --accent-glow: inset 0 1px 0 var(--_lit), 0 0 0 0.5px var(--_rim), 0 2px 8px -2px color-mix(in oklab, var(--_emerald), transparent 50%);
+
+  /* Semantic text: leaf-green success, burnt-orange external, red irreversible */
+  --success-text: light-dark(#3d6a0c, #a3dd69);
+  --warn-text:    light-dark(#9c4a0a, #ffb06b);
+  --danger-text:  light-dark(#a8173f, #ff8a9e);
+
+  /* The owner's voice: sand */
+  --bubble-bg: var(--_owner);
+  --bubble-fg: var(--_owner-ink);
+}

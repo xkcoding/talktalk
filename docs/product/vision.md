@@ -1,6 +1,6 @@
 # talktalk — Product Vision (North Star)
 
-- **Version:** 0.6
+- **Version:** 0.7
 - **Last updated:** 2026-12-09
 - **Owner / sole approver:** the user
 - **Status:** Active. Agents MUST read this before proposing any change. Agents MUST NOT edit this file; propose edits instead (see §10).
@@ -84,6 +84,7 @@ One user (the owner). An engineer who:
 | D-011 | 2026-12-09 | No language preference; choose the stack on evidence and best practice | Agents write the code; quality comes from P8 |
 | D-012 | 2026-12-09 | Every UI screen and interaction has a design artifact before it is built; design tool chosen by evaluation (Open Design, Pencil, Figma) | Designs are the owner's main review surface when agents write the code (P8, P9) |
 | D-013 | 2026-12-09 | Tech stack: TypeScript core on Bun (compiled, LaunchAgent) + Tauri 2 + React shell; UI motion limited to compositor CSS/WAAPI (ADR 0001) | Spikes S1 (pass) and S2; the transcript is the main surface and behaves the same under every web-based option |
+| D-014 | 2026-12-09 | UI component library: HeroUI v3 (React Aria + Tailwind v4); icons via morphicons (bounded JS exception M1-E1) | Owner compared custom components, Ant Design, HeroUI on the same screen; HeroUI felt cleanest and fits ADR 0001 |
 
 ## 8. Candidate directions (not decided — reviewed at steps 03–04)
 
@@ -124,3 +125,4 @@ Each item is a hypothesis with its source. See docs/research/README.md.
 | 0.4 | 2026-12-09 | Added P9 (experience above all: system absorbs complexity, self-explanatory UI, Apple-level motion) — user decision |
 | 0.5 | 2026-12-09 | Added D-012: design artifacts required before UI build — user decision |
 | 0.6 | 2026-12-09 | Added D-013: tech stack accepted (ADR 0001) — user decision |
+| 0.7 | 2026-12-09 | Added D-014: HeroUI as UI component library — user decision |

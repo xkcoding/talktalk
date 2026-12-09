@@ -56,7 +56,9 @@ Every surveyed client (Orca, T3Code, multica) keeps per-agent dialect code; the 
 - Secrets: macOS Keychain via `bun:ffi` to Security.framework.
 - Transport to clients: Unix socket (0600, peer-UID check, token); localhost WebSocket with token for the WebView. Proxy and PATH are explicit core settings (a LaunchAgent inherits neither).
 
-**Shell: Tauri 2 + React 19 + TypeScript strict + Vite + Tailwind v4**, shadcn on Base UI, Streamdown, @pierre/diffs, xterm.js (ghostty-web as alternate), CodeMirror 6, TanStack Virtual, XState, cmdk, sonner.
+**Shell: Tauri 2 + React 19 + TypeScript strict + Vite + Tailwind v4**, **HeroUI v3** (React Aria Components; chosen by the owner 2026-12-09 over Ant Design and the custom shadcn-on-Base-UI components, see ADR 0002), Streamdown, @pierre/diffs, xterm.js (ghostty-web as alternate), CodeMirror 6, TanStack Virtual, XState, sonner.
+- HeroUI is pinned (3.2.8 at decision time: 3.2.9 depended on an unpublished styles package). Its React Aria peer dependencies are listed explicitly.
+- HeroUI's Disclosure/Accordion animate `height` via CSS. Under M2 this is acceptable for static content only; containers whose content may still be streaming (e.g. a trace) use a transform/clip-path variant.
 
 **Motion and rendering conventions (binding):**
 - M1. All UI motion uses CSS transitions/animations or WAAPI on `transform` and `opacity` only. No JS-driven animation (no per-frame JS, no Motion springs). Springs are expressed as `linear()` easing curves generated from motion tokens.

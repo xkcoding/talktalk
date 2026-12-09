@@ -1,0 +1,67 @@
+/* @extends blend
+ * talktalk/directions/blend-navy-amber/palette.css — colour layer only.
+ *
+ * Navy and amber: cream paper by day, deep navy by night, one honey amber
+ * for the action — a desk lamp in a dark room. The owner speaks in navy.
+ * Everything else is blend's.
+ *   - Amber fill with a deep brown label in both schemes.
+ *   - Amber normally means "warning", so the tiers move away from it:
+ *     external = red-orange (vermilion), irreversible / credential = magenta-crimson.
+ *     Tinted text stays a deep gold, far from both in hue.
+ *   - Code: functions gold, types vermilion; comments in navy-grey.
+ */
+:root {
+  /* Private helpers */
+  --_ink:       light-dark(#1a2033, #eef1f8);
+  --_amber:     light-dark(#f5b331, #ffc24d);
+  --_owner:     light-dark(#25304e, #2f3d63);
+  --_owner-ink: light-dark(#f6f2e8, #eaeffb);
+  --_rim:       light-dark(rgb(30 40 80 / 0.11), rgb(255 255 255 / 0.10));
+  --_shadow-2:  light-dark(rgb(30 40 80 / 0.12), rgb(0 0 0 / 0.50));
+  --_glow-a:    light-dark(rgb(255 196 90 / 0.16), rgb(255 190 80 / 0.06));
+  --_glow-b:    light-dark(rgb(40 60 120 / 0.08), rgb(90 120 210 / 0.08));
+  --_hairline:  light-dark(rgb(30 40 80 / 0.13), rgb(255 255 255 / 0.11));
+
+  /* Neutrals: cream (light), navy (dark) */
+  --label-secondary:  light-dark(#535a6e, #a6aec4);
+  --label-tertiary:   light-dark(#9c9fab, #67708a);
+  --label-quaternary: light-dark(#dcd7cb, #313a52);
+  --separator:        light-dark(rgb(30 40 80 / 0.09), rgb(255 255 255 / 0.08));
+  --separator-strong: light-dark(rgb(30 40 80 / 0.16), rgb(255 255 255 / 0.14));
+  --fill-primary:     light-dark(rgb(40 50 90 / 0.11), rgb(255 255 255 / 0.13));
+  --fill-secondary:   light-dark(rgb(40 50 90 / 0.085), rgb(255 255 255 / 0.10));
+  --fill-tertiary:    light-dark(rgb(40 50 90 / 0.06), rgb(255 255 255 / 0.07));
+  --fill-quaternary:  light-dark(rgb(40 50 90 / 0.042), rgb(255 255 255 / 0.045));
+  --bg-grouped:       light-dark(#f6f2e8, #121827);
+  --bg-content:       light-dark(rgb(255 253 247 / 0.76), rgb(32 41 64 / 0.72));
+  --bg-window:        light-dark(#e5dece, #0a0e19);
+  --shadow-color:     light-dark(rgb(30 40 80 / 0.07), rgb(0 0 0 / 0.38));
+  --material-bar:     light-dark(rgb(246 242 232 / 0.70), rgb(18 24 39 / 0.70));
+  --material-hud:     light-dark(rgb(255 253 247 / 0.72), rgb(32 41 64 / 0.72));
+  --inset-bg:         light-dark(rgb(40 50 90 / 0.05), rgb(0 0 0 / 0.24));
+  --control-bg:        light-dark(rgb(255 254 250 / 0.92), rgb(255 255 255 / 0.08));
+  --control-bg-active: light-dark(#f8f5ec, rgb(255 255 255 / 0.15));
+
+  /* System hues (semantic fills) */
+  --system-blue:   light-dark(#3d5fc4, #8ea6ff);
+  --system-green:  light-dark(#1f9a5a, #5edb98);
+  --system-orange: light-dark(#e2562a, #ff8a6a);
+  --system-yellow: light-dark(#e8b41c, #ffd666);
+  --system-red:    light-dark(#c81a6c, #ff88c8);
+  --system-gray:   light-dark(#8f92a0, #747d96);
+
+  /* Accent: honey amber, deep gold tinted text */
+  --accent:      var(--_amber);
+  --accent-on:   #2b1a00;
+  --accent-text: light-dark(#7a5b00, #ffc861);
+  --accent-glow: inset 0 1px 0 var(--_lit), 0 0 0 0.5px var(--_rim), 0 2px 8px -2px color-mix(in oklab, var(--_amber), transparent 45%);
+
+  /* Semantic text: external vermilion, irreversible magenta-crimson */
+  --success-text: light-dark(#13693c, #64db9b);
+  --warn-text:    light-dark(#a63b10, #ff8a6a);
+  --danger-text:  light-dark(#a8145a, #ff92cf);
+
+  /* The owner's voice: navy */
+  --bubble-bg: var(--_owner);
+  --bubble-fg: var(--_owner-ink);
+}

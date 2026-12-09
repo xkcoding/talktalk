@@ -1,0 +1,32 @@
+/* Layout only. Colours, type and component styling come from antd's default theme
+   (defaultAlgorithm / darkAlgorithm) through tokens read with theme.useToken(). */
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+
+.window { display: flex; height: 100%; overflow: hidden; }
+
+.rail { width: 248px; flex: none; display: flex; flex-direction: column; }
+.rail__top { height: 52px; display: flex; align-items: center; padding: 0 16px; flex: none; }
+.rail__list { flex: 1; overflow: auto; padding: 0 8px; }
+.rail__bottom { padding: 12px 16px; display: flex; align-items: center; gap: 8px; }
+
+.traffic { display: inline-flex; gap: 8px; }
+.traffic i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.traffic i:nth-child(2) { background: #febc2e; }
+.traffic i:nth-child(3) { background: #28c840; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.titlebar { height: 52px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
+
+.chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.thread { flex: 1; min-height: 0; }
+.thread > * { max-width: 820px; margin-inline: auto; width: 100%; box-sizing: border-box; padding-inline: 24px; }
+.bot-body { min-width: 0; width: 640px; max-width: 100%; }
+
+.approval__cmd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.receipt { padding: 4px 0; }
+
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; text-align: center; }
+.empty .ant-welcome { flex-direction: column; align-items: center; }
+
+.dock { flex: none; width: 100%; max-width: 820px; margin: 0 auto; padding: 8px 24px 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }

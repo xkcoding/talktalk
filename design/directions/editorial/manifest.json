@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "od-design-system-project/v1",
+  "id": "talktalk-editorial",
+  "name": "talktalk · editorial",
+  "category": "Productivity & Developer Tools",
+  "description": "talktalk direction 'editorial': paper-and-ink neutrals, printed rules, Newsreader + Source Sans 3 (+ Source Code Pro), ink-blue accent, unhurried springs.",
+  "source": {
+    "type": "local",
+    "path": "/Users/yangkai.shen/code/xkcoding/talktalk/design/directions/editorial",
+    "importedAt": "2026-12-09T00:00:00Z"
+  },
+  "files": {
+    "design": "DESIGN.md",
+    "tokens": "tokens.css",
+    "tailwind": "tailwind-v4.css",
+    "components": "components.css"
+  },
+  "importMode": "normalized",
+  "craft": {
+    "applies": [
+      "animation-discipline",
+      "anti-ai-slop",
+      "state-coverage",
+      "accessibility-baseline",
+      "laws-of-ux",
+      "typography",
+      "color"
+    ],
+    "suggested": [],
+    "exemptions": []
+  }
+}

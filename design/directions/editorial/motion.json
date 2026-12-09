@@ -1,0 +1,75 @@
+{
+  "$comment": "Motion tokens for direction 'editorial': unhurried and bounce-free, like turning a page. Edit, then run `bun run tokens:build`. Springs use SwiftUI's Spring(duration:bounce:) model: stiffness = (2*pi/duration)^2, damping ratio = 1 - bounce, mass = 1.",
+  "springs": {
+    "default": {
+      "duration": 0.46,
+      "bounce": 0,
+      "use": "Layout change: expand/collapse details, card collapsing into a receipt, sibling reflow."
+    },
+    "enter": {
+      "duration": 0.42,
+      "bounce": 0,
+      "use": "UI entering: a card arriving in the timeline, the next queued card moving to the front."
+    },
+    "snappy": {
+      "duration": 0.32,
+      "bounce": 0.05,
+      "use": "Direct manipulation feedback: button press release."
+    }
+  },
+  "curves": {
+    "standard": {
+      "value": "cubic-bezier(0.2, 0, 0, 1)",
+      "use": "Opacity and color changes between two known values."
+    },
+    "out": {
+      "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "use": "Opacity of content arriving (fade-in on enter)."
+    },
+    "in": {
+      "value": "cubic-bezier(0.4, 0, 1, 1)",
+      "use": "Opacity of content leaving (fade-out on exit)."
+    },
+    "linear": {
+      "value": "cubic-bezier(0, 0, 1, 1)",
+      "use": "Continuous loops only (progress spinner rotation)."
+    }
+  },
+  "durations": {
+    "instant": {
+      "ms": 110,
+      "use": "Press and hover feedback."
+    },
+    "fast": {
+      "ms": 170,
+      "use": "State confirmation (button state, chip change, receipt text)."
+    },
+    "base": {
+      "ms": 220,
+      "use": "General state change, crossfades."
+    },
+    "enter": {
+      "ms": 280,
+      "use": "Opacity of UI entering."
+    },
+    "spin": {
+      "ms": 1000,
+      "use": "One revolution of the in-flight spinner."
+    }
+  },
+  "iconMorph": {
+    "$comment": "morphicons spring (ADR 0001 M1 exception: icon morphs only, settle <= 400 ms, reducedMotion follows the OS).",
+    "duration": 0.22,
+    "bounce": 0,
+    "use": "Chevron flip; risk glyph to outcome (check, x, clock, alert). Critically damped."
+  },
+  "springSettle": {
+    "epsilon": 0.01,
+    "samples": 40
+  },
+  "reducedMotion": {
+    "springCurve": "standard",
+    "springDuration": "fast",
+    "travel": 0
+  }
+}

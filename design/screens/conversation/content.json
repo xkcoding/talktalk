@@ -1,0 +1,177 @@
+{
+  "$comment": "Conversation content (data, not style): what the Bot and the owner say, trace steps, table rows. Kept out of conversation.js so human-readable durations (\"41s\") are not mistaken for motion literals by scripts/lint.ts.",
+  "owner": {
+    "text": "Is approval-relay ready to ship? Summarise what changed and what is still open.",
+    "time": "14:01"
+  },
+  "bot": {
+    "name": "Architect",
+    "mono": "Ar",
+    "model": "opus",
+    "time": "14:02",
+    "finishedAt": "14:03"
+  },
+  "trace": {
+    "live": {
+      "summary": "Working for 27s"
+    },
+    "done": {
+      "summary": "Worked for 41s"
+    }
+  },
+  "steps": [
+    {
+      "id": "t-read",
+      "icon": "files",
+      "title": "Read 3 files",
+      "status": "done",
+      "time": "0.8s",
+      "detail": {
+        "kind": "paths",
+        "items": [
+          "openspec/changes/add-approval-relay/tasks.md",
+          "src/relay/decision.ts",
+          "src/relay/decision.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "t-web",
+      "icon": "globe",
+      "title": "Searched web",
+      "note": "4 sources",
+      "status": "done",
+      "time": "3.1s",
+      "detail": {
+        "kind": "sources",
+        "items": [
+          "developer.apple.com",
+          "webkit.org",
+          "bun.sh",
+          "github.com"
+        ]
+      }
+    },
+    {
+      "id": "t-test",
+      "icon": "terminal",
+      "title": "Ran bun test",
+      "status": "fixed",
+      "time": "6.4s",
+      "detail": {
+        "kind": "output",
+        "lines": [
+          [
+            "cmd",
+            "$ bun test src/relay"
+          ],
+          [
+            "fail",
+            "✗ relay › expired request is not delivered"
+          ],
+          [
+            "dim",
+            "  expected 0 deliveries, received 1"
+          ],
+          [
+            "cmd",
+            "$ bun test src/relay"
+          ],
+          [
+            "pass",
+            "✓ 42 passed · 0 failed  [1.84s]"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "t-edit",
+      "icon": "file-pen-line",
+      "title": "Edited decision.ts",
+      "note": "+6 −2",
+      "status": "done",
+      "time": "1.2s",
+      "detail": {
+        "kind": "diff",
+        "lines": [
+          [
+            "+",
+            "  if (req.expiresAt < Date.now()) return expire(req);"
+          ],
+          [
+            "-",
+            "  return deliver(req, d);"
+          ],
+          [
+            "+",
+            "  return lanes.get(req.lane).deliver(d);"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "t-tasks",
+      "icon": "list-checks",
+      "title": "Checked tasks",
+      "note": "6 of 6 verified",
+      "status": "done",
+      "time": "2.0s",
+      "detail": {
+        "kind": "text",
+        "text": "openspec validate add-approval-relay --strict",
+        "mono": true
+      }
+    },
+    {
+      "id": "t-delegate",
+      "icon": "bot",
+      "title": "Delegated to Researcher",
+      "note": "review bots for U4",
+      "status": "done",
+      "time": "14.6s",
+      "live": {
+        "status": "running",
+        "time": "12s"
+      },
+      "detail": {
+        "kind": "text",
+        "text": "Comparing two pull-request review bots; the shortlist goes into the review request."
+      }
+    }
+  ],
+  "checks": [
+    [
+      "bun test",
+      "42 passed",
+      "1.84s"
+    ],
+    [
+      "openspec validate --strict",
+      "valid",
+      "0.41s"
+    ],
+    [
+      "bun run lint",
+      "clean",
+      "0.92s"
+    ]
+  ],
+  "suggestions": {
+    "idle": [
+      "Draft the PR description",
+      "Ask Reviewer for a second opinion",
+      "What is left for U2?"
+    ],
+    "empty": [
+      "Propose a change",
+      "Review a spec",
+      "Compare two options"
+    ]
+  },
+  "draft": "Also run the arm64 runner before you open it.\nKeep the description short.",
+  "attachment": {
+    "name": "review-notes.md",
+    "size": "2.1 KB"
+  },
+  "welcome": "Design talks that end in an OpenSpec change."
+}

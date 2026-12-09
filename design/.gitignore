@@ -1,0 +1,8 @@
+node_modules/
+test-results/
+playwright-report/
+
+# Exploration baselines are regenerable (`bun run screens:baseline`); a screen's
+# baselines are committed once it is approved (ADR 0002 G3).
+screens/*/baseline/
+prototypes/*/dist/

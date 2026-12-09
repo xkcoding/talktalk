@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "od-design-system-project/v1",
+  "id": "talktalk-blend",
+  "name": "talktalk · blend",
+  "category": "Productivity & Developer Tools",
+  "description": "talktalk direction 'blend': tactile's frosted layers, large radii, lagoon + lilac accent pair and friendly type, plus precise's keycap hints, monospaced metadata and crisp 1 px hairlines for code, traces and tables. Bricolage Grotesque + Figtree + Geist Mono.",
+  "source": {
+    "type": "local",
+    "path": "/Users/yangkai.shen/code/xkcoding/talktalk/design/directions/blend",
+    "importedAt": "2026-12-09T00:00:00Z"
+  },
+  "files": {
+    "design": "DESIGN.md",
+    "tokens": "tokens.css",
+    "tailwind": "tailwind-v4.css",
+    "components": "components.css"
+  },
+  "importMode": "normalized",
+  "craft": {
+    "applies": [
+      "animation-discipline",
+      "anti-ai-slop",
+      "state-coverage",
+      "accessibility-baseline",
+      "laws-of-ux",
+      "typography",
+      "color"
+    ],
+    "suggested": [],
+    "exemptions": []
+  }
+}

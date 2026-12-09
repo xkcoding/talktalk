@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "od-design-system-project/v1",
+  "id": "talktalk-blend-mono-red",
+  "name": "talktalk · blend · mono-red",
+  "category": "Productivity & Developer Tools",
+  "description": "Palette variant of talktalk 'blend' (colour layer only; type, radii, materials, keycaps, mono metadata, hairlines and motion are blend's). Almost colourless greys and one signal red action; the owner in plain grey.",
+  "source": {
+    "type": "local",
+    "path": "/Users/yangkai.shen/code/xkcoding/talktalk/design/directions/blend-mono-red",
+    "importedAt": "2026-12-09T00:00:00Z"
+  },
+  "files": {
+    "design": "DESIGN.md",
+    "tokens": "tokens.css",
+    "tailwind": "tailwind-v4.css",
+    "components": "components.css"
+  },
+  "importMode": "normalized",
+  "craft": {
+    "applies": [
+      "animation-discipline",
+      "anti-ai-slop",
+      "state-coverage",
+      "accessibility-baseline",
+      "laws-of-ux",
+      "typography",
+      "color"
+    ],
+    "suggested": [],
+    "exemptions": []
+  }
+}

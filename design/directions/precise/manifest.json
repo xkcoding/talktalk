@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "od-design-system-project/v1",
+  "id": "talktalk-precise",
+  "name": "talktalk · precise",
+  "category": "Productivity & Developer Tools",
+  "description": "talktalk direction 'precise': graphite neutrals, 1 px hairlines, one vivid volt accent, Geist + Geist Mono, quick near-bounce-free springs.",
+  "source": {
+    "type": "local",
+    "path": "/Users/yangkai.shen/code/xkcoding/talktalk/design/directions/precise",
+    "importedAt": "2026-12-09T00:00:00Z"
+  },
+  "files": {
+    "design": "DESIGN.md",
+    "tokens": "tokens.css",
+    "tailwind": "tailwind-v4.css",
+    "components": "components.css"
+  },
+  "importMode": "normalized",
+  "craft": {
+    "applies": [
+      "animation-discipline",
+      "anti-ai-slop",
+      "state-coverage",
+      "accessibility-baseline",
+      "laws-of-ux",
+      "typography",
+      "color"
+    ],
+    "suggested": [],
+    "exemptions": []
+  }
+}

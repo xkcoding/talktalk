@@ -1,0 +1,275 @@
+/* ─────────────────────────────────────────────────────────────────────────
+ * talktalk/system/tokens.css — canonical tokens (Open Design package)
+ *
+ * Identity in three sentences:
+ *   1. A native macOS citizen: system font (SF Pro / SF Mono), macOS
+ *      semantic colour logic (label tiers, separators, fills, grouped
+ *      backgrounds) in light and dark, 4/8 pt rhythm.
+ *   2. One restrained accent (system-blue family) used for the single
+ *      primary action and the focus ring. Risk is carried by semantic
+ *      colour plus a glyph and a word, never by colour alone.
+ *   3. Motion is calm, physical, quick: springs for position and scale,
+ *      curves for opacity and colour (see motion.json).
+ *
+ * Theming: colours use light-dark(). :root follows the OS; set
+ * data-theme="light" | "dark" on <html> to force one.
+ * Reduced motion: follows prefers-reduced-motion; data-motion="reduced"
+ * forces it, data-motion="full" opts out.
+ *
+ * Contract:
+ *   - Every Open Design TOKEN_SCHEMA name (A1, A2, B-slot) is declared.
+ *   - talktalk extensions (C-extensions) are grouped and commented.
+ *   - The MOTION block is generated from motion.json by
+ *     `bun run tokens:build`; do not edit it by hand.
+ *   - tailwind-v4.css and motion.ts are derived; never hand-edited.
+ *
+ * Accessibility deviations from Apple's published values (deliberate):
+ *   - Secondary label alpha raised 0.50 → 0.60 (light) so 12–13 px text
+ *     clears 4.5:1 on white and on the grouped background.
+ *   - Accent fill #0a6cff (Apple #007aff gives 4.0:1 with white text;
+ *     #0a6cff gives 4.56:1). Dark-mode tinted text uses --accent-text.
+ *   - Tertiary label is for glyphs and disabled controls only (≈2.1:1).
+ * ─────────────────────────────────────────────────────────────────── */
+
+:root {
+  color-scheme: light dark;
+
+  /* ─── macOS semantic layer (C-extensions) ─────────────────────── */
+  /* Labels: translucent black/white, like NSColor.labelColor family. */
+  --label-primary:    light-dark(rgb(0 0 0 / 0.85), rgb(255 255 255 / 0.88));
+  --label-secondary:  light-dark(rgb(0 0 0 / 0.60), rgb(255 255 255 / 0.55));
+  --label-tertiary:   light-dark(rgb(0 0 0 / 0.30), rgb(255 255 255 / 0.30));
+  --label-quaternary: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
+
+  /* Separators: hairlines between rows and around raised surfaces. */
+  --separator:        light-dark(rgb(0 0 0 / 0.10), rgb(255 255 255 / 0.10));
+  --separator-strong: light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.16));
+
+  /* Fills: control and inset backgrounds (systemFill family). */
+  --fill-primary:     light-dark(rgb(120 120 128 / 0.20), rgb(120 120 128 / 0.36));
+  --fill-secondary:   light-dark(rgb(120 120 128 / 0.16), rgb(120 120 128 / 0.32));
+  --fill-tertiary:    light-dark(rgb(120 120 128 / 0.12), rgb(120 120 128 / 0.24));
+  --fill-quaternary:  light-dark(rgb(120 120 128 / 0.08), rgb(120 120 128 / 0.18));
+
+  /* Backgrounds: grouped canvas with raised content surfaces. */
+  --bg-grouped:       light-dark(#f5f5f7, #1c1c1e);
+  --bg-content:       light-dark(#ffffff, #2c2c2e);
+  --bg-window:        light-dark(#ececec, #262628);
+
+  /* System hues: tints, fills, window controls. Not for small text. */
+  --system-blue:      light-dark(#007aff, #0a84ff);
+  --system-green:     light-dark(#28cd41, #32d74b);
+  --system-orange:    light-dark(#ff9500, #ff9f0a);
+  --system-yellow:    light-dark(#ffcc00, #ffd60a);
+  --system-red:       light-dark(#ff3b30, #ff453a);
+  --system-gray:      light-dark(#8e8e93, #98989d);
+
+  /* ─── Surface (schema) ─────────────────────────────────────────── */
+  --bg:           var(--bg-grouped);
+  --surface:      var(--bg-content);
+  --surface-warm: var(--surface);          /* no warm tier */
+
+  /* ─── Foreground (schema) ──────────────────────────────────────── */
+  --fg:    var(--label-primary);
+  --fg-2:  var(--fg);                      /* two-tier text: primary / secondary */
+  --muted: var(--label-secondary);
+  --meta:  var(--muted);
+
+  /* ─── Border (schema) ──────────────────────────────────────────── */
+  --border:      var(--separator);
+  --border-soft: var(--border);
+
+  /* ─── Accent (schema + C-extension) ────────────────────────────── */
+  --accent:        #0a6cff;                /* fill; white text 4.56:1 */
+  --accent-on:     #ffffff;
+  --accent-hover:  color-mix(in oklab, var(--accent), black 8%);
+  --accent-active: color-mix(in oklab, var(--accent), black 16%);
+  --accent-text:   light-dark(#0a6cff, #4aa3ff); /* tinted text/glyphs: ≥4.5:1 on --surface */
+
+  /* ─── Semantic (schema + text variants) ────────────────────────── */
+  /* Base hue = tints and fills. *-text = glyphs and labels (≥4.5:1). */
+  --success:      var(--system-green);
+  --warn:         var(--system-orange);
+  --danger:       var(--system-red);
+  --success-text: light-dark(#1e7e34, #30d158);
+  --warn-text:    light-dark(#b25000, #ffb340);
+  --danger-text:  light-dark(#c4141f, #ff7a72);
+
+  /* Risk tiers for approvals (C-extension). Tier = highest reason.
+     scope → tier 1 (neutral), external → tier 2, irreversible and
+     credential → tier 3. */
+  --risk-1:      var(--label-secondary);
+  --risk-1-fill: var(--fill-tertiary);
+  --risk-2:      var(--warn-text);
+  --risk-2-fill: color-mix(in oklab, var(--warn), transparent 86%);
+  --risk-3:      var(--danger-text);
+  --risk-3-fill: color-mix(in oklab, var(--danger), transparent 86%);
+
+  /* ─── Typography (schema) ──────────────────────────────────────── */
+  --font-display: -apple-system, BlinkMacSystemFont, system-ui, "SF Pro Display", "Helvetica Neue", sans-serif;
+  --font-body:    -apple-system, BlinkMacSystemFont, system-ui, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --font-mono:    ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+
+  /* macOS text styles (AppKit): body is 13 pt, not web 16 px. */
+  --text-xs:   11px;                       /* footnote, kbd hints */
+  --text-sm:   12px;                       /* callout, code preview */
+  --text-base: 13px;                       /* body, controls */
+  --text-lg:   15px;                       /* title 3 */
+  --text-xl:   17px;                       /* title 2 */
+  --text-2xl:  22px;                       /* title 1 */
+  --text-3xl:  26px;                       /* large title */
+  --text-4xl:  34px;                       /* display (rare in product UI) */
+
+  --leading-body:     1.4;
+  --leading-tight:    1.2;
+  /* SF ships size-specific tracking (trak table) that CoreText applies;
+     adding manual negative tracking would double it. */
+  --tracking-display: 0em;
+
+  /* C-extension: three-weight system (read / emphasize / announce). */
+  --weight-regular:  400;
+  --weight-medium:   500;
+  --weight-semibold: 600;
+  --leading-mono:    1.45;
+
+  /* ─── Spacing (schema, 4/8 pt) ─────────────────────────────────── */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-8:  32px;
+  --space-12: 48px;
+
+  --section-y-desktop: 32px;               /* gap between timeline groups */
+  --section-y-tablet:  24px;
+  --section-y-phone:   16px;
+
+  /* C-extension: control metrics. 28 px clears the 24 px AA target. */
+  --control-h:    28px;
+  --control-h-sm: 22px;
+  --icon-sm:      12px;
+  --icon-md:      16px;
+  --avatar-sm:    20px;
+
+  /* ─── Radius (schema + xs) ─────────────────────────────────────── */
+  /* WebKit has no continuous (squircle) corners; slightly larger
+     radii approximate the feel. Native layers should use .continuous. */
+  --radius-xs:   4px;                      /* kbd, inline code */
+  --radius-sm:   7px;                      /* buttons, fields, code preview */
+  --radius-md:   12px;                     /* cards */
+  --radius-lg:   16px;                     /* windows, floating panels */
+  --radius-pill: 9999px;
+
+  /* ─── Elevation & materials ────────────────────────────────────── */
+  --shadow-color: light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.36));
+  --elev-flat:    none;
+  --elev-ring:    0 0 0 0.5px var(--separator-strong);
+  --elev-raised:  0 0 0 0.5px var(--separator-strong), 0 1px 2px var(--shadow-color), 0 4px 14px var(--shadow-color);
+  --elev-overlay: 0 0 0 0.5px var(--separator-strong), 0 10px 32px var(--shadow-color), 0 2px 6px var(--shadow-color);
+
+  /* Translucent materials (use sparingly: toolbars, floating HUDs). */
+  --material-bar:         light-dark(rgb(246 246 246 / 0.72), rgb(44 44 46 / 0.72));
+  --material-bar-filter:  saturate(180%) blur(20px);
+  --material-hud:         light-dark(rgb(255 255 255 / 0.68), rgb(36 36 38 / 0.68));
+  --material-hud-filter:  saturate(180%) blur(28px);
+
+  /* ─── Focus (schema) ───────────────────────────────────────────── */
+  /* 3 px ring, ≥3:1 against --surface in both modes. */
+  --focus-ring: 0 0 0 3px color-mix(in oklab, var(--accent-text), transparent 20%);
+
+  /* ─── Layout (schema) ──────────────────────────────────────────── */
+  --container-max:            640px;       /* conversation column */
+  --container-gutter-desktop: 24px;
+  --container-gutter-tablet:  16px;
+  --container-gutter-phone:   12px;
+
+  /* ─── Direction contract v2 (C-extensions) ─────────────────────── */
+  /* Every directions/<id>/tokens.css declares exactly these names too.
+     Native values here reproduce the system look. */
+  --titlebar-h:       52px;
+  --titlebar-bg:      var(--material-bar);
+  --titlebar-border:  var(--separator);
+  /* Real macOS window controls: fixed colours in every direction. */
+  --traffic-close:    #ff5f57;
+  --traffic-minimize: #febc2e;
+  --traffic-zoom:     #28c840;
+  --highlight:        light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.04));
+  --window-sheen:     none;                /* background-image over --bg */
+  --surface-sheen:    none;                /* background-image over --surface */
+  --surface-filter:   none;                /* backdrop-filter for translucent cards */
+  --inset-bg:         var(--fill-quaternary); /* code preview, facts, fields */
+  --inset-shadow:     0 0 0 0 transparent;
+  --control-bg:        var(--fill-tertiary);
+  --control-bg-hover:  var(--fill-secondary);
+  --control-bg-active: var(--fill-primary);
+  --control-fg:        var(--fg);
+  --control-shadow:    0 0 0 0 transparent;
+  --accent-glow:       0 0 0 0 transparent;
+  --bubble-bg:        var(--fill-tertiary);
+  --bubble-fg:        var(--fg);
+  --avatar-bg:        var(--fill-secondary);
+  --avatar-fg:        var(--muted);
+  --icon-stroke:      1.75;                /* on the 24-unit Lucide grid */
+  --tracking-ui:      0em;
+  --tracking-caps:    0.06em;
+  --weight-display:   var(--weight-semibold);
+  --kbd-fade:         35%;                 /* hint text mixed toward transparent */
+
+  /* @generated motion:start — from motion.json by `bun run tokens:build`. Do not edit. */
+  /* Durations */
+  --motion-instant: 100ms;
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-enter: 250ms;
+  --motion-spin: 900ms;
+  /* Curves: opacity and colour */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-linear: cubic-bezier(0, 0, 1, 1);
+  /* Springs: position and scale (linear() approximation + run time) */
+  /* default: duration 0.45s, bounce 0 → runs 476ms */
+  --spring-default: linear(0, 0.0124, 0.0444, 0.0897, 0.1436, 0.2023, 0.2631, 0.324, 0.3835, 0.4406, 0.4947, 0.5454, 0.5923, 0.6356, 0.6751, 0.7111, 0.7437, 0.7731, 0.7995, 0.8231, 0.8442, 0.863, 0.8797, 0.8944, 0.9075, 0.9191, 0.9292, 0.9382, 0.9461, 0.953, 0.9591, 0.9644, 0.969, 0.9731, 0.9766, 0.9797, 0.9824, 0.9847, 0.9868, 0.9885, 1);
+  --spring-default-duration: 476ms;
+  /* enter: duration 0.4s, bounce 0.1 → runs 327ms */
+  --spring-enter: linear(0, 0.0076, 0.0283, 0.059, 0.0971, 0.1407, 0.1879, 0.2373, 0.2878, 0.3383, 0.3881, 0.4366, 0.4834, 0.5281, 0.5705, 0.6105, 0.648, 0.6829, 0.7153, 0.7451, 0.7726, 0.7977, 0.8207, 0.8415, 0.8603, 0.8774, 0.8927, 0.9064, 0.9187, 0.9296, 0.9393, 0.9479, 0.9555, 0.9622, 0.968, 0.9732, 0.9776, 0.9815, 0.9848, 0.9877, 1);
+  --spring-enter-duration: 327ms;
+  /* snappy: duration 0.3s, bounce 0.15 → runs 214ms */
+  --spring-snappy: linear(0, 0.0059, 0.0221, 0.0467, 0.0779, 0.1142, 0.1543, 0.1972, 0.2417, 0.2872, 0.333, 0.3784, 0.4231, 0.4666, 0.5086, 0.549, 0.5875, 0.624, 0.6585, 0.6909, 0.7213, 0.7495, 0.7757, 0.7999, 0.8222, 0.8427, 0.8614, 0.8785, 0.894, 0.908, 0.9206, 0.9319, 0.9421, 0.9511, 0.9592, 0.9663, 0.9726, 0.9781, 0.9828, 0.987, 1);
+  --spring-snappy-duration: 214ms;
+  /* Travel multiplier for translate/scale distances (0 under reduced motion) */
+  --motion-travel: 1;
+  /* Icon morph (morphicons, ADR 0001 M1 exception ≤ 400ms): duration 0.3s, bounce 0.1 → settles 384ms */
+  --morph-stiffness: 438.649;
+  --morph-damping: 37.699;
+  --morph-settle: 384ms;
+  /* @generated motion:end */
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"]  { color-scheme: dark; }
+
+/* @generated reduced-motion:start — from motion.json by `bun run tokens:build`. Do not edit. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --spring-default: var(--ease-standard);
+    --spring-default-duration: var(--motion-fast);
+    --spring-enter: var(--ease-standard);
+    --spring-enter-duration: var(--motion-fast);
+    --spring-snappy: var(--ease-standard);
+    --spring-snappy-duration: var(--motion-fast);
+    --motion-travel: 0;
+  }
+}
+:root[data-motion="reduced"] {
+  --spring-default: var(--ease-standard);
+  --spring-default-duration: var(--motion-fast);
+  --spring-enter: var(--ease-standard);
+  --spring-enter-duration: var(--motion-fast);
+  --spring-snappy: var(--ease-standard);
+  --spring-snappy-duration: var(--motion-fast);
+  --motion-travel: 0;
+}
+/* @generated reduced-motion:end */

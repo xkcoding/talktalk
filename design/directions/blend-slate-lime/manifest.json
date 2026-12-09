@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "od-design-system-project/v1",
+  "id": "talktalk-blend-slate-lime",
+  "name": "talktalk · blend · slate-lime",
+  "category": "Productivity & Developer Tools",
+  "description": "Palette variant of talktalk 'blend' (colour layer only; type, radii, materials, keycaps, mono metadata, hairlines and motion are blend's). Cool slate glass with precise's volt lime as the action; the owner in slate blue.",
+  "source": {
+    "type": "local",
+    "path": "/Users/yangkai.shen/code/xkcoding/talktalk/design/directions/blend-slate-lime",
+    "importedAt": "2026-12-09T00:00:00Z"
+  },
+  "files": {
+    "design": "DESIGN.md",
+    "tokens": "tokens.css",
+    "tailwind": "tailwind-v4.css",
+    "components": "components.css"
+  },
+  "importMode": "normalized",
+  "craft": {
+    "applies": [
+      "animation-discipline",
+      "anti-ai-slop",
+      "state-coverage",
+      "accessibility-baseline",
+      "laws-of-ux",
+      "typography",
+      "color"
+    ],
+    "suggested": [],
+    "exemptions": []
+  }
+}
