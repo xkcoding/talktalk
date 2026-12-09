@@ -60,6 +60,7 @@ Every surveyed client (Orca, T3Code, multica) keeps per-agent dialect code; the 
 
 **Motion and rendering conventions (binding):**
 - M1. All UI motion uses CSS transitions/animations or WAAPI on `transform` and `opacity` only. No JS-driven animation (no per-frame JS, no Motion springs). Springs are expressed as `linear()` easing curves generated from motion tokens.
+  - **M1-E1 (exception, owner-approved 2026-12-09): icon morphs via morphicons.** JS-driven morphing is allowed only for icon elements, must settle within 400 ms, must take spring parameters from motion tokens, and must follow the OS reduced-motion setting. It is accepted that these run at ≤ 60 fps in WKWebView. Enforced by the design `tokens:check` (settle time) and `lint` (no spring literals, no presets, `morphTo` must use token springs); the same rules apply to product code.
 - M2. Never animate layout properties (height, width, top, left) of live content; use transform/clip techniques.
 - M3. Markdown parsing and syntax highlighting run off the main thread or incrementally; streaming must not produce main-thread frames over 50 ms.
 - M4. Long lists are virtualized with dynamic measurement; scroll anchoring lives in the virtualizer.
