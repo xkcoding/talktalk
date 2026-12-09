@@ -1,0 +1,26 @@
+schema: spec-driven
+
+context: |
+  talktalk is a personal desktop app (macOS first, IM later): a team of Bots discusses and does
+  the work; engineering work is dispatched to local coding agents (Codex, Claude Code, agy, omp)
+  and accepted through OpenSpec changes.
+  Direction: docs/product/vision.md. Process and gates: docs/process/stages.md.
+  Constraints and prohibitions: AGENTS.md, docs/security.md.
+  Write all artifacts in English. Never estimate effort in human-team time.
+
+rules:
+  proposal:
+    - Cite the docs/product/vision.md sections served (use-case IDs U1–U5, principles P1–P7)
+    - State the current process stage (docs/process/stages.md)
+    - "Include: problem and impact; current workflow with baseline or evidence; scope and explicit non-goals; guardrails and human review points; success criteria; security considerations; risks and dependencies"
+    - If the proposal conflicts with docs/product/vision.md, stop and propose a vision change first
+  specs:
+    - Every requirement has at least one testable WHEN/THEN scenario
+    - List critical errors that must never happen or must always be caught
+    - For any approval or automatic decision, state the authorization scope and where an uncertain decision goes
+  design:
+    - Record alternatives and trade-offs; cite first-hand sources (source paths or official docs)
+    - Record irreversible decisions (e.g. tech stack) as ADRs in docs/architecture/adr/
+  tasks:
+    - "Every task has an executable verification command, or is marked `manual:` with what a human must check"
+    - "The final task runs `openspec validate --all --strict` plus the delivery-gate command once the tech stack is decided"
