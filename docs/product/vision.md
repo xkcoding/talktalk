@@ -1,6 +1,6 @@
 # talktalk — Product Vision (North Star)
 
-- **Version:** 0.3
+- **Version:** 0.4
 - **Last updated:** 2026-12-09
 - **Owner / sole approver:** the user
 - **Status:** Active. Agents MUST read this before proposing any change. Agents MUST NOT edit this file; propose edits instead (see §10).
@@ -45,6 +45,7 @@ One user (the owner). An engineer who:
 | P6 | Lean core | Single user, local first, small surface. Reuse proven open-source components behind replaceable interfaces. |
 | P7 | Model-agnostic | No hard dependency on one model or provider; re-evaluate when switching. |
 | P8 | Quality by mechanism | Humans cannot review agent-written code at volume. Quality is enforced by CI, linters, type checks, tests, and by top-level abstractions: explicit state machines, narrow interfaces, and established design patterns. |
+| P9 | Experience above all | Complexity belongs to the system, not the user. Whatever the system can decide, it decides; the user is asked only for what only they can answer. The UI explains itself without verbose text. Motion and interaction meet Apple-level fluidity and polish. |
 
 ## 5. v1 scope (signed 2026-12-09)
 
@@ -118,3 +119,4 @@ Each item is a hypothesis with its source. See docs/research/README.md.
 | 0.1 | 2026-12-09 | Initial version after step 01 sign-off |
 | 0.2 | 2026-12-09 | Added D-009: tech-stack ADR precedes the first OpenSpec change (user decision) |
 | 0.3 | 2026-12-09 | Added P8 (quality by mechanism), D-010 (macOS arm64 only), D-011 (no language preference) — user decisions |
+| 0.4 | 2026-12-09 | Added P9 (experience above all: system absorbs complexity, self-explanatory UI, Apple-level motion) — user decision |
