@@ -1,6 +1,6 @@
 # talktalk — Product Vision (North Star)
 
-- **Version:** 0.1
+- **Version:** 0.2
 - **Last updated:** 2026-12-09
 - **Owner / sole approver:** the user
 - **Status:** Active. Agents MUST read this before proposing any change. Agents MUST NOT edit this file; propose edits instead (see §10).
@@ -77,6 +77,7 @@ One user (the owner). An engineer who:
 | D-006 | 2026-12-09 | Design inputs are first-hand sources. Outputs of feature tests (e.g. the Mowen Bot group test) are not design input. Existing `dispatch:*` skills are transitional, not a design basis | Avoid anchoring on unvetted material |
 | D-007 | 2026-12-09 | Progress is expressed as gates and evidence, never as human-team time estimates | Work is done by Claude and agent partners |
 | D-008 | 2026-12-09 | Repository documents are written in English | Readability for the user and agents |
+| D-009 | 2026-12-09 | The tech-stack and framework ADR (step 04) is decided before the first OpenSpec change; steps 02–04 run in parallel | Specs and tasks depend on the stack; avoid rewriting them |
 
 ## 8. Candidate directions (not decided — reviewed at steps 03–04)
 
@@ -112,3 +113,4 @@ Each item is a hypothesis with its source. See docs/research/README.md.
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-09 | Initial version after step 01 sign-off |
+| 0.2 | 2026-12-09 | Added D-009: tech-stack ADR precedes the first OpenSpec change (user decision) |

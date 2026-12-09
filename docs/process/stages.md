@@ -42,4 +42,5 @@ This governs **how the talktalk project is run**. It is not a mechanism inside t
 | Step | Status | Signed | Notes |
 |---|---|---|---|
 | 01 | Done | 2026-12-09 | v1 = U1–U5; Grok Build excluded |
-| 02 | In progress | | |
+| 02 | In progress | | Runs in parallel with 03–04 (D-009) |
+| 04 | In progress | | Tech-stack ADR first; no OpenSpec change before it is signed (D-009) |
