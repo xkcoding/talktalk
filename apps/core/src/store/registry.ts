@@ -135,6 +135,8 @@ export class Registry {
   }
 
   registerPrecondition(kind: string, check: PreconditionCheck): void {
+    if (kind.startsWith("store."))
+      throw new TypeError(`precondition kind "${kind}": the store.* namespace is reserved`);
     setOnce(this.#preconditions, kind, check, "precondition kind");
   }
 

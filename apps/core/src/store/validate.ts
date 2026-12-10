@@ -6,6 +6,7 @@
 import { stateSpec, statesOf, transition } from "@talktalk/protocol";
 
 import { failure, StoreError, type Failure } from "./errors.ts";
+import { isPrecondition } from "./record.ts";
 import type { JsonObject, ReadContext } from "./types.ts";
 import type { InternalWrites } from "./writes.ts";
 
@@ -116,7 +117,20 @@ function leasesAndTimers(ctx: ReadContext, writes: InternalWrites): Failure | un
 }
 
 /** Throws for programming errors; returns a receiptable failure for domain refusals. */
+function effectShapes(writes: InternalWrites): void {
+  writes.effects?.forEach((effect, i) => {
+    const list: unknown = effect.preconditions ?? [];
+    if (!Array.isArray(list)) throw new StoreError("handler_failed", `effects[${i}].preconditions is not a list`);
+    list.forEach((entry: unknown, j) => {
+      if (!isPrecondition(entry)) {
+        throw new StoreError("handler_failed", `effects[${i}].preconditions[${j}] is not {kind, ref, expected}`);
+      }
+    });
+  });
+}
+
 export function validateWrites(ctx: ReadContext, writes: InternalWrites): Failure | undefined {
   deciders(writes);
+  effectShapes(writes);
   return changes(ctx, writes) ?? leasesAndTimers(ctx, writes);
 }

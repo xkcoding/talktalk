@@ -8,6 +8,7 @@ import type { EffectId, Id, IdPrefix } from "@talktalk/protocol";
 
 import type { Clock } from "../kernel/ports.ts";
 import { isStoreError } from "./errors.ts";
+import { UNDECODABLE_PRECONDITION } from "./record.ts";
 import type { Registry } from "./registry.ts";
 import { createReadContext, listOutbox, readOutbox } from "./rows.ts";
 import type { OutboxRow } from "./types.ts";
@@ -154,7 +155,12 @@ export class Outbox {
       const check = this.#deps.registry.precondition(precondition.kind);
       const verdict = check === undefined ? undefined : check(ctx, precondition.ref, precondition.expected);
       if (verdict?.ok === true) continue;
-      const reason = verdict === undefined ? "precondition_unknown_kind" : "precondition_failed";
+      const reason =
+        precondition.kind === UNDECODABLE_PRECONDITION.kind
+          ? "precondition_undecodable"
+          : verdict === undefined
+            ? "precondition_unknown_kind"
+            : "precondition_failed";
       const detail = verdict === undefined ? "kind not registered" : verdict.detail;
       applyWrites(scope, {
         outbox: [

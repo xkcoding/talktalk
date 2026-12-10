@@ -1,6 +1,6 @@
 // Checked access to rows coming back from SQLite and to JSON columns: every value is narrowed by a
 // type guard instead of asserted, so a schema drift fails loudly at the read instead of later.
-import type { JsonObject, JsonValue } from "./types.ts";
+import type { JsonObject, JsonValue, Precondition } from "./types.ts";
 
 export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -16,6 +16,26 @@ export function isJsonValue(value: unknown): value is JsonValue {
 function isJsonObject(value: unknown): value is JsonObject {
   return isRecord(value) && isJsonValue(value);
 }
+
+export function isPrecondition(value: unknown): value is Precondition {
+  return (
+    isRecord(value) &&
+    typeof value["kind"] === "string" &&
+    typeof value["ref"] === "string" &&
+    Object.hasOwn(value, "expected") &&
+    isJsonValue(value["expected"])
+  );
+}
+
+/**
+ * Stands in for a stored precondition list that does not decode. Its kind is reserved (no module can
+ * register `store.*`), so the send gate supersedes the row: a damaged list fails closed.
+ */
+export const UNDECODABLE_PRECONDITION: Precondition = {
+  kind: "store.undecodable",
+  ref: "preconditions",
+  expected: null,
+};
 
 export function parseJson(text: string): JsonValue {
   const value: unknown = JSON.parse(text);

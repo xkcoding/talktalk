@@ -3,7 +3,7 @@
 import { isIdOf, type EffectId, type EntityId, type Id, type IdPrefix, type Timestamp } from "@talktalk/protocol";
 
 import { StoreError } from "./errors.ts";
-import { isJsonValue, isRecord, oneOf, parseJson, parseJsonObject, type Rec } from "./record.ts";
+import { isPrecondition, oneOf, parseJson, parseJsonObject, UNDECODABLE_PRECONDITION, type Rec } from "./record.ts";
 import type { Registry } from "./registry.ts";
 import type { Sql } from "./sql.ts";
 import {
@@ -13,7 +13,6 @@ import {
   type HandlerContext,
   type LeaseRow,
   type OutboxRow,
-  type Precondition,
   type ReadContext,
   type StateRow,
   type TimerRow,
@@ -50,15 +49,6 @@ export function readState(
   return rec === undefined ? undefined : decodeState(entity, rec);
 }
 
-function isPrecondition(value: unknown): value is Precondition {
-  return (
-    isRecord(value) &&
-    typeof value["kind"] === "string" &&
-    typeof value["ref"] === "string" &&
-    isJsonValue(value["expected"])
-  );
-}
-
 function effectId(value: string): EffectId {
   if (!isIdOf("effect", value)) throw new TypeError(`outbox id ${value} is not an effect id`);
   return value;
@@ -75,7 +65,8 @@ function decodeOutbox(rec: Rec): OutboxRow {
     payload: parseJson(rec.str("payload")),
     dedupeKey: rec.str("dedupe_key"),
     serialKey: rec.strOrNull("serial_key"),
-    preconditions: Array.isArray(preconditions) ? preconditions.filter(isPrecondition) : [],
+    preconditions:
+      Array.isArray(preconditions) && preconditions.every(isPrecondition) ? preconditions : [UNDECODABLE_PRECONDITION],
     subject: rec.strOrNull("subject"),
     status: oneOf(OUTBOX_STATUSES, rec.str("status"), "outbox.status"),
     phase: oneOf(["run", "probe"], rec.str("phase"), "outbox.phase"),
