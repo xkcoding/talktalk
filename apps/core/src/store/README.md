@@ -23,9 +23,11 @@ new OutboxWorker(store, { id: "worker-1" }).start();
 
 `startStore` = `Store.open` (writer lock, integrity check, durability pragmas read back,
 migrations) + `runRecovery` (boot id, expire claims and leases of the previous process, class
-rules for `in_flight` rows, re-arm timers, module recovery hooks). Open failures throw a
-`StoreError` (`store_locked`, `store_corrupt`, `store_misconfigured`, `migration_checksum_mismatch`,
-`schema_too_new`, `migration_failed`); the file is never repaired or deleted.
+rules for `in_flight` rows one row per transaction, re-arm timers, module recovery hooks). Open
+failures throw a `StoreError` (`store_locked`, `store_corrupt`, `store_misconfigured`,
+`migration_checksum_mismatch`, `schema_too_new`, `migration_failed`); integrity and the schema
+ledger are checked on a read-only connection before anything writes, so a refused file (and its
+`-wal`) is left byte-for-byte unchanged; the file is never repaired or deleted.
 
 ## Kernel ports (`kernel/ports.ts`, `kernel/fakes.ts`, `kernel/interleave.ts`)
 
@@ -101,8 +103,9 @@ const outcome = await store.commit({ commandId, name: "task.cancel", args: { tas
 - `effects`: `{type, payload (refs only), dedupeKey, serialKey?, preconditions?, subject?, id?}`.
 - `supersede`: marks `pending | claimed` rows of the key `superseded` before this decision's own
   effects are inserted; `in_flight` rows finish under their class rules.
-- `timers`: `arm {id, kind, subject, dueAt}` / `disarm {id}`. A timer fires once per id
-  (`timer.fired`, command id derived from the timer id), also after downtime.
+- `timers`: `arm {id, kind, subject, dueAt}` / `disarm {id}`. Each arm is a new generation; a
+  timer fires once per (id, generation), only when due (`timer.fired`, command id derived from both),
+  also after downtime or after the store left read-only mode.
 - `leases`: `acquire {name, holder, ttlMs}` (epoch + 1; `lease_held` while held) /
   `release {name, epoch}` (`stale_lease_epoch` for an old epoch). Recovery expires leases of a
   previous boot and raises their epoch; read with `ctx.lease(name)` to fence an operation.
@@ -132,6 +135,11 @@ registry.registerExecutor("git.push", async (effect) => ({ kind: "completed", va
 
 - The executor runs only after the row's `in_flight` mark committed. Results are commands keyed by
   `(outboxId, claimEpoch)`; a stale epoch is `stale_claim_epoch`, audited, kept as row evidence.
+- The worker never leaves a row in flight unattended: a result (or probe verdict) a persist filter
+  refuses is recorded with its kind only; one that cannot be applied (e.g. a module hook whose writes
+  are refused) makes the row `unknown` via `effect.unrecordable` (audited, no hooks); busy or
+  read-only results are retried after a backoff. A deadline applies even while the executor hangs.
+  Unexpected errors of background work are listed in `worker.failures`.
 - `ambiguous`, a deadline expiry and a crash with the row `in_flight` share one rule: `idempotent`
   re-runs (bounded by `retry.maxAttempts`, default 3), `probeable` runs its probe (`confirmed` →
   `done`, otherwise `unknown`), `once` becomes `unknown` and `onUnknown` runs in that transaction.
@@ -172,7 +180,8 @@ store.onHealth((health) => banner(health)); // "ok" | "read_only"
 A client applies the snapshot, then live changes with `seq` above it. After recovery `seq >= 1`
 (the boot audit row). A commit failure other than a refusal or `SQLITE_BUSY` returns
 `store_unavailable` and switches to `read_only` (no writes, no claims, reads continue); only
-`store.leaveReadOnly("owner")` (a probe write that must commit) or a restart leaves it.
+`store.leaveReadOnly("owner")` (a probe write that must commit; it re-arms timers and wakes the
+workers) or a restart leaves it.
 `SQLITE_BUSY` is retried with bounded backoff inside the store.
 
 ## Recovery hooks, timer handlers, persist filters
@@ -183,9 +192,12 @@ registry.registerTimerHandler("approval.expiry", (ctx, timer) => expireApproval(
 registry.registerPersistFilter((value) => secretMatcher.matches(value)); // C3
 ```
 
-Recovery hooks run after the store's own steps, ordered by `order` then name. A persist filter sees
+Recovery hooks run after the store's own steps, ordered by `order` then name. `onUnknown` hooks
+called by recovery see the writes of the rows before them and are validated and filtered like a
+command; a refused hook leaves its row `unknown` without the hook (audited). A persist filter sees
 every string the store writes; a match refuses the write with `secret_in_payload` naming the field
-path only, and an audit row records the refusal.
+path only. Audit rows the store writes itself (refusals, the send gate, recovery) store a filtered
+value as `[withheld]` with its field path.
 
 ## Tests
 
