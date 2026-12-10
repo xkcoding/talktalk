@@ -7,6 +7,7 @@
       "packages/*"
     ],
     "catalog": {
+      "@playwright/test": "1.65.2",
       "@tailwindcss/vite": "4.3.5",
       "@tauri-apps/cli": "2.13.0",
       "@types/bun": "1.4.5",
@@ -37,6 +38,7 @@
     "hooks:install": "lefthook install"
   },
   "devDependencies": {
+    "@playwright/test": "catalog:",
     "@swc/core": "1.16.30",
     "@types/bun": "catalog:",
     "dependency-cruiser": "18.9.0",

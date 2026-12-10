@@ -1,0 +1,5 @@
+# Running `bun test` from apps/shell must load the isolation preload and skip Playwright *.spec.ts.
+[test]
+preload = ["../../packages/testkit/src/preload.ts"]
+pathIgnorePatterns = ["**/*.spec.ts", "**/fixtures/**"]
+randomize = true

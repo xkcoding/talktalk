@@ -12,5 +12,5 @@ minimumReleaseAge = 259200
 # loopback-only network). design/ and spikes/ are not part of the workspace.
 root = "."
 preload = ["./packages/testkit/src/preload.ts"]
-pathIgnorePatterns = ["design/**", "spikes/**", "**/node_modules/**", "**/fixtures/**"]
+pathIgnorePatterns = ["design/**", "spikes/**", "**/*.spec.ts", "**/node_modules/**", "**/fixtures/**"]
 randomize = true
