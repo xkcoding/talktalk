@@ -37,9 +37,9 @@ plus the coordination file in 1.2.
 
 ## 6. Timers, leases, snapshots
 
-- [ ] 6.1 Implement durable timers (`timer.fired` keyed by timer id, re-arm at start, fire-once after downtime, disarm in transaction) (INV-STORE-011). Verify: `bun test apps/core/src/store/timers.test.ts`
-- [ ] 6.2 Implement named leases with epoch fencing and expiry of previous-boot leases. Verify: `bun test apps/core/src/store/leases.test.ts`
-- [ ] 6.3 Implement `snapshot(topics)` from one read transaction with `seq`, and the change stream tagged with audit sequence. Verify: `bun test apps/core/src/store/snapshot.test.ts` (snapshot between commits reports `seq = 40`; change 41 published after it; no miss, no duplicate)
+- [x] 6.1 Implement durable timers (`timer.fired` keyed by timer id, re-arm at start, fire-once after downtime, disarm in transaction) (INV-STORE-011). Verify: `bun test apps/core/src/store/timers.test.ts`
+- [x] 6.2 Implement named leases with epoch fencing and expiry of previous-boot leases. Verify: `bun test apps/core/src/store/leases.test.ts`
+- [x] 6.3 Implement `snapshot(topics)` from one read transaction with `seq`, and the change stream tagged with audit sequence. Verify: `bun test apps/core/src/store/snapshot.test.ts` (snapshot between commits reports `seq = 40`; change 41 published after it; no miss, no duplicate)
 
 ## 7. Recovery and crash matrix
 
