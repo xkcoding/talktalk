@@ -5,7 +5,7 @@
 import type { Cancel } from "@talktalk/protocol";
 
 import type { InternalHandler } from "./commit.ts";
-import type { FailureCode } from "./errors.ts";
+import { isStoreError, type FailureCode } from "./errors.ts";
 import { deadlineHandler, probeHandler, resultHandler, unrecordableHandler } from "./outbox-rules.ts";
 import type { EffectView, ExecutorResult, ProbeOutcome } from "./registry.ts";
 import type { Store } from "./store.ts";
@@ -44,6 +44,7 @@ export class OutboxWorker {
   readonly #active = new Set<Promise<void>>();
   readonly #busy = new Set<string>();
   readonly #retries = new Set<() => void>();
+  readonly #failures: unknown[] = [];
   #stopped = false;
   #wakePending = false;
   #nextWake: Cancel | undefined;
@@ -80,6 +81,11 @@ export class OutboxWorker {
     });
   }
 
+  /** Unexpected errors of background work (bugs); expected store refusals are handled where they occur. */
+  get failures(): readonly unknown[] {
+    return this.#failures;
+  }
+
   /** Resolves when no drain, execution, probe or result commit of this worker is pending. */
   async idle(): Promise<void> {
     while (this.#wakePending || this.#active.size > 0) {
@@ -93,7 +99,13 @@ export class OutboxWorker {
     const store = this.#store;
     if (this.#stopped || store.health === "read_only") return;
     if (store.outbox.hasExpiredClaims()) {
-      await store.outbox.expireLeases();
+      try {
+        await store.outbox.expireLeases();
+      } catch (error) {
+        // Busy or read-only: the next drain retries; the store's health already says why.
+        if (isStoreError(error, "store_busy") || isStoreError(error, "store_unavailable")) return;
+        throw error;
+      }
     }
     for (const row of store.outbox.claimable()) {
       if (this.#busy.has(row.id) || store.registry.executor(row.type) === undefined) continue;
@@ -119,9 +131,14 @@ export class OutboxWorker {
     return outcome;
   }
 
+  /** Count `work` for idle(); a rejection is recorded in `failures`, never left unhandled. */
   #track(work: Promise<void>): void {
-    this.#active.add(work);
-    void work.then(() => this.#active.delete(work));
+    const tracked: Promise<void> = work
+      .catch((error: unknown) => {
+        this.#failures.push(error);
+      })
+      .finally(() => this.#active.delete(tracked));
+    this.#active.add(tracked);
   }
 
   async #exclusive(id: string, fn: () => Promise<void>): Promise<void> {
