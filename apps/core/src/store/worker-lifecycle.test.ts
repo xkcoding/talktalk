@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 
 import { sqliteError } from "./testing/busy.ts";
-import { effect, enqueue, fakeStore, FX } from "./testing/fixture.ts";
+import { effect, enqueue, exec, fakeStore, fixtureRegistry, FX } from "./testing/fixture.ts";
 import { OutboxWorker } from "./worker.ts";
 
 test("a worker stopped before its queued wake runs claims and executes nothing", async () => {
@@ -15,6 +15,18 @@ test("a worker stopped before its queued wake runs claims and executes nothing",
   await worker.idle();
   expect(log).toEqual([]);
   expect(store.outbox.row(id)?.status).toBe("pending");
+});
+
+test("INV-OUTBOX-006: two workers probing one row concurrently count its probe error once", async () => {
+  const fixture = fixtureRegistry();
+  fixture.controls.probe = () => ({ kind: "probe_error", detail: "rate limited" });
+  const { store, path } = fakeStore(1, { fixture });
+  const id = await enqueue(store, effect(FX.probeable, "push"));
+  exec(path, "UPDATE outbox SET status = 'in_flight', phase = 'probe', claim_epoch = 1, attempts = 1 WHERE id = ?", id);
+  const workers = [new OutboxWorker(store, { id: "w1" }), new OutboxWorker(store, { id: "w2" })];
+  await Promise.all(workers.map(async (worker) => worker.drain()));
+  await Promise.all(workers.map(async (worker) => worker.idle()));
+  expect(store.outbox.row(id)).toMatchObject({ status: "in_flight", phase: "probe", probeErrors: 1 });
 });
 
 test("a drain whose lease expiry fails settles idle() and reports no stray failure", async () => {

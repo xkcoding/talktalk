@@ -235,7 +235,8 @@ export function probeHandler(
     const nextAt = ctx.nowMs + (probe.backoffMs ?? 0) * 2 ** (errors - 1);
     return {
       result: { status: "in_flight" },
-      outbox: [set(row, { status: "in_flight", probeErrors: errors, nextAt })],
+      // The epoch is the probe round's claim: a second verdict for the same round is stale.
+      outbox: [set(row, { status: "in_flight", probeErrors: errors, nextAt, raiseEpoch: true })],
     };
   };
 }
