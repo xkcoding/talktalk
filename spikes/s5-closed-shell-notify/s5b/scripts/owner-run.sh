@@ -54,7 +54,7 @@ if [ "$ST0" = notDetermined ]; then
   RP=$!; wait_for 300 bash -c "! kill -0 $RP 2>/dev/null"; kill "$RP" 2>/dev/null
   ST1="$("$N" status 2>/dev/null)"
 else say "(no prompt needed: state already $ST0 — this id was used before)"; ST1="$ST0"; fi
-if [ "$ST1" = authorized ] || [ -n "${S5B_REQUEST_ARGS:-}" ] && [ "$ST1" = provisional ]; then res PASS "STEP 1 permission granted to the nested notifier ($NID)"
+if [ "$ST1" = authorized ] || { [ -n "${S5B_REQUEST_ARGS:-}" ] && [ "$ST1" = provisional ]; }; then res PASS "STEP 1 permission granted to the nested notifier ($NID)"
 else res FAIL "STEP 1 permission is '$ST1', not authorized; click-tests skipped"; exit 1; fi
 ALERT="$("$N" status 2>&1 >/dev/null | grep -o '"alertStyle":[0-9]' | head -1)"; say "settings $ALERT (1 = banner, 2 = alert; 0 = none: set the style for S5b Notifier to Banners in System Settings > Notifications or no banner appears)"
 
