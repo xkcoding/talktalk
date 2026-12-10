@@ -96,3 +96,15 @@ ordinary wire, tool results, diffs, error text, stdout/stderr and exported artif
 C3 supplies ports and conformance tests; C7/C11/C14/C16 own actual integration.
 The dedicated confirmed owner-entry and one-use trusted host handoff are the only
 value-bearing local paths; neither is an ordinary sink.
+
+## Logical streams
+
+Use one `StreamRedactor` per logical stdout/stderr/message-delta stream, with the
+same active `Redactor` throughout its lifetime. Never create a new scanner per
+chunk or release exact registrations while buffered content remains. Safe prefixes
+advance before EOF; incomplete pattern candidates and exact-match lookbehind stay
+in memory. The bound is 1 MiB per stream, including unresolved content. Oversize,
+malformed UTF-8/string input and mode changes close the stream with a safe code.
+EOF masks ambiguous suffixes, including partial exact matches; cancellation drops
+them. Byte mode decodes UTF-8 incrementally; string deltas may split surrogate pairs.
+C7 must enforce its active-stream count limit as well as this per-stream bound.
