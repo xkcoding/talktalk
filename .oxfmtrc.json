@@ -17,6 +17,7 @@
     "bun.lock",
     "Cargo.lock",
     "apps/shell/src-tauri/gen/**",
-    "**/fixtures/**"
+    "**/fixtures/**",
+    ".agents/skills/**"
   ]
 }
