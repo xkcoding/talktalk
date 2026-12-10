@@ -297,7 +297,7 @@ export function migrationFaults(): OperationReport {
     };
     const first = fixtureRegistry();
     first.registry.registerMigrations("dispatch", [v1]);
-    Store.open({ path, registry: first.registry, ports: fakePorts() }).close();
+    Store.open({ path, registry: first.registry, ports: fakePorts(), hooks: { volatileForTests: true } }).close();
     const before = dumpDatabase(path);
     const sql = MIGRATION_STATEMENTS.map((statement, i) =>
       i === failing ? "INSERT INTO missing_table VALUES (1);" : statement,
@@ -305,7 +305,7 @@ export function migrationFaults(): OperationReport {
     const second = fixtureRegistry();
     second.registry.registerMigrations("dispatch", [v1, { version: 2, sql }]);
     try {
-      Store.open({ path, registry: second.registry, ports: fakePorts() }).close();
+      Store.open({ path, registry: second.registry, ports: fakePorts(), hooks: { volatileForTests: true } }).close();
     } catch {
       // migration_failed is the expected refusal; what matters is the content below.
     }

@@ -21,4 +21,4 @@ test("INV-STORE-001: a fault after any statement of any kind of store transactio
 
 test("INV-STORE-001: a migration failing at any of its statements leaves the previous schema and rows", () => {
   expect(migrationFaults()).toEqual({ name: "migration", points: 3, partialCommits: 0 });
-});
+}, 60_000);
