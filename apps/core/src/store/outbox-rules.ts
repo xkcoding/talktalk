@@ -40,23 +40,28 @@ function toUnknown(
   row: OutboxRow,
   reason: string,
   decider: string,
+  withHooks = true,
 ): InternalWrites {
   const own = {
     outbox: [set(row, { status: "unknown", raiseEpoch: true, reason, audit: audit(row, "unknown", decider, reason) })],
   };
-  const hook = registry.effect(row.type)?.onUnknown;
+  const hook = withHooks ? registry.effect(row.type)?.onUnknown : undefined;
   if (hook === undefined) return own;
   return mergeWrites(own, hook(ctx, { ...row, status: "unknown", claimEpoch: row.claimEpoch + 1, reason }));
 }
 
 export type UnclearCause = "ambiguous" | "deadline" | "crash";
 
-/** The class rule for an `in_flight` row whose outcome the store cannot know. */
+/**
+ * The class rule for an `in_flight` row whose outcome the store cannot know. `withHooks: false`
+ * leaves out the module's unknown hook (recovery's fallback when the hook's writes are refused).
+ */
 export function inFlightRule(
   registry: Registry,
   ctx: ReadContext,
   row: OutboxRow,
   cause: UnclearCause,
+  withHooks = true,
 ): InternalWrites {
   if (row.class === "probeable") {
     if (row.phase === "probe") return { outbox: [set(row, { status: "in_flight", nextAt: ctx.nowMs })] };
@@ -89,9 +94,16 @@ export function inFlightRule(
         ],
       };
     }
-    return toUnknown(registry, ctx, row, `${cause}_attempts_exhausted`, "code:store.outbox.rerun_idempotent");
+    return toUnknown(
+      registry,
+      ctx,
+      row,
+      `${cause}_attempts_exhausted`,
+      "code:store.outbox.rerun_idempotent",
+      withHooks,
+    );
   }
-  return toUnknown(registry, ctx, row, cause, "code:store.outbox.once_unknown");
+  return toUnknown(registry, ctx, row, cause, "code:store.outbox.once_unknown", withHooks);
 }
 
 export interface ResultArgs {

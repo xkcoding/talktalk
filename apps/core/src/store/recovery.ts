@@ -5,9 +5,14 @@
 // again reaches the same end state and executes nothing twice.
 import type { BootId } from "@talktalk/protocol";
 
+import { StoreError } from "./errors.ts";
 import { inFlightRule } from "./outbox-rules.ts";
-import { listOutbox } from "./rows.ts";
+import { findSecret } from "./persist-filter.ts";
+import type { Registry } from "./registry.ts";
+import { listOutbox, readOutbox } from "./rows.ts";
 import { Store, type StoreOptions } from "./store.ts";
+import type { OutboxRow, ReadContext } from "./types.ts";
+import { validateWrites } from "./validate.ts";
 import { mergeWrites, type InternalWrites } from "./writes.ts";
 
 export const RECOVERY_STEPS = [
@@ -26,6 +31,30 @@ export interface RecoveryOptions {
 }
 
 const ACTOR = "code:store.recovery";
+
+/** Why `writes` may not be applied (validation or a persist filter), or undefined if they may. */
+function refusal(registry: Registry, ctx: ReadContext, writes: InternalWrites): string | undefined {
+  try {
+    const failed = validateWrites(ctx, writes);
+    if (failed !== undefined) return failed.code;
+  } catch (error) {
+    return error instanceof StoreError ? error.code : "handler_failed";
+  }
+  return findSecret(registry.persistFilters(), writes, "") === undefined ? undefined : "secret_in_payload";
+}
+
+/**
+ * One row's class rule, checked like any command's writes. If its module hook's writes are refused,
+ * the row still takes its class rule without the hook, and the refusal is audited, so a faulty hook
+ * can never make recovery fail (and the core crash-loop at start).
+ */
+function checkedRule(registry: Registry, ctx: ReadContext, row: OutboxRow): InternalWrites {
+  const writes = inFlightRule(registry, ctx, row, "crash");
+  const refused = refusal(registry, ctx, writes);
+  if (refused === undefined) return writes;
+  const audit = { entity: "outbox", id: row.id, decider: `${ACTOR}.hook_refused`, refs: { type: row.type, refused } };
+  return mergeWrites(inFlightRule(registry, ctx, row, "crash", false), { audit: [audit] });
+}
 
 export async function runRecovery(store: Store, options: RecoveryOptions = {}): Promise<BootId> {
   const after = (step: RecoveryStep) => options.afterStep?.(step);
@@ -91,13 +120,13 @@ export async function runRecovery(store: Store, options: RecoveryOptions = {}): 
   });
   after("expire_leases");
 
-  await store.transact("recovery.in_flight", ACTOR, (scope, ctx) => {
-    const rows = listOutbox(scope.sql, "status = 'in_flight'");
-    return {
-      value: undefined,
-      writes: mergeWrites(...rows.map((row) => inFlightRule(store.registry, ctx, row, "crash"))),
-    };
-  });
+  for (const { id } of store.outbox.inFlight()) {
+    await store.transact("recovery.in_flight", ACTOR, (scope, ctx) => {
+      const row = readOutbox(scope.sql, id);
+      if (row?.status !== "in_flight") return { value: undefined };
+      return { value: undefined, writes: checkedRule(store.registry, ctx, row) };
+    });
+  }
   after("in_flight");
 
   store.rearmTimers();

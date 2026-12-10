@@ -61,6 +61,11 @@ export class Outbox {
     return listOutbox(this.#deps.writer.sql, "1 = 1");
   }
 
+  /** Rows marked `in_flight` (recovery applies their class rules one at a time). */
+  inFlight(): OutboxRow[] {
+    return listOutbox(this.#deps.writer.sql, "status = 'in_flight'");
+  }
+
   /** Pending rows a worker may claim now, in creation order (serial keys respected). */
   claimable(): OutboxRow[] {
     return listOutbox(
