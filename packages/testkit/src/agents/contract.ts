@@ -1,8 +1,6 @@
-// Agent adapter contract (change agent-adapter-contract, capability agent-adapters; overview §2.5):
-// drivers per dialect, owner-configured instances, sessions bound to one lane attempt. Sessions
-// report observations; they never authorize, never mark a task done, never resend an unknown effect.
-// Vocabulary comes from @talktalk/protocol (by path: the workspace dependency is not declared yet).
-// packages/testkit/src/agents/contract.ts is a byte-identical copy (packages may not import apps).
+// Agent adapter contract (agent-adapter-contract; overview §2.5): sessions report observations, never
+// authorize, never mark a task done, never resend an unknown effect. Protocol imported by path (no
+// workspace dependency yet); packages/testkit/src/agents/contract.ts is a byte-identical copy.
 import {
   ACTION_KINDS,
   encodeRequestKey,
@@ -227,17 +225,15 @@ export type EventType = (typeof EVENT_TYPES)[number];
 
 export type EffectOp = "send" | "respond" | "interrupt" | "resume";
 
+export type InFlightEffect = Readonly<{ outboxId: EffectId; op: EffectOp; outcome: "written" | "unknown" }>;
+
 export interface LifecycleSnapshot {
   readonly state: "starting" | "idle" | "turn_requested" | "turn_active" | "closed";
   readonly activeTurnId?: string;
   readonly openItems: readonly string[];
   readonly openRequests: readonly RequestKey[];
   /** Effects written (or with an unknown write outcome) and not yet observed; never resent. */
-  readonly inFlight: readonly {
-    readonly outboxId: EffectId;
-    readonly op: EffectOp;
-    readonly outcome: "written" | "unknown";
-  }[];
+  readonly inFlight: readonly InFlightEffect[];
 }
 
 export type ItemStatus = "completed" | "failed" | "declined" | "interrupted" | "unknown";
@@ -304,24 +300,18 @@ export type AgentEvent = {
 }[EventType];
 export type EventOf<T extends EventType> = Extract<AgentEvent, { readonly type: T }>;
 
-export interface TurnInput {
-  readonly text: string;
-}
+export type TurnInput = { readonly text: string };
 
 export type RequestAnswer =
   | { readonly requestKey: RequestKey; readonly kind: "decision"; readonly decision: AgentDecision }
-  | {
-      readonly requestKey: RequestKey;
-      readonly kind: "answers";
-      readonly answers: Readonly<Record<string, readonly string[]>>;
-    };
+  | Readonly<{ requestKey: RequestKey; kind: "answers"; answers: Readonly<Record<string, readonly string[]>> }>;
 
 /** Resume needs an explicit caller instruction and a new connection epoch. */
-export interface ResumeInstruction {
-  readonly threadId: string;
-  readonly by: "owner" | "recovery_policy";
-  readonly previousConnEpoch: number;
-}
+export type ResumeInstruction = Readonly<{
+  threadId: string;
+  by: "owner" | "recovery_policy";
+  previousConnEpoch: number;
+}>;
 
 /**
  * One session per lane attempt. `send` starts a new turn (no steering of an active turn);
