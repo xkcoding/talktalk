@@ -74,6 +74,7 @@ describe("executor deadlines", () => {
     await drive(ports.time, (async () => store.outbox.row(id)?.status)());
     expect(store.outbox.row(id)?.status).toBe("unknown");
     finish.resolve();
+    await drive(ports.time, Promise.resolve()); // one macrotask turn: the late result reaches the worker
     await worker.idle();
     const row = store.outbox.row(id);
     expect(row).toMatchObject({ status: "unknown", reason: "deadline", claimEpoch: 2 });

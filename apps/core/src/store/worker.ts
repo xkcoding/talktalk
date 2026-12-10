@@ -151,31 +151,37 @@ export class OutboxWorker {
     if (!gate.ok) return;
     const executor = registry.executor(row.type);
     const deadlineMs = registry.effect(row.type)?.deadlineMs ?? DEFAULT_LEASE_MS;
-    let finished = false;
-    const cancel = ports.scheduler.after(deadlineMs, () => {
-      if (finished) return;
-      const args = { outboxId: row.id, claimEpoch: epoch };
-      this.#track(
-        this.#settle(row.id, epoch, () => ({
-          name: "effect.deadline",
-          args,
-          handler: deadlineHandler(registry, row.id, epoch),
-        })),
-      );
-    });
-    let result: ExecutorResult;
-    try {
-      result =
-        executor === undefined ? { kind: "failed", error: "no executor registered" } : await executor(view(gate.row));
-    } catch (error) {
-      result = { kind: "ambiguous", detail: text(error) };
-    }
-    finished = true;
+    const running: Promise<ExecutorResult> =
+      executor === undefined
+        ? Promise.resolve({ kind: "failed", error: "no executor registered" })
+        : Promise.resolve()
+            .then(async () => executor(view(gate.row)))
+            .catch((error: unknown) => ({ kind: "ambiguous", detail: text(error) }));
+    const expired = Promise.withResolvers<"deadline">();
+    const cancel = ports.scheduler.after(deadlineMs, () => expired.resolve("deadline"));
+    const first = await Promise.race([running, expired.promise]);
     cancel();
-    await this.#settle(row.id, epoch, (withheld) => {
+    const submitResult = (result: ExecutorResult) => (withheld: boolean) => {
       const recorded: ExecutorResult = withheld ? { kind: result.kind } : result;
       const args = { outboxId: row.id, claimEpoch: epoch, result: recorded };
       return { name: `effect.${result.kind}`, args, handler: resultHandler(registry, args) };
+    };
+    if (first !== "deadline") {
+      await this.#settle(row.id, epoch, submitResult(first));
+      return;
+    }
+    // The deadline raises the epoch and applies the class rule now; this run is fenced. A result
+    // that arrives later is submitted under the old epoch and kept as evidence on the row.
+    const args = { outboxId: row.id, claimEpoch: epoch };
+    await this.#settle(row.id, epoch, () => ({
+      name: "effect.deadline",
+      args,
+      handler: deadlineHandler(registry, row.id, epoch),
+    }));
+    void running.then((late) => {
+      const build = submitResult(late)(false);
+      this.#track(this.#submit(build.name, build.args, build.handler).then(() => undefined));
+      return late;
     });
   }
 
