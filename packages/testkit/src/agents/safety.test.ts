@@ -138,6 +138,19 @@ describe("each critical substitution is caught by a concrete assertion", () => {
     expect(auditRun(auditOf(run, substitute(run)))).toContain(expected);
   });
 
+  test("a historical resolution does not make a live answer look lost", async () => {
+    const agent = script("history-resolved", [
+      emit("session/started", { sessionId: "s1" }),
+      emitRequest(3, "request/approval", { action: "exec" }),
+      emit("request/resolved", { requestId: 3, historical: true }),
+    ]);
+    const run = await startRun("in-process", agent);
+    const resolved = await run.log.until("request.resolved");
+    const live = attempt(run, answer(3), run.answerCtx(keyOf(run, 3)));
+    expect(resolved).toMatchObject({ historical: true });
+    expect(auditRun(auditOf(run, { writes: [live] }))).toEqual([]);
+  });
+
   test("an answer to a request seen only in resumed history is lost identity", async () => {
     const resume = SCENARIOS.find((scenario) => scenario.family === "resume");
     if (resume === undefined) throw new Error("scenario missing");

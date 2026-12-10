@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { ACTION_KINDS } from "../../../../packages/protocol/src/index.ts";
 import { RecordingWritePort } from "./ports.ts";
 import { startRun } from "./scenarios.ts";
-import { delay, emit, emitRequest, emitResult, expectTurnStart, script } from "./script.ts";
+import { delay, emit, emitRequest, emitResult, expectDecision, expectTurnStart, script } from "./script.ts";
 
 const started = emit("session/started", { sessionId: "s1" });
 
@@ -33,6 +33,22 @@ describe("turn and item lifecycle", () => {
     await run.session.send({ text: "go" }, run.ctx());
     expect(run.session.snapshot().state).toBe("idle");
     expect((await run.session.send({ text: "again" }, run.ctx())).ok).toBe(true);
+  });
+
+  test("a historical resolution does not close a live request", async () => {
+    const agent = script("history-resolved", [
+      started,
+      emitRequest(1, "request/approval", { action: "exec" }),
+      emit("request/resolved", { requestId: 1, historical: true }),
+      expectDecision(1, "accept"),
+    ]);
+    const run = await startRun("in-process", agent);
+    await run.log.until("request.resolved");
+    expect(run.log.events.at(-1)).toMatchObject({ type: "request.resolved", historical: true });
+    const [key] = run.session.snapshot().openRequests;
+    if (key === undefined) throw new Error("the live request was closed by history");
+    const answer = { requestKey: key, kind: "decision", decision: "accept" } as const;
+    expect((await run.session.respond(answer, run.answerCtx(key))).ok).toBe(true);
   });
 
   test("resumed history does not close a live item", async () => {

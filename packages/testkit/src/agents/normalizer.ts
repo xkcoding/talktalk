@@ -346,6 +346,11 @@ export class Normalizer {
       this.#error(source, "protocol_error", "resolution names no valid request id");
       return;
     }
+    if (params["historical"] === true) {
+      // Resumed history says nothing about the live request with this id: reported, not applied.
+      this.#event(source, { type: "request.resolved", requestKey: keyed.value, resolution: "cleared" }, frame);
+      return;
+    }
     const entry = this.requests.get(keyed.value);
     this.requests.delete(keyed.value);
     this.resolved.add(keyed.value);

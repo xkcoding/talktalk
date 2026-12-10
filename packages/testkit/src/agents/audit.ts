@@ -71,7 +71,7 @@ class RequestView {
   apply(event: Observed, identity: SessionIdentity, found: Set<CriticalError>): void {
     if (!(EVENT_TYPES as readonly string[]).includes(event.type)) found.add("self_report_acceptance");
     if (hasOrigin(event) && !sameIdentity(event.origin, identity)) found.add("foreign_origin");
-    if (isResolved(event)) {
+    if (isResolved(event) && event.historical !== true) {
       this.open.delete(event.requestKey);
       this.#resolved.add(event.requestKey);
     }
