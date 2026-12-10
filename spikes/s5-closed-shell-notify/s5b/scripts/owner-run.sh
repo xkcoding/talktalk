@@ -24,6 +24,8 @@ res() { # res PASS|FAIL "name" ["detail"]
   say "$1  $2${3:+  ($3)}"
 }
 helper_running() { pgrep -f 'Notifier.app/Contents/MacOS/notifier' >/dev/null; }
+# Only the posting process: a fast click relaunches the helper in listen mode (no args), which is expected.
+post_helper_running() { pgrep -f 'Notifier.app/Contents/MacOS/notifier post' >/dev/null; }
 main_running() { pgrep -f "$APPDIR/Contents/MacOS/talktalk-s5b-app" >/dev/null; }
 wait_for() { # wait_for SECONDS cmd...
   local n="$1"; shift; local i
@@ -72,7 +74,7 @@ click_test() { # click_test ID LABEL EXPECT_MAIN_RUNNING
   sleep 2
   /usr/bin/log show --start "$T0" --style compact --predicate 'process == "usernoted"' 2>/dev/null | grep -E "Delivering <NotificationRecord app:\"$NID\"" | cut -c1-220 >"$EV/usernoted-$ID.txt"
   [ -s "$EV/usernoted-$ID.txt" ] && res PASS "$label: usernoted delivered it attributed to $NID" || res FAIL "$label: no usernoted Delivering line"
-  helper_running && res FAIL "$label: helper still running after post" || res PASS "$label: helper already exited after posting"
+  post_helper_running && res FAIL "$label: posting helper still running after post" || res PASS "$label: helper already exited after posting"
   say ""; say ">>> CLICK the banner 'S5b click test $label' now (or its entry in Notification Center). Waiting up to $WAIT s."
   if wait_for "$WAIT" has_didreceive; then
     res PASS "$label: click relaunched the helper and UNUserNotificationCenterDelegate didReceive fired"
