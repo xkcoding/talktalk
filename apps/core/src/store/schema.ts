@@ -104,6 +104,12 @@ CREATE TABLE leases (
 ) STRICT;
 `,
   },
+  {
+    // Each arm of a timer id is a new generation; `timer.fired` is keyed by (id, generation), so a
+    // firing that lost a race with a disarm never suppresses a later re-arm of the same id.
+    version: 2,
+    sql: "ALTER TABLE timers ADD COLUMN generation INTEGER NOT NULL DEFAULT 0;",
+  },
 ];
 
 const TABLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;

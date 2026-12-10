@@ -205,9 +205,9 @@ function applyTimersAndLeases(scope: WriteScope, writes: InternalWrites): void {
     if (op.op === "arm") {
       scope.sql.write(
         "timer.arm",
-        `INSERT INTO timers (id, kind, subject, due_at, armed, fired, updated_at) VALUES (?, ?, ?, ?, 1, 0, ?)
+        `INSERT INTO timers (id, kind, subject, due_at, armed, fired, generation, updated_at) VALUES (?, ?, ?, ?, 1, 0, 1, ?)
          ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, subject = excluded.subject, due_at = excluded.due_at,
-           armed = 1, updated_at = excluded.updated_at`,
+           armed = 1, generation = generation + 1, updated_at = excluded.updated_at`,
         op.id,
         op.kind,
         op.subject,

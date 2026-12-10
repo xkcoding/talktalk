@@ -45,6 +45,9 @@ export interface StoreOptions {
 
 type Listener = (event: ChangeEvent) => void;
 
+/** Delay before a timer firing refused by a busy writer is tried again. */
+const TIMER_RETRY_MS = 1_000;
+
 export class Store {
   readonly path: string;
   readonly registry: Registry;
@@ -226,6 +229,9 @@ export class Store {
     } catch (error) {
       throw new StoreError("store_unavailable", "probe write failed; still read-only", {}, { cause: error });
     }
+    // Writes work again: timers that came due meanwhile fire, workers resume claiming.
+    this.rearmTimers();
+    for (const listener of this.#committed) listener();
     return this.#writer.health;
   }
 
@@ -321,14 +327,27 @@ export class Store {
     if (this.#closed) return;
     const timer = readTimer(this.#writer.sql, timerId);
     if (timer === undefined || !timer.armed || timer.fired) return;
+    if (timer.dueAt > this.ports.clock.wallMs()) {
+      this.#schedule(timerId, timer.dueAt);
+      return;
+    }
+    const { generation } = timer;
     const command = {
-      commandId: timerCommandId(timerId),
+      commandId: timerCommandId(timerId, generation),
       name: "timer.fired",
-      args: { timerId },
+      args: { timerId, generation },
       actor: "code:store.timers",
     };
-    const outcome = await this.commitInternal(command, timerFiredHandler(this.registry, timerId));
-    if (!outcome.ok && outcome.error.code === "store_unavailable") return;
-    if (!outcome.ok) throw new Error(`timer ${timerId}: ${toWireError(outcome.error).message}`);
+    const outcome = await this.commitInternal(command, timerFiredHandler(this.registry, timerId, generation));
+    if (outcome.ok) return;
+    // Read-only: leaveReadOnly() re-arms. Busy, or re-armed later while this firing waited: try again.
+    if (outcome.error.code === "store_unavailable") return;
+    if (outcome.error.code === "store_busy" || outcome.error.code === "conflict") {
+      const current = readTimer(this.#writer.sql, timerId);
+      if (current?.armed === true && !current.fired)
+        this.#schedule(timerId, Math.max(current.dueAt, this.ports.clock.wallMs() + TIMER_RETRY_MS));
+      return;
+    }
+    throw new Error(`timer ${timerId}: ${toWireError(outcome.error).message}`);
   }
 }

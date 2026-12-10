@@ -84,7 +84,7 @@ const same = (a: Row, b: Row): boolean => Bun.deepEquals(a, b, true);
 export function runSchemaFixture(
   fixtureFile: string,
   registry: Registry,
-  transforms: RowTransforms = {},
+  transforms: RowTransforms = MIGRATED_FORMS[path.basename(fixtureFile)] ?? {},
 ): FixtureResult {
   const file = tempDb();
   const loader = new Database(file, { create: true, strict: true });
@@ -107,6 +107,14 @@ export function runSchemaFixture(
   }
   return { fixture: path.basename(fixtureFile), file, rows, preserved, missing };
 }
+
+/**
+ * The migrated form of each released fixture's rows, per table, when a later migration changed it.
+ * store v2 added `timers.generation` (default 0).
+ */
+const MIGRATED_FORMS: Readonly<Record<string, RowTransforms>> = {
+  "store-v1.sql": { timers: (row) => ({ ...row, generation: 0 }) },
+};
 
 export function schemaFixtures(dir = FIXTURES_DIR): string[] {
   return readdirSync(dir)

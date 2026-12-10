@@ -99,6 +99,7 @@ function decodeTimer(rec: Rec): TimerRow {
     dueAt: rec.num("due_at"),
     armed: rec.num("armed") === 1,
     fired: rec.num("fired") === 1,
+    generation: rec.num("generation"),
   };
 }
 

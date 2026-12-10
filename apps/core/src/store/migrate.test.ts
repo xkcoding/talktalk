@@ -111,17 +111,17 @@ describe("released-schema fixtures", () => {
   });
 
   test("a row the migration lost is reported by the fixture runner", () => {
-    const [fixture = ""] = schemaFixtures();
+    const fixture = schemaFixtures().at(-1) ?? "";
     const result = runSchemaFixture(fixture, fixtureRegistry().registry, {
       fixture_tasks: (row) => ({ ...row, state: "renamed" }),
     });
     expect(result.missing).toEqual(["fixture_tasks#0", "fixture_tasks#1"]);
   });
 
-  test("a fixture at the current schema dumps back to the same text after opening", () => {
-    for (const fixture of schemaFixtures()) {
-      const { file } = runSchemaFixture(fixture, fixtureRegistry().registry);
-      expect(dumpDatabase(file)).toBe(readFileSync(fixture, "utf8"));
-    }
+  test("the fixture at the current schema dumps back to the same text after opening", () => {
+    const fixture = schemaFixtures().at(-1) ?? "";
+    expect(fixture.endsWith("store-v2.sql")).toBe(true);
+    const { file } = runSchemaFixture(fixture, fixtureRegistry().registry);
+    expect(dumpDatabase(file)).toBe(readFileSync(fixture, "utf8"));
   });
 });

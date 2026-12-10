@@ -72,6 +72,8 @@ export interface TimerRow {
   readonly dueAt: number;
   readonly armed: boolean;
   readonly fired: boolean;
+  /** Incremented by every arm. */
+  readonly generation: number;
 }
 
 export interface LeaseRow {

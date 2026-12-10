@@ -25,7 +25,7 @@ describe("durable timers (INV-STORE-011)", () => {
     ports.time.advance(60_000);
     await store.settled();
     expect(fired(path)).toBe(1);
-    expect(count(path, "receipts", "command_id = ? AND name = 'timer.fired'", timerCommandId("timer_a"))).toBe(1);
+    expect(count(path, "receipts", "command_id = ? AND name = 'timer.fired'", timerCommandId("timer_a", 1))).toBe(1);
   });
 
   test("INV-STORE-011: a timer due during downtime fires once at start, and not again on the next start", async () => {
