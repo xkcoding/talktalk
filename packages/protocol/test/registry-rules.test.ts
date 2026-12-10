@@ -5,7 +5,16 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { checkRegistry, readChanges, requiredSlice, type Changes } from "./support/registry.ts";
+import { checkInvariantRegistry, collectInvariantRefs } from "@talktalk/testkit";
+
+import { checkRegistry as check, readChanges, requiredSlice, type Changes } from "./support/registry.ts";
+
+const checkRegistry = (
+  entries: readonly unknown[],
+  files: ReadonlyMap<string, string>,
+  changes: Changes,
+  slice?: number,
+) => check(entries, files, { checkInvariantRegistry, collectInvariantRefs }, changes, slice);
 
 const inv = (area: string, n: number) => ["INV", area, String(n).padStart(3, "0")].join("-");
 const OUTBOX_3 = inv("OUTBOX", 3);

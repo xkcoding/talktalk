@@ -59,7 +59,7 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 
 ## 10. Package entry and documentation
 
-- [ ] 10.1 Re-export every public symbol from `src/index.ts`; verify `bun scripts/ratchet/run.ts --metric knip` passes at baseline 0, `bun run deps:check` passes, and `bun scripts/ratchet/run.ts --metric lines` passes (no file over 400 lines)
+- [x] 10.1 Re-export every public symbol from `src/index.ts`; verify `bun scripts/ratchet/run.ts --metric knip` passes at baseline 0, `bun run deps:check` passes, and `bun scripts/ratchet/run.ts --metric lines` passes (no file over 400 lines)
 - [ ] 10.2 Rewrite `packages/protocol/README.md`: state table and parity rule, channels and framing, client library usage, secret-field rule, registry entry format, pending rule and strict mode, change-control rule; manual: the lead checks every rule in the spec is described and every example command in the README runs as written
 
 ## 11. Integration

@@ -5,7 +5,7 @@
 import { expect, test } from "bun:test";
 import path from "node:path";
 
-import { repoFiles } from "@talktalk/testkit";
+import { checkInvariantRegistry, collectInvariantRefs, repoFiles } from "@talktalk/testkit";
 
 import registry from "../invariants.json" with { type: "json" };
 import { checkRegistry, readChanges, requiredSlice } from "./support/registry.ts";
@@ -21,6 +21,7 @@ test("invariant registry and tests agree", async () => {
   const report = checkRegistry(
     registry.invariants,
     files,
+    { checkInvariantRegistry, collectInvariantRefs },
     readChanges(ROOT),
     requiredSlice(process.env["TT_INVARIANTS_REQUIRE_SLICE"]),
   );

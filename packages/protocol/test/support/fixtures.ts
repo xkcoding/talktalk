@@ -2,11 +2,11 @@
 // walker that derives one invalid fixture per required field.
 import { decodeNode, isPlainObject, type Node } from "../../src/index.ts";
 
-export const BODY = "01JF3Q5Z8X9T2W4V6R7S8M0N1P";
+const BODY = "01JF3Q5Z8X9T2W4V6R7S8M0N1P";
 export const id = <P extends string>(prefix: P) => `${prefix}_${BODY}` as const;
 export const AT = "2026-12-10T09:04:00.000Z";
 export const SHA = "a".repeat(40);
-export const DIGEST = `sha256:${"b".repeat(64)}`;
+const DIGEST = `sha256:${"b".repeat(64)}`;
 export const REQUEST_KEY = `${id("lane")}/1/n41`;
 
 const base = (entity: string, rowId: string) => ({ entity, id: rowId, version: 3, asOf: AT });

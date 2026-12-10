@@ -4,9 +4,16 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 
-import { checkInvariantRegistry, collectInvariantRefs } from "@talktalk/testkit";
+/** testkit's checks, passed in by the test files (only *.test.ts may import @talktalk/testkit). */
+export interface Testkit {
+  readonly checkInvariantRegistry: (
+    invariants: readonly { readonly id: string; readonly statement: string }[],
+    refs: ReadonlyMap<string, ReadonlySet<string>>,
+  ) => readonly { readonly kind: string; readonly id: string; readonly file?: string }[];
+  readonly collectInvariantRefs: (files: ReadonlyMap<string, string>) => ReadonlyMap<string, ReadonlySet<string>>;
+}
 
-export const LAYERS = ["unit", "property", "integration", "contract", "e2e"] as const;
+const LAYERS = ["unit", "property", "integration", "contract", "e2e"] as const;
 const CHANGE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ARCHIVED = /^\d{4}-\d{2}-\d{2}-(.+)$/;
 
@@ -56,23 +63,24 @@ export interface RegistryReport {
 export function checkRegistry(
   entries: readonly unknown[],
   files: ReadonlyMap<string, string>,
+  testkit: Testkit,
   changes: Changes,
   requireSlice?: number,
 ): RegistryReport {
-  const refs = collectInvariantRefs(files);
+  const refs = testkit.collectInvariantRefs(files);
   const problems: string[] = malformedRefs(files);
   const pending: string[] = [];
   const valid = entries.filter(isJson);
   for (const [index, entry] of entries.entries()) if (!isJson(entry)) problems.push(`invalid-field: [${index}]`);
   const withIds = valid.map((entry) => ({ entry, id: typeof entry["id"] === "string" ? entry["id"] : "" }));
-  for (const problem of checkInvariantRegistry(
+  for (const problem of testkit.checkInvariantRegistry(
     withIds.map(({ entry, id }) => ({ id, statement: String(entry["statement"]) })),
     refs,
   )) {
     if (problem.kind === "untested") continue; // decided below, by owner status
     problems.push(
       problem.kind === "unregistered"
-        ? `unregistered: ${problem.id} (${problem.file})`
+        ? `unregistered: ${problem.id} (${problem.file ?? ""})`
         : `${problem.kind}: ${problem.id}`,
     );
   }
@@ -92,7 +100,7 @@ export function checkRegistry(
 }
 
 /** Ids with a multi-segment area (`INV-AGENT-CONTRACT-001`) named by a test: `malformed-id`. */
-export function malformedRefs(files: ReadonlyMap<string, string>): string[] {
+function malformedRefs(files: ReadonlyMap<string, string>): string[] {
   const found = new Set<string>();
   for (const source of files.values()) {
     for (const match of source.matchAll(/\bINV-[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)+-\d{3}\b/g)) found.add(match[0]);
