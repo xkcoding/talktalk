@@ -24,3 +24,29 @@ export function findSecret(filters: readonly PersistFilter[], value: unknown, pa
   }
   return undefined;
 }
+
+export const WITHHELD = "[withheld]";
+
+/**
+ * Replace every string under `value` that a filter flags with `[withheld]`, collecting the paths.
+ * For store-written audit rows (refusals, the send gate, recovery), which must record that something
+ * happened without ever persisting the matched value.
+ */
+export function withhold(filters: readonly PersistFilter[], value: unknown, path: string, withheld: string[]): unknown {
+  if (filters.length === 0) return value;
+  if (typeof value === "string") {
+    if (!filters.some((matches) => matches(value))) return value;
+    withheld.push(path);
+    return WITHHELD;
+  }
+  if (Array.isArray(value)) return value.map((item, index) => withhold(filters, item, `${path}[${index}]`, withheld));
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => {
+        const safeKey = filters.some((matches) => matches(key)) ? (withheld.push(`${path}.<key>`), WITHHELD) : key;
+        return [safeKey, withhold(filters, item, path === "" ? key : `${path}.${key}`, withheld)];
+      }),
+    );
+  }
+  return value;
+}
