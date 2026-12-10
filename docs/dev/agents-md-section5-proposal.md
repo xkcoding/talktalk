@@ -1,6 +1,6 @@
 # Proposed rule change: AGENTS.md §5 "Verify"
 
-- **Status:** proposed, waiting for the owner's decision (AGENTS.md §7; agents may not edit AGENTS.md, N4)
+- **Status:** approved by the owner 2026-12-10 and applied to AGENTS.md
 - **Why:** ADR 0003 §2.9 asks for this text once the gate commands exist. They now exist:
   `scripts/gate` (`bun run check:fast`) and `scripts/check` (`bun run check`), see `docs/dev/README.md`.
 

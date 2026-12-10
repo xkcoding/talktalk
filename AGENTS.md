@@ -14,6 +14,7 @@ The key words MUST, MUST NOT, SHOULD, and MAY are used as in RFC 2119.
 | write an OpenSpec artifact | `openspec/config.yaml` |
 | rely on prior research | `docs/research/README.md` |
 | choose libraries, write UI motion, or touch the core runtime | `docs/architecture/adr/0001-tech-stack.md` |
+| change tooling, tests, hooks, or CI | `docs/dev/README.md`, `docs/architecture/adr/0003-dev-conventions-and-ci.md` |
 
 ## 2. Current stage: 02–04 in parallel — discovery, architecture, tech-stack ADR
 
@@ -40,8 +41,12 @@ The key words MUST, MUST NOT, SHOULD, and MAY are used as in RFC 2119.
 
 ## 5. Verify
 
-- Now (no product code yet): `openspec validate --all --strict`
-- After the tech-stack ADR (step 04): add iterate / delivery-gate / CI commands here.
+- R9. Before reporting done: run `bun run check:fast` and paste its summary table. A red gate is not
+  done (R6). Never bypass git hooks (`--no-verify`, `LEFTHOOK=0`).
+- R10. CI runs `bun run check` (everything: lint, types, tests, knip, typos, gitleaks, boundaries,
+  ratchets, `openspec validate --all --strict`, Rust gates, design gates). Run it before a merge.
+- R11. A fix ships with a test that fails without it; quote the failure in the PR.
+- Setup, test rules, project lint rules and ratchets: `docs/dev/README.md`.
 
 ## 6. Commits and PRs
 
