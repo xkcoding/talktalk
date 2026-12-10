@@ -78,6 +78,22 @@ export class Outbox {
     );
   }
 
+  /** Whether some claim's lease has run out. */
+  hasExpiredClaims(): boolean {
+    const now = this.#deps.clock.wallMs();
+    return this.#deps.writer.sql.get("SELECT 1 AS hit FROM outbox WHERE status = 'claimed' AND lease_until < ? LIMIT 1", now) !== undefined;
+  }
+
+  /** Earliest future time a pending retry or a probe becomes due, if any. */
+  nextDueAt(): number | undefined {
+    const now = this.#deps.clock.wallMs();
+    const rec = this.#deps.writer.sql.get(
+      "SELECT MIN(next_at) AS due FROM outbox WHERE (status = 'pending' OR (status = 'in_flight' AND phase = 'probe')) AND next_at > ?",
+      now,
+    );
+    return rec?.numOrNull("due") ?? undefined;
+  }
+
   /** Claim `id`; the new epoch, or undefined if another claim won, the row is not claimable, or the store is read-only. */
   async claim(id: EffectId, worker: string, leaseMs: number): Promise<number | undefined> {
     const now = this.#deps.clock.wallMs();

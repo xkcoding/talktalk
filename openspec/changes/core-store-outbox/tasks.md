@@ -43,9 +43,9 @@ plus the coordination file in 1.2.
 
 ## 7. Recovery and crash matrix
 
-- [ ] 7.1 Implement `recovery.run`: integrity → migrate → expire claims and leases → class rules for `in_flight` rows → re-arm timers → module hooks in declared order, under one boot id, idempotent when interrupted. Verify: `bun test apps/core/src/store/recovery.test.ts`
-- [ ] 7.2 Write one test per crash point of overview §8.1 (crash before COMMIT, after COMMIT before publish, pending, claimed, in_flight idempotent / probeable / once, effect done but result not committed) on a real file with a real process crash. Verify: `bun test apps/core/src/store/crash-matrix.test.ts`
-- [ ] 7.3 Write the seeded crash model test (≥ 1,000 seeds; random crash point; asserts no `once` re-execution, no lost `pending`, every crashed `once` row ends `unknown` or resolved by fact/owner). Verify: `bun test apps/core/src/store/crash-model.test.ts`
+- [x] 7.1 Implement `recovery.run`: integrity → migrate → expire claims and leases → class rules for `in_flight` rows → re-arm timers → module hooks in declared order, under one boot id, idempotent when interrupted. Verify: `bun test apps/core/src/store/recovery.test.ts`
+- [x] 7.2 Write one test per crash point of overview §8.1 (crash before COMMIT, after COMMIT before publish, pending, claimed, in_flight idempotent / probeable / once, effect done but result not committed) on a real file with a real process crash. Verify: `bun test apps/core/src/store/crash-matrix.test.ts`
+- [x] 7.3 Write the seeded crash model test (≥ 1,000 seeds; random crash point; asserts no `once` re-execution, no lost `pending`, every crashed `once` row ends `unknown` or resolved by fact/owner). Verify: `bun test apps/core/src/store/crash-model.test.ts`
 
 ## 8. Acceptance metrics and documentation
 

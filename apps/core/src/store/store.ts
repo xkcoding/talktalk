@@ -12,7 +12,7 @@ import { migrate, type MigrationReport } from "./migrate.ts";
 import { openDatabase, openReader, type OpenedDatabase } from "./open.ts";
 import { factHandler, resolveHandler } from "./outbox-rules.ts";
 import { Outbox } from "./outbox.ts";
-import { Rec } from "./record.ts";
+import { parseJsonObject, Rec } from "./record.ts";
 import type { Registry } from "./registry.ts";
 import { createReadContext, decodeState, listArmedTimers, readTimer } from "./rows.ts";
 import { STORE_MIGRATIONS, STORE_NAMESPACE } from "./schema.ts";
@@ -20,6 +20,7 @@ import { Sql, type StoreHooks } from "./sql.ts";
 import { timerCommandId, timerFiredHandler } from "./timers.ts";
 import { OWNER } from "./types.ts";
 import type {
+  AuditRow,
   ChangeEvent,
   Command,
   CommitOutcome,
@@ -194,6 +195,29 @@ export class Store {
     } finally {
       reader.run("COMMIT");
     }
+  }
+
+  /** The audit trail of one entity row, oldest first (read connection). */
+  auditTrail(entity: string, id: string): AuditRow[] {
+    return this.#reader
+      .query("SELECT * FROM audit WHERE entity = ? AND entity_id = ? ORDER BY seq")
+      .all(entity, id)
+      .map((row) => {
+        const rec = new Rec(row);
+        return {
+          seq: rec.num("seq"),
+          at: rec.str("at"),
+          commandId: rec.strOrNull("command_id"),
+          actor: rec.str("actor"),
+          entity: rec.str("entity"),
+          id: rec.str("entity_id"),
+          from: rec.strOrNull("from_state"),
+          to: rec.strOrNull("to_state"),
+          reason: rec.strOrNull("reason"),
+          decider: rec.str("decider"),
+          refs: parseJsonObject(rec.str("refs")),
+        };
+      });
   }
 
   /** The owner's way out of read-only mode: a probe write that must commit (design.md D13). */

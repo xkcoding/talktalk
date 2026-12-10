@@ -57,6 +57,13 @@ const TYPE_OF: Partial<Record<MatrixPoint, string>> = {
   in_flight_probeable: FX.probeable,
 };
 
+/** The command of the `before_commit` / `after_commit` points; the parent resends exactly this. */
+export function matrixCommand(plan: Pick<CrashPlan, "commandId" | "scenario" | "effectId">) {
+  const command = { commandId: plan.commandId, name: "crash.target", args: { plan: plan.scenario }, actor: "owner" };
+  const handler = () => ({ result: { ok: true }, changes: twoRowsTwoEffects(plan).changes.slice(0, 1) });
+  return { command, handler };
+}
+
 /** Returns the number of statements the target transaction ran (when it did not crash). */
 export async function runCrashPlan(plan: CrashPlan, crash: () => void, ports: Ports = systemPorts()): Promise<number> {
   let armed = false;
@@ -84,15 +91,12 @@ export async function runCrashPlan(plan: CrashPlan, crash: () => void, ports: Po
   await commitWrites(store, {
     changes: [...(createTask("task_a").changes ?? []), ...(createTask("task_b").changes ?? [])],
   });
-  const target = { commandId: plan.commandId, name: "crash.target", args: { plan: plan.scenario }, actor: "owner" };
-
   if (plan.scenario === "commit" || plan.scenario === "before_commit" || plan.scenario === "after_commit") {
+    const { command, handler } = matrixCommand(plan);
     armed = true;
-    await store.commit(target, () =>
-      plan.scenario === "commit"
-        ? twoRowsTwoEffects(plan)
-        : { result: { ok: true }, changes: twoRowsTwoEffects(plan).changes.slice(0, 1) },
-    );
+    await (plan.scenario === "commit"
+      ? store.commit(command, () => twoRowsTwoEffects(plan))
+      : store.commit(command, handler));
     armed = false;
     store.close();
     return statements;

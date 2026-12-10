@@ -71,8 +71,7 @@ export class OutboxWorker {
   async drain(): Promise<void> {
     const store = this.#store;
     if (store.health === "read_only") return;
-    const now = store.ports.clock.wallMs();
-    if (store.outbox.rows().some((row) => row.status === "claimed" && (row.leaseUntil ?? 0) < now)) {
+    if (store.outbox.hasExpiredClaims()) {
       await store.outbox.expireLeases();
     }
     for (const row of store.outbox.claimable()) {
@@ -115,19 +114,9 @@ export class OutboxWorker {
   }
 
   #scheduleNext(): void {
-    const now = this.#store.ports.clock.wallMs();
-    const waiting = this.#store.outbox
-      .rows()
-      .filter(
-        (row) =>
-          (row.status === "pending" || (row.status === "in_flight" && row.phase === "probe")) && row.nextAt > now,
-      )
-      .map((row) => row.nextAt);
+    const due = this.#store.outbox.nextDueAt();
     this.#nextWake?.();
-    this.#nextWake =
-      waiting.length === 0
-        ? undefined
-        : this.#store.ports.scheduler.after(Math.min(...waiting) - now, () => this.wake());
+    this.#nextWake = due === undefined ? undefined : this.#store.ports.scheduler.after(due - this.#store.ports.clock.wallMs(), () => this.wake());
   }
 
   async #run(row: OutboxRow): Promise<void> {

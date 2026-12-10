@@ -197,6 +197,21 @@ export interface Snapshot {
 
 export type StoreHealth = "ok" | "read_only";
 
+/** One audit row (trace lines and receipts in the UI read these). */
+export interface AuditRow {
+  readonly seq: number;
+  readonly at: Timestamp;
+  readonly commandId: string | null;
+  readonly actor: string;
+  readonly entity: string;
+  readonly id: string;
+  readonly from: string | null;
+  readonly to: string | null;
+  readonly reason: string | null;
+  readonly decider: string;
+  readonly refs: JsonObject;
+}
+
 /** What a module recovery hook gets: the boot id and the commit pipeline. */
 export interface RecoveryContext {
   readonly bootId: BootId;

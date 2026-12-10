@@ -179,9 +179,16 @@ export async function enqueue(store: Store, spec: EffectSpec): Promise<EffectId>
   return id;
 }
 
+/** A side connection for inspecting the file; no fsync, so closing it (a WAL checkpoint) stays cheap. */
+function inspector(file: string): Database {
+  const db = new Database(file, { create: false, strict: true });
+  db.run("PRAGMA synchronous = OFF");
+  return db;
+}
+
 /** Run a read query on the database file through a separate connection (tests inspect it directly). */
 export function query(file: string, sql: string, ...params: (string | number)[]): Readonly<Record<string, unknown>>[] {
-  const db = new Database(file, { create: false, strict: true });
+  const db = inspector(file);
   try {
     return db
       .query(sql)
@@ -194,7 +201,7 @@ export function query(file: string, sql: string, ...params: (string | number)[])
 
 /** Write directly to the file through a separate connection (to set up states the API cannot reach). */
 export function exec(file: string, sql: string, ...params: (string | number)[]): void {
-  const db = new Database(file, { create: false, strict: true });
+  const db = inspector(file);
   try {
     db.query(sql).run(...params);
   } finally {
