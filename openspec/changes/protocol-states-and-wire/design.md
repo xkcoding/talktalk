@@ -128,7 +128,7 @@ Messages:
 
 | Direction | Type | Fields |
 |---|---|---|
-| client → core | `hello` | `client: {kind: "shell" \| "notifier" \| "devtool" \| "e2e", version}`, `mode: "full" \| "notify-only"`, `protocolVersion: {major, minor}`, `token: string \| null` |
+| client → core | `hello` | `client: {kind: "shell" \| "notifier" \| "devtool" \| "e2e", version}`, `mode: "full" \| "notify-only"`, `protocolVersion: {major, minor}`, `token: string (secret) \| null` |
 | | `subscribe` | `subscriptionId: sub_…`, `topics: Topic[]` (1–16) |
 | | `unsubscribe` | `subscriptionId` |
 | | `command` | `commandId: cmd_…`, `name`, `args` |
@@ -193,7 +193,7 @@ Statements are copied from overview §10; C0's new ones:
 | Id | Statement | Layer |
 |---|---|---|
 | INV-PROTOCOL-005 | Every inbound frame on every channel is decoded against its schema before any part of it is used; a frame that fails decoding is never applied. | property |
-| INV-PROTOCOL-006 | Secret-typed fields exist only in `credential.set.args.value` and `lane.hello.laneToken`; no core → client frame, result, row, error, `tt` frame or logged frame contains a secret value. | property |
+| INV-PROTOCOL-006 | Secret-typed fields exist only in `credential.set.args.value`, `hello.token` and `lane.hello.laneToken`; no core → client frame, result, row, error, `tt` frame or logged frame contains a secret value. | property |
 | INV-PROTOCOL-007 | One client `send()` maps to exactly one `commandId` across any number of reconnects; resends reuse it. | property |
 
 New invariant ids proposed in other changes' specs are added to the registry by a lead-reviewed follow-up to capability `protocol` before that change is applied (overview §11.3).
@@ -225,7 +225,7 @@ Alternatives: each consumer implements its own client (shell, dev tools, e2e wou
 
 ### D11. Secret-typed fields
 
-`s.secret()` marks a string field. A test walks every schema and asserts the set of secret paths equals `{ owner.command[credential.set].args.value, lane.hello.laneToken }`; row, result, `changed`, `error`, `tt` and every core → client schema contain none. `logFrame` and `errorFrom(…)` replace secret values with `[redacted]`. A generator test builds core → client frames from fixtures seeded with a known secret marker and asserts the marker never appears in any encoded frame. `credential.set` is the single message allowed to carry a secret value over the owner socket — the one exception to INV-CRED-001's "wire messages carry refs only", for the owner to confirm (the alternative, the Rust host writing the Keychain itself, would put a second Keychain caller outside `credentials`). This is the protocol half of INV-CRED-001; capability `credentials` owns storage, redaction of free text and the Keychain.
+`s.secret()` marks a string field. A test walks every schema and asserts the set of secret paths equals `{ owner.command[credential.set].args.value, owner.hello.token, lane.hello.laneToken }`; row, result, `changed`, `error`, `tt` and every core → client schema contain none. `logFrame` and `errorFrom(…)` replace secret values with `[redacted]`. A generator test builds core → client frames from fixtures seeded with a known secret marker and asserts the marker never appears in any encoded frame. `credential.set` is the single message allowed to carry a secret value over the owner socket — the one exception to INV-CRED-001's "wire messages carry refs only", for the owner to confirm (the alternative, the Rust host writing the Keychain itself, would put a second Keychain caller outside `credentials`). This is the protocol half of INV-CRED-001; capability `credentials` owns storage, redaction of free text and the Keychain.
 
 ### D12. `lost_contact` and `lane_host_lost`
 

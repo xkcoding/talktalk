@@ -400,11 +400,11 @@ Rows SHALL be discriminated by `entity` and carry `{entity, id, version, asOf}`.
 - **THEN** its `kind` is one of `approval`, `question`, `review`, `merge`, `unknown_outcome`, `blocked`, `credential`, `source` and its `state` is one of `open`, `answered`, `superseded`
 
 ### Requirement: Secret-typed fields
-A field typed secret SHALL appear only in `credential.set.args.value` (owner channel, client → core; the single exception to "no secret on the wire" in INV-CRED-001, owner to confirm) and `lane.hello.laneToken` (lane-host channel). No core → client frame, result, row, error, `tt` frame or audit record SHALL contain a secret-typed field, and frame logging SHALL replace every secret-typed value with `[redacted]` (INV-PROTOCOL-006; supports INV-CRED-001).
+A field typed secret SHALL appear only in `credential.set.args.value` (client → core; the single secret value in INV-CRED-001's wire rule, owner to confirm), `hello.token` (the owner token, client → core) and `lane.hello.laneToken`. No core → client frame, result, row, error, `tt` frame or audit record SHALL contain a secret-typed field, and frame logging SHALL replace every secret-typed value with `[redacted]` (INV-PROTOCOL-006; supports INV-CRED-001).
 
 #### Scenario: Allowlist enforced on the schema set
 - **WHEN** the protocol's schema set is scanned for secret-typed fields
-- **THEN** exactly the two allowlisted fields are found
+- **THEN** exactly the three allowlisted fields are found
 
 #### Scenario: Credential receipt carries the ref only
 - **WHEN** `credential.set` succeeds
@@ -413,6 +413,10 @@ A field typed secret SHALL appear only in `credential.set.args.value` (owner cha
 #### Scenario: Logged frame
 - **WHEN** a `credential.set` frame is passed to the protocol's frame logger
 - **THEN** the logged text contains `[redacted]` in place of the value
+
+#### Scenario: Logged hello
+- **WHEN** a `hello` frame carrying the owner token (set by the shell's Rust host, or by a token-auth client) is passed to the protocol's frame logger (lead amendment 2026-12-10, AGENTS.md N2)
+- **THEN** the logged text contains `[redacted]` in place of the token and no part of the token; a `hello` with `token: null` is logged with `null`
 
 ### Requirement: tt channel
 The `tt` CLI SHALL send one `tt.call{protocolVersion, callId, taskId, attemptId, generation, op, args}` per connection to its lane's `tt.sock` and receive one `tt.reply{callId, ok, value | error}`. Allowed ops are `report` (`progress`, `blocked`, `ready`), `ask` and `artifact.add`; every other op, including every owner command name, SHALL return `not_permitted` (INV-SEC-001).

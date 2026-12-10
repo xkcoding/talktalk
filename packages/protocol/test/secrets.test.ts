@@ -1,4 +1,4 @@
-// INV-PROTOCOL-006: secret-typed fields exist only in credential.set.args.value and
+// INV-PROTOCOL-006: secret-typed fields exist only in credential.set.args.value, hello.token and
 // lane.hello.laneToken; no core -> client frame, result, row, error, tt frame or logged frame
 // carries a secret value.
 import { describe, expect, test } from "bun:test";
@@ -57,7 +57,7 @@ const SCHEMA_SET: readonly [string, Node][] = [
 describe("INV-PROTOCOL-006 secret fields only where allowlisted", () => {
   test("the secret path set is exactly the allowlist", () => {
     const paths = SCHEMA_SET.flatMap(([prefix, node]) => secretPaths(node, prefix));
-    expect(new Set(paths)).toEqual(new Set(["credential.set.args.value", "lane.hello.laneToken"]));
+    expect(new Set(paths)).toEqual(new Set(["credential.set.args.value", "hello.token", "lane.hello.laneToken"]));
   });
 
   test("core -> client, row, result, error and tt schemas carry no secret field", () => {
@@ -66,19 +66,25 @@ describe("INV-PROTOCOL-006 secret fields only where allowlisted", () => {
     expect(outbound.flatMap((node) => secretPaths(node))).toEqual([]);
   });
 
-  test("logFrame replaces both secret values with [redacted]", () => {
+  test("logFrame replaces every secret value with [redacted]", () => {
     const credentialSet = {
       ...CLIENT_FRAMES.command,
       name: "credential.set",
       args: { service: "npm", account: "me", kind: "token", value: MARKER },
     };
-    const hello = { ...LANE_HOST_FRAMES["lane.hello"], laneToken: MARKER };
-    const logged = [logFrame(ClientFrame, credentialSet), logFrame(LaneHostFrame, hello)];
+    const laneHello = { ...LANE_HOST_FRAMES["lane.hello"], laneToken: MARKER };
+    const ownerHello = { ...CLIENT_FRAMES.hello, token: MARKER };
+    const logged = [
+      logFrame(ClientFrame, credentialSet),
+      logFrame(ClientFrame, ownerHello),
+      logFrame(LaneHostFrame, laneHello),
+    ];
     for (const text of logged) {
       expect(text).toContain("[redacted]");
       expect(text).not.toContain(MARKER);
     }
     expect(credentialSet.args.value).toBe(MARKER);
+    expect(JSON.parse(logFrame(ClientFrame, CLIENT_FRAMES.hello))).toMatchObject({ token: null });
   });
 
   test("generated core -> client frames seeded with a secret marker never contain it", () => {

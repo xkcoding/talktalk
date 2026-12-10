@@ -42,7 +42,7 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 
 ## 7. Secret-typed fields
 
-- [x] 7.1 Verify "INV-PROTOCOL-006 secret fields only where allowlisted": `bun test packages/protocol/test/secrets.test.ts` walks all schemas and asserts the secret path set equals `{credential.set.args.value, lane.hello.laneToken}`, `logFrame` replaces both with `[redacted]`, and generated core → client frames seeded with a secret marker never contain the marker
+- [x] 7.1 Verify "INV-PROTOCOL-006 secret fields only where allowlisted": `bun test packages/protocol/test/secrets.test.ts` walks all schemas and asserts the secret path set equals `{credential.set.args.value, hello.token, lane.hello.laneToken}` (`hello.token` per lead amendment 12.2), `logFrame` replaces each with `[redacted]`, and generated core → client frames seeded with a secret marker never contain the marker
 
 ## 8. Client transport library
 
@@ -66,6 +66,10 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 
 - [x] 11.1 Run `bun test packages/protocol --rerun-each 10` and verify it passes with no flaky test
 - [x] 11.2 Run `openspec validate --all --strict` and `bun run check:fast`; verify both pass and paste their output into the PR description
+
+## 12. Lead amendments (2026-12-10)
+
+- [x] 12.2 Owner token secret-typed (spec amendment, AGENTS.md N2): `hello.token` becomes `s.secret()`; verify `bun test packages/protocol/test/secrets.test.ts` asserts the three-field allowlist and that `logFrame` redacts `hello.token`
 
 ## Workflow follow-up
 

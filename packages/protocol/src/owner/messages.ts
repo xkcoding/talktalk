@@ -20,8 +20,11 @@ export const Hello = s.object({
   client: s.object({ kind: s.enum(CLIENT_KINDS), version: s.string({ min: 1, max: 64 }) }),
   mode: s.enum(CLIENT_MODES),
   protocolVersion,
-  /** `null` from the WebView; the shell's Rust host sets the owner token before forwarding. */
-  token: s.nullable(s.string({ min: 1, max: 256 })),
+  /**
+   * `null` from the WebView; the shell's Rust host sets the owner token before forwarding.
+   * Secret-typed: frame logging redacts it (AGENTS.md N2).
+   */
+  token: s.nullable(s.refine(s.secret({ max: 256 }), (token) => (token.length > 0 ? undefined : "must not be empty"))),
 });
 export const Subscribe = s.object({
   type: s.literal("subscribe"),

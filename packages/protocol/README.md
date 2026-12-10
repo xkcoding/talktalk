@@ -94,8 +94,9 @@ that fails decoding closes the port and reconnects.
 
 ## Secret-typed fields
 
-`s.secret()` marks a field whose value is a secret. Exactly two exist: `credential.set.args.value`
-(owner channel, client → core) and `lane.hello.laneToken` (INV-PROTOCOL-006). No core → client frame,
+`s.secret()` marks a field whose value is a secret. Exactly three exist: `credential.set.args.value`
+(owner channel, client → core), `hello.token` (the owner token; `null` from the WebView) and
+`lane.hello.laneToken` (INV-PROTOCOL-006). No core → client frame,
 row, result, error or `tt` frame has one. `logFrame(schema, frame)` and `errorFrom(code, message,
 { secrets })` replace secret values with `[redacted]`. Adding a secret field anywhere else fails
 `test/secrets.test.ts`.
