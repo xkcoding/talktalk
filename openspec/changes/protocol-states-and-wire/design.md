@@ -393,6 +393,10 @@ C0 has no dependencies. What each consumer can rely on after C0 merges:
 
 No consumer exists; `PROTOCOL_VERSION` changes from `0` to `{major: 1, minor: 0}`. `status.json` changes are additive. Rollback: revert the change; nothing else depends on it until batch 1.1 starts.
 
+## Open notes for other changes
+
+- **core-transport (C5): `snapshot.seq` is ≥ 1.** The spec (“Scalars, times and keys”) makes `seq` a counter ≥ 1 everywhere, including `snapshot.seq`, the audit sequence a snapshot reflects. A core with no audit row yet therefore cannot send `seq: 0`; C5 (or C1's first boot audit row) must make sure a snapshot always reflects at least one audit row, or propose a `protocol` follow-up that allows 0 for snapshots. Lead decision 2026-12-10: keep ≥ 1 as specified.
+
 ## Open Questions
 
 None that change specs or tasks. The items for the owner's sign-off (G-13…G-17, D3 glyphs and `agent` labels, D9 pending rule, D12 meanings, ownership extension) are listed in proposal.md "Guardrails and human review points".

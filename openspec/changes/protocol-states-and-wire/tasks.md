@@ -69,6 +69,7 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 
 ## 12. Lead amendments (2026-12-10)
 
+- [x] 12.1 D1 cleanup (scope widened by the lead): delete `design/prototypes/heroui/src/status/proposed.ts`, point its importers at the registry keys, drop its proposal-only glyphs from `icons.json`, reword the two catalogue lines in `states.tsx` that contained 就绪; verify `bun run --cwd=design verify` exits 0 — manual: the D1 screen baselines (`design/screens/{lanes-board,needs-you,lane-detail,review,outcome-unknown,settings}/baseline/*.png`) are unchanged; evidence: the 76 D1 state captures rendered from the old and the new build in the same browser are byte-identical
 - [x] 12.2 Owner token secret-typed (spec amendment, AGENTS.md N2): `hello.token` becomes `s.secret()`; verify `bun test packages/protocol/test/secrets.test.ts` asserts the three-field allowlist and that `logFrame` redacts `hello.token`
 
 ## Workflow follow-up
