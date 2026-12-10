@@ -1,0 +1,14 @@
+== case core: setsid=1 AbandonProcessGroup=true mode=codex
+before (pid ppid pgid comm): core 69331     1 69331 /Users/yangkai.shen/.bun/bin/bun
+        lane host 69336 69331 69336 /Users/yangkai.shen/.bun/bin/bun
+        agent 69409 69336 69336 /opt/homebrew/Caskroom/codex/0.173.0/bin/codex
+turn-1 "status":"completed","text":"alpha"
+after kickstart -k: core pid 69331 -> 69927; lane host 69336 alive; agent 69409 alive
+core starts: 2
+new core found lane host: "laneHostPid":69336
+lane host reconnected to the new core
+turn-2 (same thread, after core restart) "status":"completed","text":"beta"
+thread "threadId":"01a25f33-80f8-7140-b415-631ee3537053"
+journal lines: 25
+after bootout (job's group handling): lane host alive; agent alive
+cleanup: lane host GONE; agent GONE; job listed: no; plist: removed

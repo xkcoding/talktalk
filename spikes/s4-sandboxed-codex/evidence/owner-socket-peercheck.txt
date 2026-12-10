@@ -1,0 +1,13 @@
+# owner socket peer checks (2026-12-10T09:07:58Z)
+## 1. unsandboxed peer, correct token
+OK
+## 2. unsandboxed peer, wrong token
+REJECT token
+## 3. lane profile (connect denied by Seatbelt)
+rc=1
+## 4. deliberately weakened profile that allows connect: server-side sandbox_check
+REJECT sandboxed
+## server log
+{"t":"2026-12-10T09:07:58.747Z","event":"peer","pid":75595,"uid":501,"sandboxed":0,"exe":"/usr/bin/nc","verdict":"OK"}
+{"t":"2026-12-10T09:07:59.779Z","event":"peer","pid":75628,"uid":501,"sandboxed":0,"exe":"/usr/bin/nc","verdict":"REJECT token"}
+{"t":"2026-12-10T09:08:00.887Z","event":"peer","pid":75637,"uid":501,"sandboxed":1,"exe":"/usr/bin/nc","verdict":"REJECT sandboxed"}

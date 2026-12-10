@@ -1,0 +1,47 @@
+== case c1-setsid-abandon: setsid=1 AbandonProcessGroup=true mode=dummy
+WARN: lane host did not connect
+before: core 44749     1 44749      0 /Users/yangkai.shen/.bun/bin/bun
+        lane host 44764 44749 44764      0 /Users/yangkai.shen/.bun/bin/bun
+        agent 44767 44764 44764      0 /bin/sleep
+after kickstart -k: core pid 44749 -> 45196; lane host 44764 alive; agent 44767 alive
+core starts: 2
+new core found lane host: "laneHostPid":44764
+lane host reconnected to the new core
+after bootout (job's group handling): lane host alive; agent alive
+cleanup: lane host GONE; agent GONE; job listed: no; plist: removed
+
+== case c2-setsid-noabandon: setsid=1 AbandonProcessGroup=false mode=dummy
+WARN: lane host did not connect
+before: core 45426     1 45426      0 /Users/yangkai.shen/.bun/bin/bun
+        lane host 45432 45426 45432      0 /Users/yangkai.shen/.bun/bin/bun
+        agent 45463 45432 45432      0 /bin/sleep
+after kickstart -k: core pid 45426 -> 45840; lane host 45432 alive; agent 45463 alive
+core starts: 2
+new core found lane host: "laneHostPid":45432
+lane host reconnected to the new core
+after bootout (job's group handling): lane host alive; agent alive
+cleanup: lane host GONE; agent GONE; job listed: no; plist: removed
+
+== case c3-nosetsid-abandon: setsid=0 AbandonProcessGroup=true mode=dummy
+WARN: lane host did not connect
+before: core 46229     1 46229      0 /Users/yangkai.shen/.bun/bin/bun
+        lane host 46234 46229 46229      0 /Users/yangkai.shen/.bun/bin/bun
+        agent 46237 46234 46229      0 /bin/sleep
+after kickstart -k: core pid 46229 -> 46848; lane host 46234 alive; agent 46237 alive
+core starts: 2
+new core found lane host: "laneHostPid":46234
+lane host reconnected to the new core
+after bootout (job's group handling): lane host alive; agent alive
+cleanup: lane host GONE; agent GONE; job listed: no; plist: removed
+
+== case c4-nosetsid-noabandon: setsid=0 AbandonProcessGroup=false mode=dummy
+WARN: lane host did not connect
+before: core 47247     1 47247      0 /Users/yangkai.shen/.bun/bin/bun
+        lane host 47252 47247 47247      0 /Users/yangkai.shen/.bun/bin/bun
+        agent 47254 47252 47247      0 /bin/sleep
+after kickstart -k: core pid 47247 -> 47721; lane host 47252 GONE; agent 47254 GONE
+core starts: 2
+lane host reconnected to the new core
+after bootout (job's group handling): lane host GONE; agent GONE
+cleanup: lane host GONE; agent GONE; job listed: no; plist: removed
+

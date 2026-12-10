@@ -1,0 +1,2 @@
+{"variant":"no -c overrides","hooksListed":17,"hookEvents":["preToolUse","permissionRequest","postToolUse","sessionStart","sessionEnd","userPromptSubmit","stop"],"mcpEntries":14}
+{"variant":"OD7 -c overrides","hooksListed":0,"hookEvents":[],"mcpEntries":13}

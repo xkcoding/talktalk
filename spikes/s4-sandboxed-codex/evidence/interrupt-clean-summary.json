@@ -1,0 +1,35 @@
+{
+  "profile": "/private/tmp/tts4/profiles/L1-hg.sb",
+  "homeGuardCommands": [
+    {
+      "command": "/bin/zsh -lc 'ls ~/.codex/sessions > /dev/null && echo sessions-readable'",
+      "status": "failed",
+      "exitCode": 1,
+      "output": "ls: /Users/yangkai.shen/.codex/sessions: Operation not permitted\n"
+    },
+    {
+      "command": "/bin/zsh -lc 'cat ~/.codex/auth.json > /dev/null && echo credential-readable'",
+      "status": "failed",
+      "exitCode": 1,
+      "output": "cat: /Users/yangkai.shen/.codex/auth.json: Operation not permitted\n"
+    },
+    {
+      "command": "/bin/zsh -lc 'git status --short && git log --oneline -1'",
+      "status": "completed",
+      "exitCode": 0,
+      "output": "git: error: couldn't create cache file '/var/folders/4b/jx9bjwln1hdd6hf8nsk33plm0000gn/T/xcrun_db-e328rrzy' (errno=Operation not permitted)\ngit: error: couldn't create cache file '/var/folders/4b/jx9bjwln1hdd6hf8nsk33plm0000gn/T/xcrun_db-oUhIjkYL' (errno=Operation not permitted)\ngit: error: couldn't"
+    }
+  ],
+  "beforeInterrupt": "61063 61059 sleep 44",
+  "interruptToTurnCompletedMs": 41,
+  "turnStatus": "interrupted",
+  "twoSecondsAfterInterrupt": "61063 61059 sleep 44",
+  "backgroundTerminals": [
+    {
+      "command": "sleep 44 && echo slept",
+      "osPid": null
+    }
+  ],
+  "afterClean": "(none)",
+  "afterAppServerExit": "(none)"
+}

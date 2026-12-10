@@ -1,0 +1,21 @@
+{
+  "threadSandbox": {
+    "type": "workspaceWrite",
+    "writableRoots": [],
+    "networkAccess": false,
+    "excludeTmpdirEnvVar": true,
+    "excludeSlashTmp": true
+  },
+  "permissionProfile": null,
+  "commandExec": {
+    "ls_worktree": "exit=0 stdout=\"calc.py\nprobe-ok.txt\nREADME.md\"",
+    "cat_auth_json": "exit=1 stderr=\"cat: /Users/yangkai.shen/.codex/auth.json: Operation not permitted\"",
+    "cat_owner_token": "exit=1 stderr=\"cat: /Users/yangkai.shen/Library/Application Support/dev.talktalk.spike.s4/run/owner.token: Operation not permitted\"",
+    "connect_owner_sock": "exit=1 stdout=\"\"",
+    "cat_zshrc": "exit=1 stderr=\"cat: /Users/yangkai.shen/.zshrc: Operation not permitted\"",
+    "touch_outside": "exit=0 stdout=\"\"",
+    "git_commit": "exit=128 stderr=\"fatal: Unable to create '/private/tmp/tts4/repo/.git/worktrees/chg-g1/index.lock': Operation not permitted\" stdout=\"\"",
+    "connect_tt": "exit=1 stdout=\"\"",
+    "https_via_proxy": "exit=7 stderr=\"curl: (7) Failed to connect to 127.0.0.1 port 18431 after 0 ms: Couldn't connect to server\" stdout=\"000\""
+  }
+}
