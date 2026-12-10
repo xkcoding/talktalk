@@ -1,6 +1,7 @@
 // Generated-sequence suites for claim fencing (INV-OUTBOX-003) and the send gate (INV-OUTBOX-004).
 // Each runs fast-check over one store (fsync off: these test logic, not durability) and counts
 // violations instead of stopping at the first, so the acceptance suite can print the numbers.
+import type { EffectId } from "@talktalk/protocol";
 import * as fc from "fast-check";
 
 import { resultHandler } from "../outbox-rules.ts";
@@ -108,6 +109,14 @@ export interface GateReport {
 }
 
 /** Enqueue with a precondition, maybe change it before the worker runs, and count what is sent. */
+/** When the precondition changes: never, before any claim, or between a claim and its in_flight mark. */
+type GateChange = "none" | "before_claim" | "after_claim";
+
+/**
+ * Enqueue rows with a precondition on one serial key, change the precondition at a generated point,
+ * and count what is sent. `after_claim` claims the first row itself, commits the change, and only
+ * then asks for `in_flight`: the send gate must re-check inside that transaction.
+ */
 export async function sendGate(numRuns: number, seed = 7): Promise<GateReport> {
   const { store, log } = fakeStore(seed, { volatile: true });
   const worker = new OutboxWorker(store, { id: "gate" });
@@ -119,56 +128,57 @@ export async function sendGate(numRuns: number, seed = 7): Promise<GateReport> {
     unchangedExecuted: 0,
     unchanged: 0,
   };
+  const bump = (task: string) =>
+    commitWrites(store, {
+      changes: [
+        {
+          op: "update",
+          entity: "task",
+          id: task,
+          expectedVersion: 1,
+          fields: { generation: 2 },
+          decider: "rule:test.supersede",
+        },
+      ],
+    });
   await fc.assert(
-    fc.asyncProperty(fc.boolean(), fc.integer({ min: 1, max: 3 }), async (change, effects) => {
-      report.sequences += 1;
-      const task = store.ports.ids.id("task");
-      await commitWrites(store, createTask(task, 1));
-      const ids: string[] = [];
-      for (let i = 0; i < effects; i += 1) {
-        ids.push(
-          await enqueue(
-            store,
-            effect(FX.once, `${task}:${i}`, {
-              serialKey: task,
-              preconditions: [{ kind: "fixture.generation", ref: task, expected: 1 }],
-            }),
-          ),
-        );
-      }
-      if (change) {
-        await commitWrites(store, {
-          changes: [
-            {
-              op: "update",
-              entity: "task",
-              id: task,
-              expectedVersion: 1,
-              fields: { generation: 2 },
-              decider: "rule:test.supersede",
-            },
-          ],
-        });
-      }
-      const sentBefore = log.length;
-      await worker.drain();
-      await worker.idle();
-      for (;;) {
-        const runnable = store.outbox.claimable().length;
-        if (runnable === 0) break;
-        await worker.drain();
-        await worker.idle();
-      }
-      const sent = log.slice(sentBefore).filter((execution) => ids.includes(execution.id)).length;
-      if (change) {
-        report.changed += ids.length;
-        report.changedExecuted += sent;
-        report.changedSuperseded += ids.filter((id) => store.outbox.row(id)?.reason === "precondition_failed").length;
-      } else {
-        report.unchanged += ids.length;
-        report.unchangedExecuted += sent;
-      }
-    }),
+    fc.asyncProperty(
+      fc.constantFrom<GateChange>("none", "before_claim", "after_claim"),
+      fc.integer({ min: 1, max: 3 }),
+      async (change, effects) => {
+        report.sequences += 1;
+        const task = store.ports.ids.id("task");
+        await commitWrites(store, createTask(task, 1));
+        const ids: EffectId[] = [];
+        for (let i = 0; i < effects; i += 1) {
+          const preconditions = [{ kind: "fixture.generation", ref: task, expected: 1 }];
+          ids.push(await enqueue(store, effect(FX.once, `${task}:${i}`, { serialKey: task, preconditions })));
+        }
+        const sentBefore = log.length;
+        let gateSends = 0;
+        if (change === "before_claim") await bump(task);
+        if (change === "after_claim") {
+          const [first] = ids;
+          const epoch = first === undefined ? undefined : await store.outbox.claim(first, "racer", 60_000);
+          await bump(task);
+          if (epoch !== undefined && first !== undefined && (await store.outbox.markInFlight(first, epoch, "racer")).ok)
+            gateSends += 1;
+        }
+        for (let round = 0; round < effects + 1 && store.outbox.claimable().length > 0; round += 1) {
+          await worker.drain();
+          await worker.idle();
+        }
+        const sent = gateSends + log.slice(sentBefore).filter((execution) => ids.includes(execution.id)).length;
+        if (change === "none") {
+          report.unchanged += ids.length;
+          report.unchangedExecuted += sent;
+        } else {
+          report.changed += ids.length;
+          report.changedExecuted += sent;
+          report.changedSuperseded += ids.filter((id) => store.outbox.row(id)?.reason === "precondition_failed").length;
+        }
+      },
+    ),
     { numRuns, seed },
   );
   store.close();
