@@ -1,0 +1,4 @@
+2026-10-28T07:00:00.000000Z  INFO herdr::logging: api request completed event="api.request.complete" subsystem="api" outcome="ok" request_id="cli:worktree:create" method="worktree.create"
+2026-10-28T07:00:01.000000Z  INFO herdr::logging: api request received event="api.request.start" subsystem="api" outcome="started" method="worktree.create"
+2026-10-28T08:00:00.000000Z  INFO herdr::logging: api request completed event="api.request.complete" subsystem="api" outcome="error" request_id="cli:agent:prompt" method="agent.prompt"
+2026-09-01T08:00:00.000000Z  INFO herdr::logging: api request completed event="api.request.complete" subsystem="api" outcome="ok" method="worktree.remove"
