@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import type { EffectId } from "@talktalk/protocol";
 
+import { assertOutboxTransition, OUTBOX_TRANSITIONS } from "./outbox-states.ts";
 import type { Store } from "./store.ts";
 import { effect, enqueue, fakeStore, fixtureRegistry, FX, query } from "./testing/fixture.ts";
-import { assertOutboxTransition, OUTBOX_TRANSITIONS } from "./validate.ts";
 import { OutboxWorker } from "./worker.ts";
 
 async function unknownRow(type: string = FX.once) {

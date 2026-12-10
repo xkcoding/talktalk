@@ -6,31 +6,10 @@
 import { stateSpec, statesOf, transition } from "@talktalk/protocol";
 
 import { failure, StoreError, type Failure } from "./errors.ts";
-import type { ReadContext, JsonObject, OutboxStatus } from "./types.ts";
+import type { JsonObject, ReadContext } from "./types.ts";
 import type { InternalWrites } from "./writes.ts";
 
 const RESERVED_FIELDS = new Set(["entity", "id", "version", "state", "since", "reason", "asOf"]);
-
-/** Outbox lifecycle (overview §2.2). `unknown -> pending` does not exist: nothing resends (INV-OUTBOX-002). */
-export const OUTBOX_TRANSITIONS: Readonly<Record<OutboxStatus, readonly OutboxStatus[]>> = {
-  pending: ["claimed", "superseded"],
-  claimed: ["in_flight", "pending", "superseded"],
-  in_flight: ["in_flight", "done", "failed", "unknown", "pending"],
-  unknown: ["done", "failed"],
-  done: [],
-  failed: [],
-  superseded: [],
-};
-
-export function assertOutboxTransition(id: string, from: OutboxStatus, to: OutboxStatus): void {
-  if (!OUTBOX_TRANSITIONS[from].includes(to)) {
-    throw new StoreError("handler_failed", `outbox ${id}: ${from} -> ${to} is not an outbox transition`, {
-      id,
-      from,
-      to,
-    });
-  }
-}
 
 function requireDecider(decider: string | undefined, where: string): void {
   if (typeof decider !== "string" || decider.length === 0) {

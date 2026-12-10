@@ -5,11 +5,11 @@
 import type { EffectId, Id, IdPrefix, Timestamp } from "@talktalk/protocol";
 
 import { StoreError } from "./errors.ts";
+import { assertOutboxTransition } from "./outbox-states.ts";
 import type { Registry } from "./registry.ts";
 import { readState, tableOf } from "./rows.ts";
 import type { Sql } from "./sql.ts";
 import type { AuditEntry, ChangeEvent, JsonValue, OutboxStatus, TimerOp, Writes } from "./types.ts";
-import { assertOutboxTransition } from "./validate.ts";
 
 /** A store-internal outbox status change, conditional on the status and epoch it was decided on. */
 export interface OutboxSet {
