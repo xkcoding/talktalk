@@ -21,11 +21,7 @@ import {
 
 export type ActionKind = (typeof ACTION_KINDS)[number];
 
-export interface AttemptRef {
-  readonly taskId: TaskId;
-  readonly attemptId: AttemptId;
-  readonly generation: number;
-}
+export type AttemptRef = { readonly taskId: TaskId; readonly attemptId: AttemptId; readonly generation: number };
 
 /** Immutable for the life of a session; every event carries it as `origin`. */
 export interface SessionIdentity extends AttemptRef {
@@ -36,16 +32,9 @@ export interface SessionIdentity extends AttemptRef {
 }
 
 /** Structured request identity; `requestKey` is its C0 encoding (numeric and string ids differ). */
-export interface RequestRef {
-  readonly laneId: LaneId;
-  readonly connEpoch: number;
-  readonly rpcId: RpcId;
-}
+export type RequestRef = { readonly laneId: LaneId; readonly connEpoch: number; readonly rpcId: RpcId };
 
-/**
- * Where an observation came from. `journal`: one agent line at a lane-journal offset (a replayed
- * line keeps its offset). `exit`: the end of one connection (one per lane and epoch).
- */
+/** Observation origin: one agent line at a lane-journal offset (kept on replay), or a connection's end. */
 export type SourceRef =
   | { readonly kind: "journal"; readonly laneId: LaneId; readonly connEpoch: number; readonly journalOffset: number }
   | { readonly kind: "exit"; readonly laneId: LaneId; readonly connEpoch: number };
@@ -80,11 +69,7 @@ export interface Capabilities {
 }
 
 /** Facts discovery observed; probing never reads the agent's credential files. */
-export interface DiscoveryProbe {
-  readonly installed: boolean;
-  readonly loggedIn: boolean;
-  readonly version?: string;
-}
+export type DiscoveryProbe = { readonly installed: boolean; readonly loggedIn: boolean; readonly version?: string };
 
 type VersionStatus = "tested" | "opted_in" | "untested" | "unknown";
 type ReadinessStatus = "ready" | "untested" | "not_installed" | "not_logged_in";
@@ -248,13 +233,19 @@ export const EVENT_TYPES = [
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
+export type EffectOp = "send" | "respond" | "interrupt" | "resume";
+
 export interface LifecycleSnapshot {
   readonly state: "starting" | "idle" | "turn_requested" | "turn_active" | "closed";
   readonly activeTurnId?: string;
   readonly openItems: readonly string[];
   readonly openRequests: readonly RequestKey[];
-  /** A `once` effect written without an observed outcome. */
-  readonly inFlight?: { readonly outboxId: EffectId; readonly op: "send" | "respond" | "interrupt" | "resume" };
+  /** Effects written (or with an unknown write outcome) and not yet observed; never resent. */
+  readonly inFlight: readonly {
+    readonly outboxId: EffectId;
+    readonly op: EffectOp;
+    readonly outcome: "written" | "unknown";
+  }[];
 }
 
 export type ItemStatus = "completed" | "failed" | "declined" | "interrupted" | "unknown";

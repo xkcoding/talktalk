@@ -1,9 +1,9 @@
 // Scripted in-process sessions: injected scheduling, failure observations, no policy (task 2.1).
 import { describe, expect, test } from "bun:test";
 
-import { HeldWritePort, RecordingWritePort } from "./ports.ts";
+import { HeldWritePort, RecordingWritePort, testIdentity } from "./ports.ts";
 import { requestKeyOfNext, runScenario, SCENARIOS, startRun } from "./scenarios.ts";
-import { delay, emit, emitRequest, expectDecision, script } from "./script.ts";
+import { delay, emit, emitRequest, expectDecision, expectResume, script } from "./script.ts";
 
 const scenario = (family: string) => {
   const found = SCENARIOS.find((entry) => entry.family === family);
@@ -35,7 +35,7 @@ describe("in-process fake", () => {
       type: "session.error",
       code: "transport_lost",
       recoverable: false,
-      lastKnown: { state: "turn_requested", inFlight: { op: "send" } },
+      lastKnown: { state: "turn_requested", inFlight: [{ op: "send", outcome: "written" }] },
     });
     expect(exited).toMatchObject({ type: "process.exited", code: null, signal: "SIGTERM" });
     expect(run.results.map((result) => (result.ok ? "ok" : result.refusal.reason))).toEqual(["ok", "closed"]);
@@ -111,6 +111,49 @@ describe("the write gate decides; the fake never retries", () => {
       refusal: { reason: "request_answered" },
     });
     expect(run.writes.writes).toHaveLength(0);
+  });
+});
+
+describe("an effect with an unknown outcome is never resent", () => {
+  const resumable = script("resumable", [expectResume(1, "th1")]);
+  const instruction = { threadId: "th1", by: "owner", previousConnEpoch: 1 } as const;
+
+  test("a second resume after an unknown first one is refused and writes nothing", async () => {
+    const writes = new RecordingWritePort().queue("throw");
+    const run = await startRun("in-process", resumable, { writes, identity: testIdentity({ connEpoch: 2 }) });
+    expect(await run.session.resume(instruction, run.ctx())).toMatchObject({
+      refusal: { reason: "write_outcome_unknown" },
+    });
+    expect(await run.session.resume(instruction, run.ctx())).toMatchObject({
+      refusal: { code: "busy", reason: "outcome_unknown" },
+    });
+    expect(run.writes.writes).toHaveLength(0);
+  });
+
+  test("the same outbox effect is never written twice", async () => {
+    const run = await startRun("in-process", resumable, { identity: testIdentity({ connEpoch: 2 }) });
+    const ctx = run.ctx();
+    expect((await run.session.resume(instruction, ctx)).ok).toBe(true);
+    expect(await run.session.resume(instruction, ctx)).toMatchObject({
+      refusal: { code: "busy", reason: "effect_already_sent" },
+    });
+    expect(run.writes.writes).toHaveLength(1);
+  });
+
+  test("unknown effects are tracked per outbox id; a later turn completion does not clear them", async () => {
+    const writes = new RecordingWritePort().queue("throw");
+    const agent = script("unknown-send", [
+      started,
+      delay(10),
+      emit("turn/completed", { turnId: "t0", status: "completed" }),
+    ]);
+    const run = await startRun("in-process", agent, { writes });
+    await run.log.until("session.started");
+    const ctx = run.ctx();
+    await run.session.send({ text: "go" }, ctx);
+    run.scheduler.advance(10);
+    expect(run.session.snapshot().inFlight).toEqual([{ outboxId: ctx.outboxId, op: "send", outcome: "unknown" }]);
+    expect(await run.session.send({ text: "go" }, run.ctx())).toMatchObject({ refusal: { code: "busy" } });
   });
 });
 

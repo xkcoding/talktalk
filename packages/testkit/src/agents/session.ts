@@ -12,6 +12,7 @@ import {
   type AgentSession,
   type Capabilities,
   type DiscoveryProbe,
+  type EffectOp,
   type EffectContext,
   type InstanceConfig,
   type LifecycleSnapshot,
@@ -63,8 +64,6 @@ const accepted = (outboxId: EffectId): OpResult<WriteAccepted> => ({
   ok: true,
   value: { delivery: "accepted_locally", outboxId },
 });
-
-type Op = NonNullable<LifecycleSnapshot["inFlight"]>["op"];
 
 export class FakeSession implements AgentSession {
   readonly identity: SessionIdentity;
@@ -135,23 +134,27 @@ export class FakeSession implements AgentSession {
   async #write(
     frame: { readonly id: number | string; readonly method?: string; readonly [field: string]: unknown },
     ctx: EffectContext,
-    op: Op,
+    op: EffectOp,
     once: boolean,
     onAccepted?: () => void,
   ): Promise<OpResult<WriteAccepted>> {
     const line = JSON.stringify(frame);
+    const effects = this.#state.effects;
+    if (effects.has(ctx.outboxId)) return refuse("busy", "effect_already_sent");
+    if (once && [...effects.values()].some((effect) => effect.op === op && effect.outcome === "unknown"))
+      return refuse("busy", "outcome_unknown");
     try {
       const receipt = await this.#ports.write.write(line, ctx);
       if (!receipt.written)
         return refuse(receipt.reason === "lane_closed" ? "transport_lost" : "invalid_origin", receipt.reason);
     } catch {
-      if (once) this.#state.inFlight = { outboxId: ctx.outboxId, op };
+      if (once) effects.set(ctx.outboxId, { op, outcome: "unknown" });
       return refuse("transport_lost", "write_outcome_unknown");
     }
-    if (once) this.#state.inFlight = { outboxId: ctx.outboxId, op };
+    if (once) effects.set(ctx.outboxId, { op, outcome: "written" });
     onAccepted?.();
     if (frame.method !== undefined && typeof frame.id === "number" && op !== "respond")
-      this.#state.clientRequests.set(frame.id, op);
+      this.#state.clientRequests.set(frame.id, { op, outboxId: ctx.outboxId });
     this.transport.deliver(line);
     return accepted(ctx.outboxId);
   }
@@ -160,7 +163,7 @@ export class FakeSession implements AgentSession {
     const refused = this.#precheck(ctx);
     if (refused !== undefined) return refused;
     if (!this.#state.started) return refuse("not_ready", "session_not_started");
-    if (this.#state.activeTurnId !== undefined || this.#state.turnRequested || this.#state.inFlight !== undefined)
+    if (this.#state.activeTurnId !== undefined || this.#state.turnRequested || this.#state.effects.size > 0)
       return refuse("busy", "turn_active");
     this.#state.turnRequested = true;
     const result = await this.#write(
@@ -203,6 +206,7 @@ export class FakeSession implements AgentSession {
     // Claimed before the write so a concurrent answer is refused; answered (with delivery evidence)
     // only once the gate accepted the line, before it reaches the agent.
     entry.state = "sending";
+    entry.outboxId = ctx.outboxId;
     const written = await this.#write({ id: entry.ref.rpcId, result }, ctx, "respond", true, () => {
       entry.state = "answered";
       entry.delivery = { outboxId: ctx.outboxId, claimEpoch: ctx.claimEpoch };

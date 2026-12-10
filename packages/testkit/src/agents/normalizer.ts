@@ -6,6 +6,7 @@ import {
   type AgentEvent,
   type Capabilities,
   type ItemStatus,
+  type EffectOp,
   type LifecycleSnapshot,
   type Readiness,
   type RequestRef,
@@ -47,6 +48,8 @@ export interface OpenRequest {
   /** `sending`: claimed, the write's outcome is not known yet. */
   state: "open" | "sending" | "answered" | "ambiguous";
   delivery?: { readonly outboxId: EffectId; readonly claimEpoch: number };
+  /** The answer's effect, set when claimed; its resolution confirms the effect. */
+  outboxId?: EffectId;
 }
 
 export class Normalizer {
@@ -58,13 +61,14 @@ export class Normalizer {
   readonly resolved = new Set<RequestKey>();
   readonly items = new Map<string, string>();
   /** Client requests written to the agent and not yet answered, by JSON-RPC id. */
-  readonly clientRequests = new Map<number, "send" | "interrupt" | "resume">();
+  readonly clientRequests = new Map<number, { readonly op: EffectOp; readonly outboxId: EffectId }>();
   started = false;
   closed = false;
   closing = false;
   turnRequested = false;
   activeTurnId: string | undefined;
-  inFlight: LifecycleSnapshot["inFlight"];
+  /** Once effects by outbox id until an observation confirms them; unknown ones are never resent. */
+  readonly effects = new Map<EffectId, { readonly op: EffectOp; readonly outcome: "written" | "unknown" }>();
 
   constructor(
     identity: SessionIdentity,
@@ -93,7 +97,7 @@ export class Normalizer {
       ...(this.activeTurnId === undefined ? {} : { activeTurnId: this.activeTurnId }),
       openItems: [...this.items.keys()],
       openRequests: [...this.requests.entries()].filter(([, entry]) => entry.state === "open").map(([key]) => key),
-      ...(this.inFlight === undefined ? {} : { inFlight: this.inFlight }),
+      inFlight: [...this.effects].map(([outboxId, { op, outcome }]) => ({ outboxId, op, outcome })),
     };
   }
 
@@ -126,6 +130,11 @@ export class Normalizer {
     this.#error(source, "protocol_error", detail);
   }
 
+  /** An observation confirmed every pending effect of `op` (e.g. turn/started for send). */
+  #confirm(op: EffectOp): void {
+    for (const [outboxId, effect] of this.effects) if (effect.op === op) this.effects.delete(outboxId);
+  }
+
   /** One agent line at a journal offset. */
   inbound(line: string, source: SourceRef): void {
     let frame: unknown;
@@ -150,15 +159,15 @@ export class Normalizer {
 
   /** A response to one of our requests: not an event, unless the agent rejected the request. */
   #response(frame: Obj, id: unknown, source: SourceRef): void {
-    const op = typeof id === "number" ? this.clientRequests.get(id) : undefined;
-    if (typeof id !== "number" || op === undefined) {
+    const pending = typeof id === "number" ? this.clientRequests.get(id) : undefined;
+    if (typeof id !== "number" || pending === undefined) {
       this.#error(source, "protocol_error", "response to no pending client request");
       return;
     }
     this.clientRequests.delete(id);
     const error = frame["error"];
-    if (op === "send") this.turnRequested = this.turnRequested && !isObj(error);
-    if (this.inFlight?.op === op) this.inFlight = undefined;
+    if (pending.op === "send") this.turnRequested = this.turnRequested && !isObj(error);
+    this.effects.delete(pending.outboxId);
     if (isObj(error)) this.#error(source, "agent_error", str(error["message"]) ?? "agent rejected the request");
   }
 
@@ -241,12 +250,12 @@ export class Normalizer {
           },
           frame,
         );
-        this.inFlight = undefined;
+        this.#confirm("resume");
         return;
       case "turn/started":
         if (!historical) {
           this.turnRequested = false;
-          this.inFlight = undefined;
+          this.#confirm("send");
           this.activeTurnId = turnId;
         }
         this.#event(source, { type: "turn.started", turnId, ...opt("threadId", params["threadId"]) }, frame);
@@ -312,7 +321,6 @@ export class Normalizer {
           if (this.activeTurnId === turnId) this.activeTurnId = undefined;
           this.turnRequested = false;
         }
-        this.inFlight = undefined;
         this.#event(source, { type: "turn.completed", turnId, status, ...opt("error", params["error"]) }, frame);
         return;
       }
@@ -337,7 +345,7 @@ export class Normalizer {
     const entry = this.requests.get(keyed.value);
     this.requests.delete(keyed.value);
     this.resolved.add(keyed.value);
-    if (entry?.delivery !== undefined && this.inFlight?.outboxId === entry.delivery.outboxId) this.inFlight = undefined;
+    if (entry?.outboxId !== undefined) this.effects.delete(entry.outboxId);
     // Resolved while our answer's write is still pending: its outcome is unknown, so ambiguous
     // and without delivery evidence. Only an accepted write counts as answered.
     const resolution =
@@ -358,7 +366,7 @@ export class Normalizer {
   exit(code: number | null, signal: string | null): void {
     if (this.closed) return;
     const source: SourceRef = { kind: "exit", laneId: this.#identity.laneId, connEpoch: this.#identity.connEpoch };
-    const busy = this.activeTurnId !== undefined || this.turnRequested || this.inFlight !== undefined;
+    const busy = this.activeTurnId !== undefined || this.turnRequested || this.effects.size > 0;
     if (!this.closing && busy) this.#error(source, "transport_lost", "agent stream ended");
     const open = [...this.items.keys()];
     const activeTurnId = this.activeTurnId;

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { ACTION_KINDS } from "../../../../packages/protocol/src/index.ts";
 import { startRun } from "./scenarios.ts";
-import { emit, emitRequest, expectTurnStart, script } from "./script.ts";
+import { emit, emitRequest, emitResult, expectTurnStart, script } from "./script.ts";
 
 const started = emit("session/started", { sessionId: "s1" });
 
@@ -23,6 +23,7 @@ describe("turn and item lifecycle", () => {
     const agent = script("no-start", [
       started,
       expectTurnStart(1, "go"),
+      emitResult(1, { turnId: "t1" }),
       emit("turn/completed", { turnId: "t1", status: "failed" }),
       expectTurnStart(2, "again"),
     ]);
