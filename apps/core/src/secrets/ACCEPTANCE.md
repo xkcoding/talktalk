@@ -49,3 +49,19 @@ Historical exposure is **13 credential items** (10 paste blocks, 2 inline messag
 1 CLI row), from the change's signed baseline. That is context, not the synthetic
 recall denominator or a claim that all possible secrets can be detected. The tests
 cover the declared v1 formats and registered exact values, not arbitrary encodings.
+
+## Full owned suite and invariant consistency (task 4.2)
+
+Command: `bun test apps/core/src/secrets
+packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`.
+
+Result: **1700 pass, 0 fail**, 92,940 assertions across 9 files, seed 2650504287.
+All four C3 invariant IDs have named tests. The shared registry consistency check
+passes; 104 invariants owned by other active changes remain pending under C0's
+approved rule. No registry/schema/shared-file edits were made here.
+
+Native smoke: **unrun**. A local opt-in runner and setup/cleanup instructions have
+been prepared for task 4.1, but there is no authorized dedicated-Keychain execution
+or native evidence yet. The runner's no-flags path was verified to refuse execution
+with exit 2. Passing this offline suite does not establish native ACL/signing
+behavior and does not satisfy tasks 4.1 or 4.3.
