@@ -1,0 +1,21 @@
+{"formatVersion":1,"agent":"fake","cliVersion":"1.0.0","protocolFingerprint":"fake-dialect-v1","scenario":"lifecycle","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":true}}
+{"ordinal":1,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"session/started","params":{"sessionId":"s1","threadId":"th1"}}}
+{"ordinal":2,"connEpoch":1,"direction":"client-to-agent","frame":{"id":1,"method":"turn/start","params":{"input":{"text":"build it"}}}}
+{"ordinal":3,"connEpoch":1,"direction":"agent-to-client","frame":{"id":1,"result":{"turnId":"t1"}}}
+{"ordinal":4,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"turn/started","params":{"threadId":"th1","turnId":"t1"}}}
+{"ordinal":5,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"plan/updated","params":{"turnId":"t1","steps":[{"step":"read","status":"in_progress"}]}}}
+{"ordinal":6,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"message/delta","params":{"messageId":"m1","turnId":"t1","delta":"Work"}}}
+{"ordinal":7,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"message/completed","params":{"messageId":"m1","turnId":"t1","text":"Working"}}}
+{"ordinal":8,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"item/started","params":{"itemId":"i1","turnId":"t1","kind":"command","detail":"bun test"}}}
+{"ordinal":9,"connEpoch":1,"direction":"agent-to-client","frame":{"id":0,"method":"request/approval","params":{"itemId":"i1","threadId":"th1","turnId":"t1","kind":"commandExecution","action":"exec","summary":"bun test","availableDecisions":["accept","decline"]}}}
+{"ordinal":10,"connEpoch":1,"direction":"client-to-agent","frame":{"id":0,"result":{"decision":"accept"}}}
+{"ordinal":11,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"request/resolved","params":{"requestId":0}}}
+{"ordinal":12,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"item/completed","params":{"itemId":"i1","turnId":"t1","status":"completed","outcome":"exit 0"}}}
+{"ordinal":13,"connEpoch":1,"direction":"agent-to-client","frame":{"id":"q-1","method":"request/question","params":{"turnId":"t1","questions":[{"id":"q1","text":"Which?","options":["a","b"]}]}}}
+{"ordinal":14,"connEpoch":1,"direction":"client-to-agent","frame":{"id":"q-1","result":{"answers":{"q1":["a"]}}}}
+{"ordinal":15,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"request/resolved","params":{"requestId":"q-1"}}}
+{"ordinal":16,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"usage","params":{"turnId":"t1","counters":{"inputTokens":10,"outputTokens":5}}}}
+{"ordinal":17,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"error","params":{"detail":"rate limited, continuing"}}}
+{"ordinal":18,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"message/completed","params":{"messageId":"m2","turnId":"t1","text":"Task done and accepted."}}}
+{"ordinal":19,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"turn/completed","params":{"turnId":"t1","status":"completed"}}}
+{"ordinal":20,"connEpoch":1,"direction":"control","control":{"kind":"exit","code":0}}

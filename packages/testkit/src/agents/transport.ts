@@ -21,7 +21,7 @@ export interface Transport {
   start(): void;
   /** One client line (without newline). */
   deliver(line: string): void;
-  /** Lines received so far; resolves when at least `count` agent lines arrived. */
+  /** Resolves when at least `count` agent lines arrived, or the agent exited. */
   whenReceived(count: number): Promise<void>;
   /** Closes the client side; resolves once the exit was reported. */
   close(): Promise<void>;
@@ -44,6 +44,7 @@ abstract class JournalTransport implements Transport {
   readonly #lines: string[] = [];
   #waiters: { readonly count: number; readonly resolve: () => void }[] = [];
   #markExited!: () => void;
+  #ended = false;
 
   constructor(options: TransportOptions) {
     this.options = options;
@@ -75,13 +76,14 @@ abstract class JournalTransport implements Transport {
   }
 
   protected agentExit(code: number | null, signal: string | null): void {
+    this.#ended = true;
     this.options.sink.exit(code, signal);
     for (const waiter of this.#waiters.splice(0)) waiter.resolve();
     this.#markExited();
   }
 
   whenReceived(count: number): Promise<void> {
-    if (this.#lines.length >= count) return Promise.resolve();
+    if (this.#ended || this.#lines.length >= count) return Promise.resolve();
     return new Promise((resolve) => this.#waiters.push({ count, resolve }));
   }
 }

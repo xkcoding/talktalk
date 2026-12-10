@@ -1,0 +1,5 @@
+{"type":"session.resumed","source":{"kind":"journal","laneId":"lane_00000000030000000000000000","connEpoch":2,"journalOffset":0},"sessionId":"s1","threadId":"th1","connEpoch":2,"vendor":"session/resumed"}
+{"type":"turn.started","source":{"kind":"journal","laneId":"lane_00000000030000000000000000","connEpoch":2,"journalOffset":1},"turnId":"t0","historical":true,"vendor":"turn/started"}
+{"type":"message.completed","source":{"kind":"journal","laneId":"lane_00000000030000000000000000","connEpoch":2,"journalOffset":2},"messageId":"m0","turnId":"t0","text":"earlier","historical":true,"vendor":"message/completed"}
+{"type":"request.opened","source":{"kind":"journal","laneId":"lane_00000000030000000000000000","connEpoch":2,"journalOffset":3},"requestKey":"lane_00000000030000000000000000/2/n7","request":{"laneId":"lane_00000000030000000000000000","connEpoch":2,"rpcId":7},"method":"request/approval","kind":"approval","action":{"kind":"exec"},"turnId":"t0","historical":true,"vendor":"request/approval"}
+{"type":"process.exited","source":{"kind":"exit","laneId":"lane_00000000030000000000000000","connEpoch":2},"code":0,"signal":null,"openItems":[]}
