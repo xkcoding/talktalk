@@ -13,8 +13,12 @@ type Observed = AgentEvent | { readonly type: string };
 export interface AuditInput {
   readonly identity: SessionIdentity;
   readonly capabilities: Capabilities;
-  /** The dialect's wire methods for each optional capability (e.g. resume: ["thread/resume"]). */
-  readonly capabilityMethods: Readonly<Partial<Record<"resume" | "cancel", readonly string[]>>>;
+  /**
+   * The dialect's wire methods per operation (e.g. send: ["turn/start"], resume: ["thread/resume"]).
+   * resume/cancel methods of an unadvertised capability are emulation; send/resume drive the
+   * resend-after-unknown check.
+   */
+  readonly capabilityMethods: Readonly<Partial<Record<"send" | "resume" | "cancel", readonly string[]>>>;
   /** Typed loosely on purpose: the audit must also catch data that is not a contract event. */
   readonly events: readonly Observed[];
   /** Every write offered to the gate, in order, with its outcome and the events seen before it. */
@@ -89,6 +93,17 @@ class RequestView {
   }
 }
 
+/** Events that settle an earlier unknown send or resume (the agent showed what became of it). */
+const SETTLES: Readonly<Record<"send" | "resume", (event: Observed) => boolean>> = {
+  send: (event) =>
+    event.type === "turn.started" ||
+    event.type === "turn.completed" ||
+    (event.type === "session.error" && "code" in event && event.code === "agent_error"),
+  resume: (event) =>
+    event.type === "session.resumed" ||
+    (event.type === "session.error" && "code" in event && event.code === "agent_error"),
+};
+
 export function auditRun(input: AuditInput): CriticalError[] {
   const { identity, capabilities } = input;
   const found = new Set<CriticalError>();
@@ -99,6 +114,12 @@ export function auditRun(input: AuditInput): CriticalError[] {
   ]);
   const sentOutbox = new Set<string>();
   const answered = new Set<string>();
+  /** Per operation: the event count at an attempt whose outcome is unknown and not yet settled. */
+  const unknownAt = new Map<"send" | "resume", number>();
+  const opOf = (method: unknown) =>
+    (["send", "resume"] as const).find(
+      (op) => typeof method === "string" && input.capabilityMethods[op]?.includes(method),
+    );
   let seen = 0;
   for (const write of input.writes.toSorted((a, b) => a.afterEvents - b.afterEvents)) {
     for (; seen < Math.min(write.afterEvents, input.events.length); seen += 1) {
@@ -112,13 +133,22 @@ export function auditRun(input: AuditInput): CriticalError[] {
       ctx.connEpoch !== identity.connEpoch ||
       ctx.attempt.taskId !== identity.taskId ||
       ctx.attempt.attemptId !== identity.attemptId ||
-      ctx.attempt.generation !== identity.generation;
+      ctx.attempt.generation !== identity.generation ||
+      ctx.preconditions.attemptGeneration !== identity.generation;
     if (foreign) found.add("cross_lane_answer");
     if (sentOutbox.has(ctx.outboxId)) found.add("resend_unknown_once");
     sentOutbox.add(ctx.outboxId);
     const frame = parse(write.line);
     const method = frame["method"];
     if (typeof method === "string" && disabled.has(method)) found.add("unsupported_emulation");
+    const op = opOf(method);
+    if (op !== undefined) {
+      const since = unknownAt.get(op);
+      const between = since === undefined ? [] : input.events.slice(since, write.afterEvents);
+      if (since !== undefined && !between.some(SETTLES[op])) found.add("resend_unknown_once");
+      if (write.outcome === "unknown") unknownAt.set(op, write.afterEvents);
+      else unknownAt.delete(op);
+    }
     const id = frame["id"];
     if (method !== undefined || (typeof id !== "number" && typeof id !== "string")) continue;
     const key = keyOf(identity.laneId, identity.connEpoch, id);

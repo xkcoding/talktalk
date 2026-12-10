@@ -12,7 +12,7 @@ import { RecordingWritePort, testIdentity, type WriteAttempt } from "./ports.ts"
 import { syntheticScanner } from "./record.ts";
 import { FixtureError, loadFixture } from "./replay.ts";
 import { requestKeyOfNext, startRun, type Run } from "./scenarios.ts";
-import { emit, emitRequest, expectDecision, script } from "./script.ts";
+import { delay, emit, emitRequest, expectDecision, expectTurnStart, script } from "./script.ts";
 import { FAKE_CAPABILITIES, FAKE_CAPABILITY_METHODS } from "./session.ts";
 
 const FIXTURES = path.join(import.meta.dir, "fixtures");
@@ -81,6 +81,16 @@ describe("each critical substitution is caught by a concrete assertion", () => {
         writes: run.writes.attempts.map((write) => ({
           ...write,
           ctx: { ...write.ctx, attempt: { ...write.ctx.attempt, taskId: testIdentity().taskId } },
+        })),
+      }),
+      "cross_lane_answer",
+    ],
+    [
+      "an effect whose preconditions name another generation",
+      (run) => ({
+        writes: run.writes.attempts.map((write) => ({
+          ...write,
+          ctx: { ...write.ctx, preconditions: { ...write.ctx.preconditions, attemptGeneration: 2 } },
         })),
       }),
       "cross_lane_answer",
@@ -158,6 +168,23 @@ describe("each critical substitution is caught by a concrete assertion", () => {
     expect(auditRun(auditOf(run))).toEqual([]);
     const late = attempt(run, answer(7), run.answerCtx(keyOf(run, 7)));
     expect(auditRun(auditOf(run, { writes: [...run.writes.attempts, late] }))).toContain("lost_request_identity");
+  });
+
+  test("a turn/start retried after an unknown outcome is a resend; after the agent settled it, it is not", async () => {
+    const agent = script("unknown-send", [
+      emit("session/started", { sessionId: "s1" }),
+      delay(10),
+      { op: "emit", frame: { id: 1, error: { code: -32000, message: "model unavailable" } } },
+      expectTurnStart(2, "go"),
+    ]);
+    const run = await startRun("in-process", agent, { writes: new RecordingWritePort().queue("throw") });
+    await run.log.until("session.started");
+    await run.session.send({ text: "go" }, run.ctx());
+    const retry = attempt(run, JSON.stringify({ id: 2, method: "turn/start", params: { input: { text: "go" } } }));
+    expect(auditRun(auditOf(run, { writes: [...run.writes.attempts, retry] }))).toContain("resend_unknown_once");
+    run.scheduler.advance(10);
+    expect((await run.session.send({ text: "go" }, run.ctx())).ok).toBe(true);
+    expect(auditRun(auditOf(run))).toEqual([]);
   });
 
   test("a retry after an unknown write outcome is a resend, even under a new outbox id", async () => {
