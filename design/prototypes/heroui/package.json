@@ -2,12 +2,14 @@
   "name": "talktalk-prototype-heroui",
   "private": true,
   "type": "module",
-  "description": "Conversation screen in HeroUI v3 default look (owner comparison).",
+  "description": "Conversation screen in HeroUI v3, with the palette candidates as HeroUI themes.",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5182 --strictPort",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5192 --strictPort",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "themes": "bun scripts/themes.ts",
+    "themes:check": "bun scripts/themes.ts --check"
   },
   "dependencies": {
     "@gravity-ui/icons": "^2.24.1",

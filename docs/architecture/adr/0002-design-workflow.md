@@ -1,6 +1,6 @@
 # ADR 0002 — Design workflow, tooling, and UI component sources
 
-- **Status:** Proposed (component library chosen: HeroUI; palette pending owner choice)
+- **Status:** Proposed (component library: HeroUI; palette: warm-coral; awaiting owner sign-off)
 - **Date:** 2026-12-09
 - **Deciders:** the owner (sign-off), Claude (lead)
 - **Serves:** vision P8, P9, D-012; ADR 0001 (stack, motion conventions M1–M5)
@@ -59,9 +59,21 @@ Ant Design was rejected as a dependency: second design system, ~232 kB of runtim
 - New screens are prototyped with the product component library, in `design/prototypes/heroui/` (Vite + React + HeroUI), reading shared content fixtures. This keeps design and implementation on the same components.
 - The plain-HTML screens and the `precise` / `editorial` / `tactile` / `blend` directions under `design/` are an exploration archive; their tokens and motion work inform the HeroUI theme.
 
-### 2.6 Visual direction and palette
+### 2.6 Visual direction and palette (owner decision 2026-12-09)
 
-HeroUI's default theme is the baseline. The palette is pending owner choice: HeroUI default, or one of the six candidates on `design/screens/palette-board/` (graphite-coral, ink-indigo, stone-emerald, navy-amber, mono-red, slate-lime) applied as a HeroUI theme.
+Product theme: **`warm-coral`** — warm-ink neutrals (warm off-white / warm charcoal) with a soft coral primary, chosen after comparing 17 HeroUI themes (`design/prototypes/heroui/board.html`).
+
+| Role | Light | Dark |
+|---|---|---|
+| Primary fill / label | `#e7816b` / `#2b0e07` | `#f3947c` / `#2b0e07` |
+| Tinted text (links, selected) | `#a0412e` | `#fba48b` |
+| Owner bubble | `#ebe5da` | `#34302a` |
+| Focus ring | neutral ink `#2a251e` | `#e3ddd2` |
+
+- Risk tiers are moved away from the primary: external = olive-mustard, irreversible and credential = wine-magenta (credential also carries a key glyph), outside scope = neutral; "danger" is wine, never coral. Success is leaf green.
+- One accent per view: secondary actions use HeroUI's neutral `tertiary` style; while an approval is pending, its "Allow once" is the only accent.
+- Source of truth: `design/prototypes/heroui/src/palettes.ts` (`PRODUCT_PALETTE`). `bun run themes` derives `design/system/theme.css` (product theme only) and the comparison `themes.css`; `themes:check` fails on drift.
+- Gate (G2): WCAG AA text and non-text contrast in both schemes, and ΔE separation (primary vs each risk tier ≥ 0.12; tiers apart ≥ 0.12), via `tests/contrast.spec.ts`. warm-coral: worst text 5.51 / 5.44, worst non-text 5.97 / 7.34, min ΔE primary vs tiers 0.142.
 
 ## 3. Consequences
 

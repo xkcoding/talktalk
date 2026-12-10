@@ -1,0 +1,79 @@
+{
+  "palette": "warm-coral",
+  "scheme": "dark",
+  "hex": {
+    "primary": "#f3947c",
+    "primaryLabel": "#2b0e07",
+    "focus": "#e3ddd2",
+    "bubble": "#34302a",
+    "bubbleLabel": "#efebe4"
+  },
+  "checked": 510,
+  "worstText": {
+    "kind": "text",
+    "ratio": 5.44,
+    "min": 4.5,
+    "label": "\"2\" <span.badge__label>",
+    "state": "streaming"
+  },
+  "worstNonText": {
+    "kind": "non-text",
+    "ratio": 7.34,
+    "min": 3,
+    "label": "icon \"\" <span.text-muted>",
+    "state": "trace-expanded"
+  },
+  "failing": [],
+  "distinct": [
+    {
+      "label": "primary fill ≠ external tier fill",
+      "deltaE": 0.142,
+      "min": 0.12
+    },
+    {
+      "label": "primary fill ≠ irreversible tier fill",
+      "deltaE": 0.171,
+      "min": 0.12
+    },
+    {
+      "label": "focus ring ≠ external tier text",
+      "deltaE": 0.12,
+      "min": 0.1
+    },
+    {
+      "label": "focus ring ≠ irreversible tier text",
+      "deltaE": 0.19,
+      "min": 0.1
+    },
+    {
+      "label": "tinted text ≠ external tier text",
+      "deltaE": 0.126,
+      "min": 0.1
+    },
+    {
+      "label": "tinted text ≠ irreversible tier text",
+      "deltaE": 0.117,
+      "min": 0.1
+    },
+    {
+      "label": "external ≠ irreversible tier text",
+      "deltaE": 0.228,
+      "min": 0.07
+    },
+    {
+      "label": "external ≠ irreversible tier fill",
+      "deltaE": 0.301,
+      "min": 0.12
+    },
+    {
+      "label": "tinted text ≠ success text",
+      "deltaE": 0.194,
+      "min": 0.05
+    },
+    {
+      "label": "syntax function ≠ syntax type",
+      "deltaE": 0.17,
+      "min": 0.1
+    }
+  ]
+}

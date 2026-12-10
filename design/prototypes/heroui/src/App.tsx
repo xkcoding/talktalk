@@ -53,7 +53,6 @@ import {
   codeFile,
   initialApproval,
   initialState,
-  initialTheme,
   lanes,
   markdownBody,
   markdownTail,
@@ -64,6 +63,7 @@ import {
   type StepView,
   type ViewState,
 } from "../../shared/fixture";
+import { DevControls, showControls, useTheme } from "./theme";
 
 const stepIcon: Record<string, ReactNode> = {
   files: <Files />,
@@ -80,13 +80,7 @@ export function App() {
   const [hlReady, setHlReady] = useState(false);
   const live = view === "streaming" || view === "trace-expanded";
   const empty = view === "empty";
-
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("dark", initialTheme === "dark");
-    root.classList.toggle("light", initialTheme === "light");
-    root.dataset.theme = initialTheme;
-  }, []);
+  const theme = useTheme();
 
   useEffect(() => {
     highlighter.then(() => {
@@ -123,8 +117,9 @@ export function App() {
         ) : (
           <Thread key={view} view={view} live={live} approvalState={approvalState} setApprovalState={setApprovalState} hlReady={hlReady} />
         )}
-        <Dock view={view} live={live} empty={empty} onStop={() => setView("idle")} />
+        <Dock view={view} live={live} empty={empty} approvalPending={approvalState === "pending" || approvalState === "pending-expanded"} onStop={() => setView("idle")} />
       </main>
+      {showControls && <DevControls {...theme} />}
     </div>
   );
 }
@@ -170,7 +165,7 @@ function Rail({ onNew }: { onNew: () => void }) {
         </span>
       </div>
       <div className="px-3 pb-2">
-        <Button variant="secondary" fullWidth onPress={onNew}>
+        <Button variant="tertiary" fullWidth onPress={onNew}>
           <Plus />
           New conversation
         </Button>
@@ -192,8 +187,8 @@ function Rail({ onNew }: { onNew: () => void }) {
         </ListBox>
       </ScrollShadow>
       <div className="flex items-center gap-2 px-4 py-3">
-        <Avatar size="sm" color="accent" variant="soft">
-          <Avatar.Fallback>{rail.owner.mono}</Avatar.Fallback>
+        <Avatar size="sm">
+          <Avatar.Fallback className="bg-bubble text-bubble-foreground">{rail.owner.mono}</Avatar.Fallback>
         </Avatar>
       </div>
     </aside>
@@ -246,14 +241,14 @@ function StepStatus({ s }: { s: StepView }) {
   if (s.status === "fixed")
     return (
       <span className="flex items-center gap-1.5 text-xs text-muted">
-        <span className="text-danger">failed</span> → <span className="text-success">fixed</span> · {s.time}
-        <CircleCheck className="size-3.5 text-success" aria-hidden="true" />
+        <span className="text-danger-soft-foreground">failed</span> → <span className="text-success-soft-foreground">fixed</span> · {s.time}
+        <CircleCheck className="size-3.5 text-success-soft-foreground" aria-hidden="true" />
       </span>
     );
   return (
     <span className="flex items-center gap-1.5 text-xs text-muted">
       {s.time}
-      <CircleCheck className="size-3.5 text-success" aria-hidden="true" />
+      <CircleCheck className="size-3.5 text-success-soft-foreground" aria-hidden="true" />
     </span>
   );
 }
@@ -285,7 +280,7 @@ function StepDetail({ s }: { s: StepView }) {
       return (
         <pre className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-xs leading-5">
           {d.lines!.map(([k, l], i) => (
-            <div key={i} className={k === "fail" ? "text-danger" : k === "pass" ? "text-success" : k === "dim" ? "text-muted" : ""}>
+            <div key={i} className={k === "fail" ? "text-danger-soft-foreground" : k === "pass" ? "text-success-soft-foreground" : k === "dim" ? "text-muted" : ""}>
               {l}
             </div>
           ))}
@@ -295,7 +290,7 @@ function StepDetail({ s }: { s: StepView }) {
       return (
         <ol className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-xs leading-5" aria-label="Diff">
           {d.lines!.map(([op, l], i) => (
-            <li key={i} className={op === "+" ? "text-success" : "text-danger"}>
+            <li key={i} className={op === "+" ? "text-success-soft-foreground" : "text-danger-soft-foreground"}>
               <span className="sr-only">{op === "+" ? "added" : "removed"}</span>
               {op} {l}
             </li>
@@ -313,7 +308,7 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
     <Disclosure defaultExpanded={initiallyOpen}>
       <Disclosure.Heading>
         <Disclosure.Trigger className="flex items-center gap-2 text-sm">
-          {live ? <Spinner size="sm" color="current" /> : <CircleCheck className="size-4 text-success" aria-hidden="true" />}
+          {live ? <Spinner size="sm" color="current" /> : <CircleCheck className="size-4 text-success-soft-foreground" aria-hidden="true" />}
           <span>{summary.text}</span>
           <span className="text-muted">· {summary.count}</span>
           <Disclosure.Indicator />
@@ -355,7 +350,7 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
 
 /* ───────────────────────── Markdown ───────────────────────── */
 
-function CodeBlock({ code, lang, hlReady }: { code: string; lang: string; hlReady: boolean }) {
+export function CodeBlock({ code, lang, hlReady }: { code: string; lang: string; hlReady: boolean }) {
   const html = hlReady ? highlight(code, lang === "ts" ? "typescript" : lang) : null;
   return (
     <Card variant="secondary" className="codeblock my-3 gap-0 p-0">
@@ -426,7 +421,7 @@ function MdTable({ node }: { node?: Element }) {
   );
 }
 
-function md(hlReady: boolean): Components {
+export function md(hlReady: boolean): Components {
   return {
     pre: ({ node }) => {
       const codeEl = node?.children.find((c): c is Element => c.type === "element" && c.tagName === "code");
@@ -440,9 +435,9 @@ function md(hlReady: boolean): Components {
 
 /* ───────────────────────── Approval card ───────────────────────── */
 
-function KeyHint({ keys, light }: { keys: ("command" | "option" | "enter" | "delete")[]; light?: boolean }) {
+export function KeyHint({ keys, light }: { keys: ("command" | "option" | "enter" | "delete")[]; light?: boolean }) {
   return (
-    <Kbd variant={light ? "light" : "default"} className="ml-1">
+    <Kbd variant={light ? "light" : "default"} className={light ? "kbd-on-accent ml-1 text-accent-foreground" : "ml-1"}>
       {keys.map((k) => (
         <Kbd.Abbr key={k} keyValue={k} />
       ))}
@@ -450,7 +445,7 @@ function KeyHint({ keys, light }: { keys: ("command" | "option" | "enter" | "del
   );
 }
 
-function ApprovalCard({ state, setState }: { state: ApprovalState; setState: (s: ApprovalState) => void }) {
+export function ApprovalCard({ state, setState }: { state: ApprovalState; setState: (s: ApprovalState) => void }) {
   const expanded = state === "pending-expanded";
   const [note, setNote] = useState("");
 
@@ -458,7 +453,7 @@ function ApprovalCard({ state, setState }: { state: ApprovalState; setState: (s:
     const ok = state === "approved";
     return (
       <div className="flex items-center gap-2 py-1 text-sm" tabIndex={0} role="status">
-        {ok ? <CircleCheckFill className="size-4 text-success" aria-hidden="true" /> : <CircleXmarkFill className="size-4 text-muted" aria-hidden="true" />}
+        {ok ? <CircleCheckFill className="size-4 text-success-soft-foreground" aria-hidden="true" /> : <CircleXmarkFill className="size-4 text-muted" aria-hidden="true" />}
         <span className="font-medium">{ok ? "Allowed once" : "Denied"}</span>
         <code className="font-mono text-xs">{approval.command}</code>
         <span className="text-muted">
@@ -497,7 +492,7 @@ function ApprovalCard({ state, setState }: { state: ApprovalState; setState: (s:
             Allow once
             <KeyHint keys={["command", "enter"]} light />
           </Button>
-          <Button variant="secondary" size="sm" onPress={() => setState("approved")}>
+          <Button variant="tertiary" size="sm" onPress={() => setState("approved")}>
             Allow for task
             <KeyHint keys={["option", "command", "enter"]} />
           </Button>
@@ -604,11 +599,11 @@ function Thread({
           <Separator className="flex-1" />
         </li>
         <li ref={owner} className="flex scroll-mt-6 flex-col items-end gap-1">
-          <div className="max-w-[75%] rounded-2xl rounded-br-md bg-surface-secondary px-4 py-2.5 text-sm">{C.owner.text}</div>
+          <div className="max-w-[75%] rounded-2xl rounded-br-md bg-bubble px-4 py-2.5 text-sm text-bubble-foreground">{C.owner.text}</div>
           <time className="text-xs text-muted">{C.owner.time}</time>
         </li>
         {view === "idle" && (
-          <li role="separator" aria-label="New" className="flex items-center gap-3 text-xs text-danger">
+          <li role="separator" aria-label="New" className="flex items-center gap-3 text-xs text-danger-soft-foreground">
             <Separator className="flex-1" />
             New
             <Separator className="flex-1" />
@@ -687,7 +682,7 @@ function EmptyView() {
 
 /* ───────────────────────── Dock ───────────────────────── */
 
-function Dock({ view, live, empty, onStop }: { view: ViewState; live: boolean; empty: boolean; onStop: () => void }) {
+export function Dock({ view, live, empty, approvalPending, onStop }: { view: ViewState; live: boolean; empty: boolean; approvalPending: boolean; onStop: () => void }) {
   const [value, setValue] = useState(view === "idle" ? C.draft : "");
   const [attached, setAttached] = useState(!empty);
   useEffect(() => {
@@ -784,11 +779,11 @@ function Dock({ view, live, empty, onStop }: { view: ViewState; live: boolean; e
           </Dropdown>
           <Kbd className="mx-1">{live ? <Kbd.Content>esc</Kbd.Content> : <Kbd.Abbr keyValue="enter" />}</Kbd>
           {live ? (
-            <Button isIconOnly size="sm" variant="secondary" aria-label="Stop" onPress={onStop} className="rounded-full">
+            <Button isIconOnly size="sm" variant="tertiary" aria-label="Stop" onPress={onStop} className="rounded-full">
               <StopFill />
             </Button>
           ) : (
-            <Button isIconOnly size="sm" variant="primary" aria-label="Send" isDisabled={!canSend} onPress={() => setValue("")} className="rounded-full">
+            <Button isIconOnly size="sm" variant={approvalPending ? "tertiary" : "primary"} aria-label="Send" isDisabled={!canSend} onPress={() => setValue("")} className="rounded-full">
               <ArrowUp />
             </Button>
           )}

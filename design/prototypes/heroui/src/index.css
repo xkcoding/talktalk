@@ -1,12 +1,18 @@
 @import "tailwindcss";
 @import "@heroui/styles";
+/* Palette themes (generated from palettes.ts). Unlayered, so they override HeroUI's layered base tokens. */
+@import "./themes.css";
 
-/* Layout only; colours, radii and type come from HeroUI's default theme. */
+/* App tokens exposed to Tailwind (HeroUI pattern: define per theme, then @theme inline). */
+@theme inline {
+  --color-bubble: var(--bubble);
+  --color-bubble-foreground: var(--bubble-foreground);
+}
+
+/* Layout only; radii and type come from HeroUI. */
 html, body, #root { height: 100%; margin: 0; }
 
-/* Shiki dual theme (github-light / github-dark): spans carry both colours as CSS variables. */
-.shiki, .shiki span { color: var(--shiki-light); }
-.dark .shiki, .dark .shiki span { color: var(--shiki-dark); }
+/* Shiki: the "talktalk" theme paints tokens with var(--code-*), so code follows the palette. */
 .shiki { background: transparent !important; margin: 0; }
 
 /* Streaming caret: CSS only, stops under reduced motion. */
@@ -17,3 +23,11 @@ html, body, #root { height: 100%; margin: 0; }
 /* Typography.Prose styles every `code`/`pre`; the highlighted block brings its own. */
 .typography-prose .codeblock pre,
 .typography-prose .codeblock code { background: none; padding: 0; margin: 0; border-radius: 0; font-size: inherit; color: inherit; }
+
+/* Optional per-theme fixes (palettes.ts: avatar, avatarRing, keycap). Layered as components, so utilities such as
+ * the owner avatar's `bg-bubble` still win; themes that leave the variables unset keep HeroUI's look. */
+@layer components {
+  .avatar__fallback--default { background-color: var(--avatar, var(--default)); }
+  .avatar { box-shadow: var(--avatar-ring, none); }
+  .kbd-on-accent { box-shadow: var(--keycap-on-accent, none); }
+}
