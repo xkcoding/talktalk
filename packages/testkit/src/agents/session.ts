@@ -1,7 +1,7 @@
 // Fake driver and session for the fake dialect, in two modes over one engine and one normalizer:
 // `in-process` (no byte I/O) and `stdio` (a local Bun child). Neither mode makes a policy decision:
 // it encodes the caller's supplied decision and reports what it observed.
-import { parseRequestKey, type EffectId } from "../../../../packages/protocol/src/index.ts";
+import { parseRequestKey, type EffectId, type RequestKey } from "../../../../packages/protocol/src/index.ts";
 import {
   checkOrigin,
   decisionAllowed,
@@ -145,13 +145,13 @@ export class FakeSession implements AgentSession {
     op: EffectOp,
     once: boolean,
     onAccepted?: () => void,
-    settled?: () => boolean,
+    answer?: { readonly key: RequestKey; readonly settled: () => boolean },
   ): Promise<OpResult<WriteAccepted>> {
     const line = JSON.stringify(frame);
     const effects = this.#state.effects;
     // An unknown outcome blocks only further effects on the same target: the turn for send, the
     // session for resume, the one request for an answer.
-    const target = op === "respond" ? `request:${String(frame.id)}` : op;
+    const target = answer === undefined ? op : `request:${answer.key}`; // typed key: n0 and sMA differ
     if (effects.has(ctx.outboxId)) return refuse("busy", "effect_already_sent");
     if (once && [...effects.values()].some((effect) => effect.target === target && effect.outcome === "unknown"))
       return refuse("busy", "outcome_unknown");
@@ -160,7 +160,7 @@ export class FakeSession implements AgentSession {
     // A request whose write outcome is unknown may still reach the agent, so its response must
     // find the pending client request and settle it.
     const track = (outcome: "written" | "unknown") => {
-      if (once && settled?.() !== true) effects.set(ctx.outboxId, { op, outcome, target });
+      if (once && answer?.settled() !== true) effects.set(ctx.outboxId, { op, outcome, target });
       if (frame.method !== undefined && typeof frame.id === "number" && op !== "respond")
         this.#state.clientRequests.set(frame.id, { op, outboxId: ctx.outboxId });
     };
@@ -235,7 +235,7 @@ export class FakeSession implements AgentSession {
         entry.state = "answered";
         entry.delivery = { outboxId: ctx.outboxId, claimEpoch: ctx.claimEpoch };
       },
-      () => this.#state.resolved.has(key),
+      { key, settled: () => this.#state.resolved.has(key) },
     );
     if (!written.ok) entry.state = written.refusal.reason === "write_outcome_unknown" ? "ambiguous" : "open";
     return written;

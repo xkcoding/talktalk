@@ -143,6 +143,25 @@ describe("an effect with an unknown outcome is never resent", () => {
     expect(run.writes.writes).toHaveLength(0);
   });
 
+  test('an unknown answer to request 0 does not block request "0" (typed request keys)', async () => {
+    const writes = new RecordingWritePort().queue("throw");
+    const agent = script("id-types", [
+      started,
+      emitRequest(0, "request/approval", { action: "exec" }),
+      emitRequest("0", "request/approval", { action: "exec" }),
+      expectDecision("0", "accept"),
+    ]);
+    const run = await startRun("in-process", agent, { writes });
+    await run.log.until((event) => event.type === "request.opened" && event.request.rpcId === "0");
+    const [numeric, text] = run.session.snapshot().openRequests;
+    if (numeric === undefined || text === undefined) throw new Error("two requests expected");
+    const accept = (key: typeof numeric) => ({ requestKey: key, kind: "decision", decision: "accept" }) as const;
+    expect(await run.session.respond(accept(numeric), run.answerCtx(numeric))).toMatchObject({
+      refusal: { reason: "write_outcome_unknown" },
+    });
+    expect(await run.session.respond(accept(text), run.answerCtx(text))).toMatchObject({ ok: true });
+  });
+
   test("an unknown answer to one request does not block answering another", async () => {
     const writes = new RecordingWritePort().queue("throw");
     const agent = script("two-requests", [
