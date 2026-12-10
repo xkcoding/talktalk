@@ -15,7 +15,10 @@ Design artifacts required before any UI is built (vision D-012). Format: Open De
 3. Build or update a screen under `screens/<name>/` using only tokens: `index.html` (every state via `?state=`, every direction via `?direction=`), `spec.md`, `baseline/<direction>/`.
 4. Verify (below), regenerate baselines, review in Open Design or the browser.
 
-Icons are Lucide icon data (`lucide`, not `lucide-react`) morphed by [morphicons](https://github.com/guillermolg00/morphicons). `bun run vendor:build` copies morphicons' `dom` entry and the used Lucide IconNodes into `vendor/` so prototypes run from any static server. Icon morphs are the only JS-driven motion (proposed ADR 0001 M1 exception; see any direction's `DESIGN.md` §6).
+Icons are Lucide icon data (`lucide`, not `lucide-react`) morphed by [morphicons](https://github.com/guillermolg00/morphicons) (ADR 0002 §2.4; icon morphs are the only JS-driven motion, ADR 0001 M1-E1).
+
+- **Product UI (HeroUI prototype): `system/icons.json` is the only icon source.** It lists every UI icon by canonical Lucide name, the size tokens (14 / 16 / 20 px), the stroke per size (1.25 / 1.5 / 1.75 px rendered) and the declared morph pairs. `bun run icons:build` writes `system/icons.ts`: one IconNode table for UI icons and the status glyphs of `status.json` (copied once from the pinned `lucide`). It is drawn only by `<Icon name>` (`prototypes/heroui/src/icons/`). A name change between a declared pair morphs; any other change swaps. Catalogue: `prototypes/heroui/icons.html`.
+- Screens (`screens/`, custom components): `bun run vendor:build` copies morphicons' `dom` entry and the used Lucide IconNodes into `vendor/` so they run from any static server.
 
 ## Preview
 
@@ -42,14 +45,17 @@ bun run tokens:check      # every package: generated files current, token contra
 bun run vendor:check      # vendor/ matches node_modules (morphicons, lucide)
 bun run status:check      # system/status.json: schema, canonical Lucide glyphs (aliases rejected), transitions, distinct states,
                           #   labels ≤ 6 characters; system/status.ts current (`bun run status:build` regenerates it)
-bun test scripts/         # fixture tests for the status lint rules and status:check
+bun run icons:check       # system/icons.json: canonical Lucide names (aliases rejected), sizes, stroke, morph pairs name listed icons;
+                          #   every icon used (prototype literal or content.json `icon`); system/icons.ts current (`bun run icons:build`)
+bun test scripts/         # fixture tests for the status and icon lint rules, status:check and icons:check
 bun run lint              # screens/, directions/, system/components.*: no raw colours, durations, easing, morph springs or private tokens (palette.css is a token file);
-                          #   HeroUI prototype: status-tone, status-primitive, status-literal (states.md §8)
+                          #   HeroUI prototype: status-tone, status-primitive, status-literal (states.md §8);
+                          #   icon-source (no icon package, raw <svg> or morphicons outside src/icons|status), icon-morph (Icon ternaries use declared pairs)
 bun run contrast          # WCAG AA: 44 token pairs (approval card + conversation) × light/dark × every direction incl. palettes, resolved in WebKit;
                           #   plus distinctness (OKLab ΔE): action vs external/irreversible tiers, tiers vs each other, action text vs success, syntax hues
 bun run screens:baseline  # Playwright WebKit, 2x: every state × light/dark × every full direction, every screen → screens/*/baseline/<direction>/;
                           #   palettes: conversation streaming light/dark; palette board → screens/palette-board/baseline/board.png
-bun run verify            # tokens:check + vendor:check + status:check + lint
+bun run verify            # tokens:check + vendor:check + status:check + icons:check + lint
 ```
 
 First run needs the browser: `bunx playwright install webkit`.
@@ -57,8 +63,8 @@ First run needs the browser: `bunx playwright install webkit`.
 ## Layout
 
 ```
-system/       manifest.json · DESIGN.md · tokens.css (contract) · motion.json · states.md · status.json (registry) · screen-checklist.md
-              tailwind-v4.css, motion.ts, status.ts, theme.css (derived) · components.css · components.html · icons.svg
+system/       manifest.json · DESIGN.md · tokens.css (contract) · motion.json · states.md · status.json (registry) · icons.json (icon source) · screen-checklist.md
+              tailwind-v4.css, motion.ts, status.ts, icons.ts, theme.css (derived) · components.css · components.html · icons.svg (superseded custom glyphs)
 directions/   <id>/ manifest.json · DESIGN.md · tokens.css · motion.json · components.css
                     tailwind-v4.css, motion.ts (derived) · fonts/ (woff2 + OFL licences)
               blend-<palette>/ manifest.json · DESIGN.md · palette.css (canonical) · components.css (imports blend's)
@@ -68,5 +74,5 @@ screens/      approval-card/ index.html · approval-card.css · approval-card.js
               palette-board/ index.html · palette-board.css · palette-board.js · baseline/board.png
               directions.js  direction ids every screen accepts (checked by tokens:check)
 vendor/       morphicons/ (MIT) · icons.js + lucide-LICENSE (ISC) — generated by vendor:build
-scripts/      tokens.ts · vendor.ts · lint.ts · serve.ts · baseline.spec.ts · contrast.spec.ts
+scripts/      tokens.ts · vendor.ts · status.ts · icons.ts · lint.ts (+ lint.test.ts) · serve.ts · baseline.spec.ts · contrast.spec.ts
 ```

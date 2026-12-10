@@ -22,6 +22,13 @@
  *                     system/status.json) never appear as literals outside status.json / status.ts. Message
  *                     content that merely contains such a word carries `status-literal-ok: <reason>`.
  *
+ * Icon discipline (ADR 0002 §2.4: morphicons + Lucide; source system/icons.json), same prototype scan:
+ *   icon-source  no icon package imports (@gravity-ui/icons, lucide, lucide-react, @heroicons/*, react-icons, …) anywhere;
+ *                outside src/icons/ and src/status/: no raw <svg>, no morphicons import, no value import of the icon table
+ *                (system/icons.ts; `import type` is fine). Draw icons with <Icon name> from src/icons/.
+ *   icon-morph   <Icon name={cond ? "a" : "b"}> switches between two icons at runtime; the pair must be declared in
+ *                icons.json `morphs` (either direction), or the change would swap silently where a morph was meant.
+ *
  * Scanned: screens/, directions/ (except token files and fonts/), system/components.*.
  * Token files (allowed to hold raw values) in system/ and directions/<id>/: tokens.css,
  * motion.json, tailwind-v4.css, motion.ts, and palette.css (palette variants' colour layer;
@@ -192,6 +199,47 @@ export function statusTree(): { files: number; violations: Violation[] } {
   return { files: files.length, violations: files.flatMap((f) => statusViolations(relative(ROOT, f), readFileSync(f, "utf8"), words)) };
 }
 
+// ─── Icon discipline (ADR 0002 §2.4; system/icons.json) ───────────────────
+const IMPORT_OF = (spec: string) => new RegExp(String.raw`(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](${spec})["']`, "g");
+const ICON_PACKAGE = IMPORT_OF(
+  String.raw`@gravity-ui/icons|lucide-react|lucide(?:/[^"']*)?|@heroicons/[^"']+|react-icons(?:/[^"']*)?|@tabler/icons[^"']*|@radix-ui/react-icons|@phosphor-icons/[^"']+|@iconify/[^"']+|@heroui/icons`,
+);
+const MORPHICONS_IMPORT = IMPORT_OF(String.raw`morphicons(?:/[^"']*)?`);
+const ICON_TABLE_IMPORT = /\bimport\s+(?!type\b)[^;]*?\bfrom\s*["'][^"']*system\/icons(?:\.ts)?["']/g;
+const RAW_SVG = /<svg\b/g;
+const ICON_TERNARY = /<Icon\b[^>]*?\bname=\{[^{}]*?\?\s*["']([a-z0-9-]+)["']\s*:\s*["']([a-z0-9-]+)["']\s*\}/g;
+const inIconDir = (file: string) => /(^|\/)src\/(icons|status)\//.test(file);
+
+export type MorphPair = { a: string; b: string };
+
+/** icon-source and icon-morph for one prototype source file (path relative to design/). */
+export function iconViolations(file: string, raw: string, morphs: MorphPair[]): Violation[] {
+  const ext = extname(file);
+  if (ext === ".css") return [];
+  const src = stripComments(raw, ext);
+  const at = locator(file, raw, src);
+  const out: Violation[] = [];
+  const USE_ICON = "draw icons with <Icon name> from src/icons/ (system/icons.json is the only icon source)";
+  for (const m of src.matchAll(ICON_PACKAGE)) out.push(at(m.index!, "icon-source", m[1], `icon package import; ${USE_ICON}`));
+  if (!inIconDir(file)) {
+    for (const m of src.matchAll(RAW_SVG)) out.push(at(m.index!, "icon-source", m[0], `raw <svg> outside src/icons/ and src/status/; ${USE_ICON}`));
+    for (const m of src.matchAll(MORPHICONS_IMPORT)) out.push(at(m.index!, "icon-source", m[1], "morphicons is used only by src/icons/ and src/status/ (MorphGlyph)"));
+    for (const m of src.matchAll(ICON_TABLE_IMPORT)) out.push(at(m.index!, "icon-source", "system/icons", `icon data imported outside src/icons/ and src/status/; ${USE_ICON} (import type is fine)`));
+  }
+  const declared = (a: string, b: string) => morphs.some((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a));
+  for (const m of src.matchAll(ICON_TERNARY)) {
+    if (m[1] !== m[2] && !declared(m[1], m[2]))
+      out.push(at(m.index!, "icon-morph", `${m[1]} / ${m[2]}`, "this Icon switches between two icons that are not a declared morph pair; declare it in system/icons.json `morphs` or use separate elements"));
+  }
+  return out;
+}
+
+export function iconTree(): { files: number; violations: Violation[] } {
+  const morphs = (JSON.parse(readFileSync(join(ROOT, "system", "icons.json"), "utf8")) as { morphs: MorphPair[] }).morphs;
+  const files = statusFiles();
+  return { files: files.length, violations: files.flatMap((f) => iconViolations(relative(ROOT, f), readFileSync(f, "utf8"), morphs)) };
+}
+
 if (import.meta.main) {
   const files = [...SCAN_DIRS.flatMap((d) => walk(join(ROOT, d))), ...SCAN_FILES.map((f) => join(ROOT, f))];
   if (files.length === 0) {
@@ -201,11 +249,13 @@ if (import.meta.main) {
   const violations = files.flatMap((f) => tokenViolations(relative(ROOT, f), readFileSync(f, "utf8")));
   const status = statusTree();
   violations.push(...status.violations);
+  const icons = iconTree();
+  violations.push(...icons.violations);
   for (const v of violations) console.error(`${v.file}:${v.line}:${v.col}  ${v.id}  "${v.match}" — ${v.why}\n    ${v.text}`);
   if (violations.length) {
     console.error(`\nlint: ${violations.length} violation(s) in ${files.length + status.files} file(s).`);
     process.exit(1);
   }
   console.log(`lint: ${files.length} file(s) clean (no raw colours, durations, easing, morph springs or private tokens outside token files).`);
-  console.log(`lint: ${status.files} prototype file(s) clean (status-tone, status-primitive, status-literal).`);
+  console.log(`lint: ${status.files} prototype file(s) clean (status-tone, status-primitive, status-literal, icon-source, icon-morph).`);
 }

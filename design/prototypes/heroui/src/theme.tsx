@@ -3,7 +3,7 @@
  * tokens and the `dark:` variant follow) on <html>, or on any subtree (the board does this per tile). */
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Button, Card, Dropdown, Label } from "@heroui/react";
-import { ChevronDown, ChevronLeft, ChevronRight, Moon, Sun } from "@gravity-ui/icons";
+import { Icon, MenuCheck } from "./icons";
 import { PALETTES, PALETTE_IDS, PRODUCT_PALETTE, themeName } from "./palettes";
 import { initialTheme, type Theme } from "../../shared/fixture";
 
@@ -74,12 +74,12 @@ export function DevControls({ palette, scheme, setPalette, setScheme }: ReturnTy
     <Card role="region" aria-label="配色控制" className="fixed bottom-3 left-3 z-50 w-[224px] gap-2 p-2.5 shadow-overlay">
       <div className="flex items-center gap-1">
         <Button isIconOnly size="sm" variant="ghost" aria-label="上一套配色" onPress={() => step(-1)}>
-          <ChevronLeft />
+          <Icon name="chevron-left" />
         </Button>
         <Dropdown>
           <Button size="sm" variant="tertiary" className="min-w-0 flex-1 justify-between">
             <span className="truncate">{PALETTES[i].name}</span>
-            <ChevronDown />
+            <Icon name="chevron-down" />
           </Button>
           <Dropdown.Popover>
             <Dropdown.Menu
@@ -94,19 +94,20 @@ export function DevControls({ palette, scheme, setPalette, setScheme }: ReturnTy
               {PALETTES.map((p) => (
                 <Dropdown.Item key={p.id} id={p.id} textValue={p.name}>
                   <Label>{p.name}</Label>
-                  <Dropdown.ItemIndicator />
+                  <MenuCheck />
                 </Dropdown.Item>
               ))}
             </Dropdown.Menu>
           </Dropdown.Popover>
         </Dropdown>
         <Button isIconOnly size="sm" variant="ghost" aria-label="下一套配色" onPress={() => step(1)}>
-          <ChevronRight />
+          <Icon name="chevron-right" />
         </Button>
       </div>
       <div className="flex items-center gap-2 px-1">
         <Button size="sm" variant="tertiary" onPress={flip} aria-label={`切换到${scheme === "dark" ? "浅色" : "深色"}`}>
-          {scheme === "dark" ? <Sun /> : <Moon />}
+          {/* sun ↔ moon is a declared morph (icons.json): the same glyph morphs when the scheme flips */}
+          <Icon name={scheme === "dark" ? "sun" : "moon"} />
           {scheme === "dark" ? "浅色" : "深色"}
         </Button>
         <span className="ml-auto flex items-center gap-1.5 font-mono text-xs text-muted">

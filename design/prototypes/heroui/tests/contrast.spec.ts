@@ -113,7 +113,7 @@ function measure(): Row[] {
     const bg = backdrop(el);
     rows.push({ kind: "text", ratio: ratio(over(fg, bg), bg), min: 4.5, label: describe(el, el.value) });
   }
-  // Icons (gravity-ui icons paint with currentColor).
+  // Icons (<Icon> and status glyphs: Lucide data drawn by morphicons, painted with currentColor).
   for (const svg of document.querySelectorAll("#root svg")) {
     if (exempt(svg) || svg.closest(".spinner")) continue;
     const fg = rgba(getComputedStyle(svg).color);

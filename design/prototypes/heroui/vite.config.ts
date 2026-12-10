@@ -7,6 +7,6 @@ export default defineConfig({
   // shared/fixture.ts imports ../../screens/conversation/content.json; the status registry and motion tokens
   // live in ../../system; morphicons resolves from design/node_modules (pinned in design/package.json).
   server: { fs: { allow: ["..", "../../screens", "../../system", "../../node_modules"] } },
-  // Three pages: the conversation screen, the palette board, the state catalogue.
-  build: { rollupOptions: { input: { main: "index.html", board: "board.html", states: "states.html" } } },
+  // Four pages: the conversation screen, the palette board, the state catalogue, the icon catalogue.
+  build: { rollupOptions: { input: { main: "index.html", board: "board.html", states: "states.html", icons: "icons.html" } } },
 });

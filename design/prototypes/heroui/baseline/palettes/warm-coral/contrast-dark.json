@@ -18,7 +18,7 @@
   },
   "worstNonText": {
     "kind": "non-text",
-    "ratio": 5.48,
+    "ratio": 5.42,
     "min": 3,
     "label": "icon \"\" <span>",
     "state": "trace-expanded"

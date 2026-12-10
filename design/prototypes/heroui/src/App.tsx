@@ -19,25 +19,6 @@ import {
   Tooltip,
   Typography,
 } from "@heroui/react";
-import {
-  ArrowRotateLeft,
-  ArrowShapeTurnUpLeft,
-  ArrowUp,
-  ChevronDown,
-  Copy,
-  FaceRobot,
-  FileText,
-  Files,
-  Globe,
-  ListCheck,
-  Paperclip,
-  PencilToSquare,
-  Plus,
-  Shield,
-  StopFill,
-  Terminal,
-  Xmark,
-} from "@gravity-ui/icons";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Element, ElementContent } from "hast";
@@ -60,15 +41,10 @@ import {
 } from "../../shared/fixture";
 import { DevControls, showControls, useTheme } from "./theme";
 import { CountBadge, RiskChip, StatusCapsule, StatusIndicator, counter, labelOf } from "./status";
+import { DisclosureChevron, Icon, MenuCheck, iconName, useConfirm } from "./icons";
 
-const stepIcon: Record<string, ReactNode> = {
-  files: <Files />,
-  globe: <Globe />,
-  terminal: <Terminal />,
-  "file-pen-line": <PencilToSquare />,
-  "list-checks": <ListCheck />,
-  bot: <FaceRobot />,
-};
+/** Copy to the clipboard; the prototype has no other feedback channel, so a refused write is ignored. */
+const copyText = (text: string) => void navigator.clipboard?.writeText(text).catch(() => {});
 
 export function App() {
   const [view, setView] = useState<ViewState>(initialState);
@@ -150,7 +126,7 @@ function Rail({ onNew }: { onNew: () => void }) {
       </div>
       <div className="px-3 pb-2">
         <Button variant="tertiary" fullWidth onPress={onNew}>
-          <Plus />
+          <Icon name="plus" />
           新对话
         </Button>
       </div>
@@ -290,7 +266,7 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
           <StatusIndicator status={live ? "step.running" : "step.done"} placement="icon" />
           <span>{summary.text}</span>
           <span className="tabular-nums text-muted">· {summary.count}</span>
-          <Disclosure.Indicator />
+          <DisclosureChevron />
         </Disclosure.Trigger>
       </Disclosure.Heading>
       <Disclosure.Content>
@@ -301,8 +277,8 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
                 <Accordion.Heading>
                   <Accordion.Trigger>
                     <span className="flex min-w-0 flex-1 items-center gap-2 text-ui">
-                      <span className="text-muted [&>svg]:size-4" aria-hidden="true">
-                        {stepIcon[s.icon]}
+                      <span className="flex text-muted" aria-hidden="true">
+                        <Icon name={iconName(s.icon)} />
                       </span>
                       <span className="truncate">{s.title}</span>
                       {s.note && <span className="truncate text-muted">{s.note}</span>}
@@ -310,7 +286,9 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
                         <StepStatus s={s} />
                       </span>
                     </span>
-                    <Accordion.Indicator />
+                    <span className="flex flex-none text-muted">
+                      <DisclosureChevron />
+                    </span>
                   </Accordion.Trigger>
                 </Accordion.Heading>
                 <Accordion.Panel>
@@ -331,6 +309,7 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
 
 export function CodeBlock({ code, lang, hlReady }: { code: string; lang: string; hlReady: boolean }) {
   const html = hlReady ? highlight(code, lang === "ts" ? "typescript" : lang) : null;
+  const copy = useConfirm("copy", "check");
   return (
     <Card variant="secondary" className="codeblock gap-0 p-0">
       <div className="flex items-center justify-between px-3 pb-1 pt-2 text-caption text-muted">
@@ -338,10 +317,19 @@ export function CodeBlock({ code, lang, hlReady }: { code: string; lang: string;
           {lang} · {codeFile}
         </span>
         <Tooltip delay={200}>
-          <Button isIconOnly size="sm" variant="ghost" aria-label="复制代码">
-            <Copy />
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label={copy.confirmed ? "已复制代码" : "复制代码"}
+            onPress={() => {
+              copyText(code);
+              copy.confirm();
+            }}
+          >
+            <Icon name={copy.confirmed ? "check" : "copy"} />
           </Button>
-          <Tooltip.Content>复制</Tooltip.Content>
+          <Tooltip.Content>{copy.confirmed ? "已复制" : "复制"}</Tooltip.Content>
         </Tooltip>
       </div>
       {html ? (
@@ -485,7 +473,7 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
             aria-controls="approval-details"
             onPress={() => setState(expanded ? "pending" : "pending-expanded")}
           >
-            <ChevronDown className={expanded ? "rotate-180 transition-transform" : "transition-transform"} />
+            <Icon name={expanded ? "chevron-up" : "chevron-down"} />
           </Button>
         </div>
         {expanded && (
@@ -542,6 +530,7 @@ function Thread({
   const scroller = useRef<HTMLDivElement>(null);
   const owner = useRef<HTMLLIElement>(null);
   const components = md(hlReady);
+  const copy = useConfirm("copy", "check");
 
   // Stick to the bottom while content settles (RAC table and Shiki render after the first pass);
   // trace-expanded keeps the owner message at the top instead.
@@ -609,19 +598,28 @@ function Thread({
             {!live && (
               <div className="flex items-center gap-1" role="toolbar" aria-label="消息操作">
                 <Tooltip delay={200}>
-                  <Button isIconOnly size="sm" variant="ghost" aria-label="复制">
-                    <Copy />
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label={copy.confirmed ? "已复制" : "复制"}
+                    onPress={() => {
+                      copyText(`${markdownBody}\n\n${markdownTail(false)}`);
+                      copy.confirm();
+                    }}
+                  >
+                    <Icon name={copy.confirmed ? "check" : "copy"} />
                   </Button>
-                  <Tooltip.Content>复制</Tooltip.Content>
+                  <Tooltip.Content>{copy.confirmed ? "已复制" : "复制"}</Tooltip.Content>
                 </Tooltip>
                 <Tooltip delay={200}>
                   <Button isIconOnly size="sm" variant="ghost" aria-label="重试">
-                    <ArrowRotateLeft />
+                    <Icon name="rotate-ccw" />
                   </Button>
                   <Tooltip.Content>重试</Tooltip.Content>
                 </Tooltip>
                 <Button size="sm" variant="ghost">
-                  <ArrowShapeTurnUpLeft />
+                  <Icon name="reply" />
                   追问
                 </Button>
                 <time className="ml-1 text-caption text-muted">{C.bot.finishedAt}</time>
@@ -679,12 +677,12 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
           <div>
             {/* status-primitive-ok: an attachment (file name + size), not a state */}
             <Chip size="lg" variant="secondary">
-              <FileText aria-hidden="true" />
+              <Icon name="file-text" />
               <Chip.Label>
                 {C.attachment.name} <span className="tabular-nums text-muted">{C.attachment.size}</span>
               </Chip.Label>
               <Button isIconOnly size="sm" variant="ghost" aria-label={`移除 ${C.attachment.name}`} onPress={() => setAttached(false)} className="-mr-1 size-5 min-w-5">
-                <Xmark className="size-3" />
+                <Icon name="x" size={14} />
               </Button>
             </Chip>
           </div>
@@ -702,28 +700,28 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
         <div className="flex items-center gap-1">
           <Tooltip delay={200}>
             <Button isIconOnly size="sm" variant="ghost" aria-label="添加附件">
-              <Paperclip />
+              <Icon name="paperclip" />
             </Button>
             <Tooltip.Content>添加附件</Tooltip.Content>
           </Tooltip>
           <Dropdown>
             <Button size="sm" variant="ghost">
-              <Shield />
+              <Icon name="shield" />
               先问我
             </Button>
             <Dropdown.Popover>
               <Dropdown.Menu aria-label="权限模式" selectionMode="single" defaultSelectedKeys={["ask"]}>
                 <Dropdown.Item id="ask" textValue="先问我">
                   <Label>先问我</Label>
-                  <Dropdown.ItemIndicator />
+                  <MenuCheck />
                 </Dropdown.Item>
                 <Dropdown.Item id="auto" textValue="范围内自动执行">
                   <Label>范围内自动执行</Label>
-                  <Dropdown.ItemIndicator />
+                  <MenuCheck />
                 </Dropdown.Item>
                 <Dropdown.Item id="plan" textValue="只做计划">
                   <Label>只做计划</Label>
-                  <Dropdown.ItemIndicator />
+                  <MenuCheck />
                 </Dropdown.Item>
               </Dropdown.Menu>
             </Dropdown.Popover>
@@ -735,31 +733,34 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
                 <Avatar.Fallback>{C.bot.mono}</Avatar.Fallback>
               </Avatar>
               {C.bot.name} · {C.bot.model}
-              <ChevronDown />
+              <Icon name="chevron-down" />
             </Button>
             <Dropdown.Popover>
               <Dropdown.Menu aria-label="Bot 与模型" selectionMode="single" defaultSelectedKeys={["opus"]}>
                 <Dropdown.Item id="opus" textValue={`${C.bot.name} · opus`}>
                   <Label>{C.bot.name} · opus</Label>
-                  <Dropdown.ItemIndicator />
+                  <MenuCheck />
                 </Dropdown.Item>
                 <Dropdown.Item id="sonnet" textValue={`${C.bot.name} · sonnet`}>
                   <Label>{C.bot.name} · sonnet</Label>
-                  <Dropdown.ItemIndicator />
+                  <MenuCheck />
                 </Dropdown.Item>
               </Dropdown.Menu>
             </Dropdown.Popover>
           </Dropdown>
           <Kbd className="mx-1">{live ? <Kbd.Content>esc</Kbd.Content> : <Kbd.Abbr keyValue="enter" />}</Kbd>
-          {live ? (
-            <Button isIconOnly size="sm" variant="tertiary" aria-label="停止" onPress={onStop} className="rounded-full">
-              <StopFill />
-            </Button>
-          ) : (
-            <Button isIconOnly size="sm" variant={approvalPending ? "tertiary" : "primary"} aria-label="发送" isDisabled={!canSend} onPress={() => setValue("")} className="rounded-full">
-              <ArrowUp />
-            </Button>
-          )}
+          {/* One button for send and stop, so its glyph morphs arrow-up ↔ square (icons.json) when streaming starts or stops. */}
+          <Button
+            isIconOnly
+            size="sm"
+            variant={live || approvalPending ? "tertiary" : "primary"}
+            aria-label={live ? "停止" : "发送"}
+            isDisabled={!live && !canSend}
+            onPress={live ? onStop : () => setValue("")}
+            className="rounded-full"
+          >
+            <Icon name={live ? "square" : "arrow-up"} />
+          </Button>
         </div>
       </Card>
     </div>

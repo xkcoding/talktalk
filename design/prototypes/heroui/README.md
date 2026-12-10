@@ -7,12 +7,12 @@ The conversation screen (`../../screens/conversation/spec.md`) built with HeroUI
 
 Content comes from `../../screens/conversation/content.json` via `../shared/fixture.ts`. UI copy is Simplified Chinese only (vision D-016, `../../system/voice.md`); type uses system fonts only (`--font-sans` starts with `-apple-system`, so Chinese renders in PingFang with SF metrics; see `../../system/typography.md`), no web fonts. Product name 躬行 in the page title.
 
-Versions: @heroui/react 3.2.8 · @heroui/styles 3.2.8 · Tailwind CSS 4.3 · React Aria (via peers) · React 19.3 · react-markdown 10 + remark-gfm 4 · Shiki 4.6 · @gravity-ui/icons (the set HeroUI's docs use) · Vite 8.
+Versions: @heroui/react 3.2.8 · @heroui/styles 3.2.8 · Tailwind CSS 4.3 · React Aria (via peers) · React 19.3 · react-markdown 10 + remark-gfm 4 · Shiki 4.6 · Lucide data + morphicons for icons (from `design/`, see [Icons](#icons-srcicons)) · Vite 8.
 
 ```sh
 bun install
 bun run dev        # http://127.0.0.1:5182/?state=streaming&approval=pending
-bun run build      # dist/ (three pages: index.html, board.html, states.html)
+bun run build      # dist/ (four pages: index.html, board.html, states.html, icons.html)
 bun run typecheck
 bun run themes     # regenerate src/themes.css from src/palettes.ts (themes:check fails if stale)
 # default-look baselines (both prototypes), from design/:
@@ -24,6 +24,7 @@ bunx playwright test -c prototypes/heroui/playwright.config.ts
 - `?state=streaming|idle|trace-expanded|empty` (default `streaming`)
 - `?approval=pending|pending-expanded|approved|approved-task|denied` (default `pending`)
 - State catalogue: `/states.html?theme=light|dark` — every registry state × placement, kinds legend, risk tiers, timing rules, transition player (`tests/states.spec.ts` → `baseline/states/catalogue-{light,dark,reduced-light}.png`)
+- Icon catalogue: `/icons.html?theme=light|dark` — every icon at 14 / 16 / 20, each morph pair with a toggle, icons beside text and a status glyph (`tests/icons.spec.ts` → `baseline/icons/icons-{light,dark}.png`; also asserts morph timing and the wiring on the conversation screen)
 - `?theme=light|dark` (default: OS)
 - `?palette=<id>` (default `default`), `?controls=1` for the palette panel
 - Keys: ⌘↩ allow once · ⌘⌫ deny · Esc stop streaming
@@ -31,6 +32,19 @@ bunx playwright test -c prototypes/heroui/playwright.config.ts
 ## States (`src/status/`)
 
 Every state is drawn by `StatusIndicator({ status, placement: "dot" | "icon" | "label" | "row", since?, reason? })` from the registry `../../system/status.json` (→ `status.ts`, `bun run status:build` in `design/`); risk tiers by `RiskChip`, unread by `CountBadge`, the title capsule by `StatusCapsule`. No colour, icon, label or className props. Colours are the `--status-<kind>-fg` aliases the theme generator writes into every theme block; glyphs are the registry's pinned Lucide data, morphed by morphicons (`morphicons/dom`, resolved from `design/node_modules`). `design/scripts/lint.ts` enforces `status-tone`, `status-primitive`, `status-literal` over `src/` and `../shared/` (rules and allow markers in its header). See `../../system/states.md`.
+
+## Icons (`src/icons/`)
+
+`system/icons.json` is the only icon source (ADR 0002 §2.4: morphicons + Lucide). Every icon is drawn by `<Icon name size? />` (`size` 14 | 16 | 20, default 16); there are no colour or className props, so the glyph paints with `currentColor`. Data: `system/icons.ts` `NODES` (generated, `bun run icons:build` in `design/`), the same table the status glyphs use. `Icon` is the status `MorphGlyph` (one persistent `<path>`): when `name` changes between a declared pair it morphs (iconMorph spring, ≤ 400 ms, reduced motion jumps), otherwise it swaps. Stroke renders 1.25 / 1.5 / 1.75 px at 14 / 16 / 20 (status glyphs use the same rule), so line weight tracks the text beside it.
+
+| Morph pair | Wired |
+|---|---|
+| `arrow-up` ↔ `square` | composer: one send/stop button, morphs when streaming starts or stops |
+| `copy` → `check` | code block copy and message copy; back to `copy` after 1.5 s (states.md §4) without a morph (`useConfirm`) |
+| `chevron-down` ↔ `chevron-up` | approval details toggle; trace disclosure and each trace step (`DisclosureChevron`, replaces HeroUI's rotated Indicator) |
+| `sun` ↔ `moon` | theme toggle in the dev controls (`?controls=1`) |
+
+Dropdown selected items use `MenuCheck` (`check`) instead of HeroUI's built-in checkmark. Lint (`design/scripts/lint.ts`): `icon-source` bans icon packages (`@gravity-ui/icons`, `lucide-react`, …), raw `<svg>`, morphicons and icon-table imports outside `src/icons/` and `src/status/`; `icon-morph` flags an `<Icon name={c ? "a" : "b"}>` whose pair is not declared.
 
 ## Component mapping
 
@@ -57,7 +71,7 @@ HeroUI has no chat-specific components. Every chat part below is composed from g
   - `Spinner` is CSS.
   - `ScrollShadow` uses `requestAnimationFrame` only to read the scroll position for its fade masks.
   - HeroUI 3.2.8 has no animation library in its dependencies.
-  - Motion added here, CSS only: the streaming caret (opacity keyframes, off under reduced motion) and the details chevron (`transition-transform`).
+  - Motion added here: the streaming caret (CSS opacity keyframes, off under reduced motion); icon morphs between declared pairs (morphicons, ADR 0001 M1-E1, see [Icons](#icons-srcicons)) replace HeroUI's rotated chevrons.
 
 ## What fought the library
 

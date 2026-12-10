@@ -1,9 +1,11 @@
-/* Fixture tests for the status lint rules (lint.ts) and the registry check (status.ts). Run: bun test scripts/ */
+/* Fixture tests for the status and icon lint rules (lint.ts), the registry check (status.ts) and the icon check
+ * (icons.ts). Run: bun test scripts/ */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { registryWords, statusTree, statusViolations } from "./lint";
+import { iconTree, iconViolations, registryWords, statusTree, statusViolations } from "./lint";
 import { validate } from "./status";
+import { usage as iconUsage, validate as validateIcons } from "./icons";
 
 const OUT = "prototypes/heroui/src/App.tsx"; // outside src/status/
 const IN = "prototypes/heroui/src/status/StatusIndicator.tsx";
@@ -93,5 +95,98 @@ describe("status:check", () => {
       "task.verifying: identical to task.running (glyph + kind + label: loader-circle + active + 运行中)",
       'approval.allowed_for_task.label: "本任务内已允许" is 7 characters (max 6; put the rest in a reason)',
     ]);
+  });
+});
+
+describe("icon-source", () => {
+  const MORPHS = [{ a: "arrow-up", b: "square" }];
+  const ICONS_IN = "prototypes/heroui/src/icons/Icon.tsx";
+  const iconIds = (file: string, src: string) => iconViolations(file, src, MORPHS).map((v) => `${v.id} ${v.match}`);
+  test("fires on icon package imports anywhere, including src/icons/", () => {
+    expect(iconIds(OUT, `import { Copy, Xmark } from "@gravity-ui/icons";`)).toEqual(["icon-source @gravity-ui/icons"]);
+    expect(iconIds(OUT, `import { Copy } from 'lucide-react';`)).toEqual(["icon-source lucide-react"]);
+    expect(iconIds(ICONS_IN, `import { Sun } from "lucide";\nconst m = await import("lucide/dist/esm/icons/sun.mjs");`)).toEqual([
+      "icon-source lucide",
+      "icon-source lucide/dist/esm/icons/sun.mjs",
+    ]);
+    expect(iconIds(OUT, `import { BeakerIcon } from "@heroicons/react/24/outline";`)).toEqual(["icon-source @heroicons/react/24/outline"]);
+  });
+  test("fires on raw <svg>, morphicons and icon-table value imports outside src/icons/ and src/status/", () => {
+    expect(iconIds(OUT, `<svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>`)).toEqual(["icon-source <svg"]);
+    expect(iconIds("prototypes/heroui/icons.html", `<button><svg width="16"></svg></button>`)).toEqual(["icon-source <svg"]);
+    expect(iconIds(OUT, `import { createMorph } from "morphicons/dom";`)).toEqual(["icon-source morphicons/dom"]);
+    expect(iconIds(OUT, `import { NODES } from "../../../system/icons.ts";`)).toEqual(["icon-source system/icons"]);
+  });
+  test("allows them inside src/icons/ and src/status/, type-only icon imports, and the Icon component", () => {
+    expect(iconIds(ICONS_IN, `import { createMorph } from "morphicons/dom";\nimport { MORPHS } from "../../../../system/icons.ts";`)).toEqual([]);
+    expect(iconIds(IN, `<svg className="status__glyph" viewBox="0 0 24 24"><path d={d} /></svg>`)).toEqual([]);
+    expect(iconIds(OUT, `import type { IconName } from "../../../system/icons.ts";\n<Icon name="copy" />`)).toEqual([]);
+    expect(iconIds(OUT, `// an <svg> in a comment is not drawn\n/* import { X } from "lucide-react" */`)).toEqual([]);
+  });
+});
+
+describe("icon-morph", () => {
+  const MORPHS = [
+    { a: "arrow-up", b: "square" },
+    { a: "copy", b: "check" },
+  ];
+  const morphIds = (src: string) => iconViolations(OUT, src, MORPHS).map((v) => `${v.id} ${v.match}`);
+  test("accepts a declared pair in either order", () => {
+    expect(morphIds(`<Icon name={live ? "square" : "arrow-up"} />`)).toEqual([]);
+    expect(morphIds(`<Icon size={14} name={copied ? "check" : "copy"} />`)).toEqual([]);
+  });
+  test("fires on an undeclared pair switched by one Icon", () => {
+    expect(morphIds(`<Icon name={open ? "chevron-up" : "chevron-down"} />`)).toEqual(["icon-morph chevron-up / chevron-down"]);
+    expect(morphIds(`<Icon name={dark ? "sun" : "moon"} size={16} />`)).toEqual(["icon-morph sun / moon"]);
+  });
+  test("ignores static names and names from data", () => {
+    expect(morphIds(`<Icon name="copy" /><Icon name={iconName(s.icon)} />`)).toEqual([]);
+  });
+});
+
+test("the current prototype tree passes the icon rules", () => {
+  const { files, violations } = iconTree();
+  expect(files).toBeGreaterThan(10);
+  expect(violations.map((v) => `${v.file}:${v.line} ${v.id} ${v.match}`)).toEqual([]);
+});
+
+describe("icons:check", () => {
+  const iconSet = () => JSON.parse(readFileSync(join(import.meta.dirname, "..", "system", "icons.json"), "utf8"));
+  test("icons.json is valid and every listed icon is used", () => {
+    expect(validateIcons(iconSet())).toEqual([]);
+    expect(iconUsage(iconSet())).toEqual([]);
+  });
+  test("rejects Lucide aliases (naming the canonical icon) and unknown icons", () => {
+    const s = iconSet();
+    s.icons["trash-2"] = "x";
+    s.icons["not-an-icon"] = "x";
+    expect(validateIcons(s)).toEqual([
+      'icons.trash-2: "trash-2" is an alias in lucide@1.89.0; use the canonical name "trash"',
+      'icons.not-an-icon: "not-an-icon" does not exist in lucide@1.89.0',
+    ]);
+  });
+  test("rejects morph pairs whose glyphs are not listed, duplicates, and revertMs on a two-way pair", () => {
+    const s = iconSet();
+    s.morphs.push({ a: "play", b: "pause", direction: "<->", use: "x" });
+    s.morphs.push({ a: "square", b: "arrow-up", direction: "->", use: "x" });
+    s.morphs.push({ a: "sun", b: "check", direction: "<->", use: "x", revertMs: 1500 });
+    expect(validateIcons(s)).toEqual([
+      'morphs[4].a: "play" is not a listed icon',
+      'morphs[4].b: "pause" is not a listed icon',
+      "morphs[5]: pair square / arrow-up is declared twice",
+      'morphs[6].revertMs: only a one-way ("->") pair reverts on a timer',
+    ]);
+  });
+  test("needs one stroke per size, 1–2 px, never thinner at a larger size", () => {
+    const s = iconSet();
+    s.stroke = { "14": 1.5, "16": 1.25, "20": 2.5 };
+    expect(validateIcons(s)).toEqual(["stroke.16: must not be thinner than a smaller size", "stroke.20: must be a number 1–2 (rendered CSS px)"]);
+    s.stroke = { "16": 1.5 };
+    expect(validateIcons(s)).toEqual(["stroke: needs exactly one value per size: 14, 16, 20"]);
+  });
+  test("reports listed icons nobody draws", () => {
+    const s = iconSet();
+    s.icons["calendar"] = "unused";
+    expect(iconUsage(s)).toEqual(['icons.calendar: listed but not used (no "calendar" literal in prototypes/heroui/src, prototypes/shared and no content.json icon field)']);
   });
 });
