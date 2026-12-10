@@ -41,10 +41,11 @@ import { join, dirname, relative, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SCAN_DIRS = ["screens", "directions"];
+const PRODUCT_ROOT = "../apps/shell/src";
+const SCAN_DIRS = ["screens", "directions", PRODUCT_ROOT];
 const TOKEN_FILES = new Set(["tokens.css", "motion.json", "tailwind-v4.css", "motion.ts", "palette.css"]);
 const SCAN_FILES = ["system/components.css", "system/components.html"];
-const EXTENSIONS = new Set([".html", ".css", ".js", ".mjs", ".ts"]);
+const EXTENSIONS = new Set([".html", ".css", ".js", ".mjs", ".ts", ".tsx"]);
 
 type Rule = { id: string; re: RegExp; why: string };
 const RULES: Rule[] = [
@@ -185,7 +186,7 @@ export function statusViolations(file: string, raw: string, words: string[]): Vi
 }
 
 const PROTOTYPE = "prototypes/heroui";
-const STATUS_SCAN = [`${PROTOTYPE}/src`, "prototypes/shared"];
+const STATUS_SCAN = [`${PROTOTYPE}/src`, "prototypes/shared", PRODUCT_ROOT];
 const STATUS_EXT = new Set([".ts", ".tsx", ".css", ".html"]);
 
 export function statusFiles(): string[] {
@@ -241,7 +242,30 @@ export function iconTree(): { files: number; violations: Violation[] } {
 }
 
 if (import.meta.main) {
-  const files = [...SCAN_DIRS.flatMap((d) => walk(join(ROOT, d))), ...SCAN_FILES.map((f) => join(ROOT, f))];
+  const rootArg = process.argv.find((a) => a.startsWith("--root="))?.slice("--root=".length);
+  if (rootArg) {
+    const targetDir = join(ROOT, rootArg);
+    const words = registryWords(JSON.parse(readFileSync(join(ROOT, "system", "status.json"), "utf8")));
+    const morphs = (JSON.parse(readFileSync(join(ROOT, "system", "icons.json"), "utf8")) as { morphs: MorphPair[] }).morphs;
+    const files = walk(targetDir, EXTENSIONS);
+    if (files.length === 0) {
+      console.error(`lint: no files to scan under ${rootArg}`);
+      process.exit(1);
+    }
+    const violations = files.flatMap((f) => {
+      const rel = relative(ROOT, f);
+      const raw = readFileSync(f, "utf8");
+      return [...tokenViolations(rel, raw), ...statusViolations(rel, raw, words), ...iconViolations(rel, raw, morphs)];
+    });
+    for (const v of violations) console.error(`${v.file}:${v.line}:${v.col}  ${v.id}  "${v.match}" — ${v.why}\n    ${v.text}`);
+    if (violations.length) {
+      console.error(`\nlint: ${violations.length} violation(s) in ${files.length} file(s).`);
+      process.exit(1);
+    }
+    console.log(`lint: ${files.length} file(s) clean under ${rootArg}.`);
+    process.exit(0);
+  }
+  const files = [...SCAN_DIRS.filter((d) => existsSync(join(ROOT, d))).flatMap((d) => walk(join(ROOT, d))), ...SCAN_FILES.map((f) => join(ROOT, f))];
   if (files.length === 0) {
     console.error("lint: no files to scan");
     process.exit(1);
@@ -257,5 +281,5 @@ if (import.meta.main) {
     process.exit(1);
   }
   console.log(`lint: ${files.length} file(s) clean (no raw colours, durations, easing, morph springs or private tokens outside token files).`);
-  console.log(`lint: ${status.files} prototype file(s) clean (status-tone, status-primitive, status-literal, icon-source, icon-morph).`);
+  console.log(`lint: ${status.files} prototype/product file(s) clean (status-tone, status-primitive, status-literal, icon-source, icon-morph).`);
 }
