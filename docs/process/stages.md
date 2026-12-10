@@ -42,6 +42,7 @@ This governs **how the talktalk project is run**. It is not a mechanism inside t
 | Step | Status | Signed | Notes |
 |---|---|---|---|
 | 01 | Done | 2026-12-09 | v1 = U1–U5; Grok Build excluded |
-| 02 | In progress | | Runs in parallel with 03–04 (D-009) |
+| 02 | Done | 2026-12-10 | Baseline confirmed: `docs/product/current-state.md`, reproducible via `scripts/baseline/` |
+| 03 | Done | 2026-12-10 | Architecture reviewed (codex, agy, owner): `docs/architecture/overview.md`; all §12.1 recommendations accepted |
 | 04 | Done | 2026-12-09 | ADR 0001 accepted (amended after spikes S3/S3b), ADR 0002 (HeroUI, warm-coral, balanced radius; G1–G5), ADR 0003 (dev conventions, gates, CI). Repo skeleton and gates in place; CI green (PR #1 merged 2026-12-10) |
-| 05 | In progress | | Started 2026-12-10 with owner authorization. Prerequisites first: step 02 baseline (owner confirms), step 03 architecture (reviewed). Output: one OpenSpec change per v1 use case and foundation capability (proposal + specs + eval criteria); owner sign-off locks the bar. Changes are then dispatched in parallel to coding agents by capability |
+| 05 | In progress | | Started 2026-12-10 with owner authorization. Prerequisites 02 and 03 done 2026-12-10. Output: one OpenSpec change per v1 use case and foundation capability (proposal + specs + eval criteria); owner sign-off locks the bar. Changes are then dispatched in parallel to coding agents by capability |

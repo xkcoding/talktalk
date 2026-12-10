@@ -1226,6 +1226,8 @@ Slice 4 (U3)
 
 ### 12.1 Questions the owner must answer before or during step 05
 
+**Owner decision 2026-12-10:** every recommendation in this table is accepted as the default (Q17 applied to ADR 0001); Q10 is answered in C17's proposal. The `status.json` additions in §12.3 (G-1…G-12, G-1 labelled 收尾中) are approved as C0 inputs.
+
 Decided and removed (OD1–OD9, §12.2): Q1 notifications with the shell closed (-> S5), Q2 Codex config isolation, Q4 merge path, Q5 fix rounds, Q6 decision model, Q14 IM tiers (IM is a non-goal). Numbers of the remaining questions are unchanged.
 
 | # | Question | Options | Recommendation |

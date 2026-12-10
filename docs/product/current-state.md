@@ -265,19 +265,19 @@ Still open:
 - **Q5.** How does a lane's question reach the coordinator (herdr pane state, agent output, your own look)? The logs show only the answer typed back.
 - **Q9.** For second opinions: does each peer see the lead's draft or other peers' answers?
 - **Q10.** Besides 15 herdr notifications in early November, do you get any notification (cmux, macOS) when a lane blocks or finishes?
-- **Q12 (new).** No digest run exists near 2026-11-06 and `memory.md` has no fourth issue. Was that cycle skipped on purpose, or a third silent failure?
-- **Q13 (new).** The 2026-12-04 digest run has no `memory.md` entry. Was it delivered?
-- **Q14 (new).** Should step 07 treat the 637 scheduled status wakeups as owner attention (you read their output) or only the 55 hand-typed asks?
+- **Q12 (answered 2026-12-10).** Not skipped on purpose: a scheduler problem — counted as a third silent failure.
+- **Q13 (answered 2026-12-10).** Delivered.
+- **Q14 (answered 2026-12-10).** Yes: the 637 scheduled status checks count as owner attention, alongside the 55 hand-typed asks.
 
-## 10. Owner confirmation checklist
+## 10. Owner confirmation checklist (confirmed by the owner 2026-12-10)
 
-- [ ] §1 / §1a whole-workflow numbers and the original-vs-re-derived explanations are right.
-- [ ] V §1 evidence should be updated to the re-derived values (status polls, relays, authorizations, credential blocks) — proposed change to `docs/product/vision.md`, owner edits.
-- [ ] U1 workflow steps 1–10 match how I dispatch today.
-- [ ] U2 workflow matches; Q5 answered.
-- [ ] U3 workflow matches.
-- [ ] U4 workflow matches; Q9 answered.
-- [ ] U5 workflow matches; Q12, Q13 answered.
-- [ ] Counting rules in `scripts/baseline/DEFINITIONS.md` are accepted for step 07 (Q14).
-- [ ] Eval task sources in §8 are acceptable.
-- [ ] Baseline confirmed — record sign-off in `docs/process/stages.md` (step 02).
+- [x] §1 / §1a whole-workflow numbers and the original-vs-re-derived explanations are right.
+- [x] V §1 evidence should be updated to the re-derived values (status polls, relays, authorizations, credential blocks) — proposed change to `docs/product/vision.md`, owner edits.
+- [x] U1 workflow steps 1–10 match how I dispatch today.
+- [x] U2 workflow matches; Q5 answered.
+- [x] U3 workflow matches.
+- [x] U4 workflow matches; Q9 answered.
+- [x] U5 workflow matches; Q12, Q13 answered.
+- [x] Counting rules in `scripts/baseline/DEFINITIONS.md` are accepted for step 07 (Q14).
+- [x] Eval task sources in §8 are acceptable.
+- [x] Baseline confirmed — record sign-off in `docs/process/stages.md` (step 02).
