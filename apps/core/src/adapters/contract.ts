@@ -1,12 +1,8 @@
-// Agent adapter contract (OpenSpec change agent-adapter-contract, capability agent-adapters;
-// overview §2.5). One driver per agent dialect, owner-configured instances, and sessions bound to
-// one lane attempt. A session reports observations as normalized events. It never decides
-// authorization, never marks a task accepted or done, and never resends an effect whose outcome is
-// unknown. Ids, request keys, preconditions and action kinds come from @talktalk/protocol (imported
-// by path: neither apps/core nor packages/testkit declares the workspace dependency yet).
-//
-// Canonical file: apps/core/src/adapters/contract.ts. packages/testkit/src/agents/contract.ts is a
-// byte-identical copy for the fakes (packages may not import apps); contract.test.ts compares them.
+// Agent adapter contract (change agent-adapter-contract, capability agent-adapters; overview §2.5):
+// drivers per dialect, owner-configured instances, sessions bound to one lane attempt. Sessions
+// report observations; they never authorize, never mark a task done, never resend an unknown effect.
+// Vocabulary comes from @talktalk/protocol (by path: the workspace dependency is not declared yet).
+// packages/testkit/src/agents/contract.ts is a byte-identical copy (packages may not import apps).
 import {
   ACTION_KINDS,
   encodeRequestKey,
@@ -24,8 +20,6 @@ import {
 } from "../../../../packages/protocol/src/index.ts";
 
 export type ActionKind = (typeof ACTION_KINDS)[number];
-
-// ─── Identity ─────────────────────────────────────────────────────────────────────────────────
 
 export interface AttemptRef {
   readonly taskId: TaskId;
@@ -56,8 +50,6 @@ export type SourceRef =
   | { readonly kind: "journal"; readonly laneId: LaneId; readonly connEpoch: number; readonly journalOffset: number }
   | { readonly kind: "exit"; readonly laneId: LaneId; readonly connEpoch: number };
 
-// ─── Driver, instance, readiness, capabilities ────────────────────────────────────────────────
-
 export interface InstanceConfig {
   readonly instanceId: AgentInstanceId;
   readonly driver: string;
@@ -68,7 +60,7 @@ export interface InstanceConfig {
   readonly versionOptIn?: { readonly version: string; readonly recordedAt: Timestamp };
 }
 
-export type Tri = "yes" | "no" | "unknown";
+type Tri = "yes" | "no" | "unknown";
 /** Approval coverage per action class; an action class the driver does not list is `unknown`. */
 export type Coverage = "gated" | "not_gated" | "unknown";
 
@@ -94,8 +86,8 @@ export interface DiscoveryProbe {
   readonly version?: string;
 }
 
-export type VersionStatus = "tested" | "opted_in" | "untested" | "unknown";
-export type ReadinessStatus = "ready" | "untested" | "not_installed" | "not_logged_in";
+type VersionStatus = "tested" | "opted_in" | "untested" | "unknown";
+type ReadinessStatus = "ready" | "untested" | "not_installed" | "not_logged_in";
 
 export interface Readiness {
   readonly instanceId: AgentInstanceId;
@@ -138,8 +130,6 @@ export function readinessFrom(instance: InstanceConfig, capabilities: Capabiliti
     coverageGaps: coverageGaps(capabilities),
   };
 }
-
-// ─── Results, effect context, ports ───────────────────────────────────────────────────────────
 
 export const REFUSAL_CODES = [
   "unsupported",
@@ -239,8 +229,6 @@ export interface SessionPorts {
   readonly laneControl: LaneControlPort;
 }
 
-// ─── Normalized events ────────────────────────────────────────────────────────────────────────
-
 export const EVENT_TYPES = [
   "session.started",
   "session.resumed",
@@ -270,7 +258,7 @@ export interface LifecycleSnapshot {
 }
 
 export type ItemStatus = "completed" | "failed" | "declined" | "interrupted" | "unknown";
-export type UsageCounter = "inputTokens" | "cachedInputTokens" | "outputTokens" | "reasoningTokens" | "totalTokens";
+type UsageCounter = "inputTokens" | "cachedInputTokens" | "outputTokens" | "reasoningTokens" | "totalTokens";
 
 interface Payloads {
   "session.started": { sessionId: string; threadId?: string; readiness: Readiness; capabilities: Capabilities };
@@ -333,8 +321,6 @@ export type AgentEvent = {
 }[EventType];
 export type EventOf<T extends EventType> = Extract<AgentEvent, { readonly type: T }>;
 
-// ─── Session and driver ───────────────────────────────────────────────────────────────────────
-
 export interface TurnInput {
   readonly text: string;
 }
@@ -384,8 +370,6 @@ export interface AgentDriver {
   discover(instance: InstanceConfig): Promise<Readiness>;
   start(request: StartRequest): Promise<OpResult<AgentSession>>;
 }
-
-// ─── Cancel fallback ──────────────────────────────────────────────────────────────────────────
 
 export interface CancelSteps {
   /** Interrupts and resolves after the adapter observed the turn's terminal event. */

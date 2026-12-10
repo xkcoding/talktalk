@@ -10,7 +10,7 @@ import { VirtualScheduler } from "./ports.ts";
 import { CONTROL_KEY, parseFailure, type Script, type ScriptFailure } from "./script.ts";
 import { controlLine, parseControl, STDIO_AGENT_ENTRY } from "./stdio-agent.ts";
 
-export interface TransportSink {
+interface TransportSink {
   line(text: string, source: SourceRef): void;
   exit(code: number | null, signal: string | null): void;
 }
@@ -118,7 +118,7 @@ export class InProcessTransport extends JournalTransport {
 }
 
 /** Only these variables reach the stdio fake; HOME and TMPDIR are the isolation's temp dirs. */
-export function fakeAgentEnv(): Record<string, string> {
+function fakeAgentEnv(): Record<string, string> {
   const active = isolation();
   return { PATH: process.env["PATH"] ?? "", HOME: active.home, TMPDIR: active.tmp, TT_FAKE_AGENT: "1" };
 }

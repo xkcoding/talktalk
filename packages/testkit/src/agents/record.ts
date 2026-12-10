@@ -16,7 +16,7 @@ import {
 } from "./replay.ts";
 import { isObj, type Frame } from "./script.ts";
 
-export interface SecretFinding {
+interface SecretFinding {
   readonly rule: string;
 }
 

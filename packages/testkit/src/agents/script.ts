@@ -31,7 +31,7 @@ export const isObj = (value: unknown): value is Frame =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A step from untyped JSON (the stdio handshake, fixtures); `undefined` when malformed. */
-export function parseStep(value: unknown): Step | undefined {
+function parseStep(value: unknown): Step | undefined {
   if (!isObj(value) || typeof value["ordinal"] !== "number") return undefined;
   const ordinal = value["ordinal"];
   const { op, frame, ms, text, of, code, signal } = value;

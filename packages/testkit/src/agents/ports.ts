@@ -12,6 +12,7 @@ import {
 } from "../../../../packages/protocol/src/index.ts";
 import type {
   AgentEvent,
+  AttemptRef,
   EffectContext,
   EventType,
   InstanceConfig,
@@ -70,7 +71,7 @@ export class VirtualScheduler implements Scheduler {
   }
 }
 
-export const EPOCH_MS = 1_765_000_000_000;
+const EPOCH_MS = 1_765_000_000_000;
 
 export const virtualClock = (scheduler: VirtualScheduler): Clock => ({
   now: () => toTimestamp(EPOCH_MS + scheduler.now),
@@ -131,7 +132,7 @@ export function counterIds(start = 0): { next(): string } {
 }
 
 const ids = counterIds(1000);
-export const testId = <P extends IdPrefix>(prefix: P): Id<P> => newId(prefix, ids);
+const testId = <P extends IdPrefix>(prefix: P): Id<P> => newId(prefix, ids);
 
 export function testIdentity(overrides: Partial<SessionIdentity> = {}): SessionIdentity {
   return {
@@ -151,10 +152,15 @@ export function testInstance(identity: SessionIdentity, overrides: Partial<Insta
 
 /** The caller's effect context for `identity`; override any field to build a stale one. */
 export function effectContext(identity: SessionIdentity, overrides: Partial<EffectContext> = {}): EffectContext {
+  const attempt: AttemptRef = {
+    taskId: identity.taskId,
+    attemptId: identity.attemptId,
+    generation: identity.generation,
+  };
   return {
     outboxId: testId("effect"),
     claimEpoch: 1,
-    attempt: { taskId: identity.taskId, attemptId: identity.attemptId, generation: identity.generation },
+    attempt,
     laneId: identity.laneId,
     connEpoch: identity.connEpoch,
     preconditions: { controlVersion: 1, attemptGeneration: identity.generation, mandateVersion: 1 },

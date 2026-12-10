@@ -9,8 +9,8 @@ import { startRun, type Run } from "./scenarios.ts";
 import { isObj, validateScript, type Frame, type Script, type ScriptFailure, type Step } from "./script.ts";
 import type { FakeMode } from "./session.ts";
 
-export const FORMAT_VERSION = 1;
-export const DIRECTIONS = ["client-to-agent", "agent-to-client", "control"] as const;
+const FORMAT_VERSION = 1;
+const DIRECTIONS = ["client-to-agent", "agent-to-client", "control"] as const;
 
 export interface Manifest {
   readonly formatVersion: number;
@@ -22,7 +22,7 @@ export interface Manifest {
   readonly redaction: { readonly rule: string; readonly revision: number; readonly credentialSafe: boolean };
 }
 
-export type Control =
+type Control =
   | { readonly kind: "delay"; readonly ms: number }
   | { readonly kind: "malformed"; readonly text: string }
   | { readonly kind: "redeliver"; readonly of: number }
@@ -206,12 +206,12 @@ function toStep(record: FixtureRecord): Step {
   }
 }
 
-export const toScript = (fixture: Fixture): Script => ({ scriptId: fixture.name, steps: fixture.records.map(toStep) });
+const toScript = (fixture: Fixture): Script => ({ scriptId: fixture.name, steps: fixture.records.map(toStep) });
 
 const fixedUlid = (n: number): string => encodeUlid(n, new Uint8Array(10));
 
 /** Fixed ids so recorded request keys and sources compare exactly across runs. */
-export function replayIdentity(connEpoch: number): SessionIdentity {
+function replayIdentity(connEpoch: number): SessionIdentity {
   return {
     taskId: `task_${fixedUlid(1)}`,
     attemptId: `attempt_${fixedUlid(2)}`,
@@ -288,7 +288,7 @@ export async function replay(
   return { events: run.log.events, writes: run.writes.frames(), failures: run.session.failures, results: run.results };
 }
 
-export const projectEvent = (event: AgentEvent): ExpectedEvent => {
+const projectEvent = (event: AgentEvent): ExpectedEvent => {
   const { origin: _origin, observedAt: _observedAt, ...rest } = event;
   return rest;
 };

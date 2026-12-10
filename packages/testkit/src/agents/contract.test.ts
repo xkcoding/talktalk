@@ -4,8 +4,10 @@ import path from "node:path";
 
 import { isolation } from "../index.ts";
 import {
+  coverageGaps,
   coverageOf,
   readinessFrom,
+  versionStatus,
   type DiscoveryProbe,
   type InstanceConfig,
   type OpResult,
@@ -67,6 +69,12 @@ describe("readiness is a fact, never a decision", () => {
     expect(`${readiness.status}/${readiness.versionStatus}`).toBe(`${status}/${version}`);
     expect(readiness.coverageGaps).toContain("create");
     expect(readiness.coverageGaps).not.toContain("exec");
+  });
+
+  test("no detected version is unknown; only gated classes leave the gap list", () => {
+    expect(versionStatus(FAKE_CAPABILITIES, testInstance(identity))).toBe("unknown");
+    expect(coverageGaps(FAKE_CAPABILITIES)).not.toContain("network");
+    expect(coverageGaps({ ...FAKE_CAPABILITIES, approvalCoverage: {} })).toContain("exec");
   });
 
   test("undeclared approval coverage is unknown, never gated", () => {
