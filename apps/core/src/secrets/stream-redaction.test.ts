@@ -116,3 +116,15 @@ test("EOF never cuts through a full exact match that ends in a pattern prefix", 
 test("malformed string delta is refused before emission", () => {
   expect(make().stream.push("text \ud800 bad ")).toEqual({ ok: false, code: "malformed_input" });
 });
+
+test.each(SECRET_CORPUS)("unrelated exact lookbehind preserves pattern context: $name", (sample) => {
+  const { stream, redactor } = make(sample);
+  const unrelated = SecretValue.fromText("unrelated-long-exact-value-for-lookbehind");
+  redactor.register(unrelated);
+  unrelated.dispose();
+  let emitted = "";
+  for (const byte of new TextEncoder().encode(sample.text)) emitted += output(stream.push(Uint8Array.of(byte)));
+  emitted += output(stream.end());
+  expect(emitted.includes(sample.secret)).toBe(false);
+  redactor.dispose();
+});

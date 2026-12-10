@@ -113,7 +113,7 @@ export class StreamRedactor {
       const last = this.#buffer.charCodeAt(cutoff - 1);
       if (last >= 0xd800 && last <= 0xdbff) cutoff -= 1;
       for (const span of this.#redactor.spans(this.#buffer))
-        if (span.start < cutoff && span.end > cutoff) cutoff = span.start;
+        if ((span.contextStart ?? span.start) < cutoff && span.end > cutoff) cutoff = span.contextStart ?? span.start;
       const prefix = this.#buffer.slice(0, cutoff);
       if (!prefix.isWellFormed()) return this.#fail("malformed_input");
       const safe = this.#redactor.text(prefix);
@@ -132,7 +132,7 @@ export class StreamRedactor {
       if (!this.#buffer.isWellFormed()) return this.#fail("malformed_input");
       let cutoff = Math.min(pendingPattern(this.#buffer), this.#redactor.incompleteExactStart(this.#buffer));
       for (const span of this.#redactor.spans(this.#buffer))
-        if (span.start < cutoff && span.end > cutoff) cutoff = span.start;
+        if ((span.contextStart ?? span.start) < cutoff && span.end > cutoff) cutoff = span.contextStart ?? span.start;
       const safe = this.#redactor.text(this.#buffer.slice(0, cutoff)) + (cutoff < this.#buffer.length ? REDACTED : "");
       this.#buffer = "";
       this.#closed = true;

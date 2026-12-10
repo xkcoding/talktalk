@@ -6,6 +6,7 @@ export const MAX_REDACTION_BYTES = 1_048_576;
 export interface Span {
   readonly start: number;
   readonly end: number;
+  readonly contextStart?: number;
 }
 export type SafeResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -43,7 +44,7 @@ function matches(text: string, pattern: RegExp, group = 0): Span[] {
     const value = match[group];
     if (!value) continue;
     const start = match.index + (group === 0 ? 0 : match[0].lastIndexOf(value));
-    spans.push({ start, end: start + value.length });
+    spans.push({ start, end: start + value.length, contextStart: match.index });
   }
   return spans;
 }
@@ -114,12 +115,14 @@ export class Redactor {
       }
     }
     spans.sort((a, b) => a.start - b.start || b.end - a.end);
-    const merged: { start: number; end: number }[] = [];
+    const merged: { start: number; end: number; contextStart?: number }[] = [];
     for (const span of spans) {
       if (coveredByMarker(text, span)) continue;
       const prior = merged.at(-1);
-      if (prior && span.start <= prior.end) prior.end = Math.max(prior.end, span.end);
-      else merged.push({ ...span });
+      if (prior && span.start <= prior.end) {
+        prior.end = Math.max(prior.end, span.end);
+        prior.contextStart = Math.min(prior.contextStart ?? prior.start, span.contextStart ?? span.start);
+      } else merged.push({ ...span });
     }
     return merged;
   }
