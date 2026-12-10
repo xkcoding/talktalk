@@ -1,0 +1,8 @@
+{"type":"user","timestamp":"2026-10-20T10:00:00.000Z","cwd":"/work/demo","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"进度怎么样了？"}}
+{"type":"user","timestamp":"2026-10-20T10:05:00.000Z","cwd":"/work/demo","turnOrigin":"scheduled","wakeupSource":"schedule_wakeup","message":{"role":"user","content":"<command-name>/dispatch:codex</command-name>\n<command-args>status</command-args>"}}
+{"type":"user","timestamp":"2026-10-20T10:05:01.000Z","cwd":"/work/demo","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /skills/dispatch"}]}}
+{"type":"user","timestamp":"2026-10-20T10:06:00.000Z","cwd":"/work/demo","turnOrigin":"task_notification","promptSource":"system","message":{"role":"user","content":"<task-notification>done</task-notification>"}}
+{"type":"assistant","timestamp":"2026-10-20T10:07:00.000Z","cwd":"/work/demo","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"cd /work/demo.lanes/add-login && bun run test"}}]}}
+{"type":"user","timestamp":"2026-10-20T10:08:00.000Z","cwd":"/work/demo","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}
+{"type":"user","timestamp":"2026-12-11T00:00:00.000Z","cwd":"/work/demo","turnOrigin":"human","message":{"role":"user","content":"outside the window"}}
+not json

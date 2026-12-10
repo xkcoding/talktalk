@@ -1,0 +1,8 @@
+{"session_id":"lane-a","ts":1792000000,"text":"/goal Apply the OpenSpec change add-login by using $openspec-apply-change add-login."}
+{"session_id":"lane-a","ts":1792000100,"text":"Verification failed for the OpenSpec change add-login: task 1.2 test fails."}
+{"session_id":"lane-a","ts":1792000200,"text":"> 任务 2.1 需要访问系统 Keychain，是否允许这项例外？\n\n允许，仅限这一次的合成条目"}
+{"session_id":"lane-a","ts":1792000300,"text":"Verification failed for the OpenSpec change add-login: 用户授权的验收仍未完成。"}
+{"session_id":"lane-b","ts":1792000400,"text":"/goal Apply the OpenSpec change add-logout by using $openspec-apply-change add-logout."}
+{"session_id":"lane-b","ts":1792000500,"text":"调度方转达用户答复：用户已明确授权一次真实接口实测，仅合成短文本。"}
+{"session_id":"chat-1","ts":1792000600,"text":"帮我看看磁盘占用"}
+{"session_id":"chat-1","ts":1700000000,"text":"before the window"}

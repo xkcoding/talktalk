@@ -1,0 +1,6 @@
+version = 1
+kind = "cron"
+status = "ACTIVE"
+rrule = "DTSTART:20261120T010000Z\nRRULE:FREQ=WEEKLY;BYDAY=FR"
+execution_environment = "local"
+auto_archive = true
