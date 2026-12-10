@@ -12,6 +12,7 @@ import {
   type RefusalCode,
   type SessionIdentity,
   type WriteAccepted,
+  type WriteReceipt,
 } from "./contract.ts";
 import { testIdentity } from "./ports.ts";
 import { requestKeyOfNext, startRun, type Run } from "./scenarios.ts";
@@ -42,6 +43,10 @@ export interface Scenario {
   /** The refusal code this family proves, if any. */
   readonly refusal?: RefusalCode;
   drive(run: Run<AgentSession>): Promise<void>;
+  /** Outcomes the write gate gives, in order (default: every write admitted). */
+  readonly writeOutcomes?: readonly (WriteReceipt | "throw")[];
+  /** Family-specific assertions on the finished run; each returned string is a problem. */
+  check?(run: Run<AgentSession>): readonly string[];
   /** Event types in order, operation results ("ok" or "code:reason"), lines admitted by the gate. */
   readonly expect: {
     readonly types: readonly EventType[];
@@ -150,6 +155,13 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     family: "interrupt-reordered",
+    check: (run) => {
+      const report = cancels.get(run);
+      return [
+        ...(report?.interrupt.ok === true ? [] : ["cancel: the interrupt was not observed"]),
+        ...(Bun.deepEquals(report?.killed, { killed: 1, pids: [4242] }) ? [] : ["cancel: no fallback kill"]),
+      ];
+    },
     script: script("interrupt-reordered", [
       started,
       ...turn,

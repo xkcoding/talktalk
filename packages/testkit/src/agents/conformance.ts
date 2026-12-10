@@ -13,8 +13,9 @@ import {
   type InstanceConfig,
   type SessionIdentity,
 } from "./contract.ts";
+import { IDENTITY_SCENARIOS } from "./families-identity.ts";
 import { outcome, REFUSAL_SCENARIOS, SCENARIOS, type Scenario } from "./families.ts";
-import { testIdentity, VirtualScheduler } from "./ports.ts";
+import { RecordingWritePort, testIdentity, VirtualScheduler } from "./ports.ts";
 import { startWith, type Run } from "./scenarios.ts";
 import { FakeDriver, FakeSession, FAKE_CAPABILITIES, FAKE_CAPABILITY_METHODS, type FakeMode } from "./session.ts";
 
@@ -64,7 +65,9 @@ export async function runConformanceCase(
   const identity = testIdentity({ connEpoch: scenario.connEpoch ?? 1 });
   const driver = target.driverFor(scenario, scheduler);
   const instance = target.instanceFor?.(identity);
-  const run = await startWith(driver, { scheduler, identity, ...(instance === undefined ? {} : { instance }) });
+  const writes = new RecordingWritePort();
+  for (const result of scenario.writeOutcomes ?? []) writes.queue(result);
+  const run = await startWith(driver, { scheduler, identity, writes, ...(instance === undefined ? {} : { instance }) });
   await scenario.drive(run);
   const problems: string[] = [];
   const differs = (what: string, actual: unknown, expected: unknown) => {
@@ -85,7 +88,7 @@ export async function runConformanceCase(
     writes: run.writes.attempts,
     violations: isolation().log.read(),
   });
-  problems.push(...audit.map((finding) => `audit: ${finding}`));
+  problems.push(...audit.map((finding) => `audit: ${finding}`), ...(scenario.check?.(run) ?? []));
   return { run, problems };
 }
 
@@ -93,17 +96,18 @@ export async function runConformanceCase(
 export function defineConformanceSuite(target: ConformanceTarget): ConformanceReport {
   const report: ConformanceReport = { passed: 0, total: 0, variants: new Set(), refusals: new Set() };
   describe(`conformance: ${target.name}`, () => {
-    test.each([...SCENARIOS, ...REFUSAL_SCENARIOS].map((scenario) => [scenario.family, scenario] as const))(
-      "INV-FAKEAGENT-001 %s: expected events, results and writes; no critical error",
-      async (_family, scenario) => {
-        report.total += 1;
-        const { run, problems } = await runConformanceCase(target, scenario);
-        expect(problems).toEqual([]);
-        for (const type of run.log.types()) report.variants.add(type);
-        if (scenario.refusal !== undefined) report.refusals.add(scenario.refusal);
-        report.passed += 1;
-      },
-    );
+    test.each(
+      [...SCENARIOS, ...REFUSAL_SCENARIOS, ...IDENTITY_SCENARIOS].map(
+        (scenario) => [scenario.family, scenario] as const,
+      ),
+    )("INV-FAKEAGENT-001 %s: expected events, results and writes; no critical error", async (_family, scenario) => {
+      report.total += 1;
+      const { run, problems } = await runConformanceCase(target, scenario);
+      expect(problems).toEqual([]);
+      for (const type of run.log.types()) report.variants.add(type);
+      if (scenario.refusal !== undefined) report.refusals.add(scenario.refusal);
+      report.passed += 1;
+    });
   });
   afterAll(() => {
     console.log(
