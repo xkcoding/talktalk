@@ -35,6 +35,7 @@ design/
 - G2. Product code imports tokens only from `design/system/` outputs. No raw colors, durations, or easing outside token files (enforced by `design` lint; to be extended to product code).
 - G3. Every screen state has light and dark baselines. After build, the product component in the same state is compared against the baseline (Playwright WebKit), plus S2-style frame timing for motion.
 - G4. Color pairs meet WCAG AA (enforced by the `contrast` check).
+- G5. State coverage (owner decision 2026-12-09). Every state is rendered only by `StatusIndicator` / `RiskChip` from the registry `design/system/status.json`, so the same thing in the same state looks and behaves the same everywhere. Enforced by `status:check` (registry valid, canonical glyphs, transitions, and later equality with the core's protocol enum), the `status-tone` / `status-primitive` / `status-literal` lint rules, and light/dark/reduced-motion baselines of the state catalogue. Each screen's G1 review uses `design/system/screen-checklist.md`. Rules: `design/system/states.md`.
 
 ### 2.3 Motion tokens
 
@@ -89,6 +90,12 @@ HeroUI's default shape (pill buttons, 24 px cards) read as too round; square cor
 - One base value drives the scale: `--radius: 4px`; controls 2x, chips 1.5x, cards and popovers 3x (HeroUI's own derivation for the rest). Nested shapes stay concentric: containers are rounder than the controls inside them.
 - The owner bubble has four equal corners; a single sharper "tail" corner read as a rendering fault.
 - Source: `design/prototypes/heroui/src/index.css` (radius scales) and `src/radius.ts` (`PRODUCT_RADIUS`).
+
+### 2.8 Typography, copy, and states (owner decisions 2026-12-09)
+
+- Typography: `design/system/typography.md` — system stack with `-apple-system` first (Chinese renders in the system PingFang with SF metrics), zero tracking on Chinese, one 15/26 message size, 13/20 controls, 12 px floor, weights 400/500/600, measured against WebKit 27.2.
+- Copy: `design/system/voice.md` — Chinese-only UI (vision D-016), mixed-script spacing rules, one classical line per module empty state; poems and the slogan are hint-level text.
+- States: `design/system/states.md` — data and interaction states every screen defines, feedback channels (inline by default, no toasts except undo, notifications only when the owner is needed), wait thresholds, formats, the status vocabulary, and the eight owner decisions; enforced by G5.
 
 ## 3. Consequences
 
