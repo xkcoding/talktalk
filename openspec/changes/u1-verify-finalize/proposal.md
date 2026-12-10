@@ -1,13 +1,14 @@
 # Proposal: u1-verify-finalize (C12)
 
-**Stage:** 05 (acceptance criteria). Slice 1, batch 1.4. Depends on C1 `core-store-outbox`, C7 `lane-host-sandbox` and C11 `u1-dispatch-lanes`.
+**Stage:** 05 (acceptance criteria). Slice 1, batch 1.4. Depends on C1 `core-store-outbox`, C3 `credentials-keychain`, C7 `lane-host-sandbox`, C9 `authz-mandates`, C10 `attention-notifications` and C11 `u1-dispatch-lanes`.
 
 ## Why
 
 "Done" must mean verified by the core, not reported by an agent (vision P2, AGENTS R6). Today the
 coordinating Claude Code session runs the checks, sends failures back by hand, and the owner approves
 merges and cleanup in chat. This change makes the core verify a quiescent candidate in its own
-sandbox, hand code failures back for at most two automatic fix rounds, show the owner an acceptance
+sandbox, report code failures to dispatch (which alone decides the at most two automatic fix
+rounds), show the owner an acceptance
 checklist with evidence, and then, only after the owner's accept, archive the change, push the lane
 branch and open a pull request. The owner merges on GitHub; the core cleans up after the merge is
 confirmed. 88% of historical tasks have no executable command, so the verifier must be honest about
@@ -115,7 +116,7 @@ chat approvals from 19 and 38 to 0, and every final operation preceded by a SHA 
   probe is the safety net.
 - Squash or rebase merges leave the local branch unmerged by git's definition; cleanup uses PR facts
   instead (design D9).
-- Needs from other changes: a transition `awaiting_merge -> running` (send-back after CI failure) and a
-  `blocked` reason for a diverged remote (C0 follow-ups); C3 (redaction), C9 (trust-config matcher)
-  and C10 (items, notifications) are consumed transitively through C11 and should be listed as
-  dependencies.
+- Uses from other changes: C0's G-14 transitions (`awaiting_merge → running`, `finalizing →
+  awaiting_review | failed`), G-15 `awaiting_merge.ci_failed` and G-16 `blocked.remote_diverged`; C3
+  (redaction), C9 (trust-config matcher), C10 (items, notifications) and C11 (task machine and the
+  fix-round decision; C12 reports verification results and never decides fix rounds).

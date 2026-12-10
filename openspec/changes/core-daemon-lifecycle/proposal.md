@@ -1,6 +1,6 @@
 # Proposal: core-daemon-lifecycle (C6)
 
-**Stage:** 05 (acceptance criteria). Slice 1, batch 1.3. Depends on C5 `core-transport`.
+**Stage:** 05 (acceptance criteria). Slice 1, batch 1.3. Depends on C5 `core-transport` and C7 `lane-host-sandbox`.
 
 ## Why
 
@@ -30,7 +30,9 @@ evidence for the mechanism is `spikes/s3-core-packaging/REPORT.md` §3.4, §3.5,
 
 - A **LaunchAgent installer** in the shell's Rust host: renders the plist, writes it only when its
   bytes change, loads it with `launchctl bootstrap`, repairs it when the app moved, updates the core
-  with a graceful stop and start (`launchctl kickstart -k` as fallback), and uninstalls it.
+  with a graceful stop and start (`launchctl kickstart -k` as fallback), and uninstalls it. Uninstall
+  stops lane hosts explicitly (owner-confirmed) via `talktalk-core lanes stop-all`, because `setsid`
+  lane hosts survive `bootout` of the core (spike S4).
 - The plist content is fixed by this change: `Program` = the core binary inside the app bundle,
   `ProcessType = Standard`, `KeepAlive = {SuccessfulExit: false}`, `AbandonProcessGroup = true`,
   `RunAtLoad`, log paths under `~/Library/Logs/<app>/`.
@@ -101,9 +103,16 @@ from validated settings.
 - R-A4: login-time start and PATH/proxy behaviour under launchd are untested (ADR 0001 R3,
   S3b §10.5). This change turns them into opt-in real-launchd tests and a manual login check; the
   first run of those tests may force changes to the design.
-- R-A5: lane survival across a core restart depends on `AbandonProcessGroup` and detached
-  sessions (spike S4 proves the lane side).
+- R-A5: lane survival across a core restart was verified by spike S4
+  (`spikes/s4-sandboxed-codex/REPORT.md` "Lane host survival"): with `AbandonProcessGroup = true`
+  and `setsid` lane hosts, the lane host and its sandboxed agent survived `launchctl kickstart -k`
+  (core 69331→69927) and reconnected; both settings are used. This closes overview §12.1 Q16:
+  `KeepAlive = {SuccessfulExit: false}` + `AbandonProcessGroup = true` stays the plist contract.
 - A rewritten or touched plist triggers a macOS advisory notification; the update path is built to
   avoid it, but a changed core path (app moved) legitimately produces one.
-- Ownership: this change also needs `apps/core/src/daemon/**` and a stub `apps/core/src/modules.ts`
-  (see design, Open Questions). Depends on: C5 (owner socket, `hello`/`welcome`).
+- Owned paths (overview §11.2): `apps/shell/src-tauri/src/daemon/**`, `apps/core/src/main.ts`,
+  `apps/core/src/daemon/**`, and a stub `apps/core/src/modules.ts` that C16 takes over in batch 1.5
+  (declared hand-over). Declared exception: one `daemon::register(builder)` line in
+  `apps/shell/src-tauri/src/main.rs`, which C4 owns.
+- Depends on: C5 (owner socket, `hello`/`welcome`) and C7 `lane-host-sandbox` (batch 1.2:
+  `stopAllLaneHosts` for uninstall and the `lane-host` / `tt` entry functions `main.ts` dispatches).

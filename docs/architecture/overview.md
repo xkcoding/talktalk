@@ -16,7 +16,7 @@
 | V | `docs/product/vision.md` (section or ID) |
 | ADR1 / ADR2 / ADR3 | `docs/architecture/adr/0001-tech-stack.md`, `0002-design-workflow.md`, `0003-dev-conventions-and-ci.md` |
 | S1 / S3 / S3b | `spikes/s1-core-runtime/REPORT.md`, `spikes/s3-core-packaging/REPORT.md` (§1–9 = S3, §10 = S3b) |
-| S4 / S5 | Spikes proposed by this document (§11.1); not run yet |
+| S4 / S5 | `spikes/s4-sandboxed-codex/REPORT.md`, `spikes/s5-closed-shell-notify/REPORT.md` (both run 2026-12-10; §11.1) |
 | ST / SJ | `design/system/states.md`, `design/system/status.json` |
 | AC | `design/screens/approval-card/spec.md` |
 | CX | Codex app-server documentation, https://developers.openai.com/codex/app-server (308 redirect to `https://learn.chatgpt.com/docs/app-server`; Markdown version read 2026-12-10), sections "Approvals", "Start a turn", "Sandbox read access", "Command execution", "Events", "API overview" |
@@ -196,7 +196,7 @@ Storage is **current-state tables** (the rows the UI and handlers read), an **ap
 - **Audit row:** `{seq, at, commandId, actor, entity, id, from, to, reason, decider (rule id | owner | code path), refs}`. Trace lines and receipts in the UI read from it. Secrets never appear (INV-CRED-001).
 - **Outbox row:** `{id, effectType, payload (refs only, never secrets), dedupeKey, class, serialKey, preconditions, status, claimEpoch, leaseUntil, subject (taskId/attemptGen/...), createdSeq}`.
 - **Claim with CAS and epoch (RC3).** A worker claims with `UPDATE outbox SET status='claimed', claimEpoch=claimEpoch+1, leaseUntil=? WHERE id=? AND status='pending'`; only one claim can win. Every result command carries `(outboxId, claimEpoch)`; a result with an older epoch is rejected and audited (INV-OUTBOX-003).
-- **Send gate (RC3).** `preconditions` records the versions the effect was decided against: `{taskVersion, attemptGeneration, mandateVersion, approvalState?, agentRequestKey?}`. The transaction that moves a row to `in_flight` re-reads them; any mismatch marks the row `superseded` and nothing is sent (INV-OUTBOX-004).
+- **Send gate (RC3).** `preconditions` records the versions the effect was decided against: `{controlVersion, attemptGeneration, mandateVersion, approvalState?, questionState?, requestKey?}` (`controlVersion` is the attempt's control version defined by C0, which changes only on cancel, retry, verification, finalize, unknown, done and failed, so resolving one approval does not invalidate a queued answer to another; the task row `version` is not a precondition). The transaction that moves a row to `in_flight` re-reads them; any mismatch marks the row `superseded` and nothing is sent (INV-OUTBOX-004).
 - **Serial keys (RC3).** Effects with the same `serialKey` (one per attempt for everything sent to its agent: turn start, approval answer, interrupt) run strictly one at a time in `createdSeq` order. A committed cancel supersedes, in the same transaction, every not-yet-`in_flight` effect on that key (INV-DISPATCH-003).
 - **Effect classes** decide crash recovery (§8):
 
@@ -260,12 +260,12 @@ Driver (one per agent kind)          Instance (owner-configured profile)
 | Flag | Codex (app-server) [Slice 1] | Claude (Agent SDK) [Slice 3] | agy (ACP) [Slice 3] | omp (ACP) [Slice 3] | Source |
 |---|---|---|---|---|---|
 | resume | yes (`thread/resume`, survives new process) | yes (`query({resume})`) | advertised, not exercised | advertised, not exercised | S1 §2–3 |
-| cancel | `turn/interrupt` (turn ends `interrupted`); not exercised in S1 | not exercised in S1 | yes (`session/cancel`, 27 ms) | yes (36 ms) | S1 §2–3, CX |
-| approval coverage | `commandExecution`, `fileChange` (fileChange not exercised), network via `networkApprovalContext`, `item/permissions/requestApproval` | per tool via `canUseTool` (needs `permissionMode: "default"`, `settingSources: []`) | `write_file`, `run_command` in default mode | **bash, edit, delete, move only; new-file writes not gated** | S1 §4, L, CX |
-| own sandbox | Seatbelt (`readOnly` / `workspaceWrite` with restricted `readableRoots`; `externalSandbox` to skip it) | no | unknown | unknown | S1 §2, CX |
-| runs inside the lane sandbox | to verify (S4) | to verify (C20) | to verify (C21) | to verify (C21) | OD3 |
+| cancel | `turn/interrupt` (turn ends `interrupted`) + `thread/backgroundTerminals/clean` (`experimentalApi`; `turn/interrupt` alone leaves a running command alive), lane host kills the process tree as fallback (S4) | not exercised in S1 | yes (`session/cancel`, 27 ms) | yes (36 ms) | S1 §2–3, CX |
+| approval coverage | `commandExecution` (8 approvals exercised in S4), `fileChange` (fileChange not exercised), network via `networkApprovalContext`, `item/permissions/requestApproval` | per tool via `canUseTool` (needs `permissionMode: "default"`, `settingSources: []`) | `write_file`, `run_command` in default mode | **bash, edit, delete, move only; new-file writes not gated** | S1 §4, L, CX |
+| own sandbox | Seatbelt (`readOnly` / `workspaceWrite`; `externalSandbox` to skip it). `readableRoots` / `readOnlyAccess` rejected by codex 0.173.0 (S4) | no | unknown | unknown | S1 §2, CX, S4 |
+| runs inside the lane sandbox | yes, with `sandboxPolicy: externalSandbox` (variant A); Seatbelt cannot nest, so `workspaceWrite` inside the lane profile fails every command (S4) | to verify (C20) | to verify (C21) | to verify (C21) | OD3 |
 | rejected tool ends turn | no | no | **yes** | no | S1 §4 |
-| config isolation | `-c` overrides disable the owner's hooks and MCP servers, login kept (OD7); checked with `hooks/list` and `mcpServerStatus/list` at session start | `settingSources: []` | n/a known | uses existing `~/.omp` auth | S1 §4, CX |
+| config isolation | `-c` overrides disable the owner's hooks, plugins, apps, memories, notify and every MCP server (one inline table per server, names from `codex mcp list --json`), login kept (OD7, S4); checked at session start: `hooks/list` empty and every thread MCP entry has no tools and `serverInfo == null` | `settingSources: []` | n/a known | uses existing `~/.omp` auth | S1 §4, CX |
 | structured questions | `item/tool/requestUserInput` | via a tool routed through `canUseTool` (to verify) | no | no | CX |
 
 Rules:
@@ -297,15 +297,17 @@ codex app-server                                   core (adapter)
   |--item/completed {item, status: completed|failed|declined} --> item.completed
 ```
 
+Interrupt ordering measured by S4: with an approval pending, `turn/interrupt` gives `turn/completed{status: interrupted}` **before** `serverRequest/resolved` for the pending request, and that item gets **no** `item/completed`. The adapter registers its turn waiter before sending `turn/interrupt`; replay fixtures cover this order.
+
 - **Persisted mapping** (RC5): `agent_requests(laneId, connEpoch, threadId, turnId, itemId, requestId, method, state, answeredDecision?, answeredAt?, resolvedAt?, itemStatus?)`. The JSON-RPC `requestId` is unique per connection only, so the key includes the lane host's connection epoch. Item details come from the earlier `item/started` with the same `itemId`; if a request arrives without a recorded item, the card shows only the request fields.
 - **Acknowledgement:** `serverRequest/resolved` for a `requestId` we answered is the delivery acknowledgement (`approval: sending -> allowed_once | allowed_for_task | denied`). The later `item/completed` records what actually happened to the item.
 - **Cleared requests:** `serverRequest/resolved` for a request we did **not** answer means Codex cleared it (CX: turn start, turn completion, or interruption clear pending requests) -> `approval.superseded(cleared)` (gap G-10); any queued answer for it is superseded by the send gate.
-- **Decision mapping:** Allow once -> `accept`. Allow for task -> the core records a grant and answers each later matching request with `accept`; `acceptForSession` is **not** used, because it would move the grant into Codex's memory, outside the mandate and the audit log. `acceptWithExecpolicyAmendment` is never used (it changes Codex's exec policy, which is trust configuration, SEC S5). Deny -> `decline`. Task cancel -> `turn/interrupt`, not `cancel`. The adapter answers only with a decision listed in `availableDecisions` when present.
+- **Decision mapping:** Allow once -> `accept`. Allow for task -> the core records a grant and answers each later matching request with `accept`; `acceptForSession` is **not** used, because it would move the grant into Codex's memory, outside the mandate and the audit log. `acceptWithExecpolicyAmendment` is never used (it changes Codex's exec policy, which is trust configuration, SEC S5). Deny -> `decline`. Task cancel -> `turn/interrupt` + `thread/backgroundTerminals/clean`, not `cancel`. The adapter answers only with a decision listed in `availableDecisions` when present, **except `decline`, which is always allowed**: S4 saw `availableDecisions = ["accept", {acceptWithExecpolicyAmendment}, "cancel"]` for commands, and `decline` was honoured.
 - **Network approvals:** when `networkApprovalContext` is present the action is `network{host, protocol, port}`, not `exec`; CX says one answer may unblock several queued requests to the same destination, so a grant is per destination.
 - **Permission requests** (`item/permissions/requestApproval`): a request to widen the sandbox. Classified as scope widening -> owner; the answer grants only the approved subset, never `scope: "session"`.
 - **Questions** (`item/tool/requestUserInput`): attention item of kind question; `autoResolutionMs` is ignored (the owner answers or the request is cleared).
 - **MCP elicitation** (`mcpServer/elicitation/request`): MCP servers are disabled by the `-c` overrides (OD7); if one arrives anyway, answer `decline` and raise `session.error` (isolation broken).
-- **Sandbox policy:** `approvalPolicy` and `sandboxPolicy` are set on `thread/start` / `turn/start` (CX). Whether Codex's own Seatbelt sandbox works inside the outer lane sandbox (nested) or must be switched to `externalSandbox` is a question for S4; the outer lane sandbox is the enforcement boundary either way.
+- **Sandbox policy:** `approvalPolicy` and `sandboxPolicy` are set on `thread/start` / `turn/start` (CX). **Variant A (S4):** our lane profile outside, Codex `sandboxPolicy: externalSandbox`. Nesting is impossible (`sandbox_apply: Operation not permitted`, exit 71), and a Codex-only permission profile (variant C) lets commands write outside the worktree. The outer lane profile is the only enforcement boundary.
 
 ### 2.6 Task / lane dispatch
 
@@ -336,6 +338,8 @@ Source: R:orca (Task/Dispatch, double-ID completion, generation fencing, "unknow
 ```
 
 - The lane host only relays and journals; it makes no decisions. It never holds the owner token.
+- **Detach rules (S4):** the lane host is started with `setsid` (own session) **and** the core plist sets `AbandonProcessGroup = true`; S4 killed a lane host only when both were absent, and kept it alive across `launchctl kickstart -k` with either. Because setsid lane hosts also survive `launchctl bootout` of the core, **uninstall stops every lane host explicitly** (C6).
+- **Codex binary pinned per lane:** at lane start the lane host resolves the real path of the configured `codex` binary (Homebrew upgrades change it) and the lane profile is generated from that path (S4 finding 6).
 - **Core restart:** lanes keep running. On start, the core reconnects to every live lane host, reads each journal from its last acknowledged offset and processes the missed agent messages exactly once (journal offset is the idempotency key, T6; INV-DISPATCH-007). A pending approval simply waits while the core is down: the agent is blocked on our answer.
 - **Lane host crash or agent exit:** the agent's stdio is gone, so the session is gone; rules of §8.2 apply (`outcome_unknown(lane_host_lost)` if a `once` effect was in flight, gap G-9).
 - **Why not one launchd job per lane:** a per-lane plist would be written and loaded per dispatch, and each new plist triggers a macOS background-item notification (L candidate, S3b §10).
@@ -344,30 +348,37 @@ Source: R:orca (Task/Dispatch, double-ID completion, generation fencing, "unknow
 
 Threat (RC1): agents run as the owner's UID. Without an OS boundary, any process in a lane can read `run/ws.json` or the DB, take the owner token and send owner commands (accept, allow, merge). A peer-UID check cannot tell them apart.
 
-Each lane's agent process tree runs under a Seatbelt profile generated per lane and applied with `sandbox-exec -f` by the lane host. Seatbelt restrictions are inherited by every child process, so commands the agent runs are covered too.
+Threat (S4): **trust config planted by a lane.** With `~/.codex` writable, a lane could write `~/.codex/config.toml`, `hooks.json` or `AGENTS.md` and plant hooks or MCP servers that the owner's own unsandboxed Codex sessions load later. Closed by the Codex-home rules below.
+
+Each lane's agent process tree runs under a Seatbelt profile generated per lane (deny by default, explicit denies last, **real paths only**) and applied with `sandbox-exec -f` by the lane host. Seatbelt restrictions are inherited by every child process, so commands the agent runs are covered too. Rules below are the ones S4 measured (`spikes/s4-sandboxed-codex/src/profile.ts`).
 
 | Resource | Lane profile (Slice 1 default) |
 |---|---|
 | Control directory (DB, owner socket, owner token, lane-host socket, journals) | **deny** read, write, and `network-outbound` to its Unix sockets |
 | The lane's worktree | read + write |
-| The repo's git common dir | read; write limited to objects and the lane's own worktree admin dir and branch refs (exact rule set: S4) |
+| The repo's git common dir | read all; write only `objects/**`, `worktrees/<this lane>/**`, `refs/heads/<this branch>` + `.lock`, `logs/refs/heads/<this branch>`; `packed-refs.lock`, other refs, tags, hooks and `config` denied (S4) |
+| Lane tmp (`TMPDIR`) | read + write |
 | `<laneRuntime>/<laneId>/` (only `tt.sock`) | connect |
 | Other lanes' worktrees and runtime dirs | deny |
-| Agent's own home (`~/.codex`) | read + write (login kept, OD7); other agents' homes deny |
+| Agent's own home (`~/.codex`) | usable **only by the pinned codex binary** (`require-not (process-path CODEX_REALPATH)` deny); lane commands may not exec codex themselves; writes to `config.toml`, `hooks.json`, `AGENTS*.md`, `requirements.toml`, `*.config.toml`, `rules/`, `skills/`, `plugins/`, `prompts/`, `agents/`, `hooks/`, `memories/` denied (S4) |
+| Other agents' homes and secrets (`~/.claude`, `~/.gemini`, `~/.omp`, `~/.ssh`, `~/.aws`, `~/.config`, `~/Library/Keychains`) | deny (explicit, last) |
 | Rest of `$HOME` | deny, except paths in `mandate.scope.readPaths` |
-| Network | per mandate: model endpoints the agent needs + package registries for the repo; everything else deny |
-| System paths (`/usr`, `/System`, toolchains under configured PATH) | read + exec |
+| Network | only `localhost:<lane proxy port>`; Seatbelt cannot filter host names, so the lane host runs a per-lane filtering proxy outside the sandbox (allowlist from the mandate: `chatgpt.com`, `auth.openai.com` for Codex, plus package registries for the repo) chained to the owner's upstream proxy; no DNS inside the lane (S4) |
+| Mach services | explicit allowlist (25 services in S4), no broad `mach-lookup` |
+| System paths (`/usr`, `/bin`, `/sbin`, `/System`, `/Library/Apple`, Command Line Tools, Homebrew prefixes) | read + map-exec |
+
+Lane environment (nothing inherited, S4): `HOME`, `USER`, `PATH` (CLT first), `TMPDIR` = lane tmp, `GIT_CONFIG_GLOBAL` = lane gitconfig (`gc.auto=0`, `maintenance.auto=false`), `GIT_CONFIG_NOSYSTEM=1`, `HTTP(S)_PROXY`/`ALL_PROXY` = lane proxy, empty `NO_PROXY`, `TT_SOCKET`, `TT_TASK_ID`, `TT_ATTEMPT_ID`, `TT_GENERATION`, plus mandate-injected credentials (§2.12).
 
 - **Owner channel the sandbox cannot reach:** owner commands are accepted only on the owner socket in the control directory. The WebView has no network listener to talk to: it calls its Rust host over Tauri IPC, and the Rust host speaks to the owner socket (§2.14; ADR 0001 amendment proposed, §12.1 Q17). A sandboxed process can neither read the token nor connect to the socket path.
-- **Defence in depth:** the owner socket checks the peer's pid (`LOCAL_PEERPID`) and rejects peers that are sandboxed (`sandbox_check`). Untested; S4 verifies it, and if it is not usable the path denial alone holds.
-- **Escalation test** (INV-SEC-001): a probe binary from `packages/testkit` runs inside a real lane profile and must fail to read the control directory, the token and the DB, fail to connect to the owner socket and the lane-host socket, fail to reach another lane's `tt.sock`, and get "not permitted" for an owner command sent over its own `tt.sock`.
-- **Known limit:** the profile must let Codex read `~/.codex` for its login (OD7), so commands the agent runs can read the owner's Codex credentials. Mitigations: network allowlist; Codex's own inner sandbox with restricted `readableRoots` if nesting works (S4). Risk R-A9.
+- **Defence in depth:** the owner socket checks the peer's pid (`LOCAL_PEERPID`) and rejects peers that are sandboxed (`sandbox_check`). Verified by S4 (a real lane profile is denied before connect; a weakened profile reaches the server and gets `REJECT sandboxed`). Not covered: `LOCAL_PEERTOKEN` audit-token checks against pid reuse.
+- **Escalation test** (INV-SEC-001): a probe binary from `packages/testkit` runs inside a real lane profile and must fail to read the control directory, the token and the DB, fail to connect to the owner socket and the lane-host socket, fail to reach another lane's `tt.sock`, and get "not permitted" for an owner command sent over its own `tt.sock`. The suite is S4's 48 probes (all failed closed) plus its 3 positive controls (own `tt.sock`, worktree write, proxy to an allowlisted host), extended with the trust-config writes above.
+- **Known limit:** the codex process itself must read `~/.codex` for its login (OD7). Commands the agent runs can no longer read it (S4: `cat auth.json`, a lane-started codex with `fs/readFile`, and `codex login status` all denied under the Codex-home rules), but a prompt-injected model could still try Codex's own tools; exfiltration is limited to the proxy allowlist. `objects/` stays writable (a lane could delete shared objects). Risk R-A9.
 - `sandbox-exec(1)` is marked deprecated by Apple but still ships, and Codex's own macOS sandbox is a Seatbelt policy (CX "Sandbox read access"). Risk R-A10.
 
 #### 2.6.3 Fencing, inbound and outbound (RC3)
 
 - **Inbound:** every adapter event and every `tt` call carries `(taskId, attemptId, generation)`; the lane identity comes from which lane-host connection or `tt.sock` it arrived on. A stale or mismatched tuple is rejected and audited (INV-DISPATCH-002). Completion needs both ids to match (R:orca double-ID).
-- **Outbound:** claim epoch + CAS on every outbox claim; the send gate re-checks task version, attempt generation, mandate version and (for approval answers) the agent request's state in the transaction that marks the effect `in_flight` (§2.2). The lane host additionally refuses a write whose claim epoch is older than the last one it saw for that outbox row.
+- **Outbound:** claim epoch + CAS on every outbox claim; the send gate re-checks the attempt control version, attempt generation, mandate version and (for approval and question answers) the request's state in the transaction that marks the effect `in_flight` (§2.2). The lane host additionally refuses a write whose claim epoch is older than the last one it saw for that outbox row.
 - **Cancel vs. send:** one serial key per attempt. A committed cancel supersedes every queued send for that attempt; an already `in_flight` send finishes or goes `unknown`; then `turn/interrupt` runs. Model-based tests with the deterministic scheduler explore interleavings of {owner answer, owner cancel, agent request cleared, agent exit, core restart, lane host restart} (INV-DISPATCH-003).
 - **No bearer token in the lane.** The `tt.sock` path is the lane's capability; a token in the agent's environment would be readable by everything in the lane anyway. The lane host closes the socket when the attempt is terminal.
 
@@ -631,8 +642,8 @@ Source: R:dsh (Attention: one question, routed back), ST §3 (feedback channels)
 - **Dedupe:** one open item per `dedupeKey` (e.g. `approval:<requestKey>`, `question:<attemptId>:<hash(normalized text)>`) (INV-APPROVAL-001).
 - **Route back:** an answer is applied only if the origin is still current (same attempt, same generation, agent request still open on the same connection); otherwise the item becomes `superseded` and nothing is sent (INV-APPROVAL-002).
 - **Needs-you count** = open items; one query feeds rail, dock badge and notifications.
-- **Notifications:** the core emits a `notification.candidate` effect for every transition whose SJ entry has `notify: true` (and `notifyWhen` holds), dedupe key `(entity, id, state, since)`. The shell suppresses it when the window is focused and the item is visible (ST §3 rule), otherwise posts it. Bodies are redacted.
-- **Shell closed (OD8):** spike S5 compares (b) the core launching the shell hidden (`open -g -j`) to post, and (d) a tiny notifier helper app inside the bundle. Change C15 implements the winner. Until then a closed shell means the notification waits (risk R-A3).
+- **Notifications:** the core emits a `notification.candidate` effect for every transition whose SJ entry has `notify: true` (and `notifyWhen` holds), dedupe key `(entity, id, state, since)`. **The core** applies the ST §3 suppression rule using the focus and visible subjects the shell reports in `presence` frames (no connected shell = not focused), otherwise posts it. Bodies are redacted.
+- **One poster (S5 option d, OD8):** every notification, also while the shell is open, is posted by the notifier helper `apps/notifier` (an `LSUIElement` app inside the bundle, id `<bundle id>.notifier`, named and iconed like the product), exec'd directly by the core: `notifier post --id <dedupeKey> --title … --body …`; a repeated id replaces the delivered notification. One permission row in System Settings. `add()` succeeds silently when permission is denied, so the helper reads the authorization status first and exits with a distinct code when it is denied or not determined; the core records it as `settings.notificationPermission` and the shell shows an in-app banner. The permission prompt is requested from the shell during onboarding (`notifier request`), never from the background (the first prompt blocks until answered). Fallback if nested placement in the bundle fails: (b) the core launches the hidden shell (`open -n -g -j`) to post. C15 builds the helper; C10 owns candidates, suppression and the banner.
 
 ### 2.12 Credentials
 
@@ -659,7 +670,7 @@ Source: ADR1 §4, ST §6.2 (`core.*` owned by the shell), R:herdr (snapshot + in
 
 | Endpoint | Who | Auth |
 |---|---|---|
-| Owner socket `<control dir>/run/core.sock` (dir 0700, socket 0600) | Shell Rust host; dev tools run by the owner | Peer UID + peer not sandboxed (S4) + owner token from `<control dir>/run/owner.token` (0600) |
+| Owner socket `<control dir>/run/core.sock` (dir 0700, socket 0600) | Shell Rust host; dev tools run by the owner | Peer UID + peer not sandboxed (verified by S4) + owner token from `<control dir>/run/owner.token` (0600) |
 | Lane-host socket `<control dir>/run/lanes.sock` | Lane hosts | Peer UID + per-lane host token passed at spawn |
 | `<laneRuntime>/<laneId>/tt.sock` (served by the lane host) | `tt` inside that lane | Socket path = lane capability (§2.6.3) |
 | Shell WebView <-> Rust host | Tauri IPC (commands + channel for the change stream) | Tauri's own IPC; no TCP listener |
@@ -746,7 +757,8 @@ Source: R:multica (CLI + task token), R:raft ("CLI as the agent's only voice"), 
    -> deterministic rules (classifier, S5 hard list,  <- code
       exact-match grants, interpreter digest binding)
    -> owner (attention)                               <- everything code cannot decide
- backstop: lane sandbox (files, network, control dir) <- OS
+ backstop: lane sandbox (files, network via the lane   <- OS
+           proxy, control dir, Codex home and trust config)
 ```
 
 Every allow, deny and escalation leaves an audit row naming the decider (rule id or owner) (INV-APPROVAL-004, owned by C13).
@@ -811,7 +823,7 @@ Every escalation is an attention item and/or a state that SJ already defines (or
 | Credential invalid | `credential.invalid` | credential | yes | Re-enter (into Keychain) | Dependent lanes/jobs re-checked |
 | Keychain denied | `credential.keychain_denied` | — | banner | Open Keychain Access / allow | — |
 | Core disconnected | `core.disconnected` (shell-owned) | — | banner + 启动 | Start core (`launchctl kickstart`) | UI stale; lanes keep running |
-| Shell closed while something needs the owner | any `notify: true` state | as above | per S5 result (C15) | — | — |
+| Shell closed while something needs the owner | any `notify: true` state | as above | notifier helper (C15, S5 option d) | — | — |
 
 ## 7. Key flows per use case
 
@@ -1059,7 +1071,7 @@ Probe rule (§12 Q8): a probe may resolve `unknown -> done` only with a confirme
 | CLI auto-updates to an untested version | Driver reads `--version` at instance start; not in pinned set -> `untested`; owner opt-in | S1 §1, ADR3 §2.4 |
 | Codex app-server schema changes (experimental) | Generated types from the pinned schema; CI diff; replay transcripts re-recorded on bump; replay fixtures assert the documented approval order (`item/started` -> request -> `serverRequest/resolved` -> `item/completed`) | S1 §5, ADR3 §2.4, CX |
 | Codex changes what `serverRequest/resolved` means | Contract test with the real CLI (`TT_REAL_AGENTS=1`): answered request, request cleared by `turn/interrupt` | CX |
-| `-c` override keys for hooks / MCP change | Session start asserts `hooks/list` and `mcpServerStatus/list` are empty; any `hook/started` notification in a lane -> `session.error` | CX, OD7 |
+| `-c` override keys for hooks / MCP change | Session start asserts `hooks/list` is empty and every thread MCP entry in `mcpServerStatus/list` has no tools and `serverInfo == null` (the list cannot be emptied: `-c` disables servers, it does not remove them); any `hook/started` notification in a lane -> `session.error` | CX, OD7, S4 |
 | Unknown request method from an agent | Deny/error reply within bounded time; `session.error`; lane continues or fails visibly | INV-ADAPTER-001 |
 | Permission request before its `tool_call` (omp, Slice 3) | Adapter buffers by tool call id; approval card shows what is known | S1 §4 |
 | Model list instability (agy, omp, Slice 3) | Model chosen from `configOptions`, not the unstable list; mismatch -> instance warning | S1 §4 |
@@ -1108,7 +1120,7 @@ Format follows ADR3 §2.4 (`INV-<AREA>-NNN`). "Layer" is the cheapest test layer
 | INV-STORE-001 | State rows, audit rows, receipt and outbox rows of one command commit together or not at all (fault injected at every statement); a duplicate `commandId` returns the original result. | integration | C1 |
 | INV-OUTBOX-002 | A `once` effect whose `in_flight` mark committed without a result is never re-executed automatically; it resolves to unknown, and unknown is resolved only by an owner command or a probe returning a confirmed fact, never by a resend. | integration | C1 |
 | INV-OUTBOX-003 | At most one worker holds a claim on an outbox row (CAS); a result reported with a stale claim epoch is rejected and audited. | property | C1 |
-| INV-OUTBOX-004 | An effect is sent only if, in the transaction that marks it `in_flight`, task version, attempt generation, mandate version and (for approval answers) the agent request state equal its recorded preconditions; otherwise it is `superseded` and nothing is sent. | property | C1 |
+| INV-OUTBOX-004 | An effect is sent only if, in the transaction that marks it `in_flight`, the attempt control version, attempt generation, mandate version and (for approval and question answers) the request state equal its recorded preconditions; otherwise it is `superseded` and nothing is sent. | property | C1 |
 | INV-DISPATCH-001 | `task.done` is reachable only through a core-produced passing evidence bundle bound to the current candidate, an owner acceptance and a confirmed merge; no agent message can set it. | property | C11 |
 | INV-DISPATCH-002 | Adapter events and `tt` calls with a stale generation, mismatched attempt id or wrong lane are rejected and audited, never applied. | unit | C11 |
 | INV-DISPATCH-003 | Effects sent to one attempt's agent run one at a time; after a committed cancel no later-queued send for that attempt reaches the agent (interleavings of answer, cancel, request cleared, agent exit, core restart, lane host restart explored with the deterministic scheduler). | property | C11 |
@@ -1134,7 +1146,7 @@ Format follows ADR3 §2.4 (`INV-<AREA>-NNN`). "Layer" is the cheapest test layer
 | C3 | INV-CRED-002 talktalk code never opens other apps' or agents' data dirs; INV-CRED-003 inbound text matching a secret pattern is stored redacted |
 | C5 | INV-TRANSPORT-001 owner socket 0600 in a 0700 dir, other-UID and tokenless peers rejected; INV-TRANSPORT-002 a reconnecting client gets a full snapshot whose `seq` covers every change it missed; INV-PROTOCOL-004 protocol major mismatch -> typed error, no partial service |
 | C7 | INV-DISPATCH-009 a `tt.sock` works only for its lane and attempt and closes when the attempt is terminal |
-| C8 | INV-ADAPTER-001 unknown agent requests get an error/deny reply within the bound; INV-ADAPTER-002 an unpinned CLI version makes the instance `untested`; INV-ADAPTER-003 explicit env, `-c` isolation asserted via `hooks/list` / `mcpServerStatus/list`; INV-ADAPTER-004 `acceptForSession` and exec-policy amendments are never sent |
+| C8 | INV-ADAPTER-001 unknown agent requests get an error/deny reply within the bound; INV-ADAPTER-002 an unpinned CLI version makes the instance `untested`; INV-ADAPTER-003 explicit env, `-c` isolation asserted via `hooks/list` empty and every thread MCP entry without tools and with `serverInfo == null`; INV-ADAPTER-004 `acceptForSession` and exec-policy amendments are never sent |
 | C9 | INV-AUTHZ-004 classification error -> owner; INV-AUTHZ-007 non-interpreter grants are exact match except the allowlisted prefix set; INV-AUTHZ-008 action classes an adapter cannot gate are listed as coverage gaps, never shown as gated |
 | C10 | INV-ATTN-001 needs-you count = open items from one query; INV-ATTN-002 same dedupe key -> no second open item; INV-NOTIFY-001 one notification per (entity, id, state, since); INV-NOTIFY-002 notification text passes the redaction filter; INV-NOTIFY-003 only `notify: true` states notify |
 | C11 | INV-DISPATCH-004 `failed -> queued` only on owner retry, generation + 1; INV-DISPATCH-008 one active attempt per task and one active lane per (repo, change id) |
@@ -1164,26 +1176,28 @@ Agent suggestions are for the lead to dispatch (owner memory: assign by model ca
 | D3 | Design: review summary (agreement matrix) | Approved | C23 |
 | D4 | Designs: group conversation with moderated mode, Bot settings | Approved | C27 |
 
+**S4 result (2026-12-10): PASS** (one criterion partial: `mcpServerStatus/list` cannot be emptied, every entry is disabled with no tools). Variant A chosen (lane profile + Codex `externalSandbox`; nesting impossible); 48/48 escalation probes failed closed; lane host survived `kickstart -k`; owner-socket peer check works; Codex-home rules close R-A9 for lane commands and the trust-config escape. Applied in §2.5, §2.5.1, §2.6.1, §2.6.2, §8.4, C6, C7, C8. **S5 result (2026-12-10): PASS for both options; (d) notifier helper chosen** (fastest, no Dock tile, one permission row), (b) hidden shell kept as fallback. Applied in §2.11, C10, C15.
+
 ### 11.2 Slice plan
 
 | Change | Capability | Owns paths | Depends on | Slice | Batch | Vision | Suggested agent |
 |---|---|---|---|---|---|---|---|
-| C0 `protocol-states-and-wire` | State enums + transitions + reasons (SJ parity, approved and proposed gaps §12.3), wire schemas, ids, errors, client transport lib, invariant registry seed (§10) | `packages/protocol/**`, `design/system/status.json` (gap additions only) | — | 1 | 1.0 | P8, all U | Strongest reasoning model |
-| C1 `core-store-outbox` | SQLite store, migrations, `commit()`, state tables with version CAS, audit log, receipts, outbox (claim epoch, serial keys, send gate, effect classes), recovery skeleton, kernel ports | `apps/core/src/{kernel,store}/**` | C0 | 1 | 1.1 | P5, P8 | Strongest reasoning model |
+| C0 `protocol-states-and-wire` | State enums + transitions + reasons (SJ parity, approved and proposed gaps §12.3), wire schemas, ids, errors, client transport lib, invariant registry seed (§10) | `packages/protocol/**`, `design/system/status.json` (gap additions only), `design/system/{status,icons}.ts` (regenerated only), the parity hook in `design/scripts/status.ts`, the `design/system/states.md` §6.2 mirror rows, `bun.lock` (`fast-check`) | — | 1 | 1.0 | P8, all U | Strongest reasoning model |
+| C1 `core-store-outbox` | SQLite store, migrations, `commit()`, state tables with version CAS, audit log, receipts, outbox (claim epoch, serial keys, send gate, effect classes), recovery skeleton, kernel ports | `apps/core/src/{kernel,store}/**`, `apps/core/bunfig.toml` (shared test preload config, reused by later core changes) | C0 | 1 | 1.1 | P5, P8 | Strongest reasoning model |
 | C2 `agent-adapter-contract` | Driver/instance/session contract, normalized events with `requestKey`/`itemId`, capability flags, fake agents (in-process, stdio), NDJSON replay harness | `apps/core/src/adapters/contract.ts`, `packages/testkit/src/agents/**` | C0 | 1 | 1.1 | P4, D-004 | Strongest reasoning model |
 | C3 `credentials-keychain` | Keychain FFI, credential refs + states, redaction (patterns + exact values), paste detection, forward-injection API, in-memory fake | `apps/core/src/secrets/**` | C0 | 1 | 1.1 | §1 pain, SEC S1 | Codex |
-| C4 `shell-foundation` | App frame, owner-channel bridge (Tauri IPC -> Rust -> owner socket), `core.*` states + banner, `StatusIndicator` / `RiskChip` from the registry, state catalogue page | `apps/shell/src/{app,status,transport}/**`, `apps/shell/src-tauri/src/channel/**` | C0 | 1 | 1.1 | P9, ADR2 G5 | Agent strong at React + HeroUI (Claude Code) |
+| C4 `shell-foundation` | App frame, owner-channel bridge (Tauri IPC -> Rust -> owner socket), `core.*` states + banner, `StatusIndicator` / `RiskChip` from the registry, state catalogue page | `apps/shell/src/{app,status,transport,icons,theme}/**`, `apps/shell/src-tauri/src/channel/**`, `apps/shell/src-tauri/src/main.rs` (declared exceptions: one `daemon::register` line by C6, one notifier command registration line by C15), `apps/shell/src-tauri/tauri.conf.json` (declared exception: one `bundle.macOS.files` entry by C15), `apps/shell/src-tauri/capabilities/**` (declared exceptions: permission entries for C6's and C15's commands), the scan-root line in `design/scripts/lint.ts`, `apps/shell/test/**` except the module test dirs of C10 and C14 | C0 | 1 | 1.1 | P9, ADR2 G5 | Agent strong at React + HeroUI (Claude Code) |
 | C5 `core-transport` | Owner socket (peer checks, token), lane-host socket, snapshot + change stream, command ingress | `apps/core/src/transport/**` | C0, C1 | 1 | 1.2 | P6, ADR1 | Codex |
-| C7 `lane-host-sandbox` | Lane host process, journal + acked offsets, lane profile generator (rules from S4), `tt.sock` server, `tt` client, sandbox probe + escalation test | `apps/core/src/{lanes,tt}/**`, `packages/testkit/src/sandbox/**` | C0, C1, S4 | 1 | 1.2 | P3, P5, OD3 | Strongest reasoning model (security boundary) |
+| C7 `lane-host-sandbox` | Lane host process, journal + acked offsets, lane profile generator (rules from S4), `tt.sock` server, `tt` client, sandbox probe + escalation test | `apps/core/src/{lanes,tt}/**`, `packages/testkit/src/sandbox/**` | C0, C1, C2, C3, S4 | 1 | 1.2 | P3, P5, OD3 | Strongest reasoning model (security boundary) |
 | C8 `adapter-codex` | Codex app-server adapter: generated types + drift check, `-c` isolation + assertions, approval mapping (§2.5.1), sandbox policy settings, replay fixtures | `apps/core/src/adapters/codex/**` | C2, S4 | 1 | 1.2 | D-004, OD2, OD7 | Codex |
-| C9 `authz-mandates` | Mandate model + templates, action normalizer (argv, digest), risk classifier, S5 hard list, exact-match grants, pipeline (no model) | `apps/core/src/authz/**` | C0, C1 | 1 | 1.2 | P3, SEC S5 | Strongest reasoning model |
-| C10 `attention-notifications` | Attention queue, dedupe, route-back, needs-you count, notification candidates, shell posting while open | `apps/core/src/attention/**`, `apps/shell/src/notifications/**` | C1, C4 | 1 | 1.2 | P1, ST §3 | Codex |
+| C9 `authz-mandates` | Mandate model + templates, action normalizer (argv, digest), risk classifier, S5 hard list, exact-match grants, pipeline (no model) | `apps/core/src/authz/**` | C0, C1, C2, C3 | 1 | 1.2 | P3, SEC S5 | Strongest reasoning model |
+| C10 `attention-notifications` | Attention queue, dedupe, route-back, needs-you count, notification candidates, core-side suppression from shell `presence`, `NotificationPoster` port (fake until C15), denied-permission banner and onboarding permission step | `apps/core/src/attention/**` except `closed-shell/**` (C15), `apps/shell/src/notifications/**` | C1, C3, C4 | 1 | 1.2 | P1, ST §3 | Codex |
 | C14 `shell-lanes-approvals` | Lanes board, review/acceptance (checklist, evidence, merge state), approval card (approved design), settings (agents, repo templates, credentials) | `apps/shell/src/{lanes,review,approval,settings}/**` | C0, C4, D1 | 1 | 1.2 | U1, U2, P9 | Agent strong at React + motion constraints |
-| C6 `core-daemon-lifecycle` | LaunchAgent plist (AbandonProcessGroup, KeepAlive) install/repair (Rust), kickstart, settings (PATH, proxy), single instance, logs, version handshake | `apps/shell/src-tauri/src/daemon/**`, `apps/core/src/main.ts` | C5 | 1 | 1.3 | P6, ADR1 §4 | Agent with Rust + macOS experience (Codex or Claude Code) |
+| C6 `core-daemon-lifecycle` | LaunchAgent plist (AbandonProcessGroup, KeepAlive) install/repair (Rust), kickstart, uninstall (stops lane hosts explicitly, S4), settings (PATH, proxy), single instance, logs, version handshake | `apps/shell/src-tauri/src/daemon/**`, `apps/core/src/main.ts`, `apps/core/src/daemon/**`, a stub `apps/core/src/modules.ts` (handed over to C16), one `daemon::register` line in `apps/shell/src-tauri/src/main.rs` (declared exception in C4's file) | C5, C7 | 1 | 1.3 | P6, ADR1 §4 | Agent with Rust + macOS experience (Codex or Claude Code) |
 | C11 `u1-dispatch-lanes` | Task/attempt state machine, worktrees, lane lifecycle via C7, inbound/outbound fencing, cancel/send serialization, quiescence + candidate, fix rounds (≤2), unknown outcomes, recovery, credential injection at lane start | `apps/core/src/dispatch/**` | C1, C2, C3, C7, C9 | 1 | 1.3 | U1, P2, P5 | Strongest reasoning model |
-| C15 `notify-when-shell-closed` | Closed-shell notification path chosen by S5 | per S5 (`apps/shell/src-tauri/src/notify/**` or `apps/notifier/**`) | S5, C10 | 1 | 1.3 | P1, U2, U5 | Agent with Rust + macOS experience |
-| C12 `u1-verify-finalize` | tasks.md parser, default-check detection, verify sandbox, tamper checks, evidence binding, finalize (common-dir lock, archive probe, target-moved re-verify, push, PR, merge detection, cleanup) | `apps/core/src/verify/**` | C1, C7, C11 | 1 | 1.4 | U1, P2, OD4 | Codex |
-| C13 `u2-decision-relay` | Approval state machine, Codex request -> approval, ack via `serverRequest/resolved`, cleared/superseded, expiry timers, delivery_failed, grants | `apps/core/src/app/approval/**` | C8, C9, C10, C11 | 1 | 1.4 | U2, P1, P3 | Strongest reasoning model |
+| C15 `notify-when-shell-closed` | Notifier helper (S5 option d): the only poster, exec'd by the core; permission state; fallback (b) only if nested placement fails | `apps/notifier/**`, `apps/core/src/attention/closed-shell/**`, `apps/shell/src-tauri/src/notifier/**` (the `notifier_request` command), declared exceptions in C4's `main.rs` (one registration line) and `tauri.conf.json` (one `bundle.macOS.files` entry), the helper's member line in the root `Cargo.toml` and its `Cargo.lock` entries | S5, C10 | 1 | 1.3 | P1, U2, U5 | Agent with Rust + macOS experience |
+| C12 `u1-verify-finalize` | tasks.md parser, default-check detection, verify sandbox, tamper checks, evidence binding, finalize (common-dir lock, archive probe, target-moved re-verify, push, PR, merge detection, cleanup) | `apps/core/src/verify/**` | C1, C3, C7, C9, C10, C11 | 1 | 1.4 | U1, P2, OD4 | Codex |
+| C13 `u2-decision-relay` | Approval state machine, Codex request -> approval, ack via `serverRequest/resolved`, cleared/superseded, expiry timers, delivery_failed, grants | `apps/core/src/app/approval/**` | C7, C8, C9, C10, C11 | 1 | 1.4 | U2, P1, P3 | Strongest reasoning model |
 | C16 `slice1-closed-loop-e2e` | Module registration; golden e2e journeys U1 + U2 (compiled core, fake Codex replay, temp HOME); opt-in real-Codex contract run in a sandboxed lane | `apps/core/src/modules.ts`, `e2e/slice1/**` | C6, C8, C12, C13, C14, C15 | 1 | 1.5 | U1, U2 | Claude Code (lead) |
 | C17 `bot-runtime-models` | Bot definitions, `api-model` brain, model providers, tool registry (web, files, openspec, conversation), turn executor through authz, delegation | `apps/core/src/{bots,models}/**` | C1, C3, C9 | 2 | 2.1 | §2, V P7 | Claude Code |
 | C19 `shell-conversation-schedules` | Conversation screen (approved design) + schedules screen | `apps/shell/src/{conversation,schedules}/**` | C4, C10, D2 | 2 | 2.1 | U5, P9 | Agent strong at React |
@@ -1203,7 +1217,7 @@ Agent suggestions are for the lead to dispatch (owner memory: assign by model ca
 Slice 1 (U1 + U2 closed loop, Codex)
   batch 1.0:  C0   S4   S5   D1(owner)
   batch 1.1:  C1   C2   C3   C4                      (each: C0)
-  batch 1.2:  C5   C7   C8   C9   C10  C14           (C7, C8 also need S4; C14 needs D1)
+  batch 1.2:  C5   C7   C8   C9   C10  C14           (C7, C8 also need S4; C14 needs D1; same-batch peers meet only through ports defined in C2/C4 and wired by C16)
   batch 1.3:  C6   C11  C15                          (C15 needs S5)
   batch 1.4:  C12  C13
   batch 1.5:  C16                                    -> Slice 1 exit: U1 + U2 golden journeys green
@@ -1219,7 +1233,8 @@ Slice 4 (U3)
 ```
 
 - A slice starts after the previous slice's exit change is merged; nothing in a later slice is dispatched early.
-- Shared-file hot spots: `packages/protocol` (C0 only; a later change that needs a new state lands a small follow-up to C0's table first, reviewed by the lead), `apps/core/src/main.ts` (C6 only), `apps/core/src/modules.ts` (C16, then each slice's exit change), `design/system/status.json` (C0 only).
+- Shared-file hot spots: `packages/protocol` (C0 only; a later change that needs a new state lands a small follow-up to C0's table first, reviewed by the lead), `apps/core/src/main.ts` (C6 only), `apps/core/src/modules.ts` (C6 writes the empty stub in 1.3, C16 takes it over in 1.5 and wires the ports between same-batch peers: C5 presence → C10 `PresenceSink`, C15 poster → C10, C7 lane control → C8 via C2's port; then each slice's exit change), `design/system/status.json` (C0 only), `apps/shell/src-tauri/src/main.rs` and `tauri.conf.json` (C4; C6 and C15 each add one declared line), `bun.lock` (C0 in 1.0; a later change that adds a dependency declares it in its tasks and lands in a batch where no other change in the same batch touches the lockfile).
+- **Declared ownership exceptions** (the only paths touched by two changes): C6's and C15's lines in C4's `main.rs` and their permission entries in C4's `capabilities/**`; C15's bundle entry in C4's `tauri.conf.json`; `apps/core/src/modules.ts` handed from C6 to C16; `apps/core/src/attention/closed-shell/**` carved out of C10's `attention/**` for C15; C15's member line in the root `Cargo.toml` and the resulting `Cargo.lock` entries (no other Slice 1 change adds a Rust crate).
 - Every change's final task runs `openspec validate --all --strict` and `bun run check:fast`; CI runs `bun run check` (ADR3 §2.6, `openspec/config.yaml`).
 
 ## 12. Open questions, owner decisions, alternatives
@@ -1241,7 +1256,7 @@ Decided and removed (OD1–OD9, §12.2): Q1 notifications with the shell closed 
 | Q12 | Prefix allowlist for non-interpreter commands | none (exact only) / short read-only list (`git status`, `git diff`, `git log`, `ls`, `cat` inside the worktree) / owner-edited | Short read-only list, owner-editable per template; interpreters never (RC8). |
 | Q13 | Approval expiry | per agent default / per tier | Core-owned timer per agent; Codex documents `autoResolutionMs` only for `requestUserInput` (CX), approval timeouts unknown; measure in C8. |
 | Q15 | Audit log and journal retention, backup | keep all / compact after N days | Keep all in v1 (single user); journals of finished lanes compressed after 30 days; backup copy of the DB file. |
-| Q16 | `KeepAlive` and `AbandonProcessGroup` for the core plist | KeepAlive true / `{SuccessfulExit: false}` / none; AbandonProcessGroup true required by RA6 | `{SuccessfulExit: false}` + `AbandonProcessGroup = true` (untested, S3b §10.5, S4). |
+| Q16 | `KeepAlive` and `AbandonProcessGroup` for the core plist | KeepAlive true / `{SuccessfulExit: false}` / none; AbandonProcessGroup true required by RA6 | `{SuccessfulExit: false}` + `AbandonProcessGroup = true`, and lane hosts started with `setsid`. **Verified by S4:** with both, lane hosts and sandboxed codex survived `launchctl kickstart -k` and reconnected; only "no setsid + no AbandonProcessGroup" killed them; setsid lane hosts also survive `bootout`, so uninstall stops them explicitly (C6). `KeepAlive` crash restart itself not exercised (S3b §10.5). |
 | Q17 | **ADR 0001 §4 amendment:** replace the loopback WebSocket with Tauri IPC -> Rust host -> owner Unix socket, so no TCP port is reachable from lanes (RC1, OD3) | amend / keep WS on a fixed port denied in every lane profile | Amend. Needs the owner's sign-off on the ADR. |
 | Q18 | Credential forward injection: confirm at every dispatch, or once per repo template? | every dispatch / once per template, listed on the dispatch card | Once per template, always listed on the dispatch card and revocable; tier 3 confirmation at template creation. |
 | Q19 | Default checks per repo: auto-detected and confirmed once, or owner-written? | confirm detected list once / owner writes them | Confirm the detected list at the first dispatch to a repo; editable later. |
@@ -1292,6 +1307,17 @@ Proposed by revision 2 (need owner approval before C0):
 | G-11 | `task.failed` reasons `agent_start` (replaces the breaker) and `pr_closed` | RA1, OD4 |
 | G-12 | No registry change for "needs owner review": it is a flag on checklist items inside `awaiting_review`, not a state — confirm | RA5 |
 
+Proposed by the step 05 changes (numbering canonical in C0 `protocol-states-and-wire`; owner confirms at step 05 sign-off):
+
+| Gap | Proposal | Why |
+|---|---|---|
+| G-13 | `approval.sending → superseded` (reasons `cleared`, `task_ended`) | The agent clears the request, or the owner cancels, after the answer but before it is `in_flight` (§7.2) |
+| G-14 | Task transitions the reviewed flows need: `verifying → running \| cancelled`, `queued → failed`, `queued → outcome_unknown` (reason `setup_unconfirmed`: lane setup crashed, probe inconclusive), `blocked → outcome_unknown`, `awaiting_review → cancelled \| verifying`, `finalizing → verifying \| failed \| outcome_unknown \| awaiting_review`, `awaiting_merge → failed \| running \| cancelled`, `outcome_unknown → awaiting_review` | Fix turns, discard, re-verify, finalize failures, Q9, Q20, P5 setup crash |
+| G-15 | `task.awaiting_merge` reason `ci_failed` | Q20 (proposed by D1) |
+| G-16 | `task.blocked` reason `remote_diverged` | Remote lane branch moved to a commit talktalk did not push |
+| G-17 | `core.disconnected` reason `version_mismatch` | Protocol mismatch banner |
+| G-18 | Entity `question`: `pending`, `sending`, `answered`, `superseded` (`task_ended`, `cleared`), `delivery_failed` (`agent_disconnected`); labels from D1 | Question card for Codex `requestUserInput` and `tt ask` (§2.5.1, §6) |
+
 ### 12.4 Alternatives considered
 
 | Topic | Chosen | Alternative | Trade-off |
@@ -1317,13 +1343,13 @@ Proposed by revision 2 (need owner approval before C0):
 
 - R-A1: Approval coverage differs per agent (omp new-file writes ungated); mitigated by the lane sandbox and post-hoc diff checks (S1 §4).
 - R-A2: Codex app-server is experimental; drift CI catches type changes, contract tests catch some behaviour changes (S1 §5, CX).
-- R-A3: Notifications with the shell closed are unverified until S5 and C15.
+- R-A3: Notifications with the shell closed: both S5 options post app-attributed notifications; untested until C15: the helper nested in the bundle, banner click relaunch, Focus modes, notarized builds.
 - R-A4: LaunchAgent environment (PATH, proxy) and login-time start are untested (ADR1 R3, S3b §10.5).
-- R-A5: Lane survival across core restarts depends on `AbandonProcessGroup` and detached sessions behaving as documented; untested until S4.
+- R-A5: Lane survival across core restarts depends on `AbandonProcessGroup` and detached sessions; verified by S4 for `kickstart -k`. Not covered by S4: core restart during a running turn or pending approval with journal replay (C7, C16).
 - R-A6: 88% of historical tasks have no executable command (V §1); they are dispatched but acceptance stays with the owner, so owner review load drops only as task authoring improves.
 - R-A7: The step 02 baseline (CS) is not yet confirmed; step 05 targets depend on it.
 - R-A8: Idle sleep pauses running lanes (no power assertion in v1); measured at step 06.
-- R-A9: Codex lanes can read `~/.codex` (login kept, OD7); a prompt-injected command could read the Codex credential. Mitigated by the network allowlist and, if nesting works, Codex's inner sandbox with restricted `readableRoots` (S4).
+- R-A9: The codex process itself reads `~/.codex` (login kept, OD7). S4's Codex-home rules deny the credential to every lane command (including a lane-started codex) and deny trust-config writes; residual: a prompt-injected model could try Codex's own tools (`view_image` untested), with exfiltration limited to the lane proxy allowlist. The planned inner-sandbox mitigation is gone (`readableRoots` / `readOnlyAccess` rejected by codex 0.173.0).
 - R-A10: `sandbox-exec` is deprecated by Apple; a future macOS could remove it. Codex depends on Seatbelt too; re-check on every macOS major.
 - R-A11: Injected credentials are readable by everything in the lane; scope limits which, the network allowlist limits where (§2.12).
 
@@ -1351,3 +1377,12 @@ Revision 1 was reviewed by codex (correctness) and agy (scope). Every finding wa
 | RA4 | Keychain: forward injection of credentials to agents, not only paste detection | agy | Adopted with an honest limit: mandate-listed refs passed only via the spawn env, never stored; exact-value redaction; never given to verification. An injected value is readable inside its lane (R-A11) | §2.12, Q18 |
 | RA5 | Verification fallback for tasks without commands | agy | Adopted. Repo default checks (detected, confirmed once) + "needs owner review"; dispatch gate no longer refuses such changes | §2.8.2, Q19, G-12 |
 | RA6 | Lanes supervised independently of the core | agy | Adopted. Detached lane host per lane, `AbandonProcessGroup = true`, journal + acked offsets; verified in S4 | §1, §2.6.1, §8.2, INV-DISPATCH-007 |
+| S4-1 | Seatbelt cannot nest: Codex `workspaceWrite` inside the lane profile fails every command (exit 71) | S4 | Adopted. Variant A: lane profile outside, Codex `externalSandbox` | §2.5, §2.5.1, C7, C8 |
+| S4-2 | `~/.codex` read + write lets a lane read the credential and plant trust config (hooks, MCP servers, `AGENTS.md`) for the owner's own Codex | S4 | Adopted. Codex home usable only by the pinned codex real path; exec of codex from lane commands denied; trust-config writes denied; new threat recorded | §2.6.2, R-A9, C7 |
+| S4-3 | `readableRoots` / `readOnlyAccess` no longer exist in codex 0.173.0 | S4 | Adopted. Inner-sandbox mitigation removed | §2.5, R-A9, C8 |
+| S4-4 | `turn/interrupt` does not stop a running command; with an approval pending, the turn completes before `serverRequest/resolved` and the item gets no `item/completed` | S4 | Adopted. Cancel = `turn/interrupt` + `thread/backgroundTerminals/clean`, tree-kill fallback; waiter registered first; replay fixtures cover the order | §2.5, §2.5.1, C8 |
+| S4-5 | `availableDecisions` omits `decline`, yet `decline` is honoured | S4 | Adopted. `decline` always allowed | §2.5.1, C8 |
+| S4-6 | `mcpServerStatus/list` cannot be emptied by `-c`; a bare `.enabled=false` breaks loading | S4 | Adopted. One inline table per MCP server; check = `hooks/list` empty + every thread MCP entry without tools and `serverInfo == null` | §2.5, §8.4, INV-ADAPTER-003, C8 |
+| S4-7 | Seatbelt cannot filter host names; DNS in the lane is an exfiltration channel | S4 | Adopted. Per-lane filtering proxy run by the lane host, one loopback port per lane, no DNS in the lane | §2.6.2, C7 |
+| S4-8 | setsid lane hosts survive `bootout`; path rules depend on the codex real path | S4 | Adopted. Uninstall stops lane hosts; codex real path pinned at lane start; Q16 verified | §2.6.1, Q16, C6, C7 |
+| S5-1 | Both closed-shell options work; the helper is ~2× faster, has no Dock tile; denied permission fails silently; the first prompt blocks for minutes | S5 | Adopted. Notifier helper is the only poster; suppression moves to the core (`presence`); denied state shown in-app; permission requested from the shell during onboarding; (b) fallback | §2.11, C10, C15 |

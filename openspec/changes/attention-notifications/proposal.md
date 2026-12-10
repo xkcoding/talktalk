@@ -1,6 +1,6 @@
 # Proposal: attention-notifications (C10)
 
-**Stage:** 05 (acceptance criteria). Slice 1, batch 1.2. Depends on C1 `core-store-outbox` and C4 `shell-foundation`.
+**Stage:** 05 (acceptance criteria). Slice 1, batch 1.2. Depends on C1 `core-store-outbox`, C3 `credentials-keychain` (`redact(text)` for notification and item text; batch 1.1, so the batch order is unchanged) and C4 `shell-foundation`.
 
 ## Why
 
@@ -42,35 +42,50 @@ calls in 60 days (`B:lanes.herdr.notificationShowOk`).
   `notify: true` (and whose condition holds), exactly one candidate, driven by the registry data so
   new states notify without new code. Bodies are built from code-owned templates, never from agent
   text.
-- **Shell poster** (`apps/shell/src/notifications/**`): while the shell is open, posts a candidate
-  unless the window is focused and the item is visible, claims it first so a second poster cannot
-  duplicate it, shows a banner when macOS notification permission is denied.
+- **Core-side posting decision**: a notification worker in the core claims each candidate, applies
+  the `design/system/states.md` §3 suppression rule from the shell's `presence` reports (window focused
+  and the item visible), and hands the rest to a `NotificationPoster` port. Per spike S5 every
+  notification goes through the notifier helper app, also while the shell is open, so there is one
+  permission row (`spikes/s5-closed-shell-notify/REPORT.md`, recommendation 2); C15 provides the real
+  poster, this change ships an in-memory fake.
+- **Shell part** (`apps/shell/src/notifications/**`): reports `presence` (focus and visible items),
+  shows the in-app banner when `notificationPermission` is denied or not determined, keeps the dock
+  badge, and hosts the onboarding step that asks for notification permission while the owner is
+  present (it calls C15's `notifier_request` through an injected port).
+- **Question entity (G-18, pending owner approval in protocol)**: question items carry the display
+  state `question.*` (pending, sending, answered, superseded, delivery_failed), handled like approval
+  items.
 
 ## Capabilities
 
 ### New Capabilities
 - `attention`: attention items, dedupe, route-back, the needs-you count, notification candidates
-  and their lifecycle, and the shell poster for an open shell.
+  and their lifecycle, core-side suppression from shell presence, the permission banner and
+  onboarding step, and the `NotificationPoster` port.
 
 ### Modified Capabilities
 - None.
 
 ## Scope and explicit non-goals
 
-In scope: items, count, candidates, shell posting while the shell is open, permission banner.
+In scope: items, count, candidates, the notification worker and suppression, the `NotificationPoster`
+port (fake), shell presence reporting, permission banner, onboarding step, dock badge.
+
+Owned paths: `apps/core/src/attention/**` except `apps/core/src/attention/closed-shell/**` (owned by
+C15; declared exception), and `apps/shell/src/notifications/**`.
 
 Non-goals:
-- Posting when the shell is closed: C15 `notify-when-shell-closed` (spike S5). Until C15 a closed
-  shell means the candidate waits (risk R-A3). C10 defines the claim protocol C15 plugs into.
+- The poster itself (notifier helper app, exec, permission state from its exit codes):
+  C15 `notify-when-shell-closed` (spike S5, option (d)). Until C15 lands the port is a fake and
+  candidates wait (risk R-A3).
 - The approval state machine, the decision pipeline and grants (C13, C9). C10 supplies the item and
   the route-back; C13 supplies what "current" means for an approval and what is sent.
 - Rendering of cards, lists and the approval card (C14 and the approved designs).
 - Answering on the owner's behalf. No Bot or model answers an item in v1 (overview Q7, OD6).
 - Notifications for U5 states are specified here as registry-driven behaviour but exercised by C18
   in Slice 2.
-- Per-item deep links from a notification click: the Tauri notification plugin documents its Actions
-  API as mobile-only (Tauri docs, "Notifications" plugin page), so a click is only guaranteed to bring
-  the app forward and show the needs-you queue.
+- Per-item deep links from a notification click: a click relaunches the helper, which opens the app
+  (C15); per-item routing is not in v1.
 
 ## Guardrails and human review points
 
@@ -98,15 +113,15 @@ and no agent-authored text in any notification.
   shown on a lock screen). Redaction runs anyway (INV-NOTIFY-002).
 - Item text that is stored (question text, normalized action) passes the credential redaction filter
   first (INV-CRED-001).
-- The poster is a shell function with the owner channel; the closed-shell poster in C15 gets no
-  owner token (INV-CLOSED-001).
+- The poster (C15's helper) receives only the composed title, body and identifier and holds no owner
+  token (INV-CLOSED-001); `presence` frames carry entity ids only, no text.
 
 ## Risks and dependencies
 
-- R-A3: closed-shell notifications depend on C15.
+- R-A3: posting depends on C15 (notifier helper); until then candidates wait.
 - macOS Focus modes and Do Not Disturb silently suppress banners and cannot be detected; the
   needs-you count is the fallback and the reason it is the single source.
-- The plugin cannot deliver click actions on desktop, so click-to-item is a fallback to the queue.
 - Needs hooks from other changes: a transition observer inside `commit()` (C1), banner and `core.*`
-  state (C4), an `OriginResolver` implementation per item kind (C11, C12, C13), and a table
-  migration registered through C1.
+  state (C4), an `OriginResolver` implementation per item kind (C11, C12, C13), a table
+  migration registered through C1, the `presence` frame and `settings.notificationPermission` field
+  (C0), delivery of `presence` per connection (C5), and the real poster plus `notifier_request` (C15).

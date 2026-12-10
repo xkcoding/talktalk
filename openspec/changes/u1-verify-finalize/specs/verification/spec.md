@@ -119,16 +119,19 @@ Verification SHALL run in a fresh checkout of `candidateSha` owned by the core, 
 - **WHEN** a check prints its environment
 - **THEN** no injected credential, owner token or inherited variable outside the scrubbed set appears
 
-### Requirement: Result classification and fix-round hand-off
-Each run SHALL end as `pass`, `code_fail`, `infra_fail` or `unclear`. A non-zero exit of a local check is `code_fail`; a timeout, a missing tool (exit 127), a failed prepare or a sandbox crash is `infra_fail`. `infra_fail` SHALL be re-run up to twice on the same candidate without using a fix round. `code_fail` SHALL be handed to C11 as structured evidence for a fix turn while fewer than two fix rounds are used; otherwise the task fails with reason `tests`.
+### Requirement: Results are reported to dispatch, never decided here
+Every final verification result SHALL be reported to the dispatch capability as `verification.result{candidate, outcome, failureClass?, evidenceRef}`. Verification SHALL NOT read or count fix rounds and SHALL NOT decide whether a fix turn is sent or the task fails; that decision belongs only to capability `dispatch` (OD5, INV-DISPATCH-006).
 
-#### Scenario: Code failure with rounds left
-- **WHEN** a base command exits 1 and 0 of 2 fix rounds are used
-- **THEN** the failing task ids and redacted output tails are handed to the dispatcher and the verifier makes no state change itself
+#### Scenario: Code failure is reported, not decided
+- **WHEN** a base command exits 1
+- **THEN** a `code_fail` report with the failing task ids, the failure class and the redacted output tails is handed to the dispatcher, the evidence bundle is kept, and the verifier makes no state change itself
 
-#### Scenario: Code failure with no rounds left
-- **WHEN** a base command fails after two fix rounds
-- **THEN** the task fails with reason `tests` and the evidence bundle is kept
+#### Scenario: The report does not depend on the fix-round count
+- **WHEN** the same code failure occurs once with 0 and once with 2 fix rounds used
+- **THEN** the two reports are identical apart from the candidate and evidence ids, and the verification module reads no fix-round counter
+
+### Requirement: Result classification
+Each run SHALL end as `pass`, `code_fail`, `infra_fail` or `unclear`. A non-zero exit of a local check is `code_fail`; a timeout, a missing tool (exit 127), a failed prepare or a sandbox crash is `infra_fail`. `infra_fail` SHALL be re-run up to twice on the same candidate.
 
 #### Scenario: Missing tool is not a code failure
 - **WHEN** a command exits 127 because its tool is absent from the verify PATH
@@ -185,11 +188,11 @@ Verification SHALL never move a task to `done`: a passing result moves it to `aw
 
 #### Scenario: Unacknowledged flag
 - **WHEN** the owner accepts with a tamper flag present and no acknowledgement
-- **THEN** the command is rejected with `flags_unacknowledged` listing the ids and nothing changes
+- **THEN** the command is rejected with `precondition_failed` (`details.reason: checklist_incomplete`, tamper flags are checklist items of kind `tamper_flag`) listing the ids, and nothing changes
 
 #### Scenario: Stale evidence
 - **WHEN** the owner accepts a candidate SHA that is no longer the current evidence's
-- **THEN** the command is rejected with `evidence_stale`
+- **THEN** the command is rejected with `precondition_failed` (`details.reason: stale_candidate`) and the expected SHA in `details`
 
 #### Scenario: Accept records what was not checked
 - **WHEN** the owner accepts with 9 `needs_owner_review` tasks
@@ -279,7 +282,7 @@ Finalize SHALL commit the candidate's tree on the lane branch, run `openspec arc
 - **THEN** the flag `unchecked_tasks` required an acknowledgement at accept and the archive records which tasks were unchecked
 
 ### Requirement: Target moved
-At finalize the core SHALL fetch the target branch. If it differs from the evidence's `targetSha`, the core SHALL merge the candidate onto the new target in a verify directory and re-verify a clean merge. A conflict blocks the task (`merge_conflict`); a failing re-verification fails it (`tests`); a pass with no new flag is pushed under the original accept; a new flag returns the task to `awaiting_review`.
+At finalize the core SHALL fetch the target branch. If it differs from the evidence's `targetSha`, the core SHALL merge the candidate onto the new target in a verify directory and re-verify a clean merge. A conflict is reported as `merge_conflict` (task → `blocked(merge_conflict)`; any rebase fix turn is dispatch's decision); a failing re-verification is reported to dispatch; a pass with no new flag is pushed under the original accept; a new flag returns the task to `awaiting_review`.
 
 #### Scenario: Target unchanged
 - **WHEN** the fetched target equals the evidence's `targetSha`
@@ -287,7 +290,7 @@ At finalize the core SHALL fetch the target branch. If it differs from the evide
 
 #### Scenario: Conflict
 - **WHEN** the merge conflicts
-- **THEN** the task is `blocked(merge_conflict)`, an item of kind `blocked` is open, nothing is pushed, and a fix turn may be started by the dispatcher
+- **THEN** the conflict is reported, the task is `blocked(merge_conflict)`, an item of kind `blocked` is open, nothing is pushed, and whether a fix turn follows is decided by the dispatch capability
 
 #### Scenario: Clean merge, passing
 - **WHEN** the merge is clean and re-verification passes without new flags
@@ -306,7 +309,7 @@ Finalize SHALL push only the lane branch, with a non-forced push, with repo hook
 
 #### Scenario: Remote has diverged
 - **WHEN** the remote branch exists at a SHA that is not an ancestor of the push
-- **THEN** nothing is pushed, the task is blocked with a reason shown to the owner, and force is never used
+- **THEN** nothing is pushed, the task moves `finalizing → blocked` with reason `remote_diverged` (G-16), the owner is notified, and force is never used
 
 #### Scenario: Crash between push and PR
 - **WHEN** the core restarts after the push committed and before the PR step
@@ -344,11 +347,11 @@ When CI fails on an open pull request the core SHALL notify the owner once and o
 
 #### Scenario: CI fails
 - **WHEN** the pull request's checks fail
-- **THEN** one item of kind `review` with reason `ci_failed` and one notification exist, no turn is started, and the failing check names are shown
+- **THEN** the task stays `awaiting_merge` with reason `ci_failed` (G-15), one item of kind `review` and one notification exist, no turn is started, and the failing check names are shown
 
 #### Scenario: Send back
 - **WHEN** the owner sends back with the CI log
-- **THEN** a fix turn starts on the same lane, the task returns to `running`, and the CI log text sent to the agent is redacted and bounded
+- **THEN** the owner's `task.sendBack` (capability `dispatch`) starts a turn on the same lane outside the automatic fix-round budget, the task moves `awaiting_merge → running`, and the CI log text provided for the agent is redacted and bounded
 
 #### Scenario: Second accept after a fix
 - **WHEN** the fixed candidate passes verification and the owner accepts again
@@ -420,7 +423,7 @@ Acceptance SHALL be measured as counts and rates on seeded fixtures and on repla
 
 #### Scenario: Owner-visible rework
 - **WHEN** the U1 eval replays lanes whose failures a base or default check detects
-- **THEN** owner-relayed verification returns for such failures are 0 (baseline 137), each such failure reaches a fix round or `failed(tests)` first, and the share of such failures resolved within two fix rounds is recorded (target set by the owner after the first run, H2)
+- **THEN** owner-relayed verification returns for such failures are 0 (baseline 137), each such failure is reported to dispatch and reaches a fix round or `failed(tests)` first (decided by dispatch), and the share of such failures resolved within two fix rounds is recorded (target set by the owner after the first run, H2)
 
 #### Scenario: Evidence on every acceptance
 - **WHEN** the golden journey runs

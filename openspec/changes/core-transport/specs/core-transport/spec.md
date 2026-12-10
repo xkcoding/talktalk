@@ -82,6 +82,13 @@ Owner and helper tokens SHALL have separate audiences, be unguessable, compare w
 - **THEN** affected active connections lose authority and old tokens cannot reconnect
 - **AND** another lane's valid registration remains independent; a core restart alone does not rotate helper tokens or kill running lanes
 
+### Requirement: Presence frames are delivered per connection
+The transport SHALL accept `presence` frames only from `shell` clients in `full` mode (others get non-fatal `not_permitted`), SHALL write no receipt or audit row for them, and SHALL deliver each one with its connection id to a registered presence sink, followed by a disconnect notice when that connection closes. The sink is wired at module registration (capability `slice1-acceptance`); this change does not depend on capability `attention`.
+
+#### Scenario: Presence then disconnect
+- **WHEN** an authenticated shell sends `presence{focused: true, visible: [{entity: "approval", id: A}]}` and later its connection closes
+- **THEN** the sink receives that frame with the connection id and then a disconnect notice for the same id, and no command result is sent
+
 ### Requirement: Bounded ingress and subscription failure
 
 The transport SHALL bound frame size, handshake duration and subscription queues. Malformed/oversized input SHALL fail safely. Queue overflow SHALL disconnect with a resnapshot-required condition instead of silently dropping lifecycle or approval changes. General wire payloads SHALL be redacted/refs-only. Invariants: INV-CRED-001, INV-TRANSPORT-003.

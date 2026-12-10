@@ -4,7 +4,7 @@
 
 Defines the surfaces on which the owner dispatches, supervises, answers, accepts and configures engineering work: lanes board, approval card, question card, review and acceptance, merge-waiting, unknown-outcome item and settings. It fixes behaviour, states and data shown, not pixels.
 
-Design status: the approval card is an approved design (`design/screens/approval-card/spec.md`, direction `blend`, states from `design/system/states.md` §6.2). Every other surface cites "design D1 (pending)": behaviour is locked here, layout is locked when the owner approves D1 under `design/screens/` (ADR 0002 G1).
+Design status: the approval card is an approved design (`design/screens/approval-card/spec.md`, direction `blend`, states from `design/system/states.md` §6.2). Every other surface cites design D1: the screens are drawn under `design/screens/` (lanes-board, lane-detail, needs-you, review, outcome-unknown, settings; commit 4c486dc) and await the owner's approval at step 05 sign-off; behaviour is locked here, layout is locked by that approval (ADR 0002 G1).
 
 Invariants. Existing: INV-AUTHZ-001 (UI side: no "Allow for task" on tier 3), INV-APPROVAL-001, INV-APPROVAL-002, INV-APPROVAL-003 (consumed), INV-DISPATCH-001, INV-DISPATCH-005, INV-FINAL-001, INV-VERIFY-001, INV-CRED-001, INV-ATTN-001 (consumer side), INV-SHELL-002 to INV-SHELL-004 (C4). New, proposed for the registry through the C0 follow-up:
 
@@ -20,7 +20,7 @@ Invariants. Existing: INV-AUTHZ-001 (UI side: no "Allow for task" on tier 3), IN
 ## ADDED Requirements
 
 ### Requirement: Lanes board
-The shell SHALL show every task as one live row built from the core projection, ordered by the registry priority of its state, with change id, repo, agent, state, reason and elapsed time, and SHALL provide no refresh or poll control. Design: D1 (pending).
+The shell SHALL show every task as one live row built from the core projection, ordered by the registry priority of its state, with change id, repo, agent, state, reason and elapsed time, and SHALL provide no refresh or poll control. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Live update without action
 - **WHEN** the core publishes a change that moves a task from `running` to `waiting_approval`
@@ -43,7 +43,7 @@ The shell SHALL show every task as one live row built from the core projection, 
 - **THEN** the module poem 行到水穷处，坐看云起时。 with attribution 王维《终南别业》 shows with at most one primary action (派发), final text per D1
 
 ### Requirement: Dispatch sheet
-The shell SHALL let the owner dispatch a change by choosing repo, change, agent instance and template, SHALL show the core's preflight result, and SHALL list the template's coverage gaps and injected credentials before sending `task.dispatch`. Design: D1 (pending).
+The shell SHALL let the owner dispatch a change by choosing repo, change, agent instance and template, SHALL show the core's preflight result, and SHALL list the template's coverage gaps and injected credentials before sending `task.dispatch`. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Preflight refusal
 - **WHEN** the core refuses a change (fails `openspec validate --strict`, no ready instance, or an active lane exists for the change)
@@ -62,7 +62,7 @@ The shell SHALL let the owner dispatch a change by choosing repo, change, agent 
 - **THEN** exactly one `task.dispatch` command with one `commandId` is sent and the new row appears from the projection, not from local state
 
 ### Requirement: Lane detail timeline
-The shell SHALL show, for one task, its timeline of steps, approval and question cards, verification and fix rounds, and finalize steps, in order, with elapsed time on active items. Design: D1 (pending).
+The shell SHALL show, for one task, its timeline of steps, approval and question cards, verification and fix rounds, and finalize steps, in order, with elapsed time on active items. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Fix round visible
 - **WHEN** verification fails with a code failure and the core starts a fix turn
@@ -81,7 +81,7 @@ The shell SHALL show, for one task, its timeline of steps, approval and question
 - **THEN** the control becomes busy until the core reports `cancelled`, and a committed cancel makes pending approval cards on that task `superseded` as the projection reports
 
 ### Requirement: Needs-you section
-The shell SHALL show open attention items grouped by kind in one section, SHALL take the count from the core and never compute it, and SHALL show the poem when empty. Design: D1 (pending).
+The shell SHALL show open attention items grouped by kind in one section, SHALL take the count from the core and never compute it, and SHALL show the poem when empty. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Count from the core
 - **WHEN** the core's needs-you count is 3 while the shell holds only 2 rows
@@ -90,6 +90,10 @@ The shell SHALL show open attention items grouped by kind in one section, SHALL 
 #### Scenario: Empty
 - **WHEN** no attention item is open
 - **THEN** the poem 闲坐小窗读周易，不知春去几多时。 with attribution 叶采《暮春即事》 shows (final per D1)
+
+#### Scenario: Visible items reported
+- **WHEN** a screen shows attention items or their origins
+- **THEN** it registers their entity ids with the frame's `registerVisibleItems` (shell-foundation), so the shell's `presence` frame lists them and the core suppresses notifications for items already on screen
 
 #### Scenario: Open from a notification
 - **WHEN** a notification for an attention item is activated
@@ -169,7 +173,7 @@ The shell SHALL show the active approval in full and the others as one-line peek
 - **THEN** the projection carries the same attention id and the shell shows one card (INV-APPROVAL-001)
 
 ### Requirement: Question card
-The shell SHALL render an agent question with its code-enumerated options and a free-text field, and SHALL send the answer once to the same lane. Design: D1 (pending).
+The shell SHALL render an agent question with its code-enumerated options and a free-text field, its state from the `question` entity (G-18, pending owner approval), and SHALL send the answer once to the same lane. Design: D1 (`design/screens/needs-you/spec.md`).
 
 #### Scenario: Answer an option
 - **WHEN** the owner chooses an option
@@ -180,11 +184,19 @@ The shell SHALL render an agent question with its code-enumerated options and a 
 - **THEN** it names agent, lane and change id and quotes the question text exactly as the agent asked
 
 #### Scenario: Question cleared
-- **WHEN** the origin is no longer current
-- **THEN** the card is dimmed and inert and no answer can be sent
+- **WHEN** the projection reports `question.superseded` (reason `task_ended` or `cleared`)
+- **THEN** the card becomes an inert receipt with 已失效 and its reason, and no answer can be sent
+
+#### Scenario: Question sending and acknowledged
+- **WHEN** the owner sends an answer
+- **THEN** the button keeps its label with a spinner while the projection is `question.sending` (label 等待对方确认 after 15 s from the registry), and the receipt 已回答 appears only when the projection reports `question.answered`
+
+#### Scenario: Question not delivered
+- **WHEN** the projection reports `question.delivery_failed` (reason `agent_disconnected`)
+- **THEN** the card stays with 未送达 and the reason, and 重新发送 sends one `question.resend` command only on owner action; nothing is resent automatically
 
 ### Requirement: Review and acceptance screen
-The shell SHALL show, for a task in `awaiting_review`, the checklist, the evidence bundle and the diff of the candidate, and SHALL send acceptance only for the displayed candidate with the owner's confirmations. Design: D1 (pending).
+The shell SHALL show, for a task in `awaiting_review`, the checklist, the evidence bundle and the diff of the candidate, and SHALL send acceptance only for the displayed candidate with the owner's confirmations. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Checklist content
 - **WHEN** the evidence has task commands that passed, one that failed, a `manual:` item and a task without a command
@@ -204,7 +216,7 @@ The shell SHALL show, for a task in `awaiting_review`, the checklist, the eviden
 
 #### Scenario: Candidate changed under the screen
 - **WHEN** the projection reports a new candidate or `verifying` while the screen is open
-- **THEN** the owner's checkmarks are discarded, the screen shows the new evidence when ready, and a stale accept (typed error `candidate_changed`) shows the new state, not an error apology
+- **THEN** the owner's checkmarks are discarded, the screen shows the new evidence when ready, and a stale accept (typed error `precondition_failed` with `details.reason: stale_candidate`) shows the new state, not an error apology
 
 #### Scenario: Evidence binding shown
 - **WHEN** the bundle renders
@@ -215,7 +227,7 @@ The shell SHALL show, for a task in `awaiting_review`, the checklist, the eviden
 - **THEN** it is virtualized with dynamic measurement and scrolling stays responsive (M4)
 
 ### Requirement: Send back and discard
-The shell SHALL let the owner send a task back to its lane with a note and SHALL require a confirmation dialog to discard unmerged work. Design: D1 (pending).
+The shell SHALL let the owner send a task back to its lane with a note and SHALL require a confirmation dialog to discard unmerged work. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Send back
 - **WHEN** the owner sends back with the note “补上失败用例”
@@ -226,7 +238,7 @@ The shell SHALL let the owner send a task back to its lane with a note and SHALL
 - **THEN** a dialog restates the change id, branch and unmerged commit count, its button is the verb 放弃任务, Cancel is the default and leading, and dismissing sends nothing
 
 ### Requirement: Finalizing and merge-waiting views
-The shell SHALL show the finalize steps after acceptance and, in `awaiting_merge`, the PR reference and CI state, and SHALL NOT offer any merge control. Design: D1 (pending).
+The shell SHALL show the finalize steps after acceptance and, in `awaiting_merge`, the PR reference and CI state, and SHALL NOT offer any merge control. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Finalize steps
 - **WHEN** the task is `finalizing`
@@ -237,8 +249,8 @@ The shell SHALL show the finalize steps after acceptance and, in `awaiting_merge
 - **THEN** the view shows the PR number, CI state from the core, and a 打开 PR action that sends the open-PR command; no merge, close or approve control exists (INV-SURFACE-004)
 
 #### Scenario: CI failed
-- **WHEN** the core reports a failed CI run for the PR
-- **THEN** the view shows the failure and offers 退回修复, which sends `task.sendBack` with the CI source; no automatic fix starts
+- **WHEN** the task is `awaiting_merge` with reason `ci_failed` (G-15)
+- **THEN** the view shows the failure and offers 退回修复, which sends `task.sendBack`; no automatic fix starts
 
 #### Scenario: Merge detected
 - **WHEN** the core reports the PR merged and cleanup complete
@@ -249,7 +261,7 @@ The shell SHALL show the finalize steps after acceptance and, in `awaiting_merge
 - **THEN** the view shows the reason and offers 重试 and 放弃
 
 ### Requirement: Unknown-outcome item
-The shell SHALL present `outcome_unknown` with its reason and the three owner actions 查看记录, 标记结果, 重新派发, and SHALL never retry or resolve it automatically. Design: D1 (pending).
+The shell SHALL present `outcome_unknown` with its reason and the three owner actions 查看记录, 标记结果, 重新派发, and SHALL never retry or resolve it automatically. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Presentation
 - **WHEN** a task is `outcome_unknown` with reason `lane_host_lost`, `verify_unclear` or `archive_unconfirmed`
@@ -268,7 +280,7 @@ The shell SHALL present `outcome_unknown` with its reason and the three owner ac
 - **THEN** the item states the worktree is kept and offers no cleanup control
 
 ### Requirement: Failed, blocked and cancelled presentation
-The shell SHALL show `failed`, `blocked` and `cancelled` with their registry reasons and only the actions the registry and the core allow. Design: D1 (pending).
+The shell SHALL show `failed`, `blocked` and `cancelled` with their registry reasons and only the actions the registry and the core allow. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Retry
 - **WHEN** a task is `failed`
@@ -279,7 +291,7 @@ The shell SHALL show `failed`, `blocked` and `cancelled` with their registry rea
 - **THEN** it shows the reason and no owner action; with reason `owner_input` it shows the question card
 
 ### Requirement: Settings for agents
-The shell SHALL show each agent instance with its registry readiness, version, pinned versions, approval coverage gaps and isolation status, SHALL let the owner set the binary path, model and the PATH and proxy used for agents, and SHALL require an explicit confirmation to use an untested version. Design: D1 (pending).
+The shell SHALL show each agent instance with its registry readiness, version, pinned versions, approval coverage gaps and isolation status, SHALL let the owner set the binary path, model and the PATH and proxy used for agents, and SHALL require an explicit confirmation to use an untested version. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Readiness states
 - **WHEN** the instance is `not_installed`, `not_logged_in`, `untested` or `ready`
@@ -298,7 +310,7 @@ The shell SHALL show each agent instance with its registry readiness, version, p
 - **THEN** the change is saved through the settings command and the page states it applies to lanes started afterwards
 
 ### Requirement: Settings for repo templates
-The shell SHALL let the owner edit, per repo and kind, the mandate template the core instantiates: worktree root, default instance, default checks, exec allow and deny lists, network hosts and methods, read and write paths, credential injection list and budgets, and SHALL show the core's validation. Design: D1 (pending).
+The shell SHALL let the owner edit, per repo and kind, the mandate template the core instantiates: worktree root, default instance, default checks, exec allow and deny lists, network hosts and methods, read and write paths, credential injection list and budgets, and SHALL show the core's validation. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: Budget limit
 - **WHEN** the owner sets fix rounds to 3
@@ -321,11 +333,11 @@ The shell SHALL let the owner edit, per repo and kind, the mandate template the 
 - **THEN** it becomes a new version and the page states that running tasks keep the version they started with
 
 ### Requirement: Settings for credentials
-The shell SHALL show credential references and their registry states, SHALL accept a value only in a masked field sent once, and SHALL require an alert confirmation to remove one. Design: D1 (pending).
+The shell SHALL show credential references and their registry states, SHALL accept a value only in a masked field sent once, and SHALL require an alert confirmation to remove one. Design: D1 (drawn under `design/screens/`, commit 4c486dc; owner approval at step 05 sign-off).
 
 #### Scenario: States
 - **WHEN** credentials are `not_set`, `checking`, `valid`, `invalid` or `keychain_denied`
-- **THEN** each row shows the registry word, `invalid` raises a needs-you item, and `keychain_denied` shows a banner with a button that opens Keychain Access through a core command
+- **THEN** each row shows the registry word, `invalid` raises a needs-you item, and `keychain_denied` shows the D1 permission block with the instruction to allow 躬行核心 in Keychain Access (no button and no core command; banner versus rows is an open owner question, `design/screens/settings/spec.md` question 3)
 
 #### Scenario: Entering a value
 - **WHEN** the owner submits a value

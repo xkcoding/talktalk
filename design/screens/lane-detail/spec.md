@@ -36,7 +36,7 @@ Not applicable: **first-use / empty / no-results** (a task always has at least i
 | Title state | `task.*` (+ G-1, G-8) | `label` | H |
 | Trace lines | `step.done/failed/fixed/running` | `icon` / `label` | W |
 | Approval receipts | `approval.allowed_once`, `approval.denied`, `allowed_for_task`, `expired`, `superseded`, `delivery_failed`; `risks.*` | `label`, `RiskChip` | I W |
-| Question | `question.*` (G-14) | card / receipt | I W |
+| Question | `question.*` (G-18) | card / receipt | I W |
 
 ## Interaction states
 

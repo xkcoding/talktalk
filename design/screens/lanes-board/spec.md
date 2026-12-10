@@ -16,12 +16,12 @@ These apply to every D1 spec (lanes-board, needs-you, lane-detail, review, outco
   |---|---|---|---|---|---|
   | `task.finalizing` | 收尾中 | `loader-circle` | active | G-1 | approved (OD9), label approved §12.1 |
   | `task.awaiting_merge` | 待合并 | `git-merge` | needs_owner | G-8 | approved as C0 input §12.1 |
-  | reason `task.awaiting_merge.ci_failed` | PR 上的 CI 没有通过 | — | — | **G-13 (new)** | needs owner approval |
+  | reason `task.awaiting_merge.ci_failed` | PR 上的 CI 没有通过 | — | — | **G-15 (new)** | needs owner approval |
   | reason `task.blocked.merge_conflict` | 目标分支已更新，合并有冲突 | — | — | G-2 | approved |
   | reasons `task.outcome_unknown.{lane_host_lost, archive_unconfirmed, verify_unclear}` | see `proposed.ts` | — | — | G-9 | approved as C0 input |
   | reasons `task.failed.{agent_start, pr_closed}` | 编码代理没有启动 · PR 已关闭，没有合并 | — | — | G-11 | approved as C0 input |
   | `agent.{ready, not_installed, not_logged_in, untested}` | 就绪 · 未安装 · 未登录 · 版本未验证 | `circle-check` · `package-x` · `log-in` · `flask-conical` | success · warning ×3 | G-5 | approved (OD9); labels and glyphs proposed here |
-  | `question.{pending, sending, answered, superseded, delivery_failed}` | 待回答 · (approval's words) · 已回答 · (approval's) · (approval's) | `message-circle-question-mark` · loader · `circle-check` · `replace` · `triangle-exclamation-point` | needs_owner · active · success · ended · error | **G-14 (new)** | needs owner approval; see needs-you spec |
+  | `question.{pending, sending, answered, superseded, delivery_failed}` | 待回答 · (approval's words) · 已回答 · (approval's) · (approval's) | `message-circle-question-mark` · loader · `circle-check` · `replace` · `triangle-exclamation-point` | needs_owner · active · success · ended · error | **G-18 (new)** | needs owner approval; see needs-you spec |
 
   When C0 lands them, `proposed.ts` is deleted; screens pass the same keys, so nothing else changes.
 - **Copy** lives in each screen's `content.json` (voice.md); registry words are read through `labelOf` / `reasonOf`, never retyped (`status-literal` lint).
@@ -63,7 +63,7 @@ Not applicable: **no-results** (no filter or search in Slice 1; a repo filter is
 | Pending command | `risks.*` | `RiskChip` | — | — |
 | Banner | `core.disconnected` | `row` | B | — |
 
-`since` is passed for every live row (elapsed after 60 s, spinner freezes upright); reasons come from the registry (`blocked.dependency`, `blocked.owner_input`, `failed.tests`, `outcome_unknown.lost_contact`) or G-13.
+`since` is passed for every live row (elapsed after 60 s, spinner freezes upright); reasons come from the registry (`blocked.dependency`, `blocked.owner_input`, `failed.tests`, `outcome_unknown.lost_contact`) or G-15.
 
 ## Interaction states
 
@@ -150,7 +150,7 @@ Each row `aria-label` = id, state word, reason, agent. Capsule trigger label = `
 2. Should the whole row open the lane detail (and the right-hand button stay as the shortcut)?
 3. A repo filter (and thus a no-results state) — needed in Slice 1?
 4. The registry has no needs-you counter; the badge uses `tasks` formatting. Add `counters.needs_owner` (cap 99) in C0?
-5. G-13 (`awaiting_merge` reason `ci_failed`) and G-14 (`question` entity) are new — approve for C0?
+5. G-15 (`awaiting_merge` reason `ci_failed`) and G-18 (`question` entity) are new — approve for C0?
 6. 今天结束 keeps today's ended tasks. Keep "today", or "last 24 h", or a fixed count?
 
 ## Evidence

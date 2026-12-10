@@ -23,6 +23,10 @@ Invariants. Existing ones are asserted by name inside the journeys (INV-DISPATCH
 - **WHEN** the compiled core starts
 - **THEN** the store opens first, recovery runs after all modules are started, the transports accept owner connections only after recovery completes, and `welcome` is never sent before then
 
+#### Scenario: Ports between peers are wired here
+- **WHEN** `modules.ts` builds the module graph
+- **THEN** it connects core-transport's presence delivery to attention's `PresenceSink`, the closed-shell `NotificationPoster` to attention, and lane-host's lane control port implementation to the Codex adapter, and boot fails closed if any of them is missing
+
 #### Scenario: Every effect has one executor
 - **WHEN** the registry is checked at startup
 - **THEN** every outbox effect type declared by any module has exactly one registered executor; a missing or duplicate executor aborts startup with a typed error naming the effect type
@@ -211,11 +215,11 @@ Every journey SHALL inject a canary credential through a repo template and SHALL
 - **THEN** the canary appears only in the agent's process environment and nowhere in the verify sandbox
 
 ### Requirement: Notifications in journeys
-Journeys SHALL assert exactly one notification candidate per event that needs the owner and none for progress, and SHALL record the shell's posting through a recording port.
+Journeys SHALL assert exactly one notification candidate per event that needs the owner and none for progress, and SHALL record posting through a recording `NotificationPoster` (the notifier helper is the only poster, capability `closed-shell-notifications`).
 
 #### Scenario: Counts
 - **WHEN** journey U1 completes
-- **THEN** candidates are exactly: review ready 1, merge ready 1, done 1 (the registry marks `done` as notifying), progress 0; the shell suppresses a candidate while its item is visible in the focused window and posts it otherwise, and the test runs once with the window focused and once with it hidden (INV-NOTIFY-001)
+- **THEN** candidates are exactly: review ready 1, merge ready 1, done 1 (the registry marks `done` as notifying), progress 0; the core suppresses a candidate while the shell's latest `presence` reports the window focused with the item visible, and the recording poster receives it otherwise, and the test runs once with the window focused and once with it hidden (INV-NOTIFY-001)
 
 #### Scenario: Redaction
 - **WHEN** a notification body is recorded

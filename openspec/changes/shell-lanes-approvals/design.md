@@ -16,12 +16,12 @@ Non-goals: any logic that classifies, scopes or decides; notification posting; c
 
 | Capability | Provides (name as used here) | Notes |
 |---|---|---|
-| C0 `protocol` | Topics `tasks`, `attention`, `approvals`, `agents`, `templates`, `credentials`, query `evidence(taskId)`; commands `task.dispatch`, `task.cancel`, `task.retry`, `task.accept{taskId, candidateSha, confirmedItemIds[]}`, `task.sendBack{taskId, note, source}`, `task.discard`, `task.resolveUnknown{taskId, result}`, `task.redispatch`, `attention.answer{attentionId, answer}`, `template.save`, `agent.configure`, `agent.optInUntested`, `settings.save`, `credential.set`, `credential.remove`, `credential.recheck`, open commands `task.openLane`, `task.openPr`, `credential.openKeychainAccess`; registry additions G-1 (`task.finalizing`), G-5 (`agent.*`), G-8 (`task.awaiting_merge`), G-9, G-10, G-11 reasons | Exact names are C0's. The shell must not compile if a name it uses is missing (generated types). |
+| C0 `protocol` | Topics `tasks`, `attention`, `approvals`, `questions`, `agents`, `templates`, `credentials`, `settings`, `evidence:<taskId>`; commands `task.dispatch`, `task.cancel`, `task.retry`, `task.accept{taskId, candidateSha, confirmedItemIds[]}`, `task.sendBack{taskId, note}`, `task.discard`, `task.resolveUnknown{taskId, resolution: review \| done \| failed \| redispatch, note?}`, `attention.answer{attentionId, answer}`, `approval.resend`, `question.resend`, `template.save`, `agent.configure`, `agent.optIn`, `settings.update`, `credential.set`, `credential.remove`, `credential.check`, open commands `task.openLane`, `task.openPr`; the `presence` frame (sent by C10's shell part from what screens register); registry additions G-1 (`task.finalizing`), G-5 (`agent.*`), G-8 (`task.awaiting_merge`), G-9, G-10, G-11 reasons, G-15 (`awaiting_merge.ci_failed`), G-18 (`question` entity, pending owner approval) | Exact names are C0's. The shell must not compile if a name it uses is missing (generated types). |
 | C4 `shell-foundation` | Frame and module registry, channel bridge and `CommandClient`, `StatusIndicator`, `RiskChip`, `CountBadge`, `StatusCapsule`, `<Icon>`, banner host, stale presentation, copy and baseline tooling | C14 registers its destinations through the module registry |
 | C9 `authz-mandates` | Template schema and validation errors (interpreter prefix, budget above 2), coverage gaps per instance, tier and reasons per approval | UI shows what the core returns |
-| C10 `attention-notifications` | Attention items (`kind`, `origin`, `options`, `state`), needs-you count, dedupe, route-back | Count never computed in the shell |
+| C10 `attention-notifications` | Attention items (`kind`, `origin`, `options`, `state`), needs-you count, dedupe, route-back (all via C0 rows; C10 is a same-batch peer, not a dependency); C4's `registerVisibleItems` registry (C10 reads it to build `presence`, so the core suppresses notifications for items on screen), the notification-permission banner (rendered by C10 through C4's banner host) | Count never computed in the shell; C14 never posts notifications |
 | C11 `u1-dispatch-lanes` | Task rows with `{state, since, reason, asOf, version}`, fix-round counters, dispatch preflight result, cancel, retry, open-lane effect | |
-| C12 `u1-verify-finalize` | Evidence bundle (below), accept with candidate binding and typed errors `candidate_changed`, `checklist_incomplete`, finalize steps, PR and CI state, open-PR effect | |
+| C12 `u1-verify-finalize` | Evidence bundle (below), accept with candidate binding and typed errors `precondition_failed` (`stale_candidate`, `checklist_incomplete`), finalize steps, PR and CI state, open-PR effect | |
 | C13 `u2-decision-relay` | Approval projection (`pending`, `sending` (+`after` timing), outcomes, `delivery_failed`, `superseded`, `expired`), exact normalized action, grant text | |
 | C3 `credentials-keychain` | Credential refs and states, `credential.set` | Q2 |
 | C8 `adapter-codex` | Instance readiness, version, pinned set, capability flags | |
@@ -56,9 +56,9 @@ The card is the HeroUI composition in `design/prototypes/heroui/src/App.tsx` (`A
 
 The owner merges on GitHub (OD4). The PR page and the owner's terminal are opened by the core running `open`, requested by the open commands, so the WebView needs no opener, shell or filesystem capability (C4 capability audit). The core validates the URL is the PR it created. Alternative: Tauri opener plugin with a URL scope. Rejected: a static scope cannot follow the repo's forge host, and a permission in the WebView is the larger surface. Open question Q4 asks the owner to confirm.
 
-### D6. Question card has no registry state of its own
+### D6. Question card states come from the `question` entity (G-18)
 
-Registry G-7 says attention items have no entity if every item maps to an existing entity state. A question maps to `task.blocked(owner_input)`; its answered receipt is the owner's quoted answer with the time, shown without a status indicator, and a cleared question is dimmed and inert, the task's state telling the rest. If review of C0 decides questions need `answered` and `superseded` states, the card adopts them through `StatusIndicator` with no layout change.
+The D1 question card (`design/screens/needs-you/spec.md`) draws `question.pending`, `sending`, `answered`, `superseded` and `delivery_failed`. These are the proposed protocol entity `question` (G-18, pending owner approval at sign-off), rendered through `StatusIndicator` like approval states, with the words shared with approvals read from the registry. `delivery_failed` offers 重新发送, which sends `question.resend` on owner action only (P5). Alternative (earlier reading of G-7): map a question to `task.blocked(owner_input)` and show no indicator. Rejected by D1: the card needs sending, answered and failed words. If the owner rejects G-18, the card falls back to that mapping with no layout change.
 
 ### D7. Settings forms validate in the core
 
@@ -66,7 +66,7 @@ Forms render fields from the template schema (C9/C0), send `template.save`, and 
 
 ### D8. Routing from attention items
 
-A pure function `routeFor(attentionItem) -> route` maps kind and origin to a surface; it is shared by the needs-you section and notification activation (C10 calls it). Superseded items route to a view that shows their superseded state.
+A pure function `routeFor(attentionItem) -> route` maps kind and origin to a surface; it is used by the needs-you section, and by notification activation if C15's click relaunch can carry a target (C15 task 1.2; owner question). Superseded items route to a view that shows their superseded state. Every screen that shows attention items registers them with C4's `registerVisibleItems` so the shell's `presence` frames are accurate (read by C10, `design/system/states.md` §3 suppression).
 
 ### D9. Lists and long content
 
@@ -78,7 +78,7 @@ For each surface the PR attaches the G1 checklist rows, the baselines in light, 
 
 ## Risks / Trade-offs
 
-- [D1 incomplete] -> Q1; tasks for D1 surfaces are blocked until D1 is approved, and the spec says so per requirement.
+- [D1 not yet approved] -> D1 screens are drawn (commit 4c486dc); tasks for D1 surfaces start only after the owner approves them at step 05 sign-off (ADR 0002 G1).
 - [Registry gaps not yet merged] -> tasks reference generated types; compilation fails until C0 lands, which is the intended signal.
 - [Two possible hosts for the card (lane detail now, conversation later)] -> the card component takes only projection props and a command callback, so C19 reuses it unchanged.
 - [Owner confirmations lost on re-verification] -> intended; shown with an explanation, not silently.

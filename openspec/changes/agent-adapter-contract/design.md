@@ -67,12 +67,12 @@ Record mode is a distinct explicit entrypoint; CI refuses it. It receives an inj
 | Capability | Contract expected or offered |
 |---|---|
 | protocol (dependency) | Typed IDs, errors and state vocabulary; shared event-origin/request-key types and new invariant registrations supplied through C0 |
-| codex-adapter (consumer) | Implements the dialect, pin and request mapping; receives injected journal/read/write ports |
-| lane-host (integration peer) | Redacted frames with stable offsets/epochs, exit observations, fenced write receipts; no direct C2 import of C7 implementation |
+| codex-adapter (consumer) | Implements the dialect, pin and request mapping; receives injected journal/read/write ports and the lane control port (`agentRealPath`, `killCommandTree()`) |
+| lane-host (integration peer) | Redacted frames with stable offsets/epochs, exit observations, fenced write receipts; implements the lane control port defined here (C7 depends on C2, both earlier than or equal to batch 1.2); no direct C2 import of C7 implementation |
 | dispatch / decision-relay (consumers) | Current-attempt and outbox preconditions; completion verification and approval state decisions remain theirs |
 | credentials (later composition) | Required scanner/redactor port; fakes use synthetic values only |
 
-New invariants for C0 registration: INV-AGENT-CONTRACT-001, INV-AGENT-CONTRACT-002, INV-AGENT-TEST-001, INV-AGENT-TEST-002. Existing IDs are cited in the spec, not redefined here. C0 alone edits the registry; C2 tests live within its owned paths.
+New invariants, registered by C0 (`protocol-states-and-wire` design D9) under these ids (format `INV-<AREA>-NNN`): INV-CONTRACT-001, INV-CONTRACT-002, INV-FAKEAGENT-001, INV-FAKEAGENT-002. Existing IDs are cited in the spec, not redefined here. C0 alone edits the registry; C2 tests live within its owned paths.
 
 ## Risks / Trade-offs
 

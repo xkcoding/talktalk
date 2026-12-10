@@ -1,6 +1,6 @@
 # Tasks: shell-foundation (C4)
 
-Owned paths: `apps/shell/src/{app,status,transport,icons,theme}/**`, `apps/shell/src-tauri/src/channel/**`, tests under `apps/shell/test/**` and `apps/shell/src-tauri/tests/**` (see proposal Q1 for the `icons`/`theme` additions). Isolation per ADR 0003 §2.4: the preload applies (`bun test`), no real core, no real Keychain, injected clock. Commands run from the repo root; Rust commands use `~/.cargo/bin/cargo` (LESSONS: rustup proxies first).
+Owned paths: `apps/shell/src/{app,status,transport,icons,theme}/**`, `apps/shell/src-tauri/src/channel/**`, `apps/shell/src-tauri/src/main.rs`, `apps/shell/src-tauri/tauri.conf.json` and `apps/shell/src-tauri/capabilities/**`, and the scan-root line in `design/scripts/lint.ts` (overview §11.2), tests under `apps/shell/test/**` except the module directories owned by C10 (`notifications/`) and C14 (`lanes/`, `review/`, `approval/`, `settings/`) and `apps/shell/src-tauri/tests/**`. Declared exceptions inside C4's files (overview §11.2): C6 adds one `daemon::register` line to `main.rs` (and the permission entries for its commands in `capabilities/`); C15 adds one notifier command registration line to `main.rs`, its permission entry, and one `bundle.macOS.files` entry in `tauri.conf.json` for the nested notifier helper. No new rule in `scripts/lint-rules/**` (design.md D9). Isolation per ADR 0003 §2.4: the preload applies (`bun test`), no real core, no real Keychain, injected clock. Commands run from the repo root; Rust commands use `~/.cargo/bin/cargo` (LESSONS: rustup proxies first).
 
 Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table and `StatusKey` enum.
 
@@ -8,7 +8,7 @@ Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table a
 
 - [ ] 1.1 Wire `apps/shell` to the generated design outputs (`theme.css`, `tokens.css`, `motion.ts`, `status.ts`, `icons.ts`) by import, with no copies. Verify: `bun --cwd=apps/shell run build` succeeds and `grep -rE "^(\s*)#[0-9a-fA-F]{3,8}\b" apps/shell/src` finds nothing outside `theme/`.
 - [ ] 1.2 Add a Playwright WebKit project for `apps/shell` (1280x900, 2x, serves the production build). Verify: `bunx playwright test -c apps/shell/playwright.config.ts --list` lists the projects `webkit`.
-- [ ] 1.3 Point the design lint scan at `apps/shell/src` (D9; or `manual:` the lead confirms the follow-up lands in the design lane). Verify: add a fixture file `apps/shell/test/fixtures/lint-bad.tsx` containing a hex colour, a `<Spinner>`, a raw `<svg>` and a literal 正在发送; `bun --cwd=design run lint -- --root=../apps/shell/test/fixtures` reports `raw-color`, `status-primitive`, `icon-source`, `status-literal`; `bun --cwd=design run lint` is clean for `apps/shell/src`.
+- [ ] 1.3 Point the design lint scan at `apps/shell/src` with one scan-root line in `design/scripts/lint.ts` (D9). Verify: add a fixture file `apps/shell/test/fixtures/lint-bad.tsx` containing a hex colour, a `<Spinner>`, a raw `<svg>` and a literal 正在发送; `bun --cwd=design run lint -- --root=../apps/shell/test/fixtures` reports `raw-color`, `status-primitive`, `icon-source`, `status-literal`; `bun --cwd=design run lint` is clean for `apps/shell/src`.
 - [ ] 1.4 Port the contrast spec to the product (`apps/shell/test/contrast.spec.ts`, status aliases on every surface, text 4.5:1, glyph and focus 3:1, both schemes). Verify: `bunx playwright test -c apps/shell/playwright.config.ts contrast` passes and fails when a token pair in `theme/` is changed to a failing value (run once with the bad value, quote the failure in the PR).
 
 ## 2. Owner-channel bridge (Rust host)
@@ -21,6 +21,7 @@ Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table a
 
 ## 3. Client state and commands (TypeScript)
 
+- [ ] 3.0 Implement the visible subjects registry (`registerVisibleItems`, focus, read-only store) under `apps/shell/src/app/`. Verify: `bun test apps/shell/test/app/visible-subjects.test.ts` covers register, unmount release, overlapping panes and the empty set.
 - [ ] 3.1 Implement the snapshot/change reducer (`seq`, `version`, gap detection, wholesale replace on snapshot). Verify: `bun test apps/shell/test/transport/reducer.test.ts` covers live change, duplicate, reorder, gap (re-subscribe) and rollback invisibility, with property tests (fast-check, fixed seeds) that the final rows equal the last snapshot plus applied changes.
 - [ ] 3.2 Implement `CommandClient` (stable `commandId` from an injected IdGen, pending map, resend once on reconnect, busy control state, typed error mapping). Verify: `bun test apps/shell/test/transport/command-client.test.ts` including 50 generated flap sequences against a fake core that counts accepted ids: duplicates 0, lost 0, new ids 0 (INV-SHELL-002).
 - [ ] 3.3 Implement the `core.*` connection reducer with the 1 s banner delay (`showAfterMs`), version handshake outcome and stale derivation, driven by an injected Clock. Verify: `bun test apps/shell/test/transport/connection.test.ts` covers restore under 1 s (no banner), 1 s (banner), failure (disconnected), major mismatch (no subscribe, no command sent).
@@ -49,5 +50,5 @@ Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table a
 
 - [ ] 7.1 Dependency boundaries: the shell imports only `@talktalk/protocol` for the core. Verify: `bun run deps:check`.
 - [ ] 7.2 Record the G1 evidence table in the PR: the `design/system/screen-checklist.md` rows for the frame (states drawn, baselines, commands). Verify: `manual:` reviewer checks the table lists every row of `design/system/screen-checklist.md` as drawn or `n/a` with a reason.
-- [ ] 7.3 Run the full gate. Verify: `openspec validate --all --strict` and `bun run check:fast`; paste both outputs in the PR (AGENTS R6).
-- [ ] 7.4 `manual:` smoke on the built app (`bun --cwd=apps/shell run tauri build --debug`) against a hand-started core or the fake owner socket: the window opens, the banner shows 核心未运行 with 启动 when nothing listens, and DevTools shows no network request. The human checks the three observations and records them in the PR.
+- [ ] 7.3 `manual:` smoke on the built app (`bun --cwd=apps/shell run tauri build --debug`) against a hand-started core or the fake owner socket: the window opens, the banner shows 核心未运行 with 启动 when nothing listens, and DevTools shows no network request. The human checks the three observations and records them in the PR.
+- [ ] 7.4 Run the full gate. Verify: `openspec validate --all --strict` and `bun run check:fast`; paste both outputs in the PR (AGENTS R6).

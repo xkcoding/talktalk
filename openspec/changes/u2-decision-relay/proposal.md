@@ -25,11 +25,12 @@ From `docs/product/current-state.md` §3 and `scripts/baseline/out/baseline.json
 
 - **Request intake**: agent requests (`request.opened`, questions from `tt ask` and Codex `item/tool/requestUserInput`) persisted with their durable key `requestKey = (laneId, connEpoch, requestId)` and their item details; replay-safe.
 - **Decision**: each request passes `authorization`; allow and deny are answered automatically with an audit row and a trace line; owner decisions become one approval and one attention item.
-- **Approval state machine** per `design/system/status.json` `approval`: `pending → sending → allowed_once | allowed_for_task | denied | delivery_failed`; `pending → expired | superseded(newer | task_ended | cleared)`; `delivery_failed → sending` only by the owner.
+- **Approval state machine** per `design/system/status.json` `approval`: `pending → sending → allowed_once | allowed_for_task | denied | delivery_failed`; `pending → expired | superseded(newer | task_ended | cleared)`; `sending → superseded(cleared | task_ended)` (G-13); `delivery_failed → sending` only by the owner.
 - **Codex mapping**: allow once → `accept`; allow for task → owner grant + `accept`; deny → `decline`; never `acceptForSession` or exec-policy amendments; only decisions in `availableDecisions`.
 - **Acknowledgement** from the journal order: `serverRequest/resolved` after our write is the ack; before our write (or with no write) it means the agent cleared the request.
 - **Expiry timers** owned by the core, persisted, re-armed after restart.
-- **Questions** routed back to the same lane and generation; `tt ask` answers kept for pickup when the caller has gone.
+- **Questions** routed back to the same lane and generation, with the `question` entity's states (G-18, proposed in `protocol`, pending owner approval) and owner-only `question.resend`; `tt ask` answers kept for pickup when the caller has gone.
+- **Send-gate preconditions** per `protocol` (design D18): `{controlVersion, attemptGeneration, mandateVersion, approvalState?, questionState?, requestKey?}`, never the raw task row version.
 - **Supersede rules** on attempt end, cancel, newer request, and re-decision after a mandate change.
 
 ## Capabilities
@@ -73,7 +74,7 @@ The relay is how owner authority reaches agents, so it must not be reachable fro
 ## Risks
 
 - Codex changes the meaning or order of `serverRequest/resolved` (R-A2) → replay fixtures assert the documented order; the opt-in real-Codex contract run checks answered and cleared requests (`codex-adapter`, C16).
-- Two approval transitions the design needs are missing from `status.json` (`sending → superseded`; reason `cleared` is gap G-10) → proposed as `protocol` inputs (design.md D4); this change cannot apply until `protocol` carries them.
+- Registry entries this change needs (G-10 reason `cleared`, G-13 `approval.sending → superseded`, G-18 entity `question`) are registered by `protocol`; G-13 and G-18 need the owner's approval at sign-off (design.md D4); this change cannot apply until `protocol` carries them.
 - Expiry semantics for Codex approvals are undocumented (Q13) → TTL is an instance setting; behaviour on expiry is specified (decline, fail closed).
 
 ## Dependencies
@@ -82,4 +83,5 @@ The relay is how owner authority reaches agents, so it must not be reachable fro
 - `authorization` (C9): `normalize`, `decide`, `appendGrant`.
 - `attention` (C10): attention items with dedupe key, origin, code-enumerated options, supersede; notification candidates.
 - `dispatch` (C11): attempt identity and fencing, task transitions (`waiting_approval`, `blocked(owner_input)`, back to `running`), attempt-terminal events, serial key per attempt.
-- Transitively: `core-store` (outbox, send gate, receipts, timers via the Scheduler), `lane-host` (journal with ordered `out` records, `tt ask` delivery).
+- `lane-host` (C7, batch 1.2; consumed directly, so listed although overview §11.2 has it only transitively): journal with ordered `out` records, `tt ask` delivery.
+- Transitively: `core-store` (outbox, send gate, receipts, timers via the Scheduler).

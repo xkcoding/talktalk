@@ -37,12 +37,12 @@ None.
 | Surface | Design artifact | Status |
 |---|---|---|
 | Approval card (all states, queue, tiers, keyboard) | `design/screens/approval-card/spec.md`, HeroUI prototype `design/prototypes/heroui` (`ApprovalCard`), owner chose `blend` 2026-12-09; status vocabulary `design/system/states.md` §6.2 | Approved (owner chose `blend` 2026-12-09; last changed in 852c88b) |
-| Lanes board, lane detail timeline, needs-you section, dispatch sheet | design D1 | pending |
-| Review and acceptance (checklist, evidence, diff), merge-waiting, unknown-outcome item | design D1 | pending |
-| Question card | design D1 (not named in overview §11.1; to be added) | pending |
-| Settings: agents, repo templates, credentials | design D1 | pending |
+| Lanes board, lane detail timeline, needs-you section, dispatch sheet | D1: `design/screens/{lanes-board,lane-detail,needs-you}/spec.md` | drawn (4c486dc); owner approval at step 05 sign-off |
+| Review and acceptance (checklist, evidence, diff), merge-waiting, unknown-outcome item | D1: `design/screens/{review,outcome-unknown}/spec.md` | drawn (4c486dc); owner approval at step 05 sign-off |
+| Question card | D1: `design/screens/needs-you/spec.md` (question card), prototype `QuestionCard` | drawn (4c486dc); owner approval at step 05 sign-off |
+| Settings: agents, repo templates, credentials | D1: `design/screens/settings/spec.md` | drawn (4c486dc); owner approval at step 05 sign-off |
 
-Each screen requirement in the spec states "Design: D1 (pending)". Per ADR 0002 G1 no `apply` of those requirements starts before the owner approves D1 under `design/screens/`. The approval card requirement can be applied once C0 and C4 are merged, but its host surface (lane detail) is D1; until D1 is approved the card is built and tested in the catalogue and component tests only.
+Each screen requirement in the spec cites D1. Per ADR 0002 G1 no `apply` of those requirements starts before the owner approves the D1 screens under `design/screens/` (at step 05 sign-off). The approval card requirement can be applied once C0 and C4 are merged; its host surface (lane detail) is D1.
 
 ## Scope and non-goals
 
@@ -70,14 +70,14 @@ Credential values are entered in a masked field, sent once, cleared immediately 
 
 ## Risks and dependencies
 
-- Depends on C0 (entities, commands, registry gaps G-1, G-5, G-8, G-9, G-10, G-11), C4 (frame, status components, bridge), D1 (owner-approved designs). Runtime peers whose interfaces this change assumes are listed in design.md "Interfaces consumed": C9 (mandate template and coverage gaps), C10 (attention items, count), C11 (task commands), C12 (evidence bundle, accept), C13 (approval projection), C3 (credential states), C8 (agent readiness).
-- R1: D1 is not drawn yet and its scope list (overview §11.1) omits the lane detail timeline, the needs-you section and the question card. Without them the approval card has no host in Slice 1. Q1.
+- Depends on C0 (entities, commands, registry gaps G-1, G-5, G-8, G-9, G-10, G-11, G-15, and G-18 `question` pending owner approval), C4 (frame, status components, bridge), D1 (owner-approved designs). Runtime peers whose interfaces this change assumes are listed in design.md "Interfaces consumed": C9 (mandate template and coverage gaps), C10 (attention items, count), C11 (task commands), C12 (evidence bundle, accept), C13 (approval projection), C3 (credential states), C8 (agent readiness).
+- R1: the D1 screens (including lane detail, needs-you and the question card) are drawn but not yet approved; layout may still change at sign-off.
 - R2: the credential value must travel to the core once over the owner socket, which seems to conflict with "wire messages carry refs only" (INV-CRED-001). Q2.
 - R3: if D1 changes shape, the requirements that cite it change with it; only behaviour and states are locked here.
 
 ## Open questions for the owner
 
-- Q1: Add to D1 the lane detail timeline, the needs-you section and the question card (recommended), and add a first-use or empty line for the settings modules or confirm that settings lists have no poem.
+- Q1: (D1 now draws lane detail, needs-you and the question card.) Remaining: a first-use or empty line (poem) for the settings modules, or confirm that settings lists have no poem.
 - Q2: Confirm `credential.set` as the single owner-authenticated exception that carries a secret value over the owner socket (redacted from receipts, audit and logs), owned by C3 and C0. If rejected, credential entry moves to Keychain Access and this change only lists states.
 - Q3: Confirm the approval-card keyboard set (⌘↩, ⌥⌘↩, ⌘⌫, ↩ in note, Space, Esc, arrows).
 - Q4: The core answers open-lane and open-PR requests by running `open` (no opener capability in the shell). Confirm.

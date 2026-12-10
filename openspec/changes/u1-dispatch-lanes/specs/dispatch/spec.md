@@ -18,8 +18,12 @@ unmodified at the recorded base commit is dispatched; INV-DISPATCH-014 exhaustin
 interrupts the turn and fails the task, never continues.
 
 Terms: **attempt fence** = (taskId, attemptId, generation, controlVersion), where `controlVersion`
-increases on every task transition except running ⇄ waiting_approval and running ⇄
-blocked(owner_input). **Agent-bound send** = start session and first turn, fix turn, owner turn,
+is the protocol's attempt control version (capability `protocol`, design D18): it increases exactly
+when the task enters `cancelled`, `queued` (retry or re-dispatch), `verifying`, `finalizing`,
+`outcome_unknown`, `done` or `failed`, so running ⇄ waiting_approval and running ⇄
+blocked(owner_input) never change it. Send-gate preconditions are the protocol's
+`{controlVersion, attemptGeneration, mandateVersion, approvalState?, requestKey?}` (`questionState?`
+for question answers). **Agent-bound send** = start session and first turn, fix turn, owner turn,
 approval or question answer, interrupt.
 
 ## ADDED Requirements
@@ -57,15 +61,15 @@ for the change is active (INV-DISPATCH-013).
 #### Scenario: Uncommitted change files are refused
 - **GIVEN** `openspec/changes/x/tasks.md` has uncommitted edits in the repository checkout
 - **WHEN** the owner dispatches change `x`
-- **THEN** the dispatch is refused (`gate_refused`, reason `dirty_base`) and nothing is created
+- **THEN** the dispatch is refused (`gate_refused`, reason `change_uncommitted`) and nothing is created
 
 #### Scenario: Validation failure is refused with its output
 - **WHEN** `openspec validate x --strict` fails at the base commit
-- **THEN** the dispatch is refused (`gate_refused`, reason `validate_failed`), carrying the redacted validator output, and nothing is created
+- **THEN** the dispatch is refused (`gate_refused`, reason `change_invalid`), carrying the redacted validator output, and nothing is created
 
 #### Scenario: Instance not ready
 - **WHEN** the selected instance is `not_installed`, `not_logged_in`, or `untested` without owner opt-in
-- **THEN** the dispatch is refused (`gate_refused`, reason `no_ready_instance` or `untested_instance`) naming the instance state (DP-05: the owner chooses another instance or opts in)
+- **THEN** the dispatch is refused (`gate_refused`, reason `instance_not_ready`) with the instance state (`not_installed`, `not_logged_in`, `untested`) in `details` (DP-05: the owner chooses another instance or opts in)
 
 #### Scenario: Missing template or credential
 - **WHEN** the repository has no template for `change` tasks, or a template credential is not `valid`
@@ -104,7 +108,12 @@ recorded base commit, as a `probeable` effect whose probe checks path, branch an
 #### Scenario: Crash during worktree creation
 - **GIVEN** the core crashed with the worktree effect `in_flight`
 - **WHEN** recovery runs the probe and finds the path on the expected branch at the base commit
-- **THEN** the effect is `done` and the lane start continues; if the probe finds anything else the effect is `unknown` and the task becomes `outcome_unknown(lost_contact)` for the owner
+- **THEN** the effect is `done` and the lane start continues
+
+#### Scenario: Inconclusive worktree probe after a setup crash
+- **GIVEN** the core crashed with the worktree effect `in_flight`, so the task is still `queued`
+- **WHEN** recovery runs the probe and finds anything other than the expected path, branch and HEAD (partial directory, other HEAD, unreadable git state)
+- **THEN** the effect is `unknown`, the task moves `queued → outcome_unknown` with reason `setup_unconfirmed` (G-14), nothing is created, deleted or retried, and the owner resolves it with `task.resolveUnknown` (`failed` or `redispatch`) (P5, INV-OUTBOX-002)
 
 #### Scenario: Path or branch already taken
 - **WHEN** the target path exists or the branch name is already used
@@ -206,7 +215,7 @@ means not allowed).
 #### Scenario: No owner path available
 - **GIVEN** no decision-relay handler is registered
 - **WHEN** a request classified for the owner arrives
-- **THEN** it is answered `decline` with reason `approval_relay_unavailable` and audited
+- **THEN** it is answered `decline` and audited with decider `code` and audit slug `approval_relay_unavailable` (an audit reason, not a protocol error code)
 
 ### Requirement: Agent-bound sends are fenced
 Every agent-bound send SHALL be an outbox effect on serial key `attempt:<attemptId>` carrying the
@@ -312,8 +321,18 @@ SHALL restart after the next quiescence (INV-DISPATCH-005).
 - **WHEN** the next quiescence check yields candidate C2 ≠ C1
 - **THEN** the C1 verification is cancelled as stale, its result is ignored if it arrives, and verification runs on C2
 
+### Requirement: Dispatch alone decides fix turns
+Dispatch SHALL be the only capability that decides whether an automatic fix turn is sent (OD5). It
+SHALL consume the verification capability's reports (`verification.result{candidate, outcome:
+pass | code_fail | infra_fail | unclear, failureClass?, evidenceRef}`, and finalize's
+`merge_conflict` report for a target-moved rebase); verification reports and never decides.
+
+#### Scenario: Verification reports, dispatch decides
+- **WHEN** verification reports `code_fail` for the current candidate
+- **THEN** the fix turn or `failed(tests)` is chosen by the dispatch reducer and audited with a dispatch rule as decider; the verification capability changed no task state
+
 ### Requirement: Automatic fix rounds are bounded
-A verification result classified as a code failure (tests, lint, typecheck) SHALL send a fix turn to
+A result classified as a code failure (tests, lint, typecheck) SHALL send a fix turn to
 the same session with the redacted failure evidence when automatic fix turns used in the attempt are
 fewer than `min(mandate.budget.maxFixRounds, 2)`; otherwise the task SHALL become `failed(tests)`.
 Automatic fix turns from any cause, including a merge-conflict rebase, share this budget
@@ -353,6 +372,10 @@ A result for any other candidate SHALL be ignored and audited.
 #### Scenario: Unclear external check
 - **WHEN** verification reports `unclear` for an owner-approved external check
 - **THEN** the task becomes `outcome_unknown(verify_unclear)` and the check is not re-run automatically
+
+#### Scenario: Re-verification fails after acceptance
+- **WHEN** finalize reports that the re-verification of the candidate merged onto a moved target failed
+- **THEN** dispatch moves the task `finalizing → failed(tests)` with the evidence attached and sends no fix turn (no automatic fix after acceptance, Q20)
 
 #### Scenario: Result for a stale candidate
 - **WHEN** a verification result for candidate C1 arrives after C2 became current
@@ -431,8 +454,8 @@ repeated automatically (INV-OUTBOX-002).
 - **THEN** a candidate is created and verified automatically, its evidence is attached to the unknown item, and the task stays `outcome_unknown` until the owner decides (overview §12.1 Q9)
 
 ### Requirement: New generations only by the owner
-A new attempt SHALL be created only by an owner command (retry from `failed`, re-dispatch from
-`outcome_unknown`). It SHALL get generation + 1, a new worktree and branch from the target branch's
+A new attempt SHALL be created only by an owner command (`task.retry` from `failed`,
+`task.resolveUnknown` with resolution `redispatch` from `outcome_unknown`). It SHALL get generation + 1, a new worktree and branch from the target branch's
 current tip recorded as its base, and a fresh session; the previous attempt's worktree SHALL be kept
 (INV-DISPATCH-004).
 
@@ -458,6 +481,17 @@ journal, and continue each task from its persisted state (references INV-DISPATC
 - **GIVEN** a task in `waiting_approval`
 - **WHEN** the core restarts
 - **THEN** the task is still `waiting_approval` on the same request and no duplicate request or item is created
+
+### Requirement: Unconfirmed lane setup goes to the owner
+While a task is still `queued`, a lane setup step (worktree creation or lane-host start) whose
+outcome cannot be confirmed after a crash SHALL move the task `queued → outcome_unknown` with reason
+`setup_unconfirmed` (G-14). Nothing SHALL be deleted, re-created or re-spawned automatically; the
+owner resolves it with `task.resolveUnknown` (P5, INV-OUTBOX-002).
+
+#### Scenario: Lane host start unconfirmed while queued
+- **GIVEN** the core crashed after the lane-host spawn was marked `in_flight` and before the lane reported ready, so the task is `queued`
+- **WHEN** on restart no lane host answers with the lane id and the spawn has no recorded result
+- **THEN** the task becomes `outcome_unknown(setup_unconfirmed)`, no second lane host is spawned, and the owner decides
 
 ### Requirement: Lost lanes are classified on recovery
 If a lane host does not answer, or reports the agent process exited, the core SHALL classify by the

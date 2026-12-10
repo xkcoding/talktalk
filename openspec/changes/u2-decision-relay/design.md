@@ -27,14 +27,15 @@ See `proposal.md` for motivation. Binding inputs:
 
 ### D3. Effects and fencing
 
-Answers are `once` effects on the attempt's serial key with preconditions `{taskVersion, attemptGeneration, mandateVersion, approvalState: sending, agentRequestKey: open}` (overview §2.2 send gate, INV-OUTBOX-004). A cleared request flips `agentRequestKey` to resolved, so a queued answer is superseded and never written. A cancel supersedes queued answers on the same serial key (INV-DISPATCH-003). When the send gate supersedes an answer **only** because `mandateVersion` moved (for example, an owner grant), the module re-decides the still-open request (D6). This depends on `core-store` reporting which precondition failed.
+Answers are `once` effects on the attempt's serial key with the protocol's send-gate preconditions (C0 design D18) `{controlVersion, attemptGeneration, mandateVersion, approvalState: sending, requestKey}`, where the `requestKey` precondition holds while that agent request is open on its connection epoch; question answers carry `questionState: sending` instead of `approvalState` (overview §2.2 send gate, INV-OUTBOX-004). `controlVersion` (not the task row version) is used so that `running ⇄ waiting_approval` while another approval resolves never supersedes a queued answer. A cleared request closes its `requestKey`, so a queued answer is superseded and never written. A cancel supersedes queued answers on the same serial key (INV-DISPATCH-003). When the send gate supersedes an answer **only** because `mandateVersion` moved (for example, an owner grant), the module re-decides the still-open request (D6). This depends on `core-store` reporting which precondition failed.
 
-### D4. Two status registry changes needed (inputs for `protocol`)
+### D4. Status registry changes this change uses (registered by `protocol`)
 
 | Gap | Proposal | Why |
 |---|---|---|
 | G-10 (already proposed, overview §12.3) | `approval.superseded` reason `cleared` | Codex cleared the request before our answer |
-| **G-13 (new)** | Transition `approval.sending → superseded` with reasons `cleared`, `task_ended` | The owner answered, but the agent cleared the request or the attempt ended before the answer went in flight; the send gate superseded the write. Without it the approval would have to claim `delivery_failed` (wrong: nothing failed, nothing should be resent) or stay `sending` forever |
+| **G-13** (C0, owner confirms at sign-off) | Transition `approval.sending → superseded` with reasons `cleared`, `task_ended` | The owner answered, but the agent cleared the request or the attempt ended before the answer went in flight; the send gate superseded the write. Without it the approval would have to claim `delivery_failed` (wrong: nothing failed, nothing should be resent) or stay `sending` forever |
+| **G-18** (C0, proposed, pending owner approval) | Entity `question`: `pending` → sending, superseded; `sending` → answered, delivery_failed, superseded; `answered` terminal; `superseded` reasons `task_ended`, `cleared`; `delivery_failed` reason `agent_disconnected` → sending; row `question` on topic `questions`; owner command `question.resend` | The question card (D1 `needs-you`) needs the same honest lifecycle as approvals: sending, acknowledged, cleared, failed delivery |
 
 No reason `no_ack` is added: a live connection with our write and no ack stays `sending` (the shell shows "等待对方确认" after 15 s); attempt end or connection loss turns it into `delivery_failed(agent_disconnected)`. These are owner decisions at the `protocol` gate; this change does not apply until `protocol` carries them.
 
@@ -50,11 +51,11 @@ A queued automatic answer recorded against mandate version `v` is superseded whe
 
 ### D7. Deduplication of owner items
 
-Approval items: dedupe key `approval:<attemptId>:<normalizedActionDigest>` while pending; requests with the same key attach to the open item and receive the same decision (covers CX's per-destination network unblocking and identical parallel requests). Requests for the same `itemId` replace the older request (`superseded(newer)`) and re-point the item, so the owner still sees one card and no second notification (dedupe of notification candidates by item id, `attention`). Question items: `question:<attemptId>:<hash(normalized text + options)>` (overview §2.11).
+Approval items: dedupe key `approval:<requestKey>` (protocol C0, overview §2.11, INV-APPROVAL-001): one item per agent request. CX's per-destination network unblocking needs no merging here: requests Codex unblocks itself arrive as `serverRequest/resolved` without our answer and become `superseded(cleared)`. Merging identical parallel requests into one card (`approval:<attemptId>:<normalizedActionDigest>`) was considered and left as an owner question: it would change C0's key format and make one decision fan out to several JSON-RPC answers. Requests for the same `itemId` replace the older request (`superseded(newer)`) and re-point the item, so the owner still sees one card and no second notification (dedupe of notification candidates by item id, `attention`). Question items: `question:<attemptId>:<hash(normalized text + options)>` (overview §2.11).
 
 ### D8. Questions
 
-`tt ask` arrives as `tt.ask` (T7) via `lane-host`; Codex `item/tool/requestUserInput` arrives as a request of kind question (`codex-adapter`). Both become question items; the task goes `blocked(owner_input)` (status.json `task.blocked.owner_input`). Delivery: `tt` answers go to the waiting call through `lane-host` (`delivered` or `no waiter`); with no waiter the answer is stored on the question and returned to the next identical `tt ask` from the same attempt (idempotent pickup, so this delivery is `idempotent` class). Codex answers are `once` effects acknowledged like approvals (D2). No status entity is added for questions (overview G-7: items map to existing entity states).
+`tt ask` arrives as `tt.ask` (T7) via `lane-host`; Codex `item/tool/requestUserInput` arrives as a request of kind question (`codex-adapter`). Both become question items; the task goes `blocked(owner_input)` (status.json `task.blocked.owner_input`). Delivery: `tt` answers go to the waiting call through `lane-host` (`delivered` or `no waiter`); with no waiter the answer is stored on the question and returned to the next identical `tt ask` from the same attempt (idempotent pickup, so this delivery is `idempotent` class). Codex answers are `once` effects acknowledged like approvals (D2). Question states follow C0's G-18 entity: the owner's answer moves `pending → sending`; a `tt` answer delivered to a waiter or stored for pickup, or a Codex answer acknowledged by journal order, moves `sending → answered`; a request cleared before our write, or the attempt ending, moves `pending | sending → superseded` (`cleared` | `task_ended`); a lost lane while a Codex answer is unacknowledged moves `sending → delivery_failed(agent_disconnected)`, and only the owner's `question.resend` moves it back to `sending` (as INV-APPROVAL-003 for approvals). A `tt ask` call that times out does not supersede the question: it stays `pending` and the answer is kept for pickup. Alternative kept by G-7 earlier (no question entity, attention item state only) — rejected: it cannot show "sending" or a failed delivery, and the D1 question card needs both.
 
 ### D9. Secrets in answers
 
@@ -66,29 +67,29 @@ Owner answers pass `credentials` redaction (INV-CRED-003). A hit blocks the send
 |---|---|
 | `codex-adapter` (C8) | Normalized `item.started`, `request.opened{requestKey, itemId?, kind, action, availableDecisions?}`, `request.resolved{requestKey}`, `question.asked`, `item.completed`, `turn.completed`; `respond(requestKey, decision)` encoding; measured approval timeout behaviour (for the TTL default) |
 | `authorization` (C9) | `normalize`, `decide` (outcome, reasons, tier, options, grant preview, decider), `appendGrant` (owner, tier ≤ 2) |
-| `attention` (C10) | Create/attach/re-point/supersede/answer items by dedupe key with origin and options; notification candidates deduped per item |
+| `attention` (C10) | Create/re-point/supersede/answer items by dedupe key with origin and options; notification candidates deduped per item |
 | `dispatch` (C11) | Current attempt lookup and generation fence; transitions `running ⇄ waiting_approval`, `running ⇄ blocked(owner_input)`; attempt-terminal events; serial key per attempt |
 | `core-store` (C1, transitive) | `commit()`, receipts, outbox with send gate and supersede reason, Scheduler timers, `unknown` resolution by probe |
-| `lane-host` (C7, transitive) | Journal order of `out` records versus agent messages; `tt.ask` forwarding and delivered / no-waiter results |
+| `lane-host` (C7, dependency) | Journal order of `out` records versus agent messages; `tt.ask` forwarding and delivered / no-waiter results |
 | `credentials` (C3, transitive) | Redaction of owner answers and notes |
-| `protocol` (C0) | Approval states including G-10 and G-13; invariant ids INV-APPROVAL-001..006 |
+| `protocol` (C0) | Approval states including G-10 and G-13; question entity G-18 (pending owner approval) and command `question.resend`; send-gate preconditions `{controlVersion, attemptGeneration, mandateVersion, approvalState?, questionState?, requestKey?}` (D18); invariant ids INV-APPROVAL-001..006 |
 
 ## Interfaces provided
 
 | To capability | What |
 |---|---|
 | `shell-lanes-approvals` (C14) via `attention` and snapshots | Approval rows `{state, since, reason?, asOf}`, card content (agent, lane, change, action, reasons, tier, options, grant preview) |
-| `slice1-acceptance` (C16) | Commands `attention.answer`, `approval.resend`; the U2 replay fixtures and metric report |
+| `slice1-acceptance` (C16) | Commands `attention.answer`, `approval.resend`, `question.resend`; the U2 replay fixtures and metric report |
 
 ## Risks / Trade-offs
 
 - [Codex drops `serverRequest/resolved` in a future version] → `item.completed` after our write also acks (D2); replay fixtures pin the documented order; the opt-in real-Codex run checks both answered and cleared requests.
-- [Attached requests receive a decision the owner saw only once] → they share the same normalized action digest, so the owner decided on exactly that action; the card shows the attached count.
+- [Identical parallel requests show as separate cards] → rare in S4's runs (8 sequential approvals); an "allow for task" grant answers later matching requests; merging is an owner question.
 - [Decline on expiry ends work the owner might have allowed] → TTL is opt-in per instance; expired is visible with its decider.
 
 ## Migration Plan
 
-New tables (`agent_requests`, approvals, questions) via `core-store` migrations; no existing data.
+New tables (`agent_requests`, approvals, questions with G-18 states) via `core-store` migrations; no existing data.
 
 ## Open Questions
 

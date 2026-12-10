@@ -37,7 +37,7 @@ Full table (normative; the spec lists the same):
 
 | Entity (owner) | State → allowed targets · reasons · notify |
 |---|---|
-| task (core) | `queued` → running, cancelled, failed · — · never |
+| task (core) | `queued` → running, cancelled, failed, outcome_unknown · — · never |
 | | `running` → waiting_approval, blocked, verifying, failed, cancelled, outcome_unknown · — · never |
 | | `waiting_approval` → running, failed, cancelled, outcome_unknown · — · always |
 | | `blocked` → running, failed, cancelled, outcome_unknown · dependency, owner_input, merge_conflict, remote_diverged · onlyReasons [owner_input, merge_conflict, remote_diverged] |
@@ -48,11 +48,15 @@ Full table (normative; the spec lists the same):
 | | `done` → — · — · always |
 | | `failed` → queued · tests, agent_exit, agent_start, pr_closed, timeout · always |
 | | `cancelled` → — · — · never |
-| | `outcome_unknown` → done, failed, queued, awaiting_review · lost_contact, lane_host_lost, verify_unclear, archive_unconfirmed · always |
+| | `outcome_unknown` → done, failed, queued, awaiting_review · lost_contact, lane_host_lost, verify_unclear, archive_unconfirmed, setup_unconfirmed · always |
 | approval (core) | `pending` → sending, expired, superseded · — · always |
 | | `sending` → allowed_once, allowed_for_task, denied, delivery_failed, superseded · — · never |
 | | `allowed_once`, `allowed_for_task`, `denied` → — · — · never |
 | | `expired` → — · timeout · never; `superseded` → — · newer, task_ended, cleared · never |
+| | `delivery_failed` → sending · agent_disconnected · always |
+| question (core, G-18) | `pending` → sending, superseded · — · always |
+| | `sending` → answered, delivery_failed, superseded · — · never |
+| | `answered` → — · — · never; `superseded` → — · task_ended, cleared · never |
 | | `delivery_failed` → sending · agent_disconnected · always |
 | agent (core) | each of `ready`, `not_installed`, `not_logged_in`, `untested` → the other three · — · never |
 | step (core) | `running` → done, failed; `failed` → running, fixed; `done`, `fixed` terminal; all never |
@@ -91,10 +95,16 @@ Labels for G-1 and G-8 are owner-approved (overview §12.1, §12.3). Glyphs, `ag
 | `agent.not_logged_in` | 未登录 | `log-in` | warning | W | false |
 | `agent.untested` | 版本未验证 | `flask-conical` | warning | W | false |
 | risk `trust_config` | 信任配置 | `shield-cog` | tone danger | tier 3 | |
+| entity `question` (label 问题, owner core; G-18) | | | | | |
+| `question.pending` | 待回答 | `message-circle-question-mark` | needs_owner | I W R | true |
+| `question.sending` | (= `approval.sending` label and `after`) | `loader-circle` | active | I | false |
+| `question.answered` | 已回答 | `circle-check` | success | I W | false |
+| `question.superseded` | (= `approval.superseded` label) | `replace` | ended | I W | false |
+| `question.delivery_failed` | (= `approval.delivery_failed` label) | `triangle-exclamation-point` | error | I W | true |
 
-Reason copy (D1 values where D1 proposed one): `task.blocked.merge_conflict` 目标分支已更新，合并有冲突 · `task.failed.agent_start` 编码代理没有启动 · `task.failed.pr_closed` PR 已关闭，没有合并 · `task.failed.timeout` 超过截止时间 · `task.awaiting_merge.ci_failed` PR 上的 CI 没有通过 · `task.outcome_unknown.lane_host_lost` 编码代理进程中断时有一步正在执行 · `task.outcome_unknown.verify_unclear` 外部检查的结果不明确 · `task.outcome_unknown.archive_unconfirmed` 无法确认 OpenSpec 归档是否完整 · `approval.superseded.cleared` 对方已撤回请求 · `job.late.core_down` 计划时间核心未运行 · `task.blocked.remote_diverged` 远端分支已被改动 · `core.disconnected.version_mismatch` 核心版本不匹配，需要更新. Existing `task.outcome_unknown.lost_contact` copy (与编码代理失去联系，无法确认是否已执行) is unchanged and fits its narrowed meaning (D12).
+Reason copy (D1 values where D1 proposed one): `task.blocked.merge_conflict` 目标分支已更新，合并有冲突 · `task.failed.agent_start` 编码代理没有启动 · `task.failed.pr_closed` PR 已关闭，没有合并 · `task.failed.timeout` 超过截止时间 · `task.awaiting_merge.ci_failed` PR 上的 CI 没有通过 · `task.outcome_unknown.lane_host_lost` 编码代理进程中断时有一步正在执行 · `task.outcome_unknown.verify_unclear` 外部检查的结果不明确 · `task.outcome_unknown.archive_unconfirmed` 无法确认 OpenSpec 归档是否完整 · `approval.superseded.cleared` 对方已撤回请求 · `job.late.core_down` 计划时间核心未运行 · `task.blocked.remote_diverged` 远端分支已被改动 · `core.disconnected.version_mismatch` 核心版本不匹配，需要更新 · `task.outcome_unknown.setup_unconfirmed` 无法确认工作区和车道是否已建好 · `question.superseded.task_ended` (= `approval.superseded.task_ended` copy) · `question.superseded.cleared` (= `approval.superseded.cleared` copy) · `question.delivery_failed.agent_disconnected` (= `approval.delivery_failed.agent_disconnected` copy). The `question` labels, glyphs and kinds are D1's (`design/prototypes/heroui/src/status/proposed.ts`); `question.superseded.cleared` and `question.sending → superseded` are added here because Codex clears pending `requestUserInput` requests on turn end or interrupt (overview §2.5.1). A timed-out `tt ask` does not supersede its question: it stays `pending` and the answer is stored for the next identical `tt ask` (capability `decision-relay`). Existing `task.outcome_unknown.lost_contact` copy (与编码代理失去联系，无法确认是否已执行) is unchanged and fits its narrowed meaning (D12).
 
-Gap numbering (lead's numbering, 2026-12-10): G-13 = `approval.sending → superseded` (reasons `cleared`, `task_ended`; capability `decision-relay`); G-14 = the task transitions in proposal.md; G-15 = `task.awaiting_merge` reason `ci_failed` (proposed by the D1 lane as its "G-13" in `proposed.ts`, used by `verification` for Q20 — D1 should renumber); G-16 = `task.blocked` reason `remote_diverged` (`verification`); G-17 = `core.disconnected` reason `version_mismatch` (`shell-foundation`).
+Gap numbering (lead's numbering, 2026-12-10): G-13 = `approval.sending → superseded` (reasons `cleared`, `task_ended`; capability `decision-relay`); G-14 = the task transitions in proposal.md; G-15 = `task.awaiting_merge` reason `ci_failed` (proposed by the D1 lane as its "G-13" in `proposed.ts`, used by `verification` for Q20 — D1 should renumber); G-16 = `task.blocked` reason `remote_diverged` (`verification`); G-17 = `core.disconnected` reason `version_mismatch` (`shell-foundation`); G-18 = entity `question` (proposed by the D1 lane as its "G-14"; renumbered in D1's files; capabilities `decision-relay`, `attention`, `work-surfaces`). `queued → outcome_unknown` with reason `setup_unconfirmed` belongs to G-14 (capability `dispatch`: lane setup crashed and the worktree probe is inconclusive while the task is still `queued`).
 
 After editing, `status:build` regenerates `design/system/status.ts` and `design/system/icons.ts`; `status:check` must pass (labels ≤ 6 characters, no identical states within an entity, glyphs canonical, reason copy present).
 
@@ -123,6 +133,7 @@ Messages:
 | | `unsubscribe` | `subscriptionId` |
 | | `command` | `commandId: cmd_…`, `name`, `args` |
 | | `ping` | `nonce: int` |
+| | `presence` | `focused: boolean`, `visible: [{entity, id}]` (≤ 64); `shell` clients in `full` mode only; no `result`, no audit row |
 | core → client | `welcome` | `coreVersion`, `protocolVersion`, `bootId: boot_…`, `serverTime` |
 | | `snapshot` | `subscriptionId`, `asOf`, `seq`, `chunk: {index, last}`, `rows: Row[]` |
 | | `changed` | `subscriptionId`, `seq`, `entity`, `id`, `row: Row \| null` |
@@ -130,13 +141,13 @@ Messages:
 | | `error` | `error`, `fatal: boolean`, `ref?: {subscriptionId? , commandId?}` |
 | | `pong` | `nonce` |
 
-`mode: notify-only` is for the closed-shell notifier (capability `closed-shell-notifications`): it may subscribe only to `attention`; every command returns `not_permitted`.
+`mode: notify-only` is reserved for the closed-shell fallback path (b) (a hidden shell that posts): it may subscribe only to `attention`; every command returns `not_permitted`. The chosen path (d) notifier helper is exec'd by the core and never connects (spike S5). `presence` carries the shell's window focus and the visible subjects; capability `attention` keeps the latest per connection and applies the states.md §3 suppression rule in the core (S5 recommendation 2).
 
 Alternatives: the WebView holds the token — any script running in the WebView could read it, and the WebView would need file access to the control directory; the Rust host performs the full handshake and reconnect — moves protocol logic into Rust and duplicates the TypeScript client.
 
 ### D7. Identifiers
 
-`src/ids.ts`: `<prefix>_<ULID>`; prefixes `task attempt lane approval attention cmd effect cred agent mandate grant evidence artifact step repo template call boot sub`. Branded types per prefix (`TaskId`, …); `newId(prefix, idSource)` with an injected `IdSource` (D10) so tests are deterministic. ULID keeps ids time-ordered and short: `lane_` + 26 characters leaves room under macOS's 104-byte `sun_path` for `<laneRuntime>/<laneId>/tt.sock` (overview §2.14).
+`src/ids.ts`: `<prefix>_<ULID>`; prefixes `task attempt lane approval question attention cmd effect cred agent mandate grant evidence artifact step repo template call boot sub`. Branded types per prefix (`TaskId`, …); `newId(prefix, idSource)` with an injected `IdSource` (D10) so tests are deterministic. ULID keeps ids time-ordered and short: `lane_` + 26 characters leaves room under macOS's 104-byte `sun_path` for `<laneRuntime>/<laneId>/tt.sock` (overview §2.14).
 
 `requestKey = <laneId>/<connEpoch>/<rpc>` with `rpc = "n" + decimal` for numeric JSON-RPC ids and `"s" + base64url(UTF-8)` for string ids; `/` never occurs in `rpc`, so the key parses unambiguously. Overview §8.3 defines the tuple; the encoding is new here.
 
@@ -159,7 +170,7 @@ Seed (114 entries): the 19 of overview §10.1 with their owners (C1 `core-store-
 | Owner change | New ids |
 |---|---|
 | `core-store-outbox` | INV-STORE-008…011, INV-OUTBOX-005…007 |
-| `agent-adapter-contract` | INV-CONTRACT-001, -002, INV-FAKEAGENT-001, -002 (its spec writes INV-AGENT-CONTRACT-00n / INV-AGENT-TEST-00n, which fail the id format `INV-<AREA>-NNN`; renamed here, the lane must adopt the new ids) |
+| `agent-adapter-contract` | INV-CONTRACT-001, -002, INV-FAKEAGENT-001, -002 (renamed from INV-AGENT-CONTRACT-00n / INV-AGENT-TEST-00n, which fail the id format `INV-<AREA>-NNN`; adopted by `agent-adapter-contract`) |
 | `credentials-keychain` | INV-CRED-004 |
 | `shell-foundation` | INV-SHELL-001…005 |
 | `core-transport` | INV-TRANSPORT-003 |
@@ -236,8 +247,9 @@ Strings are bounded: `note` and free text ≤ 4 000 characters, `prompt` ≤ 20 
 | `task.openLane` | `taskId` | `{}` | none (opens the owner's terminal at the worktree) | dispatch |
 | `task.openPr` | `taskId` | `{}` | none (the core opens the PR URL in the owner's browser) | verification |
 | `task.refreshMerge` | `taskId` | `{}` | none (queues a PR-state query) | verification |
-| `attention.answer` | `attentionId`, `answer: {decision, note?} \| {optionId} \| {text}` | `{}` | item `open → answered`; approval `pending → sending` | attention, decision-relay |
+| `attention.answer` | `attentionId`, `answer: {decision, note?} \| {optionId} \| {text}` | `{}` | item `open → answered`; approval or question `pending → sending` | attention, decision-relay |
 | `approval.resend` | `approvalId` | `{}` | `delivery_failed → sending` | decision-relay |
+| `question.resend` | `questionId` | `{}` | question `delivery_failed → sending` (G-18) | decision-relay |
 | `agent.configure` | `instanceId?`, `driver: "codex"`, `binaryPath`, `model?` | `{instanceId}` | instance re-detected | codex-adapter |
 | `agent.recheck` | `instanceId` | `{}` | instance re-detected | codex-adapter |
 | `agent.optIn` | `instanceId`, `cliVersion` | `{}` | `untested → ready` | codex-adapter |
@@ -260,6 +272,7 @@ Every row: `{entity, id, version, asOf}`; state rows add `{state, since, reason?
 | Entity | Topic | Fields |
 |---|---|---|
 | `task` | `tasks` | `kind`, `repoId`, `changeId?`, `title`, `instanceId`, `attemptId`, `generation`, `fixRounds: {used, max}`, `candidate?: {candidateSha, headSha, dirtyDigest, targetSha}`, `branch?`, `worktreePath?`, `pr?: {number, url, state: open \| merged \| closed, ci: none \| pending \| green \| red}`, `evidenceId?`, `coverageGaps: string[]`, `reviewItemsOpen: int` |
+| `question` (G-18) | `questions` | `taskId`, `attemptId`, `generation`, `requestKey?` (present iff `source: agent_request`), `source: agent_request \| tt_ask`, `text` (redacted, ≤ 4 000), `options: [{id, label}]` (≤ 8), `answer?: {optionId} \| {text}`, `answeredBy?: "owner"` |
 | `approval` | `approvals` | `taskId`, `attemptId`, `generation`, `requestKey`, `action: {kind, summary, argv?, cwd?, paths?, host?, port?, protocol?, contentDigest?}`, `risks: RiskId[]`, `tier`, `flags: ("interpreter")[]`, `offers`, `grantPreview?`, `decision?`, `decidedBy?: "owner" \| {ruleId}`, `note?` |
 | `attention` | `attention` | `kind`, `origin: {taskId, attemptId, generation, requestKey?} \| {credentialId}`, `subject: {entity, id}`, `question`, `options: [{id, label}]` (≤ 8, label ≤ 200), `dedupeKey`, `state: open \| answered \| superseded`, `since` |
 | `counter` | `attention` | `id: "needs_you"`, `value: int` |
@@ -267,7 +280,7 @@ Every row: `{entity, id, version, asOf}`; state rows add `{state, since, reason?
 | `credential` | `credentials` | `service`, `account`, `kind`, `usedBy: TemplateId[]` |
 | `step` | `steps:<taskId>` | `taskId`, `attemptId`, `generation`, `ordinal`, `title`, `detail?`, `decider?: "owner" \| "code" \| {ruleId}` |
 | `evidence` | `evidence:<taskId>` | `taskId`, `attemptId`, `generation`, `candidate`, `checks: [{id, source: task \| default \| tamper, taskRef?, argv?, exitCode?, durationMs?, outputDigest?, tail? (≤ 8 KiB, redacted), result: pass \| fail \| infra_error \| not_run}]`, `checklist: [{id, text, kind: manual \| needs_owner_review \| tamper_flag \| external_check}]`, `flags: [{kind: verification_changed \| tests_removed \| checkbox_without_evidence \| outside_worktree \| secret_in_diff, detail}]`, `ignoredFilesReused` |
-| `settings` | `settings` | `id: "settings"`, `path`, `proxy`, `worktreeRoot`, `laneRuntime`, `terminalApp` |
+| `settings` | `settings` | `id: "settings"`, `path`, `proxy`, `worktreeRoot`, `laneRuntime`, `terminalApp`, `notificationPermission: unknown \| authorized \| provisional \| denied \| not_determined` (read-only; set by the core from the notifier helper, capability `closed-shell-notifications`) |
 | `repo` | `repos` | `path`, `label`, `defaultChecks`, `checksConfirmed` |
 | `template` | `templates` | `repoId`, `taskKind`, `scope`, `budget` (`version` doubles as the template version a mandate cites, `<templateId>@<version>`) |
 
@@ -324,7 +337,7 @@ Why in the protocol although both ends are in `apps/core`: capabilities `core-tr
 
 ### D18. Attempt control version and send-gate preconditions
 
-Overview §2.2 lists `taskVersion` among the send-gate preconditions. The task row `version` changes on every row change, including `waiting_approval ↔ running`, so a queued answer to approval B would be superseded merely because approval A resolved. The protocol therefore names `controlVersion` per attempt: it increases exactly on entering `cancelled`, `queued` (retry), `verifying`, `finalizing`, `outcome_unknown`, `done`, `failed` (`src/states.ts` exports `CONTROL_STATES`), and preconditions are `{controlVersion, attemptGeneration, mandateVersion, approvalState?, requestKey?}`. Capabilities `core-store` (stores and compares), `dispatch` (bumps) and `decision-relay` (records on answers) use it. Alternative: per-approval precondition only — misses cancel and verification start, which must stop every queued send.
+Overview §2.2 lists `taskVersion` among the send-gate preconditions. The task row `version` changes on every row change, including `waiting_approval ↔ running`, so a queued answer to approval B would be superseded merely because approval A resolved. The protocol therefore names `controlVersion` per attempt: it increases exactly on entering `cancelled`, `queued` (retry), `verifying`, `finalizing`, `outcome_unknown`, `done`, `failed` (`src/states.ts` exports `CONTROL_STATES`), and preconditions are `{controlVersion, attemptGeneration, mandateVersion, approvalState?, questionState?, requestKey?}` (`questionState` for answers to G-18 questions). Capabilities `core-store` (stores and compares), `dispatch` (bumps) and `decision-relay` (records on answers) use it. Alternative: per-approval precondition only — misses cancel and verification start, which must stop every queued send.
 
 Pull-request observation key (T13) includes `ciState`, so a CI change on an unchanged PR state is a new observation: `pr:<taskId>:<prNumber>:<state>:<ciState>:<mergeSha|->`.
 
@@ -358,12 +371,12 @@ C0 has no dependencies. What each consumer can rely on after C0 merges:
 | lane-host (C7) | lane-host and `tt` schemas, `tt` op allowlist, `TT_*` env names, `stale_epoch` rule |
 | codex-adapter (C8) | `agent` states, `agent.*` commands, approval offers, decision enum |
 | authorization (C9) | risk ids/tiers, `offersFor`, action kinds, template schema |
-| attention (C10) | attention kinds/states/rows, `needs_you` counter, dedupe and notification key formats, notify rules |
-| dispatch (C11) | task table incl. G-14 (`queued → failed`, `verifying → running \| cancelled`, `awaiting_review → cancelled`, `outcome_unknown → awaiting_review`), task commands, gate and transition detail reasons, `tt` fencing fields, reasons |
+| attention (C10) | attention kinds/states/rows, `needs_you` counter, dedupe and notification key formats, notify rules (incl. `question.*`), `presence` frame |
+| dispatch (C11) | task table incl. G-14 (`queued → failed`, `queued → outcome_unknown` with `setup_unconfirmed`, `verifying → running \| cancelled`, `awaiting_review → cancelled`, `outcome_unknown → awaiting_review`), task commands, gate and transition detail reasons, `tt` fencing fields, reasons |
 | verification (C12) | `finalizing`/`awaiting_merge` transitions incl. `finalizing → awaiting_review`, `awaiting_review → verifying`, `blocked.remote_diverged`, PR observation key with `ciState`, `awaiting_merge.ci_failed` (sets it when PR checks fail; Q20), evidence row, repo commands, `task.accept` candidate binding |
-| decision-relay (C13) | `controlVersion` preconditions (D18); approval table incl. `sending → superseded` (G-13), `attention.answer`, `approval.resend`, `stale_origin` |
-| work-surfaces (C14) | every row schema and topic, every owner command |
-| closed-shell-notifications (C15) | notify rules and predicate ids, notification key format, `hello{kind: notifier, mode: notify-only}` |
+| decision-relay (C13) | `controlVersion` preconditions (D18, incl. `questionState`); approval table incl. `sending → superseded` (G-13); question table (G-18); `attention.answer`, `approval.resend`, `question.resend`, `stale_origin` |
+| work-surfaces (C14) | every row schema and topic (incl. `question` rows, `notificationPermission`), every owner command, the `presence` frame |
+| closed-shell-notifications (C15) | notify rules and predicate ids, notification key format, `settings.notificationPermission`; `hello{kind: notifier, mode: notify-only}` only if the fallback path (b) is used |
 | slice1-acceptance (C16) | strict invariant mode `TT_INVARIANTS_REQUIRE_SLICE=1` |
 
 ## Risks / Trade-offs

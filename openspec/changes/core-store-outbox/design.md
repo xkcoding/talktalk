@@ -86,10 +86,13 @@ expire a lease early, which is safe because `in_flight` requires the current epo
 A precondition is `{ kind, ref, expected }`; modules register `kind -> (tx, ref, expected) => ok |
 mismatch(detail)` (e.g. C11 `attempt.current`, C9 `mandate.version`, C13 `agentRequest.open`).
 The gate runs inside the `in_flight` transaction. Unknown kind → `superseded(precondition_unknown_kind)`.
-- Alternative: fixed fields `{taskVersion, attemptGeneration, mandateVersion, ...}` as written in
-  overview §2.2 — rejected for the store: it would make C1 know domain tables. The same fields are
-  expressed as kinds by their owners (C11 design D2 explains why dispatch uses an attempt control
-  version rather than the raw task row version).
+- The protocol's send-gate shape (C0 design D18, overview §2.2)
+  `{controlVersion, attemptGeneration, mandateVersion, approvalState?, questionState?, requestKey?}`
+  is recorded as kinds registered by their owners: `attempt.current` (C11: `controlVersion` +
+  `attemptGeneration`), `mandate.version` (C9), `agentRequest.open` / approval state (C13, with
+  `requestKey`), `question.state` (C13). The task row `version` is never a precondition.
+- Alternative: hard-coding those fields in the store — rejected: it would make C1 know domain
+  tables; the kinds carry exactly the same fields.
 - Alternative: check only at enqueue — rejected: the gap between decide and send is exactly where
   cancel and supersede races live (RC3).
 

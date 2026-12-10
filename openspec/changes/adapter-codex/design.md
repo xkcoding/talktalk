@@ -2,7 +2,7 @@
 
 ## Context
 
-See `proposal.md` and `specs/codex-adapter/spec.md`. S1 exercised codex-cli 0.173.0 start, streaming, command approval and new-process resume. It did not prove file-change approval, interrupt, OD7 isolation or nested sandboxing. Those remain explicit gates; this document is not a claim that S4 ran.
+See `proposal.md` and `specs/codex-adapter/spec.md`. S1 exercised codex-cli 0.173.0 start, streaming, command approval and new-process resume. Spike S4 (`spikes/s4-sandboxed-codex/REPORT.md`, 2026-12-10, same pin, verdict PASS) then ran Codex under the lane profile and measured the OD7 override recipe, the isolation checks, the sandbox variant, interrupt and approval behaviour; this design adopts those results. Still not exercised: file-change approval, `item/permissions/requestApproval`, `requestUserInput`, approval timeouts, token refresh under the profile.
 
 First-hand inputs, read 2026-12-10:
 
@@ -11,6 +11,7 @@ First-hand inputs, read 2026-12-10:
 - [Official app-server protocol](https://learn.chatgpt.com/docs/app-server): current reference to cross-check lifecycle, not a substitute for the pinned schema.
 - [Official configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference) and [0.173.0 config schema](https://raw.githubusercontent.com/openai/codex/rust-v0.173.0/codex-rs/core/config.schema.json): hook/MCP setting names; presence in a schema does not prove override merge behaviour.
 - [0.173.0 MCP CLI source](https://raw.githubusercontent.com/openai/codex/rust-v0.173.0/codex-rs/cli/src/mcp_cmd.rs): list/get load configuration; their payload is not safe to log as arbitrary metadata.
+- `spikes/s4-sandboxed-codex/REPORT.md` ("Key results", "Sandbox variants", "Findings for C7 / C8 / overview") and its sources `src/isolation.ts`, `src/interrupt-clean.ts`, `src/codex-client.ts`.
 - ADR 0001 §4, ADR 0003 §2.4 and `docs/security.md` S1/S5.
 
 ## Goals / Non-Goals
@@ -35,7 +36,7 @@ Observed differences to preserve in tests:
 | TurnStartParams has `sandboxPolicy` and mutable cwd/policy | Reapply the mandate every new turn; refuse mid-turn send |
 | CommandExecutionRequestApprovalParams lacks availableDecisions | Respect it if present as a validated extension; otherwise use only the pinned supported decision subset |
 | NetworkApprovalContext has host/protocol, no port | Preserve port as unknown unless a validated source supplies it; never infer a wildcard grant |
-| SandboxPolicy has no readableRoots | Do not fabricate the field; S4 must validate a supported configuration path or choose the tested externalSandbox variant |
+| SandboxPolicy has no readableRoots; `workspaceWrite.readOnlyAccess` is rejected (-32600, "no longer supported; use permissionProfile", S4) | Do not fabricate either field; use `externalSandbox` (S4 variant A) |
 | PermissionsRequestApprovalResponse requires scope | Send explicit `turn`, even if newer prose permits omission |
 | ThreadResumeResponse says disabledPluginIds does not yet filter capabilities | Never use that field as proof that MCP/plugins are disabled |
 
@@ -43,28 +44,28 @@ Alternative: handwritten protocol types or current-docs-only implementation. Rej
 
 ### Launch isolation recipe and evidence gate
 
-Produce an argv array, never a shell command string. The concrete recipe to certify in S4 begins with:
+Produce an argv array, never a shell command string. The recipe S4 measured on 0.173.0 (`-c` merges into the effective config; it cannot remove a table):
 
 ```text
 codex app-server
   -c features.hooks=false
-  -c features.plugin_hooks=false
-  -c features.plugins=false
+  -c plugins._default.enabled=false
   -c features.apps=false
+  -c features.memories=false
   -c notify=[]
-  -c approvals_reviewer="user"
-  -c mcp_servers.<validated-server-id>.enabled=false  (one per effective server)
+  -c 'mcp_servers.<n>={enabled=false, command="/usr/bin/false"}'   # each stdio server
+  -c 'mcp_servers.<n>={enabled=false, url="http://127.0.0.1:9/"}'  # each http server
 ```
 
-The strings after `-c` are individual TOML override arguments; quoted `"user"` is literal TOML content in that argument. Server IDs must be encoded as TOML key segments by a tested encoder, never interpolated into shell syntax. If the pin needs the older `features.codex_hooks` alias, S4 records that exact verified spelling in the manifest rather than sending speculative keys silently.
+(The quotes show argument boundaries only; each `-c` value is one argv element.) Server names and transports come from `codex mcp list --json`, run by the lane host under the lane profile with the lane environment just before the app-server launch, captured in memory; only names and transport kinds are kept (never commands, URLs, env or headers, and never journaled). Names are encoded as TOML key segments by a tested encoder. Every server needs its own inline table: a bare `mcp_servers.<n>.enabled=false` broke config loading for 5 of 13 servers in S4 ("invalid transport"). If `codex mcp list --json` fails or returns a transport the encoder does not know, the instance is not ready.
 
-Do not claim `-c mcp_servers={}` clears merged inherited tables: that replacement behaviour is not established by the evidence read here. S4 must certify a complete pre-launch deny recipe across user, project and plugin sources, including newly introduced server names and feature aliases. A CLI-mediated configuration discovery may supply names to the per-server recipe, but only if the pinned source and S4 prove that discovery itself starts no hooks/MCP/helper commands, writes no config and covers all effective layers. Capture it only in memory, extract safe names, never journal full config/env/headers, and never read the owner's config files directly. If safe exhaustive discovery or an equivalent tested whole-map replacement cannot be proven, C8 stays not ready. This is a precise S4 pass condition, not a fallback to inherited configuration.
+Results with this recipe (S4 criteria 2–3): login kept (`account/read` → chatgpt), `hooks/list` 0 entries (17 without the overrides), `mcpServerStatus/list` still lists the 13 configured servers, but after `thread/start` every entry has 0 tools and `serverInfo` null, no codex child processes and no MCP network.
 
-The owner/home context remains the CLI's existing login context; no alternate CODEX_HOME, auth-file copy or config/value/write. The host builds an explicit environment from configured PATH/proxy, required OS variables, TT_* identifiers and C3-authorized secret values. No spreading process.env. Only Codex accesses its own login. `account/read {refreshToken:false}` supplies readiness facts; token refresh/login itself remains CLI-owned and requires its normal owner flow.
+The owner/home context remains the CLI's existing login context; no alternate CODEX_HOME, auth-file copy or config/value/write. talktalk never reads `~/.codex` itself (the lane profile allows `CODEX_HOME` only to the codex binary, `lane-host`). The host builds an explicit environment (lane-host design D5b) plus C3-authorized secret values; no spreading process.env. `account/read {refreshToken:false}` supplies readiness facts; token refresh/login itself remains CLI-owned.
 
-After initialize/initialized and before work: call hooks/list for the worktree; every returned entry must have an empty hooks array and no unresolved errors. An empty top-level data array is not required when empty cwd entries are returned. Exhaust mcpServerStatus/list pagination and require zero server entries. After thread/start or thread/resume, repeat hooks/list with threadId (omit cwds) and MCP status checks before turn/start. Fail if config reload/change makes the guarantee uncertain. Runtime hook/started, MCP tool activity or elicitation raises isolation_broken, blocks further work and requests host stop; an elicitation is answered with the pinned decline shape. Assertions detect drift but are not substitutes for preventing startup hooks.
+Isolation check (replaces "`mcpServerStatus/list` empty", S4 finding 4): after initialize/initialized and before work, `hooks/list` for the worktree returns no hooks and no unresolved errors; after `thread/start` or `thread/resume`, `hooks/list` with threadId is empty again and every entry of every page of `mcpServerStatus/list` has no tools and `serverInfo == null`; only then `turn/start`. Runtime `hook/started`, MCP tool activity or elicitation raises isolation_broken, blocks further work and requests host stop; an elicitation is answered `decline`. `config/read` is never called (its response is the full effective config and would land in any wire log; S4 LESSONS candidate).
 
-Alternative: change CODEX_HOME. Rejected because it loses the owner's login (OD7). Alternative: disable tools only after app-server starts. Rejected because a startup hook/MCP side effect may already have occurred. No network enumeration/startup experiment is run during this authoring task.
+Alternative: change CODEX_HOME. Rejected because it loses the owner's login (OD7). Alternative: disable tools only after app-server starts. Rejected because a startup hook/MCP side effect may already have occurred. Alternative: `-c mcp_servers={}` — `-c` merges, it does not replace, so inherited tables would survive.
 
 ### Session and sandbox lifecycle
 
@@ -72,7 +73,7 @@ The adapter consumes the C2 transport port supplied by the lane host; it does no
 
 thread/start creates a thread for the attempt; turn/start begins only when none is active. Observe thread/started, turn/started, item/started, message deltas, item/completed and turn/completed. A terminal item is not a terminal turn, and a terminal turn with open items is not a quiescent candidate. Text completion reports content, not success. Plan and token usage update their typed projections. Unknown optional usage fields remain absent.
 
-Set approvalsReviewer=user so Codex does not autonomously review requests behind talktalk's authorization path. Use the S4-certified approvalPolicy/sandbox configuration, initially testing the S1 untrusted/read-only path and the intended worktree-write path. `thread/start` and `thread/resume` use sandbox; `turn/start` uses sandboxPolicy. If externalSandbox is selected, only an already verified outer Seatbelt launch may use it. An unsafe or absent outer profile is fatal; dangerFullAccess is not a compatibility fallback. Readable-root limitations and coverage gaps are visible at dispatch. Source: S1 generated types and overview §2.5.1/§11.1.
+Set approvalsReviewer=user so Codex does not autonomously review requests behind talktalk's authorization path (S4 did not exercise this field; the opt-in contract run checks it). Sandbox: `externalSandbox` on every thread start/resume (`sandbox`) and turn (`sandboxPolicy`). S4 compared variants: A, our lane profile + `externalSandbox` — commands run, Codex confined, worktree commit works, writes outside the worktree denied, `tt.sock` and lane proxy usable (chosen); B, nested `workspaceWrite` — every command fails (`sandbox_apply: Operation not permitted`, exit 71); C, Codex permission profile only — writes outside the worktree allowed. externalSandbox is accepted only on a lane-host transport launched under a validated lane profile; an absent outer profile is fatal; dangerFullAccess is not a fallback. Coverage gaps are visible at dispatch. Source: S1 generated types, S4 "Sandbox variants", overview §2.5.1.
 
 ### Durable requests, resolution and effects
 
@@ -89,15 +90,15 @@ Request mapping persisted through injected ports contains `{laneId, connEpoch, r
 
 The host needs a durable nonsecret record of successful write acceptance/order, separate from merely scheduling a write. A crash between writing and recording remains ambiguous. Even positive write evidence plus resolved is the architecture's delivery acknowledgement, not proof of tool execution; clear/answer races and actual item outcomes remain separate. Source: overview §2.5.1, §2.2, §7.2, RC5. Alternative: mark allowed when enqueue succeeds. Rejected because it reports delivery before evidence exists.
 
-Allow for task is implemented only by C9's core-held grant and C13's per-request accept. Do not send acceptForSession, exec-policy or network-policy amendments. Respect availableDecisions when supplied; invalid lists cause refusal. Network context changes the action class to network; absent port stays unknown. Permission grants use approved subset plus scope turn. Questions use `{answers: {questionId: {answers: [...]}}}`; no auto-answer from autoResolutionMs. Every decision requires C9/C13's current scope; incomplete action context goes to the owner.
+Allow for task is implemented only by C9's core-held grant and C13's per-request accept. Do not send acceptForSession, exec-policy or network-policy amendments. Respect availableDecisions for accept when supplied; `decline` is always allowed even when not listed (S4: commands offered `["accept", {acceptWithExecpolicyAmendment}, "cancel"]` and Codex honoured `decline`); invalid lists cause refusal of accept, never of decline. Network context changes the action class to network; absent port stays unknown. Permission grants use approved subset plus scope turn. Questions use `{answers: {questionId: {answers: [...]}}}`; no auto-answer from autoResolutionMs. Every decision requires C9/C13's current scope; incomplete action context goes to the owner.
 
 ### Interrupt, resume and error containment
 
-Interrupt uses turn/interrupt `{threadId, turnId}` as an idempotent effect after queued sends are superseded. Its RPC success is not a completed cancellation. Wait for turn/completed interrupted, process any cleared requests, and preserve unknown state on EOF without terminal evidence. Do not send the approval decision cancel as task cancellation.
+Cancel (S4 finding 1): after queued sends are superseded, register the turn-completion waiter first (S4 LESSONS candidate: register for a notification before triggering it), send turn/interrupt `{threadId, turnId}` as an idempotent effect, then `thread/backgroundTerminals/clean` (an experimental method; the client declares the `experimentalApi` capability at initialize), and if a command process still runs after the clean bound, ask the lane host for a command tree kill. S4: interrupt ended the turn `interrupted` in ~520 ms but a running `sleep 45` survived it; `backgroundTerminals/clean` killed it within 1.5 s. RPC success of either call is not a completed cancellation. Ordering S4 observed with an approval pending: `turn/completed(interrupted)` arrives **before** `serverRequest/resolved`, and the item gets no `item/completed`; the mapping and replay fixtures accept that order, and the request is cleared. Preserve unknown state on EOF without terminal evidence. Do not send the approval decision cancel as task cancellation.
 
 Core restart with a surviving host replays existing journal offsets; it does not start a new app-server, resume or turn. After process loss, an owner-authorized new attempt may initialize a new process and thread/resume by ID only, with a new epoch and rechecked policy/isolation. Compare returned thread ID/cwd/policy with expected values. Hydrated history is historical; it cannot re-open approvals or mark the lost turn successful. A new turn is a separate once effect. No steering, fork or rollback calls exist in the allowlist.
 
-An unknown request gets -32601 on its exact ID within 1000 ms of the injected monotonic scheduler; if transport cannot write within the bound, surface transport failure and stop waiting. Notifications get bounded redacted diagnostics; dangerous isolation events are handled explicitly, not ignored. The outbound allowlist also mechanically rejects config/value/write, config/batchWrite, externalAgentConfig/import and thread/shellCommand. No raw exceptions enter the journal.
+An unknown request gets -32601 on its exact ID within 1000 ms of the injected monotonic scheduler; if transport cannot write within the bound, surface transport failure and stop waiting. Notifications get bounded redacted diagnostics; dangerous isolation events are handled explicitly, not ignored. The outbound allowlist also mechanically rejects config/value/write, config/batchWrite, externalAgentConfig/import, thread/shellCommand and config/read. No raw exceptions enter the journal.
 
 ### Replay and acceptance matrix
 
@@ -107,17 +108,17 @@ Each row is a required fixture family; each named variant contributes a separate
 |---|---|
 | initialize | success, error, pre-init write refusal, simultaneous numeric 0 in both directions, string/number distinction |
 | lifecycle | success, failed, interrupted, open item after turn end, delta chunk splits, duplicate journal offset, mid-turn send refused |
-| command approval | item-before-request accept, decline, two requestIds for one item, missing item, unavailable decision |
+| command approval | item-before-request accept, decline, decline when not in availableDecisions (S4 list), two requestIds for one item, missing item, unavailable accept |
 | file approval | item-before-request accept/decline, grantRoot context, final completed/failed/declined status |
 | resolution | answered ack, cleared before answer, queued answer cleared, write-unknown plus resolved, duplicate resolved |
 | network | known destination, same host/different ports, missing port, multiple released requests |
 | permissions/questions | subset+turn scope, forbidden session scope, question ID routing, autoResolutionMs ignored, late answer |
-| interrupt | pending request cleared, queued-send race, interrupt RPC success before terminal event, EOF before terminal |
+| interrupt | pending request cleared with S4 order (turn/completed interrupted before serverRequest/resolved, no item/completed), running command survives interrupt then backgroundTerminals/clean, clean fails then tree kill, queued-send race, interrupt RPC success before terminal event, EOF before terminal |
 | resume/recovery | new-process same thread/new epoch, identity mismatch, unknown prior turn, live host catch-up without new process |
-| isolation | user/project/plugin sentinels, nonempty hooks, paginated MCP, query error, hook started, MCP elicitation decline, login preserved |
+| isolation | user/project/plugin sentinels, nonempty hooks, paginated MCP entries listed but toolless with null serverInfo (pass), MCP entry with tools or serverInfo (fail), stdio and http inline-table argv, unknown transport, query error, hook started, MCP elicitation decline, login preserved |
 | failure/drift | unknown request bound, unknown notification, malformed/oversized frame, stdout EOF, exit, generated-file add/change/delete, version mismatch, missing fixture |
 
-Real contract evidence must cover answered versus interrupted/cleared resolution, file-change decisions, login-preserving OD7 isolation and S4 sandbox variant. Record observed timings for approval lifetime; the product expiry timer is core-owned. The 15-second UI sending label is not an expiry deadline, and autoResolutionMs is not a command/file approval timeout. No default approval deadline is invented by this adapter; C13 supplies a persisted deadline under accepted Q13. Protocol correctness metrics do not replace step-07 real-task evals.
+Real contract evidence must cover answered versus interrupted/cleared resolution, file-change decisions, login-preserving OD7 isolation and S4 sandbox variant A (S4 already recorded 8 approvals, 7 accepted and `git push` declined, in the documented order). Record observed timings for approval lifetime; the product expiry timer is core-owned. The 15-second UI sending label is not an expiry deadline, and autoResolutionMs is not a command/file approval timeout. No default approval deadline is invented by this adapter; C13 supplies a persisted deadline under accepted Q13. Protocol correctness metrics do not replace step-07 real-task evals.
 
 ### Interface assumptions and path ownership
 
@@ -125,7 +126,7 @@ Real contract evidence must cover answered versus interrupted/cleared resolution
 |---|---|
 | agent-adapters (dependency) | C2 session/origin/event/response shapes, fake/replay runner, injected transport/store/scheduler ports |
 | protocol (through C2) | Typed request identity, errors and state vocabulary; C0 registers INV-ADAPTER-001/002/003/004 and new INV-ADAPTER-005 |
-| lane-host / core-store (injected, no same-batch imports) | Stable epoch/offset journal, redaction before persistence, request-map commit, nonsecret write evidence, current lease/claim fencing |
+| lane-host / core-store (injected, no same-batch imports) | Stable epoch/offset journal, redaction before persistence, request-map commit, nonsecret write evidence, current lease/claim fencing; launch under a validated lane profile with the pinned codex real path; `codex mcp list --json` run under the lane profile; command tree kill (cancel fallback) |
 | authorization / decision-relay | Scope and grants, owner decision, available-decision selection, persisted timeout, current request state and cleared/ack transitions |
 | dispatch | Single active turn/attempt, serial key, unknown-outcome policy and owner-authorized resume |
 | credentials | Pre-spawn exact-value redactor installation and safe explicit env via host; no value in adapter logs/fixtures |
@@ -135,15 +136,16 @@ Everything implemented by C8, including local drift runner, manifest, generated 
 
 ## Risks / Trade-offs
 
-- No proven exhaustive -c recipe yet → S4 blocks apply/readiness until it proves zero startup/runtime inheritance; no inherited-mode fallback.
-- CLI/schema labels can disagree with current docs → generator fingerprint, full-file diff and explicit field-absence tests.
+- `mcpServerStatus/list` cannot be emptied by `-c` (S4 PARTIAL) → the check is "no tools and null serverInfo for every entry", plus no MCP child processes; a future pin that starts servers anyway fails the check.
+- `thread/backgroundTerminals/clean` is experimental → drift CI and the contract run cover it; the lane-host tree kill is the fallback.
+- CLI/schema labels can disagree with current docs (e.g. docs still describe `readableRoots`) → generator fingerprint, full-file diff and explicit field-absence tests.
 - Same-thread resume can hide unknown effects → never re-arm a once effect; historical data is not fresh completion evidence.
-- Login home remains readable by Codex processes → known R-A9; network scope/outer sandbox apply, without claiming the login secret is hidden from Codex itself.
+- The codex process itself can read its credential → residual R-A9 after S4 (lane commands cannot); exfiltration limited to the lane proxy's two model hosts.
 
 ## Migration Plan
 
-After owner acceptance, C2 merge and S4 pass, generate the pinned artifacts and land offline adapter tests before enabling real dispatch. C16 composes it. Upgrade one pin and its fixtures together; rollback selects the last certified version and leaves unresolved attempts unknown rather than replaying them. No live login/config changes or agent launches occur during step 05.
+After owner acceptance and C2 merge (S4 passed 2026-12-10), generate the pinned artifacts and land offline adapter tests before enabling real dispatch. C16 composes it. Upgrade one pin and its fixtures together; rollback selects the last certified version and leaves unresolved attempts unknown rather than replaying them. No live login/config changes or agent launches occur during step 05.
 
 ## Open Questions
 
-No renewed owner choice on OD7 or the first adapter is needed. Remaining evidence gates are S4's complete override recipe, peer/sandbox compatibility, and actual approval lifetime observations for C13. If the pinned version cannot satisfy OD7, the owner must approve a revised pin or scope; this change never silently drops that requirement.
+No renewed owner choice on OD7 or the first adapter is needed. S4 supplied the override recipe and sandbox variant. Remaining evidence for the opt-in contract run: file-change approval, `item/permissions/requestApproval`, `requestUserInput`, approval lifetime observations for C13, approvalsReviewer behaviour, token refresh under the lane profile. If the pinned version cannot satisfy OD7, the owner must approve a revised pin or scope; this change never silently drops that requirement.

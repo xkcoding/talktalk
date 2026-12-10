@@ -18,11 +18,11 @@ The protocol package SHALL be the only place where display entities, their state
 - **THEN** the derived entity, state and reason types change with it and code using a removed name fails `tsc --noEmit`
 
 ### Requirement: Display entity set and owners
-The table SHALL contain exactly these entities with these owners: `bot`, `conversation`, `task`, `step`, `approval`, `job`, `source`, `file`, `credential`, `agent` (owner `core`) and `core` (owner `shell`). Only the shell transport may set `core.*`; only the core may set every other entity.
+The table SHALL contain exactly these entities with these owners: `bot`, `conversation`, `task`, `step`, `approval`, `question`, `job`, `source`, `file`, `credential`, `agent` (owner `core`) and `core` (owner `shell`). Entity `question` is gap G-18, pending the owner's approval at sign-off. Only the shell transport may set `core.*`; only the core may set every other entity.
 
 #### Scenario: Entity list
 - **WHEN** the table's entity ids are listed
-- **THEN** the result is exactly `{bot, conversation, task, step, approval, job, source, file, credential, agent, core}` and `core` is the only entity with owner `shell`
+- **THEN** the result is exactly `{bot, conversation, task, step, approval, question, job, source, file, credential, agent, core}` and `core` is the only entity with owner `shell`
 
 #### Scenario: Core never emits a shell-owned state
 - **WHEN** a row for entity `core` arrives on the owner channel from the core
@@ -34,7 +34,7 @@ Entity `task` SHALL have exactly 12 states and these allowed transitions; every 
 #### Scenario: Allowed task transitions
 - **WHEN** the allowed targets of each task state are listed
 - **THEN** they are exactly:
-  - `queued` → `running`, `cancelled`, `failed`
+  - `queued` → `running`, `cancelled`, `failed`, `outcome_unknown`
   - `running` → `waiting_approval`, `blocked`, `verifying`, `failed`, `cancelled`, `outcome_unknown`
   - `waiting_approval` → `running`, `failed`, `cancelled`, `outcome_unknown`
   - `blocked` → `running`, `failed`, `cancelled`, `outcome_unknown`
@@ -48,14 +48,18 @@ Entity `task` SHALL have exactly 12 states and these allowed transitions; every 
 
 #### Scenario: Gap provenance of the task additions
 - **WHEN** the task transitions are compared with the `status.json` of 2026-12-10
-- **THEN** the additions are exactly `finalizing` with `awaiting_review → finalizing`, `finalizing → awaiting_merge | done | blocked`, `awaiting_merge → finalizing` (G-1); state `awaiting_merge` (G-8); and `queued → failed`, `blocked → outcome_unknown`, `verifying → running | cancelled`, `awaiting_review → cancelled | verifying`, `finalizing → verifying | failed | outcome_unknown | awaiting_review`, `awaiting_merge → failed | running | cancelled`, `outcome_unknown → awaiting_review` (G-14); no existing transition is removed
+- **THEN** the additions are exactly `finalizing` with `awaiting_review → finalizing`, `finalizing → awaiting_merge | done | blocked`, `awaiting_merge → finalizing` (G-1); state `awaiting_merge` (G-8); and `queued → failed`, `queued → outcome_unknown`, `blocked → outcome_unknown`, `verifying → running | cancelled`, `awaiting_review → cancelled | verifying`, `finalizing → verifying | failed | outcome_unknown | awaiting_review`, `awaiting_merge → failed | running | cancelled`, `outcome_unknown → awaiting_review` (G-14); no existing transition is removed
 
 ### Requirement: Task reason codes
-Task reasons SHALL be exactly: `blocked`: `dependency`, `owner_input`, `merge_conflict`, `remote_diverged`; `failed`: `tests`, `agent_exit`, `agent_start`, `pr_closed`, `timeout`; `awaiting_merge`: `ci_failed`; `outcome_unknown`: `lost_contact`, `lane_host_lost`, `verify_unclear`, `archive_unconfirmed`. Every other task state SHALL carry no reason.
+Task reasons SHALL be exactly: `blocked`: `dependency`, `owner_input`, `merge_conflict`, `remote_diverged`; `failed`: `tests`, `agent_exit`, `agent_start`, `pr_closed`, `timeout`; `awaiting_merge`: `ci_failed`; `outcome_unknown`: `lost_contact`, `lane_host_lost`, `verify_unclear`, `archive_unconfirmed`, `setup_unconfirmed`. Every other task state SHALL carry no reason.
 
 #### Scenario: Meaning of each unknown-outcome reason
 - **WHEN** the core moves a task to `outcome_unknown`
-- **THEN** the reason is `lane_host_lost` if the lane host is gone while an agent turn or a send to the agent was in progress, `lost_contact` if only the agent process exited or closed its stdio (lane host alive) while a turn or send was in progress, `verify_unclear` if an owner-approved external check ended unclear, and `archive_unconfirmed` if the archive probe was inconclusive; a lost agent with no turn or send in progress gives `failed(agent_exit)` instead (overview §8.2)
+- **THEN** the reason is `lane_host_lost` if the lane host is gone while an agent turn or a send to the agent was in progress, `lost_contact` if only the agent process exited or closed its stdio (lane host alive) while a turn or send was in progress, `verify_unclear` if an owner-approved external check ended unclear, `archive_unconfirmed` if the archive probe was inconclusive, and `setup_unconfirmed` if lane setup (worktree, lane host) crashed or was interrupted while the task was still `queued` and the probe cannot confirm whether the worktree and lane exist; a lost agent with no turn or send in progress gives `failed(agent_exit)` instead (overview §8.2)
+
+#### Scenario: Setup crash with an inconclusive probe
+- **WHEN** the core restarts while a `queued` task's lane setup was in flight and the worktree probe can neither confirm nor rule out the worktree and lane host
+- **THEN** the task moves `queued → outcome_unknown` with reason `setup_unconfirmed` (G-14); nothing is re-created automatically, and only the owner resolves it with `task.resolveUnknown` (P5, INV-OUTBOX-002)
 
 #### Scenario: Meaning of the start and close reasons
 - **WHEN** the core moves a task to `failed`
@@ -87,6 +91,25 @@ Entity `approval` SHALL have states `pending`, `sending`, `allowed_once`, `allow
 #### Scenario: Superseded while sending
 - **WHEN** the agent clears its request, or the owner cancels the task, after the owner answered but before the answer was marked `in_flight`
 - **THEN** the only allowed move is `sending → superseded` with reason `cleared` or `task_ended` respectively (G-10 reason, G-13 transition)
+
+### Requirement: Question states and transitions
+Entity `question` (G-18, pending owner approval) SHALL carry the display state of an agent's informational question to the owner (a Codex `item/tool/requestUserInput` request or a `tt ask` call). It SHALL have states `pending`, `sending`, `answered`, `superseded`, `delivery_failed`; `answered` and `superseded` are terminal. The attention item of kind `question` remains the needs-you and dedupe carrier; the `question` entity is its display state.
+
+#### Scenario: Allowed question transitions and reasons
+- **WHEN** the question table is listed
+- **THEN** `pending` → `sending`, `superseded`; `sending` → `answered`, `delivery_failed`, `superseded`; `delivery_failed` → `sending`; reasons are `superseded`: `task_ended`, `cleared`, `delivery_failed`: `agent_disconnected`; notify is `always` for `pending` and `delivery_failed` and `never` otherwise
+
+#### Scenario: Asker withdraws the question
+- **WHEN** Codex clears a pending `requestUserInput` request (turn ended or interrupted) before the owner's answer is marked `in_flight`
+- **THEN** the question moves to `superseded` with reason `cleared` and no answer is sent
+
+#### Scenario: tt ask timeout keeps the question
+- **WHEN** a `tt ask` call reaches its timeout before the owner answers
+- **THEN** the call gets error `timeout`, the question stays `pending`, and a later answer is stored for the next identical `tt ask` of the same attempt (capability `decision-relay`)
+
+#### Scenario: Question resend
+- **WHEN** the owner sends `question.resend` for a question in `delivery_failed`
+- **THEN** the allowed move is `delivery_failed → sending`; for a question in any other state the result is `invalid_transition`
 
 ### Requirement: Agent instance states
 Entity `agent` (G-5) SHALL have states `ready`, `not_installed`, `not_logged_in`, `untested`, each allowed to move to each of the other three, with no reasons and no notification. `degraded` SHALL NOT exist.
@@ -164,7 +187,7 @@ Each state SHALL declare `notify` as `never`, `always`, or conditional. Conditio
 
 #### Scenario: Notify-always states in Slice 1
 - **WHEN** the notify-always states of `task`, `approval`, `credential` are listed
-- **THEN** they are exactly `task.waiting_approval`, `task.awaiting_review`, `task.done`, `task.failed`, `task.outcome_unknown`, `approval.pending`, `approval.delivery_failed`, `credential.invalid`
+- **THEN** they are exactly `task.waiting_approval`, `task.awaiting_review`, `task.done`, `task.failed`, `task.outcome_unknown`, `approval.pending`, `approval.delivery_failed`, `credential.invalid`; with G-18 approved, also `question.pending` and `question.delivery_failed`
 
 ### Requirement: Registry parity check
 `status:check` and a protocol test SHALL both fail unless `status.json` and the protocol table have equal sets of: entity ids; entity owners; `entity.state` keys; `entity.from->to` transition keys; `entity.state.reason` keys; notify projection (`notify: true` iff protocol notify is not `never`; `notifyWhen` present iff conditional); risk ids with their tiers (INV-PROTOCOL-001). Each difference SHALL be reported as one line naming the key and which side lacks it.
@@ -194,11 +217,15 @@ Each state SHALL declare `notify` as `never`, `always`, or conditional. Conditio
 - **THEN** `bun run check:fast` runs `status:check`, which runs the parity check
 
 ### Requirement: Registry gap additions
-`status.json` SHALL gain exactly the keys needed for parity with the protocol table: task states `finalizing` (收尾中, `active`) and `awaiting_merge` (待合并, `needs_owner`), entity `agent`, risk `trust_config` (tier 3), the G-13 and G-14 transitions, reasons `task.awaiting_merge.ci_failed` (G-15), `task.blocked.remote_diverged` (G-16), `core.disconnected.version_mismatch` (G-17), and copy for every added reason. Nothing SHALL be removed; G-7 and G-12 add nothing.
+`status.json` SHALL gain exactly the keys needed for parity with the protocol table, with copy for every added reason. Nothing SHALL be removed; G-7 and G-12 add nothing.
+
+#### Scenario: Added keys
+- **WHEN** the keys added to `status.json` are listed
+- **THEN** they are task states `finalizing` (收尾中, `active`) and `awaiting_merge` (待合并, `needs_owner`), entity `agent`, risk `trust_config` (tier 3), entity `question` (G-18), the G-13 and G-14 transitions, and reasons `task.outcome_unknown.setup_unconfirmed` (G-14), `task.awaiting_merge.ci_failed` (G-15), `task.blocked.remote_diverged` (G-16), `core.disconnected.version_mismatch` (G-17) plus the G-2, G-4, G-6, G-9, G-10, G-11 and G-18 reasons
 
 #### Scenario: Added reason copy
 - **WHEN** `status:check` validates the registry after the additions
-- **THEN** each of `task.blocked.merge_conflict`, `task.blocked.remote_diverged`, `core.disconnected.version_mismatch`, `task.failed.agent_start`, `task.failed.pr_closed`, `task.failed.timeout`, `task.outcome_unknown.lane_host_lost`, `task.outcome_unknown.verify_unclear`, `task.outcome_unknown.archive_unconfirmed`, `task.awaiting_merge.ci_failed`, `approval.superseded.cleared`, `job.late.core_down` has non-empty copy
+- **THEN** each of `task.blocked.merge_conflict`, `task.blocked.remote_diverged`, `core.disconnected.version_mismatch`, `task.failed.agent_start`, `task.failed.pr_closed`, `task.failed.timeout`, `task.outcome_unknown.lane_host_lost`, `task.outcome_unknown.verify_unclear`, `task.outcome_unknown.archive_unconfirmed`, `task.outcome_unknown.setup_unconfirmed`, `task.awaiting_merge.ci_failed`, `question.superseded.task_ended`, `question.superseded.cleared`, `question.delivery_failed.agent_disconnected`, `approval.superseded.cleared`, `job.late.core_down` has non-empty copy
 
 #### Scenario: Nothing removed
 - **WHEN** the key sets of `status.json` before and after the change are compared
@@ -209,7 +236,7 @@ Each state SHALL declare `notify` as `never`, `always`, or conditional. Conditio
 - **THEN** it has no `attention` entity and no state for "needs owner review" (G-7, G-12)
 
 ### Requirement: Attempt control version
-Each attempt SHALL carry `controlVersion` (integer ≥ 1), distinct from the task row `version`. It SHALL increase exactly when the task enters `cancelled`, `queued` (retry), `verifying`, `finalizing`, `outcome_unknown`, `done` or `failed`. Send-gate preconditions SHALL name `controlVersion`, `attemptGeneration`, `mandateVersion` and, for approval answers, the approval state and `requestKey`.
+Each attempt SHALL carry `controlVersion` (integer ≥ 1), distinct from the task row `version`. It SHALL increase exactly when the task enters `cancelled`, `queued` (retry), `verifying`, `finalizing`, `outcome_unknown`, `done` or `failed`.
 
 #### Scenario: Resolving one approval keeps another answer valid
 - **WHEN** the task moves `waiting_approval → running` after one approval resolves while the owner's answer to a second approval of the same attempt is queued
@@ -219,8 +246,19 @@ Each attempt SHALL carry `controlVersion` (integer ≥ 1), distinct from the tas
 - **WHEN** the owner cancels the task
 - **THEN** `controlVersion` increases and every queued send recorded against the old value fails the send gate
 
+### Requirement: Send-gate precondition shape
+Send-gate preconditions SHALL be `{controlVersion, attemptGeneration, mandateVersion, approvalState?, questionState?, requestKey?}`: `approvalState` and `requestKey` for approval answers, `questionState` (and `requestKey` when the question came from an agent request) for question answers. The task row `version` SHALL NOT be a send-gate precondition.
+
+#### Scenario: Approval answer preconditions
+- **WHEN** capability `decision-relay` records the outbox effect for an owner's answer to approval A
+- **THEN** its preconditions are `{controlVersion, attemptGeneration, mandateVersion, approvalState: "sending", requestKey}` and contain no task row `version`
+
+#### Scenario: Question answer preconditions
+- **WHEN** an owner's answer to a `tt ask` question is recorded
+- **THEN** its preconditions are `{controlVersion, attemptGeneration, mandateVersion, questionState: "sending"}`
+
 ### Requirement: Identifiers
-Entity ids SHALL be `<prefix>_<ULID>` (26 Crockford base32 characters, uppercase) with prefixes `task`, `attempt`, `lane`, `approval`, `attention`, `cmd`, `effect`, `cred`, `agent`, `mandate`, `grant`, `evidence`, `artifact`, `step`, `repo`, `template`, `call`, `boot`, `sub`. Ids are opaque; a decoder SHALL reject a wrong prefix for the field.
+Entity ids SHALL be `<prefix>_<ULID>` (26 Crockford base32 characters, uppercase) with prefixes `task`, `attempt`, `lane`, `approval`, `attention`, `cmd`, `effect`, `cred`, `agent`, `mandate`, `grant`, `evidence`, `artifact`, `step`, `repo`, `template`, `call`, `boot`, `sub`, `question`. Ids are opaque; a decoder SHALL reject a wrong prefix for the field.
 
 #### Scenario: Wrong prefix
 - **WHEN** `task.cancel` arrives with `taskId: "lane_01JF3Q5Z8X9T2W4V6R7S8M0N1P"`
@@ -264,8 +302,12 @@ The first client frame SHALL be `hello{client: {kind, version}, mode, protocolVe
 - **THEN** the core sends a fatal `error` with code `unauthorized`, whose message does not say which check failed, and closes
 
 #### Scenario: Notify-only connection
-- **WHEN** a client connects with `mode: notify-only` (the closed-shell notifier)
+- **WHEN** a client connects with `mode: notify-only` (reserved for the closed-shell fallback path (b); the chosen notifier helper does not connect)
 - **THEN** it may subscribe only to topic `attention` and every `command` it sends returns `not_permitted`
+
+#### Scenario: Presence frame
+- **WHEN** a `shell` client in `full` mode sends `presence{focused, visible: [{entity, id}]}` after `welcome`
+- **THEN** the core records it as that connection's latest presence (used by capability `attention` for notification suppression), sends no `result`, and writes no audit row; a `presence` frame from any other client kind returns non-fatal `not_permitted`
 
 #### Scenario: Bridged hello
 - **WHEN** the WebView library connects through the Rust host
@@ -283,7 +325,7 @@ The first client frame SHALL be `hello{client: {kind, version}, mode, protocolVe
 - **THEN** the row is applied and `foo` is ignored
 
 ### Requirement: Subscriptions and snapshots
-`subscribe{subscriptionId, topics}` SHALL be answered by a snapshot of every row in those topics, then live changes. Slice 1 topics are `tasks`, `approvals`, `attention`, `agents`, `credentials`, `settings`, `repos`, `templates`, `steps:<taskId>`, `evidence:<taskId>`. A snapshot MAY be split into chunks; it carries `asOf` and `seq` (the audit sequence it reflects).
+`subscribe{subscriptionId, topics}` SHALL be answered by a snapshot of every row in those topics, then live changes. Slice 1 topics are `tasks`, `approvals`, `questions`, `attention`, `agents`, `credentials`, `settings`, `repos`, `templates`, `steps:<taskId>`, `evidence:<taskId>`. A snapshot MAY be split into chunks; it carries `asOf` and `seq` (the audit sequence it reflects).
 
 #### Scenario: Chunked snapshot
 - **WHEN** a snapshot is sent in three chunks
@@ -320,11 +362,11 @@ After a snapshot, the core SHALL send `changed{subscriptionId, seq, entity, id, 
 - **THEN** the second result is error `conflict` and nothing is applied
 
 ### Requirement: Slice 1 owner command catalogue
-The owner channel SHALL accept exactly the 24 Slice 1 command names listed below, each with the argument schema the protocol defines; every other name is `unknown_command`.
+The owner channel SHALL accept exactly the 25 Slice 1 command names listed below, each with the argument schema the protocol defines; every other name is `unknown_command`.
 
 #### Scenario: Command names
 - **WHEN** the Slice 1 command catalogue is listed
-- **THEN** it is exactly `task.dispatch`, `task.cancel`, `task.retry`, `task.sendBack`, `task.accept`, `task.discard`, `task.resolveUnknown`, `task.openLane`, `task.openPr`, `task.refreshMerge`, `attention.answer`, `approval.resend`, `agent.configure`, `agent.recheck`, `agent.optIn`, `credential.set`, `credential.check`, `credential.remove`, `settings.update`, `repo.add`, `repo.remove`, `repo.confirmChecks`, `template.save`, `template.remove`
+- **THEN** it is exactly `task.dispatch`, `task.cancel`, `task.retry`, `task.sendBack`, `task.accept`, `task.discard`, `task.resolveUnknown`, `task.openLane`, `task.openPr`, `task.refreshMerge`, `attention.answer`, `approval.resend`, `question.resend`, `agent.configure`, `agent.recheck`, `agent.optIn`, `credential.set`, `credential.check`, `credential.remove`, `settings.update`, `repo.add`, `repo.remove`, `repo.confirmChecks`, `template.save`, `template.remove`
 
 #### Scenario: Unknown command
 - **WHEN** a client sends `command` with name `task.merge`
@@ -343,11 +385,15 @@ The owner channel SHALL accept exactly the 24 Slice 1 command names listed below
 - **THEN** `answer` is exactly one of `{decision: allow_once | allow_for_task | deny, note?}`, `{optionId}` or `{text}`; an answer to an item that is no longer `open` or whose origin is no longer current returns `stale_origin` (INV-APPROVAL-002, owned by `decision-relay`)
 
 ### Requirement: Row schemas
-Rows SHALL be discriminated by `entity` and carry `{entity, id, version, asOf}`. Slice 1 row entities are `task`, `approval`, `attention`, `counter`, `agent`, `credential`, `step`, `evidence`, `settings`, `repo`, `template`. Every approval and attention row SHALL carry its origin (`taskId`, `attemptId`, `generation`, and `requestKey` for agent requests).
+Rows SHALL be discriminated by `entity` and carry `{entity, id, version, asOf}`. Slice 1 row entities are `task`, `approval`, `question`, `attention`, `counter`, `agent`, `credential`, `step`, `evidence`, `settings`, `repo`, `template`. Every approval, question and attention row SHALL carry its origin (`taskId`, `attemptId`, `generation`, and `requestKey` for agent requests).
 
 #### Scenario: Origin on every owner-facing item
-- **WHEN** an approval row or an attention row of kind `approval` or `question` is decoded without `attemptId`, `generation` or (for approvals) `requestKey`
+- **WHEN** an approval row, a question row, or an attention row of kind `approval` or `question` is decoded without `attemptId`, `generation` or (for approvals, and for questions with `source: agent_request`) `requestKey`
 - **THEN** decoding fails with `malformed_frame`
+
+#### Scenario: Notification permission in the settings row
+- **WHEN** the `settings` row is decoded
+- **THEN** it carries read-only `notificationPermission` ∈ {`unknown`, `authorized`, `provisional`, `denied`, `not_determined`}, set only by the core from the notifier helper's result (capability `closed-shell-notifications`); `settings.update` carrying `notificationPermission` returns `invalid_args`
 
 #### Scenario: Attention item states
 - **WHEN** an attention row is decoded

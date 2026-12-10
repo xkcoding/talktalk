@@ -4,7 +4,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 
 ## 0. Prerequisites
 
-- [ ] 0.1 manual: the owner has read the S4 report and confirmed the lane profile rules (git common-dir writes, network filter or egress proxy, Codex sandbox variant) before apply starts; the report is expected at `spikes/s4-sandboxed-codex/REPORT.md`; verify with `test -f spikes/s4-sandboxed-codex/REPORT.md`.
+- [ ] 0.1 Confirm the S4 rule set this change implements is the one signed at step 05 (variant A, Codex-home rules, Mach allowlist, git rules, per-lane proxy, lane env); verify with `test -f spikes/s4-sandboxed-codex/REPORT.md && grep -c '^r ' spikes/s4-sandboxed-codex/src/probe.sh` printing 48.
 - [ ] 0.2 Confirm `protocol` exports the lane-host and `tt` schemas and the invariant ids INV-LANE-001..004, INV-DISPATCH-007, INV-DISPATCH-009, INV-SEC-001 are registered; verify with `bun test packages/protocol` and `grep -E 'INV-LANE-00[1-4]|INV-DISPATCH-00[79]|INV-SEC-001' packages/protocol/invariants.json`.
 
 ## 1. Journal and acknowledged offsets
@@ -19,17 +19,20 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 - [ ] 2.2 Implement fenced writes (current lease, `maxEpoch` per outbox row, written/refused/failed results, `out` journal records); verify with `bun test apps/core/src/lanes/host --test-name-pattern "INV-LANE-002"`.
 - [ ] 2.3 Implement liveness probe, process-exited and lane-lost facts, and lane stop; verify with `bun test apps/core/src/lanes/host --test-name-pattern "probe|stop|exit"` using the stdio fake agent from `packages/testkit`.
 - [ ] 2.4 Integration: kill the core-side test harness with SIGKILL while a fake-agent lane runs, restart it, and assert unchanged lane host and agent pids and exactly-once catch-up; verify with `bun test apps/core/src/lanes --test-name-pattern "INV-DISPATCH-007 survives core kill"`.
-- [ ] 2.5 manual: on a macOS machine, run the S4 kickstart scenario against the built binary (`bun --cwd=apps/core run build`, test LaunchAgent with `AbandonProcessGroup=true`, `launchctl kickstart -k`); the human checks that lane host and agent pids are unchanged and attaches the command output to the PR.
+- [ ] 2.5 manual: on a macOS machine, run the S4 kickstart scenario against the built binary (`bun --cwd=apps/core run build`, test LaunchAgent with `AbandonProcessGroup=true`, lane host started with `setsid`, `launchctl kickstart -k`); the human checks that lane host and agent pids are unchanged and a turn on the same thread completes after the restart, and attaches the command output to the PR.
+- [ ] 2.6 Implement `stopAllLaneHosts(controlDir)` (lane records, stop request, kill after the stop bound, works without a serving core) and the command tree kill (descendants only, agent kept); verify with `bun test apps/core/src/lanes/host --test-name-pattern "stopAll|tree kill"` using stdio fake agents that spawn grandchildren in a different process group.
 
 ## 3. Redaction and environment
 
 - [ ] 3.1 Apply `credentials` redaction (patterns + exact injected values) to parsed string values before journaling and forwarding; verify with `bun test apps/core/src/lanes/host --test-name-pattern "INV-LANE-004"` (echoed token redacted; exact-value scan of journal, runtime dir and logs finds 0).
-- [ ] 3.2 Build the agent spawn with exactly the supplied environment; verify with `bun test apps/core/src/lanes/host --test-name-pattern "explicit env"` (a variable present only in the lane host's env is absent in the fake agent's env dump).
+- [ ] 3.2 Build the agent spawn with exactly the S4 lane environment (HOME, USER, PATH with CLT first, TMPDIR, GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM, proxy variables, empty NO_PROXY, TT_*) and argv-only paths; verify with `bun test apps/core/src/lanes/host --test-name-pattern "explicit env"` (the env dump equals the expected key set; a variable present only in the lane host's env is absent; a control dir path containing a space reaches the child intact).
 
 ## 4. Sandbox profile
 
-- [ ] 4.1 Implement the pure profile renderer and validator in `apps/core/src/lanes/profile/` with the S4 rule set; verify with `bun test apps/core/src/lanes/profile` (byte-identical output for identical inputs; control-dir deny emitted last; table-driven rejections for relative, non-canonical and control-dir-covering paths — INV-LANE-003).
+- [ ] 4.1 Implement the pure profile renderer and validator in `apps/core/src/lanes/profile/` with the S4 rule set (design D5); verify with `bun test apps/core/src/lanes/profile` (byte-identical output for identical inputs; explicit denies emitted last; Mach rules only with `global-name` and equal to the S4 allowlist; Codex-home, exec and trust-config rules present for a Codex lane; git write rules limited to objects, admin dir, branch ref/lock/reflog; table-driven rejections for relative, non-real and control-dir-covering paths — INV-LANE-003).
+- [ ] 4.3 Resolve and pin the codex real path at lane start and refuse a non-`externalSandbox` policy; verify with `bun test apps/core/src/lanes/profile --test-name-pattern "real path|nested"` (a symlink swap between two starts yields two profiles with different `CODEX_REALPATH`; nested policy refused before spawn).
 - [ ] 4.2 Launch the agent under `sandbox-exec -f` and fail closed when generation, validation or `sandbox-exec` fails; verify with `bun test apps/core/src/lanes/profile --test-name-pattern "fails closed"` (no agent process exists after each failure; start failure reason reported).
+- [ ] 4.4 Implement the per-lane filtering proxy (loopback port per lane, host allowlist = agent kind's model hosts + mandate hosts, chained upstream proxy, CONNECT only); verify with `bun test apps/core/src/lanes/proxy` using loopback stand-in upstreams (allowlisted host tunnelled, other host refused, upstream credentials never logged).
 
 ## 5. tt socket and client
 
@@ -39,10 +42,11 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 
 ## 6. Escalation probe (INV-SEC-001)
 
-- [ ] 6.1 Implement the probe binary and its harness in `packages/testkit/src/sandbox/` (temp control dir with stand-in owner and lane-host listeners, fake token, DB and journal; second lane's `tt.sock` and worktree); verify with `bun test packages/testkit/src/sandbox` on macOS: all 11 escalation checks denied and both positive checks succeed.
+- [ ] 6.1 Implement the probe binary and its harness in `packages/testkit/src/sandbox/` with the 48 S4 probes (temp control dir with stand-in owner and lane-host listeners, fake token, DB and journal; second lane's `tt.sock` and worktree; stand-in `CODEX_HOME` with a fake credential and config files; loopback stand-in proxy) plus the owner-command-over-`tt` check; verify with `bun test packages/testkit/src/sandbox` on macOS: all 44 denial probes and the `tt` check denied, all 4 allowed probes succeed.
 - [ ] 6.2 Add the critical-error and acceptance-metric report (five counts from the spec's "Acceptance metrics" requirement) to the suite output; verify with `bun test apps/core/src/lanes apps/core/src/tt packages/testkit/src/sandbox` on macOS and check the printed counts meet their targets.
 
 ## 7. Integration checks
 
 - [ ] 7.1 Run the full lane suite with `--rerun-each 10` to prove determinism; verify with `bun test apps/core/src/lanes apps/core/src/tt packages/testkit/src/sandbox --rerun-each 10`.
-- [ ] 7.2 Run the gates: `openspec validate --all --strict` and `bun run check:fast`; both exit 0 and their output is pasted into the PR.
+- [ ] 7.2 manual: S4 "Not covered" items, run once on macOS with the built binary and a real sandboxed Codex lane after explicit owner authorization (`TT_REAL_AGENTS=1`): core restart during a running turn and during a pending approval with journal replay; two concurrent lanes; the repo's package registry hosts through the lane proxy; token refresh under the profile. The human checks each outcome and attaches the output to the PR; a failure becomes a follow-up before C16.
+- [ ] 7.3 Run the gates: `openspec validate --all --strict` and `bun run check:fast`; both exit 0 and their output is pasted into the PR.

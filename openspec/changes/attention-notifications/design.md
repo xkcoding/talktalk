@@ -3,27 +3,33 @@
 Sources: `docs/architecture/overview.md` §2.2 (transaction, outbox, effect classes), §2.11, §5 (DP-07,
 DP-18), §6 (escalation table), §8.3 (idempotency keys), §10.2, §12.1 Q7, §12.3 (G-7, G-8, G-10);
 `design/system/states.md` §3 (feedback channels), §6.1–6.3; `design/system/status.json` (`notify`,
-`notifyWhen`); Tauri documentation (Context7 `/tauri-apps/tauri-docs`, "Notifications" plugin page:
-`isPermissionGranted`, `requestPermission`, `sendNotification`; Actions API "Mobile Only";
-`/tauri-apps/tauri`: `WebviewWindow::set_badge_count`, `is_focused` permission).
+`notifyWhen`); `spikes/s5-closed-shell-notify/REPORT.md` (option (d) notifier helper as the only poster,
+suppression moved to the core, denied state silent in `add()`, first prompt blocks, same identifier
+replaces); Tauri documentation (Context7 `/tauri-apps/tauri`: `WebviewWindow::set_badge_count`,
+`is_focused` permission); protocol (C0): `presence` frame, `settings.notificationPermission`, G-18
+`question` entity.
 Spec: `specs/attention/spec.md`.
 
 ## Context
 
 - The registry already says which states notify (`notify: true`) and, for `task.blocked`, a
   free-text `notifyWhen` ("only the owner can unblock"). Overview §2.11 makes the core emit a
-  `notification.candidate` for each such transition; the shell decides to post.
+  `notification.candidate` for each such transition. S5 moved the posting decision into the core:
+  the notifier helper posts every notification, and the core suppresses using the focus and
+  visibility the shell reports.
 - Needs-you count is "one query feeds rail, dock and notifications" (`states.md` §6.3).
 - Transitions happen inside `commit()` (C1): `decide(state, command) -> changes[], effects[]`, then
   CAS writes, audit rows and outbox rows in one transaction.
 - Nothing exists yet: `apps/core/src/attention/**` and `apps/shell/src/notifications/**` are empty.
+  `apps/core/src/attention/closed-shell/**` belongs to C15 (declared exception).
 
 ## Goals / Non-Goals
 
 **Goals:** a needs-owner state cannot exist without an item; one item per request; answers reach only
 current origins; one count; one notification per event; registry-driven so Slice 2 states notify
 without new code.
-**Non-Goals:** approval decisions (C13, C9), closed-shell posting (C15), card rendering (C14), IM.
+**Non-Goals:** approval decisions (C13, C9), the poster and permission probing (C15), card rendering
+(C14), IM.
 
 ## Decisions
 
@@ -43,6 +49,14 @@ without new code.
   outcome and credential entry carry domain arguments and audit semantics the generic command
   cannot hold.
 
+- Question items carry the display entity `question` (G-18, proposed in protocol, owner approval at
+  step 05 sign-off): `pending → sending → answered | delivery_failed | superseded`, `delivery_failed →
+  sending` (owner `question.resend`), `superseded` reasons `task_ended`, `cleared`. The item opens with
+  `question.pending` and closes with `answered` or `superseded`; `delivery_failed` reopens it with the
+  same id and key, exactly like an approval. Alternative (the earlier reading of G-7): map a question
+  to `task.blocked(owner_input)` with no state of its own. Rejected: the D1 question card needs
+  sending, answered and failed words, and a `tt ask` question can coexist with a running task.
+
 ### D3. Route-back through an `OriginResolver` port per kind
 - C10 owns the check order (item open, option valid, resolver says current) and the transaction;
   the resolver (C13 for approvals, C11 for questions) answers `isCurrent(origin, tx)` and returns the
@@ -51,27 +65,30 @@ without new code.
 - Alternative: C10 builds delivery effects itself. Rejected: it would have to know Codex request
   identity (`requestKey` = lane, connection epoch, request id; overview §2.5.1).
 
-### D4. Notification candidates are a table, not an outbox effect
-- A candidate row `(key, entity, id, state, since, status, claimedBy, lease)` is written in the
-  transition's transaction and published on the change stream. A poster claims it by CAS, posts, and
-  reports `posted`.
-- Alternative: an outbox effect `notification.deliver` run by a core worker. Rejected: only a
-  process attached to the owner's GUI session (the shell, or C15's helper) can post as the app; a
-  core worker would need a second process anyway, and the outbox's `in_flight` semantics (unknown
-  after a crash) are the wrong model for "repeat is harmless if the identifier is the same".
-- The claim protocol is shared with C15, so the open and closed shell cannot both post.
-- Idempotence on the macOS side relies on re-posting with the same identifier; whether the plugin
-  exposes an identifier is verified in task 3.2 (manual); if it does not, the lease keeps duplicates
-  to the crash window only.
+### D4. Notification candidates are a table, claimed by the core's notification worker
+- A candidate row `(key, entity, id, state, since, status, attempts, result?, lease)` is written in the
+  transition's transaction. The core's notification worker claims it by CAS with a lease, decides
+  `suppressed` or post (D8), calls `NotificationPoster.post({identifier: key, title, body})`, and
+  records the result: `posted`, or a reason (`permission_denied`, `permission_not_determined`,
+  `poster_unavailable`, `poster_timeout`, `failed`).
+- One poster: S5 makes the notifier helper the only poster, also while the shell is open, so there is
+  no shell-side claimant and no claim command on the wire.
+- Attempts: at most 3 for `failed` / `poster_timeout` / `poster_unavailable`; permission results do not
+  consume attempts, the candidate stays `pending` until `notificationPermission` becomes `authorized`
+  or `provisional`, then it is posted once if still relevant.
+- Alternative: an outbox effect `notification.deliver`. Rejected: the outbox's `in_flight` semantics
+  (unknown after a crash, never resent) are the wrong model when a repeat is harmless; with the
+  identifier equal to the key, macOS replaces a re-posted notification (S5: same identifier replaces).
 
 ### D5. `notifyWhen` becomes named predicates
-- The registry's free-text `notifyWhen` maps to a code table: `owner_only_can_unblock`
-  (`task.blocked` reasons `owner_input`, `merge_conflict`), `ci_green` (`task.awaiting_merge`, G-8).
-  An unknown name notifies and audits a warning: a spare notification is cheaper than silence (P1).
+- The protocol's conditional notify rules are used as is: `task.blocked` only with reasons
+  `owner_input`, `merge_conflict`, `remote_diverged` (G-16); `task.awaiting_merge` with predicate
+  `ci_green` or reason `ci_failed` (G-15). Predicate ids are code-defined in the protocol (Slice 1:
+  `ci_green`); an unknown predicate notifies and audits a warning: a spare notification is cheaper than
+  silence (P1).
 - Alternative: hard-code per state. Rejected: Slice 2 adds `job.*` states; data-driven rules keep
   the completeness test (every `notify: true` state) meaningful.
-- C0 should give `notifyWhen` a predicate id in `status.json` (a follow-up to C0's table); until it
-  does, the table keys on `(entity, state)`.
+- The protocol owns the predicate ids and parity with `status.json` `notifyWhen` (INV-PROTOCOL-001).
 
 ### D6. Bodies carry no agent text
 - Title = entity display name; body = registry label (+ reason copy) from code templates. Agent
@@ -85,38 +102,50 @@ without new code.
   items. `failed`, `done`, `late` produce candidates (they notify per the registry) but no item,
   matching overview §6 (attention kind "—"). Open question 1.
 
-### D8. Shell poster
-- Module `apps/shell/src/notifications/`: `poster` (claim, post, report), `focus` (window focus via
-  the Tauri window API), `visibility` (screens register visible entity ids through a small store;
-  nobody registered means "not visible"), `permission` (state and banner), `badge`
+### D8. Suppression in the core; shell reports presence
+- The shell sends `presence{focused, visible: [{entity, id}]}` (protocol frame, no receipt) whenever
+  window focus or the set of on-screen items changes. Screens register visible items through
+  `registerVisibleItems(ids)`, the visible subjects registry of C4's frame (batch 1.1), which C14's screens call; nobody registered means "not visible".
+- The worker suppresses a candidate iff some connected shell's latest presence is `focused: true` and
+  lists the candidate's entity id (`states.md` §3). No connected shell, or a disconnect, means not
+  focused. The rule errs towards posting.
+- Alternative: keep suppression in the shell. Rejected: the shell no longer posts (S5 recommendation
+  2), and a shell-side decision would need a claim command and a second poster race.
+
+### D9. Shell part: banner, onboarding, badge
+- `apps/shell/src/notifications/`: `presence` (focus via the Tauri window API, visibility store),
+  `permission` (reads `settings.notificationPermission`; `denied` or `not_determined` shows the banner
+  with a button to the System Settings notifications pane), `onboarding` (a step that calls
+  `notifier_request` through an injected `NotifierRequestPort`; fake until C15), `badge`
   (`set_badge_count`, no clearing on disconnect).
-- Uses `@tauri-apps/plugin-notification` for `isPermissionGranted`, `requestPermission` and
-  `sendNotification`. Click handling: desktop Actions are mobile-only, so activation shows the
-  queue with the oldest open item selected.
-- Alternative: native `UNUserNotificationCenter` from Rust for click actions. Not in v1: it widens
-  the Rust surface (P6) for a click path C15's spike S5 may replace anyway.
+- The first prompt blocks until answered (S5 gotcha 3), so only this step waits on it, while the owner
+  is present; nothing in the core waits on a permission answer.
 
 ## Interfaces consumed
 
 | From | Needs |
 |---|---|
-| C0 | Registry data: entities, states, `notify`, `notifyWhen`, reasons; typed errors (`superseded`, `already_resolved`, `unknown_option`) |
+| C0 | Registry data: entities, states, `notify` rules and predicate ids, reasons; `question` entity (G-18) and topic `questions`; `presence` frame; `settings.notificationPermission`; `question.resend`; typed errors (`stale_origin`, `invalid_args`, `conflict`) |
 | C1 | Transition observer in `commit()`; receipts; audit rows; outbox with preconditions; table migrations registered per module; change stream rows for `attention_items` and `notification_candidates` |
 | C3 | `redact(text)` |
-| C4 | `core.*` state; banner component; `StatusIndicator`; owner-channel bridge; stale stamp |
-| C11 / C12 / C13 | `OriginResolver` per kind; delivery effects; item reopen on `delivery_failed` (C13) |
-| C14 | Calls `registerVisibleItems(ids)` from screens that show items |
+| C4 | `core.*` state; banner component; `StatusIndicator`; owner-channel bridge (also carries `presence`); stale stamp |
+| C5 (peer, no dependency) | Delivers `presence` frames and disconnect notices per connection to a presence sink; C16's `modules.ts` wires it to C10's `PresenceSink` port (tests use a fake) |
+| C15 (later batch, implements ports defined here) | Real `NotificationPoster` (notifier helper) and `NotifierRequestPort` (`notifier_request`) |
+| C11 / C12 / C13 (later batches, implement ports defined here) | `OriginResolver` per kind; delivery effects; item reopen on `delivery_failed` (C13, approvals and questions) |
+| C4 | Visible subjects registry (`registerVisibleItems`, focus store) read to build `presence`; banner host |
+| C14 (peer, no dependency) | Registers its on-screen items in C4's registry |
 
-Provided: `raiseItem`, `closeItem`, `attention.answer`, `needsYouCount()` query and topic,
-`notification.claim` / `notification.report` commands, candidate rows and the claim protocol for C15,
-`ClosedShellNotifier` port (implemented by C15).
+Provided: `raiseItem`, `closeItem`, `attention.answer`, `needsYouCount()` query and topic, the
+notification worker, the `NotificationPoster` port (implemented by C15) with its result enum, the
+`NotifierRequestPort` used by the onboarding step (implemented by C15), the `PresenceSink` port (fed by C5 through C16's wiring); it reads (does not provide) C4's `registerVisibleItems` registry.
 
 ## Risks / Trade-offs
 
 - [Do Not Disturb or Focus hides banners] → undetectable; the count and badge are the fallback.
 - [Observer cost inside every commit] → it runs only on transitions into or out of registry states
   with items or `notify: true`; benchmarked in task 2.4.
-- [Plugin cannot carry click actions] → documented limit, queue-on-activate fallback.
+- [Shell presence lags the screen] → suppression errs towards posting; one extra banner, never a
+  missed one.
 - [Dock badge without a window] → badge needs the app running; closed-shell badge is out of scope.
 - [Reopening an answered item on delivery failure bends "one item per request"] → the id and dedupe
   key are unchanged, so the invariant (one owner-facing item per request) holds; the reason is audited.
@@ -125,5 +154,5 @@ Provided: `raiseItem`, `closeItem`, `attention.answer`, `needsYouCount()` query 
 
 1. Should a `failed` task count toward the needs-you badge? Proposed: no (the owner can only retry or
    discard, nothing is waiting for a decision); it still notifies. Owner to confirm.
-2. Ownership of `status.json` `notifyWhen` predicate ids: proposed as a C0 follow-up so the registry,
-   not this change, names them.
+2. G-18 (`question` entity) is a protocol gap pending owner approval; if rejected, question items fall
+   back to `task.blocked(owner_input)` and the card loses its sending/answered/failed words.

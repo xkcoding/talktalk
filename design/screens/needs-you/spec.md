@@ -31,7 +31,7 @@ An agent's **informational** question (`tt ask` or Codex `item/tool/requestUserI
 | Answer | text area, placeholder `回答 Codex` (`，⌘↩ 发送` only on the active card) |
 | Footer | `回答会送回同一任务；这是信息性问题，不是授权。` · **发送回答** (primary only when no approval is pending in view — one accent; otherwise tertiary) |
 
-States (proposed entity `question`, G-14 — needs owner approval; words shared with approvals are read from the registry):
+States (proposed entity `question`, G-18 — needs owner approval; words shared with approvals are read from the registry):
 
 | State | Drawn as |
 |---|---|
@@ -59,8 +59,8 @@ Not applicable: **first-use** (same as empty: the module has no setup; the poem 
 | Element | StatusKeys | Placement | `where` |
 |---|---|---|---|
 | Approval card | `approval.pending/sending/allowed_*/denied/expired/superseded/delivery_failed`, `risks.*` | approval-card spec | I W |
-| Question card | `question.*` (G-14) | `label` (header), `row` (reasons) | I W R |
-| Rows | `task.awaiting_review`, `task.awaiting_merge` (G-8, reason G-13), `task.outcome_unknown` | `row` | W |
+| Question card | `question.*` (G-18) | `label` (header), `row` (reasons) | I W R |
+| Rows | `task.awaiting_review`, `task.awaiting_merge` (G-8, reason G-15), `task.outcome_unknown` | `row` | W |
 | Sidebar badge | needs-you count | `CountBadge` | R |
 | Banner | `core.disconnected` | `row` | B |
 
@@ -145,7 +145,7 @@ Each item is an `li` with `aria-label` (lane, state word, reason) and `aria-curr
 2. Should ↩ send an answer (like a chat composer) instead of ⌘↩?
 3. Should the question card allow "我不知道 / 你来决定" as a built-in option that tells the agent to choose?
 4. Baseline `sending`, `superseded`, `delivery_failed` for the question card too (+6 PNGs)?
-5. Approve G-14 (`question` entity) for C0, with these labels and glyph?
+5. Approve G-18 (`question` entity) for C0, with these labels and glyph?
 
 ## Evidence
 

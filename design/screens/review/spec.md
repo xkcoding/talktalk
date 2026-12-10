@@ -29,7 +29,7 @@ Prototype: `prototypes/heroui/review.html?state=<name>`. Content: `content.json`
 | `discard` | same | alert (below) over the review | — |
 | `finalizing` | `task.finalizing` (G-1) · 1 分 | 收尾 section first (archive done, push running 1 分, PR 未运行); checklist read-only, all confirmed | none |
 | `awaiting-merge` | `task.awaiting_merge` (G-8) | 拉取请求 with CI green; merge note | `在 GitHub 上合并` (primary, external) |
-| `ci-failed` | `task.awaiting_merge` · PR 上的 CI 没有通过 (G-13) | CI `check` 失败 + log tail; note: CI failed after acceptance, send-back hands the log to Codex in the same worktree, outside the 2-round budget, re-verified and re-reviewed; never automatic (Q20) | `在 GitHub 上查看` · `带 CI 日志退回` (primary) |
+| `ci-failed` | `task.awaiting_merge` · PR 上的 CI 没有通过 (G-15) | CI `check` 失败 + log tail; note: CI failed after acceptance, send-back hands the log to Codex in the same worktree, outside the 2-round budget, re-verified and re-reviewed; never automatic (Q20) | `在 GitHub 上查看` · `带 CI 日志退回` (primary) |
 | `failed` | `task.failed` · 测试未通过 | 1.2 失败 with its output open (three rounds); 自动修复 `已用 2/2 轮` | `放弃` · `重试` (primary); left: 「重试会从 7d03b18 新建第 2 次尝试；这次的工作区保留，便于对照。」 |
 | `stale` | `task.awaiting_review` | banner `core.disconnected` · 更新于 14:31; content stays | `放弃` disabled; `退回修改` and `验收` inactive-but-focusable: 「核心未运行，暂时不能验收」 |
 
@@ -39,7 +39,7 @@ Not applicable: **first-use / empty / no-results** (a review always belongs to o
 
 | Element | StatusKeys | Placement | `where` |
 |---|---|---|---|
-| Title state | `task.verifying/awaiting_review/failed`, `task.finalizing` (G-1), `task.awaiting_merge` (G-8, reason G-13) | `label` | H |
+| Title state | `task.verifying/awaiting_review/failed`, `task.finalizing` (G-1), `task.awaiting_merge` (G-8, reason G-15) | `label` | H |
 | Task results, default checks, finalize steps, CI checks, integrity items | `step.running/done/failed/fixed` | `label` / `icon` | W |
 | Banner | `core.disconnected` | `row` | B |
 
@@ -64,7 +64,7 @@ Lifecycle and outcome stay separate: the task state is one derived word in the t
 | Verification failed, no rounds left | inline | yes (`task.failed`) | 测试未通过 |
 | Accepted | inline (收尾 section) | no | — |
 | PR ready, CI green | inline | yes, once (G-8 `notifyWhen`) | 待合并 |
-| CI failed after acceptance | inline | yes (G-13) | PR 上的 CI 没有通过 |
+| CI failed after acceptance | inline | yes (G-15) | PR 上的 CI 没有通过 |
 | Merged, cleaned | inline; task leaves to 今天结束 | yes (`task.done`) | — |
 
 ## Destructive actions

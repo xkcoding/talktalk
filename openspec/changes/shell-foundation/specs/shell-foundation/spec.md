@@ -35,6 +35,21 @@ The shell SHALL render one window frame (title bar, rail, content pane, one bann
 - **WHEN** the window is resized between its minimum size and a large size
 - **THEN** the title bar stays fixed, the transcript-style content never runs under the title bar, and no text truncates a status word or a time
 
+### Requirement: Visible subjects registry
+The frame SHALL keep the set of subjects `{entity, id}` currently on screen and the window focus, SHALL let panes register and unregister the subjects they show through `registerVisibleItems(ids)` (released on unmount), and SHALL expose the combined set and focus as a subscribable read-only store. It sends nothing itself.
+
+#### Scenario: Pane registers and unmounts
+- **WHEN** a pane registers `[{entity: "approval", id: A}]` and is later unmounted
+- **THEN** subscribers see the set gain A and then lose it, and no other pane's subjects change
+
+#### Scenario: Consumers in batch 1.2
+- **WHEN** capability `work-surfaces` registers the items a screen shows and capability `attention` subscribes to the store
+- **THEN** `attention` builds its `presence` frame from the store alone, and neither capability imports the other
+
+#### Scenario: Nothing registered
+- **WHEN** no pane has registered subjects
+- **THEN** the store reports an empty set, meaning "not visible" for every item
+
 ### Requirement: Owner-channel bridge
 The shell SHALL reach the core only through Tauri IPC to its Rust host, and the Rust host SHALL speak the C0 wire protocol over the owner Unix socket in the control directory, authenticated by the owner token read from the control directory.
 

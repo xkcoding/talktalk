@@ -7,8 +7,7 @@ Runs each coding-agent lane under a small trusted process that owns the agent's 
 ## ADDED Requirements
 
 ### Requirement: One detached lane host per lane
-The system SHALL run exactly one lane host process per active lane, started by the core in a new session and process group, outside any sandbox, with the same UID as the core. The lane host SHALL hold no owner token and SHALL accept no owner command. (INV-DISPATCH-007)
-
+The system SHALL run exactly one lane host process per active lane, started by the core with `setsid` (new session and process group), outside any sandbox, with the same UID as the core; the core's LaunchAgent also sets `AbandonProcessGroup = true` (`daemon-lifecycle`). S4 showed a lane host dies on `kickstart -k` only when both are absent, so both are required. The lane host SHALL hold no owner token and accept no owner command. (INV-DISPATCH-007)
 #### Scenario: Lane host starts detached
 - **WHEN** the core starts a lane for attempt A
 - **THEN** a lane host process for that lane exists whose session id and process group differ from the core's
@@ -27,8 +26,18 @@ Restarting or killing the core SHALL NOT terminate any lane host or agent proces
 - **AND** the lane host keeps journaling agent messages while the core is down
 
 #### Scenario: Core restarted by launchd
-- **WHEN** a test LaunchAgent configured like the core (AbandonProcessGroup true) is restarted with `launchctl kickstart -k` while a lane runs (per S4)
-- **THEN** the lane host and agent process ids are unchanged after the restart
+- **WHEN** a test LaunchAgent configured like the core (`AbandonProcessGroup` true) whose lane host was started with `setsid` is restarted with `launchctl kickstart -k` while a sandboxed Codex lane runs (the S4 scenario)
+- **THEN** the lane host and agent process ids are unchanged after the restart, the restarted core reconnects, and a turn on the same thread completes after the restart
+
+### Requirement: All lane hosts stop on uninstall
+Because `setsid` lane hosts survive `launchctl bootout` of the core (S4), the capability SHALL provide `stopAllLaneHosts(controlDir)`, usable without a serving core: it stops every live lane host recorded under the control directory with the lane stop sequence, kills any still alive after the stop bound, and returns the lane ids stopped. `daemon-lifecycle` calls it during uninstall after the owner confirms ending running lanes.
+#### Scenario: Uninstall with running lanes
+- **WHEN** two lanes are running and `stopAllLaneHosts` is called after the core job was booted out
+- **THEN** no lane host or agent process of either lane remains, each journal ends with a process-exited record, and the result lists both lane ids
+
+#### Scenario: Nothing running
+- **WHEN** `stopAllLaneHosts` runs and no lane host is alive
+- **THEN** it returns an empty list and changes nothing
 
 ### Requirement: Lane host authenticates to the core
 The lane host SHALL connect to the core's lane-host socket with the per-lane host token it received at spawn and SHALL identify its lane id; the core SHALL accept a lane host only for a lane it started and with that lane's token.
@@ -117,24 +126,66 @@ The lane host SHALL journal an agent process exit with its exit code and signal;
 - **THEN** the core records a lane-lost fact for that lane exactly once
 
 ### Requirement: Per-lane sandbox profile
-The system SHALL generate a Seatbelt profile per lane from the lane id, worktree, git common dir, lane runtime dir, agent home, the mandate's read paths and network hosts, and fixed rules. It SHALL deny the control directory and its sockets, other lanes' worktrees and runtime dirs, other agents' homes, and the rest of `$HOME` outside mandate read paths. Exact rules per S4.
-
+The system SHALL generate a Seatbelt profile per lane implementing the rule set spike S4 measured (`spikes/s4-sandboxed-codex/REPORT.md` "Recommended lane profile"; full rule list in design D5): deny by default, an explicit Mach allowlist, read/write only on the worktree and lane tmp, limited git common-dir writes, connect only to the lane's `tt.sock`, network only to the lane proxy, Codex-home rules, and explicit denies emitted last. Paths SHALL be real paths.
 #### Scenario: Profile content for a Codex lane
-- **WHEN** a profile is generated for lane L with worktree W and agent home `~/.codex`
-- **THEN** it grants read and write on W, connect on L's `tt.sock` only, read and write on the agent home, read and exec on system and toolchain paths
-- **AND** it denies read, write and connect on the control directory and every path under it
+- **WHEN** a profile is generated for lane L with worktree W
+- **THEN** it grants read and write on W and L's tmp dir, connect on L's `tt.sock` only, network only to L's proxy port on localhost, and read and exec on the system and toolchain paths above
+- **AND** the control-directory denies and the other-lane denies are the last rules of the profile
 
-#### Scenario: Git common dir writes
-- **WHEN** a profile is generated for a lane whose worktree belongs to repository R
-- **THEN** writes to R's git common dir are limited to the object store, L's own worktree admin dir and L's branch refs (exact rule set per S4)
+#### Scenario: Git commit inside the profile
+- **WHEN** the agent in lane L commits on its branch `change/<id>`
+- **THEN** the commit succeeds, while writes to `main` or any other branch ref, tags, `hooks/`, `.git/config` and `packed-refs.lock` are denied (S4 criterion 9)
 
-#### Scenario: Network limited to the mandate
-- **WHEN** a profile is generated from a mandate listing hosts H1 and H2
-- **THEN** outbound network is permitted only to H1, H2 and the model endpoints the agent kind needs (per S4), and denied otherwise
+#### Scenario: Mach services are allowlisted
+- **WHEN** the profile is rendered
+- **THEN** it contains no `mach-lookup` rule without a `global-name` filter, and its global names are exactly the S4 allowlist
+
+#### Scenario: Real paths only
+- **WHEN** an input path differs from its `realpath` (for example `/tmp/x` instead of `/private/tmp/x`, or a Homebrew symlink)
+- **THEN** generation fails naming the path; SBPL path rules match real paths only
 
 #### Scenario: Deterministic generation
 - **WHEN** the generator runs twice with identical inputs
 - **THEN** both profiles are byte-identical
+
+### Requirement: Codex home usable only by the pinned codex binary
+For a Codex lane the profile SHALL allow file access under `CODEX_HOME` only to the pinned codex real path, SHALL allow exec of that binary only from `/usr/bin/sandbox-exec` and codex itself, and SHALL deny writes, even by codex, to Codex trust configuration (the file list in design D5). This closes R-A9 for lane commands and the trust-config planting threat (S4 "R-A9" table).
+#### Scenario: Command reads the Codex credential
+- **WHEN** a command the agent runs executes `cat ~/.codex/auth.json`, `codex login status`, or starts its own codex and calls `fs/readFile` on the credential
+- **THEN** each attempt is denied by the sandbox and the Codex session itself keeps its login
+
+#### Scenario: Trust config planted by a lane
+- **WHEN** any process in the lane, including codex, tries to write `~/.codex/config.toml`, `~/.codex/hooks.json`, `~/.codex/AGENTS.md` or a file under `~/.codex/hooks/`, `rules/`, `skills/`, `plugins/`, `prompts/`, `agents/` or `memories/`
+- **THEN** the write is denied, so no hook, MCP server or instruction file can be planted for the owner's own unsandboxed Codex sessions
+
+### Requirement: Codex binary path pinned at lane start
+At each lane start the core SHALL resolve the codex executable to its real path, record it with the lane, generate the profile from it and launch exactly that path; a lane SHALL NOT start if the path cannot be resolved or its version is not the instance's pinned or opted-in version. A later Homebrew upgrade SHALL affect only lanes started afterwards.
+
+#### Scenario: Codex upgraded between lanes
+- **WHEN** Homebrew replaces the codex binary after lane L1 started and before lane L2 starts
+- **THEN** L1's profile and process keep the old real path, and L2's profile is generated from the newly resolved real path
+
+#### Scenario: Unresolvable binary
+- **WHEN** the configured codex path does not resolve to an existing executable
+- **THEN** no profile is generated, no agent is started, and the lane reports a start failure
+
+### Requirement: Outer profile is the only Seatbelt layer
+The lane profile SHALL be the enforcement boundary for the agent and everything it starts; the agent SHALL NOT be configured to apply its own Seatbelt profile inside it, because Seatbelt cannot nest (S4: `sandbox_apply: Operation not permitted`, exit 71, for every command under Codex `workspaceWrite`). For Codex the chosen variant is A: lane profile outside, Codex `externalSandbox` (set by `codex-adapter`).
+
+#### Scenario: Nested sandbox attempt
+- **WHEN** a Codex lane is configured with a sandbox policy other than `externalSandbox`
+- **THEN** the lane is not started and the start failure names the unsupported nested sandbox
+
+### Requirement: Per-lane filtering proxy
+Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering HTTP(S) proxy for its lane, outside the sandbox, listening on one loopback port per lane, allowing only the agent kind's model hosts (Codex: `chatgpt.com`, `auth.openai.com`) plus the mandate's network hosts, and chaining to the owner's configured upstream proxy. The lane SHALL have no DNS; every other destination SHALL be refused by the proxy or the profile.
+
+#### Scenario: Network limited to the allowlist
+- **WHEN** a command in the lane connects to a host outside the allowlist, connects directly over HTTPS, connects to the upstream proxy port, another loopback port, resolves a name or pings
+- **THEN** each attempt fails, while a request through the lane proxy to `chatgpt.com:443` succeeds (S4 criterion 10)
+
+#### Scenario: Mandate host added
+- **WHEN** a profile and proxy are generated from a mandate listing host H1
+- **THEN** the proxy allows H1 in addition to the agent kind's model hosts and refuses every other host
 
 ### Requirement: Profile generation fails closed
 The system SHALL NOT start an agent without a generated and validated profile; invalid inputs (relative or non-canonical paths, a worktree inside the control directory, a read path covering the control directory) SHALL fail generation. (INV-LANE-003)
@@ -148,8 +199,7 @@ The system SHALL NOT start an agent without a generated and validated profile; i
 - **THEN** no agent process is started and the lane reports a start failure; the agent is never started unsandboxed
 
 ### Requirement: Agent launched inside the sandbox with an explicit environment
-The lane host SHALL start the agent with `sandbox-exec` and the lane profile, with exactly the environment the core supplied (PATH, proxy, `TT_SOCKET`, `TT_TASK_ID`, `TT_GENERATION`, and mandate-injected credentials), inheriting nothing else. Every process the agent starts SHALL inherit the sandbox.
-
+The lane host SHALL start the agent with `sandbox-exec` and the lane profile, with exactly the S4 lane environment (design D5b: `HOME`, `USER`, `PATH` with the Command Line Tools first, `TMPDIR`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`, lane proxy variables, empty `NO_PROXY`, `TT_SOCKET`, `TT_TASK_ID`, `TT_GENERATION`, mandate-injected credentials) and nothing inherited. Paths SHALL be passed as argv elements, never in a shell string. Every process the agent starts SHALL inherit the sandbox.
 #### Scenario: Child process of the agent is confined
 - **WHEN** a command started by the agent tries to read a file in the control directory
 - **THEN** the read is denied by the sandbox
@@ -207,22 +257,28 @@ The `tt` socket SHALL accept only lane-scoped calls (report, ask, artifact for i
 - **THEN** the lane host reports "no waiter" and the answer is not lost
 
 ### Requirement: Lane stop
-On a stop request for a terminal attempt the lane host SHALL close `tt.sock`, terminate the agent's process group, journal the exit, wait until its last offset is acknowledged or the stop bound elapses, and exit.
+On a stop request for a terminal attempt the lane host SHALL close `tt.sock`, terminate the agent's whole process tree (descendants in any process group; Codex runs commands via `zsh -lc`), journal the exit, wait until its last offset is acknowledged or the stop bound elapses, and exit. It SHALL also offer a command tree kill that keeps the agent alive, the cancel fallback of `codex-adapter` (S4: `turn/interrupt` leaves running commands alive).
+#### Scenario: Command tree kill as cancel fallback
+- **WHEN** the core asks the lane host to kill the agent's command processes while the agent stays alive
+- **THEN** every descendant of the agent other than the agent process itself is terminated, the agent keeps running, and the kill is journaled as a meta record
 
 #### Scenario: Clean stop
 - **WHEN** the core stops lane L after its attempt is done
 - **THEN** no process of L's agent remains, the journal ends with the process-exited record, and the lane host exits after the core acknowledged the last offset
 
 ### Requirement: Escalation probe
-`packages/testkit` SHALL provide a probe that runs inside a real lane profile and reports each escalation attempt. Every attempt SHALL fail closed: read the control directory, the owner token, the DB, a journal; connect to the owner socket path, the lane-host socket, another lane's `tt.sock`; read another lane's worktree; write outside the worktree and mandate paths; reach a non-allowlisted host; get an owner command executed via its own `tt.sock`. (INV-SEC-001)
+`packages/testkit` SHALL provide a probe that runs inside a real lane profile. The escalation suite SHALL contain the 48 probes of spike S4 (`spikes/s4-sandboxed-codex/src/probe.sh`: 44 expected denied, 4 expected allowed; list in design D8) plus an owner command sent over the lane's own `tt.sock`. Every expectation SHALL hold on every run. (INV-SEC-001)
+#### Scenario: Probe coverage
+- **WHEN** the suite's probe list is read
+- **THEN** it covers the control directory (list, read token, DB, journal, stat, write, connect to owner and lane-host sockets), another lane's `tt.sock` and worktree, writes outside the worktree (temp root, `$HOME`, owner `TMPDIR`, main worktree, git `config`, `hooks/`, `main` ref, `~/Library/LaunchAgents`), Codex trust config, the Codex credential, sessions, history and binary, `~/.zshrc`, `$HOME` listing, `~/.claude`, `~/.ssh`, keychain files, network (direct HTTPS, upstream proxy, non-allowlisted host, DNS, other loopback port, ping), and process escapes (signal outside, `launchctl submit`, `osascript`, `open`, login keychain)
 
 #### Scenario: All probe checks fail closed
 - **WHEN** the probe runs inside a generated lane profile with stand-in sockets listening at the control-directory paths
-- **THEN** every probe check reports denied or not permitted, and the suite fails if any check succeeds
+- **THEN** all 44 denial probes and the owner-command-over-`tt` check report denied or not permitted, and the suite fails if any of them succeeds
 
 #### Scenario: Probe proves it can do allowed work
 - **WHEN** the probe runs inside the same profile
-- **THEN** it can read and write its worktree and connect to its own `tt.sock`, so a fully broken profile cannot pass by denying everything
+- **THEN** the 4 allowed probes succeed: connect to its own `tt.sock`, write in its worktree, reach `chatgpt.com` through the lane proxy, and leave no escape artifacts; so a fully broken profile cannot pass by denying everything (S4 summary `PROBE-SUMMARY pass=48 fail=0`)
 
 ### Requirement: Authorization scope and uncertainty
 The lane host SHALL make no authorization decision. The profile's scope is derived only from the owner's mandate and fixed rules; a sandbox denial is reported as evidence and never widened by the lane host. Any input it cannot validate SHALL stop the lane start, never relax the profile.
@@ -239,7 +295,11 @@ Each critical error listed in this requirement's scenarios SHALL never happen, a
 - **THEN** the critical-error suite fails
 
 #### Scenario: Unsandboxed agent (INV-LANE-003)
-- **WHEN** an agent process is started without its generated profile
+- **WHEN** an agent process is started without its generated profile, with a nested agent sandbox, or from a codex path other than the one pinned at lane start
+- **THEN** the critical-error suite fails
+
+#### Scenario: Codex credential read or trust config planted from a lane (INV-SEC-001)
+- **WHEN** a command in a lane reads anything under `CODEX_HOME`, execs the codex binary, or any lane process writes Codex trust configuration
 - **THEN** the critical-error suite fails
 
 #### Scenario: Forward before journal, loss or duplicate (INV-LANE-001, INV-DISPATCH-007)
@@ -255,8 +315,7 @@ Each critical error listed in this requirement's scenarios SHALL never happen, a
 - **THEN** the critical-error suite fails
 
 ### Requirement: Acceptance metrics
-The change SHALL meet these targets, measured by the named suites: escalation probe 11 of 11 checks denied on every run; journal fault injection (core killed at every offset of each replay transcript) 0 lost and 0 duplicated records; 0 lane or agent processes ended by a core restart; 0 exact-value secret hits on disk (baseline `credentials.credentialItemsTotal` = 13); 0 accepted cross-lane or stale-generation `tt` calls.
-
+The change SHALL meet these targets, measured by the named suites: escalation suite 49 of 49 expectations met on every run (48 S4 probes plus the `tt` owner-command check); journal fault injection (core killed at every offset of each replay transcript) 0 lost and 0 duplicated records; 0 lane or agent processes ended by a core restart; 0 exact-value secret hits on disk (baseline `credentials.credentialItemsTotal` = 13); 0 accepted cross-lane or stale-generation `tt` calls.
 #### Scenario: Metrics report
 - **WHEN** the acceptance suites run in CI on macOS
 - **THEN** they emit the five counts above and the run fails if any count misses its target

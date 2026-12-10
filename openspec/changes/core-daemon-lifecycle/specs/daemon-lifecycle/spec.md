@@ -86,11 +86,16 @@ Update SHALL replace the core binary atomically, then stop the running core with
 - **THEN** all three lane host processes are still running afterwards (INV-DAEMON-004)
 
 ### Requirement: Uninstall
-Uninstall SHALL `bootout` the job, wait until it is gone, and remove the plist file. It SHALL leave the control directory, logs and settings in place, and SHALL tell the owner that macOS keeps a background-item record.
+Uninstall SHALL list running lanes and, if any, require the owner's confirmation to end them; then `bootout` the job, wait until it is gone, stop every lane host explicitly with `talktalk-core lanes stop-all` (C7's `stopAllLaneHosts`, because `setsid` lane hosts survive `bootout`, S4), and remove the plist file. It SHALL leave the control directory, logs and settings in place, and SHALL tell the owner that macOS keeps a background-item record.
 
 #### Scenario: Uninstall
 - **WHEN** the owner chooses uninstall
 - **THEN** the job is gone from `launchctl print`, the plist file is removed, the control directory is intact, and the result carries a note about the remaining background-item record
+
+#### Scenario: Uninstall with running lanes
+- **WHEN** the owner chooses uninstall while two lanes are running
+- **THEN** the owner is asked to confirm ending both lanes; after confirmation the job is booted out, `lanes stop-all` reports both lane ids stopped, no lane host or agent process remains, and the plist is removed
+- **AND** if the owner declines, nothing is booted out, stopped or removed
 
 #### Scenario: Uninstall when nothing is installed
 - **WHEN** uninstall runs and neither the plist nor the job exists
@@ -138,7 +143,7 @@ A second `serve` for the same control directory SHALL exit with status 0 before 
 - **THEN** the next `serve` takes the lock, removes the stale socket, and serves
 
 ### Requirement: Graceful shutdown
-On SIGTERM or SIGINT the core SHALL reject new commands with typed error `shutting_down`, stop claiming outbox rows, wait for in-flight effects up to the drain bound, close the socket, checkpoint and close the database, and exit with status 0. Effects still in flight at the bound SHALL be left for recovery to resolve by their class (INV-OUTBOX-002).
+On SIGTERM or SIGINT the core SHALL reject new commands with protocol error `unavailable` (retryable; message "shutting down"), stop claiming outbox rows, wait for in-flight effects up to the drain bound, close the socket, checkpoint and close the database, and exit with status 0. Effects still in flight at the bound SHALL be left for recovery to resolve by their class (INV-OUTBOX-002).
 
 #### Scenario: Drain completes
 - **WHEN** SIGTERM arrives with one idempotent effect in flight that finishes within the bound
@@ -150,7 +155,7 @@ On SIGTERM or SIGINT the core SHALL reject new commands with typed error `shutti
 
 #### Scenario: Command during shutdown
 - **WHEN** an owner command arrives after SIGTERM
-- **THEN** it receives `shutting_down` and no state changes
+- **THEN** it receives `unavailable` and no state changes
 
 ### Requirement: Core settings own PATH and proxy
 The core SHALL keep PATH and proxy in a settings file (mode 0600, in the control directory), read at start. The environment the core hands to any child SHALL be built only from validated settings, never inherited from launchd or the shell (INV-DAEMON-003, with INV-ADAPTER-003). Settings changes SHALL apply to children started afterwards, not to running lanes.
@@ -165,7 +170,7 @@ The core SHALL keep PATH and proxy in a settings file (mode 0600, in the control
 
 #### Scenario: Proxy carries credentials
 - **WHEN** a settings update sets a proxy URL with user information such as `http://user:pass@host:8080`
-- **THEN** it is rejected with `proxy_credentials_not_allowed`, the value is not stored or logged, and the message points to the Keychain
+- **THEN** it is rejected with protocol error `invalid_args` naming field `proxy` (proxy URLs without userinfo, C0 D13), the value is not stored or logged, and the message points to the Keychain
 
 #### Scenario: Proxy variables
 - **WHEN** a valid proxy and no-proxy list are set

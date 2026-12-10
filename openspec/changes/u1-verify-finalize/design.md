@@ -2,7 +2,8 @@
 
 Sources: `docs/architecture/overview.md` §2.2 (effect classes, send gate), §2.6.4 (candidate), §2.8
 (verification, acceptance, finalize), §5 (DP-09..DP-12, DP-23, DP-24), §6, §7.1, §8.1–8.3, §10.1,
-§12.1 Q8, Q19, Q20, §12.3 (G-1, G-2, G-8, G-9, G-11, G-12), §13 (RC2, RC4, RC6, RC7, RA5);
+§12.1 Q8, Q19, Q20, §12.3 (G-1, G-2, G-8, G-9, G-11, G-12; C0 adds G-14 transitions, G-15
+`awaiting_merge.ci_failed`, G-16 `blocked.remote_diverged`), §13 (RC2, RC4, RC6, RC7, RA5);
 `scripts/baseline/DEFINITIONS.md` §2–3 (task classes, rework, verification); ADR 0003 §2.7–2.9
 (CI is the gate; PR body fields); `docs/security.md` S1, S3, S5; CLI help read on this machine:
 `openspec archive --help` (2.3.0: `--yes`, `--skip-specs`, "deterministic spec merge is in maintenance
@@ -12,13 +13,15 @@ mode"), `gh pr list --help` (`--head`, JSON fields `headRefOid`, `state`), `gh p
 ## Context
 
 - C11 hands over a quiescent candidate `(candidateSha, headSha, dirtyDigest, targetSha)` and owns the
-  task and attempt machines, fix-turn sending, lane lifecycle and worktree removal. C7 provides
+  task and attempt machines, the fix-round decision and fix-turn sending (C12 only reports results),
+  lane lifecycle and worktree removal. C7 provides
   sandbox profile generation and a runner. C1 provides transactions, leases, the outbox with effect
   classes and the send gate.
 - `apps/core/src/verify/` is empty; AGENTS.md R5 says every task has a command or `manual:`.
 - The registry (`status.json`) has `verifying`, `awaiting_review`, `done`, `failed`, `blocked`,
   `outcome_unknown`; G-1, G-2, G-8, G-9, G-11 add `finalizing`, `merge_conflict`, `awaiting_merge`,
-  the unknown reasons and `pr_closed`.
+  the unknown reasons and `pr_closed`; C0's G-14, G-15 and G-16 add the transitions below,
+  `awaiting_merge.ci_failed` and `blocked.remote_diverged`.
 
 ## Goals / Non-Goals
 
@@ -66,7 +69,8 @@ verification, UI.
 - Each command gets a wall-clock timeout from the injected Scheduler; there is no sleep or polling in tests.
 
 ### D6. Result classes; infrastructure failure never consumes a fix round
-- `code_fail` feeds C11's fix turn (≤ 2). `infra_fail` is retried up to twice on the same candidate,
+- `code_fail` is reported to C11 as `verification.result`; C11 alone decides a fix turn or
+  `failed(tests)` (OD5, INV-DISPATCH-006). C12 keeps no fix-round counter. `infra_fail` is retried up to twice on the same candidate,
   then evidence status is `incomplete` and the task goes to `awaiting_review` with a flag requiring
   acknowledgement.
 - Alternative: fail the task. Rejected: `failed` means the agent's work failed; here our tooling did.
@@ -135,20 +139,21 @@ verification, UI.
 - Remote refs are never deleted by the core (S5, irreversible).
 
 ### D14. CI failure creates an item, not a state
-- `ci_failed` is an item of kind `review` on a task that stays `awaiting_merge`; the owner's
-  send-back needs a transition `awaiting_merge -> running` that the registry does not have yet (open question 1).
+- On CI failure the task stays `awaiting_merge` with reason `ci_failed` (C0 G-15) and an item of kind
+  `review` is raised; the owner's send-back uses `awaiting_merge → running` (C0 G-14) through C11's
+  `task.sendBack`.
 
 ## Interfaces consumed
 
 | From | Needs |
 |---|---|
-| C0 | State and reason registry (`finalizing`, `awaiting_merge`, `merge_conflict`, `archive_unconfirmed`, `verify_unclear`, `pr_closed`), typed errors, `pr.observed` schema |
+| C0 | State and reason registry (`finalizing`, `awaiting_merge`, `merge_conflict`, `archive_unconfirmed`, `verify_unclear`, `pr_closed`, G-15 `ci_failed`, G-16 `remote_diverged`), G-14 transitions (`awaiting_merge → running`, `finalizing → awaiting_review \| failed \| verifying`, `awaiting_review → verifying`), typed errors, PR observation key with `ciState` |
 | C1 | `commit()`, leases, outbox classes and send gate with extensible preconditions (`lockEpoch`), probes, timers, change stream |
 | C3 | `redact()`, exact-value scanner for a task's injected credentials |
 | C7 | `sandboxRun(profileKind: "verify-prepare" \| "verify-check", dir, argv, env, timeoutMs)`; escalation probe binary |
 | C9 | Trust-configuration path matcher |
 | C10 | `raiseItem` kinds `review`, `merge`, `unknown_outcome`, `blocked`; notification predicates `ci_green` |
-| C11 | Candidate and quiescence, base `tasks.md` digest and base commit, fix-turn sender, lane stop, `removeWorktree(taskId, authorization)`, dispatch-time digests of main checkout and siblings, `task.accept` and `task.sendBack` command routing |
+| C11 | Candidate and quiescence, base `tasks.md` digest and base commit, intake of `verification.result` and finalize reports (C11 decides fix rounds and applies task transitions), lane stop, `removeWorktree(taskId, authorization)`, dispatch-time digests of main checkout and siblings, `task.accept` and `task.sendBack` command routing |
 
 Provided: `verify.start(candidate)`, the checklist projection, `task.accept` finalize pipeline,
 `pr.observe`, the default-check detection and confirmation commands, `ci.log(taskId)` (redacted,
@@ -168,13 +173,11 @@ bounded).
 
 ## Open Questions
 
-1. C0 follow-ups the registry needs: `awaiting_merge -> running` (send-back after CI failure),
-   `finalizing -> awaiting_review` (new flag after merge re-verification), `finalizing -> failed`
-   (reason `tests`), `blocked` reason `remote_diverged`, and optionally `awaiting_review -> verifying`
-   for an owner-requested re-verify after an `incomplete` result. Lead to confirm.
-2. C12 should list C3, C9 and C10 as dependencies (their ports are used; today they arrive only
-   through C11).
-3. `pr.observed` idempotency key gains `ciState` (overview §8.3 lists no CI field).
+1. Resolved: C0 registers `awaiting_merge → running`, `finalizing → awaiting_review | failed`,
+   `awaiting_review → verifying` (G-14), `blocked.remote_diverged` (G-16) and
+   `awaiting_merge.ci_failed` (G-15).
+2. Resolved: C3, C9 and C10 are listed as dependencies (proposal, overview §11.2).
+3. Resolved: C0's PR observation key includes `ciState`.
 4. Whether an owner-approved run of an external check (the V §9 Q2 path) is wanted in Slice 1. This
    change defers it; 95 of 134 historical changes name a human step, which the checklist covers today.
 5. Pull request draft or ready: default ready so CI runs; per-repo override in the template (C9/C14).

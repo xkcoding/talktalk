@@ -39,7 +39,7 @@ None.
 
 ## Scope and non-goals
 
-In scope: the items under What Changes, the Rust code under `apps/shell/src-tauri/src/channel/**`, and the TypeScript under `apps/shell/src/{app,status,transport}/**` plus the two directories the lint rules require (`apps/shell/src/icons/**`, `apps/shell/src/theme/**`; see design.md D9 and the open question on path ownership).
+In scope: the items under What Changes, in the owned paths `apps/shell/src/{app,status,transport,icons,theme}/**`, `apps/shell/src-tauri/src/channel/**`, `apps/shell/src-tauri/src/main.rs`, `apps/shell/src-tauri/tauri.conf.json` and `apps/shell/src-tauri/capabilities/**`, and the scan-root line in `design/scripts/lint.ts` (overview §11.2). Declared exceptions inside C4's files (overview §11.2): C6 adds one `daemon::register` line to `main.rs` (and the permission entries for its commands in `capabilities/`); C15 adds one notifier command registration line to `main.rs`, its permission entry, and one `bundle.macOS.files` entry in `tauri.conf.json` for the nested notifier helper. No new rule in `scripts/lint-rules/**` (design.md D9).
 
 Non-goals (owned elsewhere): the owner socket server and snapshot producer (C5); LaunchAgent install, repair and `kickstart` (C6; C4 only defines the shell-side port and the banner that calls it); attention queue, needs-you count and notification posting (C10); any screen that shows lanes, approvals, reviews or settings (C14); conversation and schedules (C19); a TCP or WebSocket listener of any kind (ADR 0001 §4 amendment); i18n (D-016); dock badge.
 
@@ -64,14 +64,14 @@ The owner token and socket live in the control directory that lane sandboxes can
 ## Risks and dependencies
 
 - Depends on C0 (`packages/protocol`: wire messages, state enums, status key equality). C5 serves the socket; until C5 merges, tests use a fake owner socket built from the same C0 schemas (no dependency on C5 code).
-- R1: C0 must register a reason for a protocol major mismatch banner (see design.md D5 and open question Q2). Without it the shell cannot show the typed error without writing a state word outside the registry.
-- R2: `lint` and `status:check` scan roots currently cover `design/` only; extending them to `apps/shell/src` touches files C4 does not own (design.md D9, Q1).
-- R3: Playwright WebKit cannot run the Tauri IPC. Component and screen tests run against a channel fake; the Rust host is tested against a fake socket with shared golden transcripts (design.md D3). The real IPC path is covered by the manual smoke in tasks 7.4 and by C16's journeys through a shim, which is an honest gap.
+- R1: the protocol major mismatch banner uses C0's `core.disconnected` reason `version_mismatch` (G-17, design.md D5); if the owner rejects G-17 the banner shows `core.disconnected` without a reason, never a state word outside the registry.
+- R2: `lint` scan roots currently cover `design/` only; C4 adds `apps/shell/src` with one scan-root line in `design/scripts/lint.ts`, a path recorded for C4 in overview §11.2 (design.md D9).
+- R3: Playwright WebKit cannot run the Tauri IPC. Component and screen tests run against a channel fake; the Rust host is tested against a fake socket with shared golden transcripts (design.md D3). The real IPC path is covered by the manual smoke in task 7.3 and by C16's journeys through a shim, which is an honest gap.
 - R4: HeroUI is pinned at 3.2.8 (3.2.9 depends on an unpublished package). Bumping it re-baselines everything.
 
 ## Open questions for the owner
 
-- Q1: Path ownership. C4 needs `apps/shell/src/{icons,theme}/**`, a lint-scope edit in `design/scripts/lint.ts` and the product-side rule registration in `scripts/lint-rules/**`. Overview §11.2 lists only `{app,status,transport}`. Confirm the additions (recommended), or move icons and theme into `status/`.
-- Q2: Add to C0 a `core.disconnected` reason `version_mismatch` (copy to be proposed with the registry change) for the typed protocol-major error, or accept a generic banner without a reason. Recommended: add the reason.
+- Path ownership (former Q1) is recorded in overview §11.2; nothing to decide here.
+- Former Q2 is taken up by C0: `core.disconnected` reason `version_mismatch` is gap G-17 (the owner confirms G-13…G-18 at sign-off).
 - Q3: Is the conversation prototype's title bar and rail the approved frame design (recommended), or must the frame have its own G1 screen?
 - Q4: Pixel tolerance for product-vs-design baselines (design.md D8 proposes 1% of pixels, a single named constant).

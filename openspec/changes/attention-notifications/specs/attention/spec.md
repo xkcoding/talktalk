@@ -4,11 +4,14 @@
 
 Turns every state that needs the owner into exactly one owner-facing item, one count and at most one
 notification, routes the owner's answer back to its still-current origin, and guarantees a state that
-needs the owner is never silent.
+needs the owner is never silent. Every notification is posted by the notifier helper through the
+`NotificationPoster` port (spike S5, option (d); the real poster is C15); suppression is decided in
+the core from the shell's `presence` reports.
 
 Invariants: INV-ATTN-001, INV-ATTN-002, INV-NOTIFY-001..003 (registered by this change per overview
 §10.2) and new INV-ATTN-003, INV-ATTN-004, INV-NOTIFY-004..006. Referenced: INV-APPROVAL-001/-002
-(C13), INV-CRED-001 (C3), INV-STORE-001 and INV-OUTBOX-004 (C1), INV-PROTOCOL-002 (C0).
+(C13), INV-CRED-001 (C3), INV-STORE-001 and INV-OUTBOX-004 (C1), INV-PROTOCOL-002 (C0),
+INV-CLOSED-001 (C15).
 
 ## ADDED Requirements
 
@@ -23,6 +26,10 @@ An attention item SHALL have an id, a kind (`approval`, `question`, `review`, `m
 - **WHEN** an item of kind `approval` at tier 3 is created
 - **THEN** its options are exactly those code allows for that tier (no "Allow for task") and a free-text option exists only for kinds that declare it
 
+#### Scenario: Question items carry the question entity
+- **WHEN** an agent question (Codex `item/tool/requestUserInput` or `tt ask`) becomes an item
+- **THEN** the item has kind `question`, dedupe key `question:<attemptId>:<sha256 of the normalized text>`, and its display state is the `question` entity (G-18, pending owner approval in protocol) starting at `question.pending`
+
 #### Scenario: Stored text is redacted
 - **WHEN** a question text containing a string matching a secret pattern becomes an item
 - **THEN** the stored question has the secret redacted
@@ -33,6 +40,10 @@ An item SHALL be created in the same transaction as the transition that puts its
 #### Scenario: Needs-owner state creates its item
 - **WHEN** a task moves to `waiting_approval`
 - **THEN** one open item of kind `approval` exists in the same committed transaction, and a fault injected at every statement of that transaction leaves either both or neither
+
+#### Scenario: Question pending creates its item
+- **WHEN** a `question` row enters `pending`
+- **THEN** one open item of kind `question` exists in the same committed transaction, and the item closes in the transaction that moves the question to `answered` or `superseded` (`task_ended` or `cleared`)
 
 #### Scenario: Leaving the state closes the item
 - **WHEN** the agent clears its request and the approval becomes `superseded(cleared)`
@@ -74,7 +85,7 @@ An answer SHALL be applied only if the item is open and its origin is still curr
 
 #### Scenario: Stale generation
 - **WHEN** the owner answers an item whose attempt has moved to a newer generation
-- **THEN** the item becomes `superseded(task_ended)`, no effect is enqueued, and the result is `superseded`
+- **THEN** the item becomes `superseded` (approval or question reason `task_ended`), no effect is enqueued, and the result is error `stale_origin`
 
 #### Scenario: Agent resolved it first
 - **WHEN** the request was cleared by the agent before the answer arrived
@@ -82,7 +93,7 @@ An answer SHALL be applied only if the item is open and its origin is still curr
 
 #### Scenario: Unknown option
 - **WHEN** an answer names an option that is not in the item's enumerated options
-- **THEN** it is rejected with a typed error and the item stays open
+- **THEN** it is rejected with error `invalid_args` and the item stays open
 
 ### Requirement: Answers are idempotent and single-resolution
 `attention.answer` SHALL be processed once per `commandId`. A second answer to an item that is no longer open SHALL return the original outcome and enqueue nothing. Concurrent answers from two surfaces SHALL resolve to exactly one.
@@ -93,7 +104,7 @@ An answer SHALL be applied only if the item is open and its origin is still curr
 
 #### Scenario: Two windows answer
 - **WHEN** two different commands answer one open item at the same time
-- **THEN** one is applied and the other receives `already_resolved` with the applied answer
+- **THEN** one is applied and the other receives error `stale_origin`, and nothing else is enqueued
 
 ### Requirement: The owner resolves; nothing answers for them
 No timer, Bot or model SHALL answer an item. `autoResolutionMs` or similar hints from an agent SHALL be ignored. An item that cannot be delivered after an answer SHALL be reopened only through the origin owner's delivery-failure path and SHALL keep its id and dedupe key.
@@ -103,8 +114,8 @@ No timer, Bot or model SHALL answer an item. `autoResolutionMs` or similar hints
 - **THEN** the item stays open past that time and no answer is generated
 
 #### Scenario: Undeliverable answer
-- **WHEN** an approval answer ends in `delivery_failed(agent_disconnected)`
-- **THEN** the same item returns to `open` with a reason, one notification candidate exists for that event, and nothing is resent until the owner acts
+- **WHEN** an approval or question answer ends in `delivery_failed(agent_disconnected)`
+- **THEN** the same item returns to `open` with a reason, one notification candidate exists for that event, and nothing is resent until the owner acts (`approval.resend` or `question.resend`)
 
 ### Requirement: One needs-you count from one query
 The needs-you count SHALL be the number of open items, computed by one query. Rail, dock badge and notification suppression SHALL read that value and no other source (INV-ATTN-001). The badge SHALL show the number capped at `99+` and SHALL not clear to zero while the core is unreachable.
@@ -129,16 +140,16 @@ The needs-you count SHALL be the number of open items, computed by one query. Ra
 For every committed transition into a state whose registry entry has `notify: true` and whose `notifyWhen` predicate holds, the core SHALL create exactly one notification candidate in the same transaction, keyed `(entity, id, state, since)` (INV-NOTIFY-001). It SHALL create none for a state with `notify: false` (INV-NOTIFY-003). Predicates are code-defined; an unknown predicate SHALL notify and raise an audit warning.
 
 #### Scenario: Registry-driven completeness
-- **WHEN** a synthetic transition is committed into every registry state with `notify: true`, including `job.failed`, `job.late`, `job.needs_owner` and `source.auth_expired`
+- **WHEN** a synthetic transition is committed into every registry state with `notify: true`, including `question.pending` and `question.delivery_failed` (G-18), `job.failed`, `job.late`, `job.needs_owner` and `source.auth_expired`
 - **THEN** each produces exactly one candidate and every state with `notify: false` produces none
 
 #### Scenario: Conditional notification
 - **WHEN** a task becomes `blocked(dependency)`
-- **THEN** no candidate is created; for `blocked(owner_input)` or `blocked(merge_conflict)` one is created
+- **THEN** no candidate is created; for `blocked(owner_input)`, `blocked(merge_conflict)` or `blocked(remote_diverged)` (G-16) one is created
 
-#### Scenario: Merge waiting notifies once when CI is green
-- **WHEN** a task is in `awaiting_merge` and the PR observation first reports checks green
-- **THEN** one candidate is created for that event and no candidate is created on entering `awaiting_merge` or on later green observations
+#### Scenario: Merge waiting notifies once when CI is green or failed
+- **WHEN** a task is in `awaiting_merge` and the PR observation first reports checks green, or the task takes reason `ci_failed` (G-15)
+- **THEN** one candidate is created for that event and no candidate is created on entering `awaiting_merge` with CI pending or on later identical observations
 
 #### Scenario: Replay creates no second candidate
 - **WHEN** the transition's command is delivered twice
@@ -149,22 +160,30 @@ For every committed transition into a state whose registry entry has `notify: tr
 - **THEN** each yields an item or a candidate, so none is silent
 
 ### Requirement: Candidate lifecycle and single poster
-A candidate SHALL be `pending`, then `claimed` by exactly one poster (compare-and-set), then `posted`; or `suppressed` or `expired`. A candidate SHALL expire, and not be posted, once its entity has left the state (INV-NOTIFY-005). At most one poster SHALL claim a candidate (INV-NOTIFY-004), whether it is the open shell or the closed-shell path of C15.
+A candidate SHALL be `pending`, then `claimed` by the core's notification worker (CAS with a lease), then `posted`; or `suppressed` or `expired` once its entity has left the state (INV-NOTIFY-005). At most one claim SHALL be live per candidate (INV-NOTIFY-004). The worker SHALL post only through the `NotificationPoster` port, with the candidate key as identifier, and SHALL record the port's result. No shell-side poster exists.
 
-#### Scenario: Two posters race
-- **WHEN** the shell and a closed-shell poster claim the same candidate
+#### Scenario: Port results recorded
+- **WHEN** the port returns any of `posted`, `permission_denied`, `permission_not_determined`, `poster_unavailable`, `poster_timeout`, `failed`
+- **THEN** the candidate records that result in the worker's transaction and the identifier passed was the candidate key
+
+#### Scenario: Two workers race
+- **WHEN** two worker iterations claim the same candidate concurrently
 - **THEN** one claim succeeds and the other posts nothing
+
+#### Scenario: Posting failures are bounded and recorded
+- **WHEN** the port returns `failed`, `poster_timeout` or `poster_unavailable` three times for one candidate
+- **THEN** no fourth attempt is made automatically, the candidate keeps its last reason, and the item stays in the needs-you count
 
 #### Scenario: Handled before posting
 - **WHEN** the owner accepts a task through another surface before the candidate is claimed
 - **THEN** the candidate becomes `expired` and no notification is posted
 
 #### Scenario: Posted candidate is not re-posted
-- **WHEN** the shell restarts and reconnects after posting
-- **THEN** the snapshot shows the candidate as `posted` and nothing is posted again
+- **WHEN** the core restarts after a candidate was recorded `posted`
+- **THEN** nothing is posted again for that candidate
 
 #### Scenario: Claim lease lost
-- **WHEN** a poster claims a candidate and never reports a result
+- **WHEN** the worker claims a candidate and never records a result (crash)
 - **THEN** the claim lapses after its lease and the candidate returns to `pending`, and a later post reuses the notification identifier so macOS replaces rather than duplicates
 
 ### Requirement: Notification content
@@ -182,28 +201,42 @@ A notification SHALL be composed from code-owned templates, the entity's display
 - **WHEN** the same event is re-delivered
 - **THEN** the identical identifier is used so no second banner appears
 
-### Requirement: Shell posting while the shell is open
-While the shell is running, the poster SHALL claim and post a pending candidate unless the window is focused and the item is visible, in which case the candidate becomes `suppressed`. It SHALL post at most one notification per event, none for progress or informational changes, and never a toast. When the macOS permission is denied or not yet granted it SHALL show the permission-denied banner with a button to the right System Settings pane and SHALL NOT drop the candidate.
+### Requirement: Suppression decided in the core from shell presence
+The worker SHALL suppress a candidate (`suppressed`, nothing posted) if and only if a connected shell's latest `presence` frame reports `focused: true` and lists the candidate's entity id as visible (`design/system/states.md` §3); otherwise it SHALL post. No connected shell means not focused. The shell SHALL send `presence{focused, visible}` on every change of focus or on-screen items, and SHALL post nothing and show no toast.
 
 #### Scenario: Window not focused
-- **WHEN** a candidate arrives and the window is not focused
-- **THEN** one notification is posted and the candidate is `posted`
+- **WHEN** a candidate is claimed and the latest presence is `focused: false`
+- **THEN** one notification is posted through the port and the candidate is `posted`
 
 #### Scenario: Focused and visible
-- **WHEN** the window is focused and the item's card is on screen
+- **WHEN** the latest presence is `focused: true` and lists the item's entity id
 - **THEN** no notification is posted and the candidate is `suppressed`
 
 #### Scenario: Focused but item elsewhere
-- **WHEN** the window is focused but the item is not visible
+- **WHEN** the latest presence is `focused: true` and does not list the item's entity id
 - **THEN** one notification is posted
 
+#### Scenario: Shell closed
+- **WHEN** no shell is connected
+- **THEN** every claimed candidate that has not expired is posted through the port
+
+### Requirement: Notification permission state, banner and onboarding
+The shell SHALL show the permission banner (button to the System Settings notifications pane) while `settings.notificationPermission` is `denied` or `not_determined`, and SHALL ask for permission only from an onboarding step, through the injected `NotifierRequestPort` (C15's `notifier_request`). Meanwhile the worker SHALL keep candidates `pending` without consuming attempts, and post each still-relevant one once when permission becomes `authorized` or `provisional`.
+
 #### Scenario: Permission denied
-- **WHEN** macOS notification permission is denied
-- **THEN** the banner appears, the candidate stays `pending` (no post, no loss), the count and badge still show the item, and granting permission posts the still-relevant candidates once
+- **WHEN** `notificationPermission` is `denied`
+- **THEN** the banner appears, candidates stay `pending` (no post, no loss), the count and badge still show the items, and granting permission posts the still-relevant candidates once
+
+#### Scenario: Onboarding request
+- **WHEN** the owner reaches the notification step of onboarding and presses its action
+- **THEN** the step calls the `NotifierRequestPort` once, waits for the answer, and the core asks nothing from the background
+
+### Requirement: Notification click
+Clicking a notification SHALL bring the app forward (C15: the helper relaunches and opens the app) and SHALL NOT answer or resolve anything; when the shell can tell the activation came from a notification it SHALL show the needs-you queue with the oldest open item selected.
 
 #### Scenario: Click
 - **WHEN** the owner clicks a posted notification
-- **THEN** the app comes forward showing the needs-you queue with the oldest open item selected, because the desktop plugin cannot deliver a per-item click
+- **THEN** the app comes forward and no item changes state
 
 ### Requirement: Critical errors
 The listed failures SHALL never happen and SHALL be caught by tests. Each is a scenario below.
@@ -237,7 +270,7 @@ Acceptance SHALL be measured as counts and rates on the U2 and U5 eval inventori
 
 #### Scenario: Targets
 - **WHEN** the 27 historical answered lane questions are replayed through fake-agent transcripts
-- **THEN** 27 of 27 produce an open item in the same commit as `waiting_approval` or `blocked(owner_input)` (events to notice 0, baseline median 2), 0 produce a second item, 0 answers reach a stale origin, and 27 of 27 items name agent, lane and change (baseline: not logged)
+- **THEN** 27 of 27 produce an open item in the same commit as `waiting_approval`, `question.pending` (G-18) or `blocked(owner_input)` (events to notice 0, baseline median 2), 0 produce a second item, 0 answers reach a stale origin, and 27 of 27 items name agent, lane and change (baseline: not logged)
 
 #### Scenario: Notification completeness and exclusivity
 - **WHEN** every `notify: true` registry state is entered once and every `notify: false` state once
@@ -246,3 +279,7 @@ Acceptance SHALL be measured as counts and rates on the U2 and U5 eval inventori
 #### Scenario: Owner polling replaced
 - **WHEN** the Slice 1 golden journey runs
 - **THEN** the owner learns of every approval, question, review and merge state from an item or notification, and the journey contains 0 owner-initiated progress asks
+
+#### Scenario: Suppression decided in the core
+- **WHEN** 100 randomized sequences of presence frames and candidates run against the worker with a fake poster
+- **THEN** a candidate is posted exactly when no connected shell is focused with its entity visible, 100 of 100, and the fake poster receives 0 calls from any shell path

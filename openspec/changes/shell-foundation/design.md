@@ -18,7 +18,7 @@ Non-goals: any product screen; the socket server (C5); the LaunchAgent (C6); not
 | From | Interface | Used for |
 |---|---|---|
 | C0 `protocol` | Wire schemas (`hello`, `welcome`, `subscribe`, `snapshot`, `changed`, `command`, `result`), error code table, ids, `StatusKey` enum, transport client library | Rust host frames, TS client state, typed errors |
-| C0 | Registry additions (G-1...G-12, plus the `core.disconnected` reason `version_mismatch` if accepted, Q2) | Catalogue coverage, banner reason |
+| C0 | Registry additions (G-1…G-12; G-17 `core.disconnected` reason `version_mismatch`) | Catalogue coverage, banner reason |
 | C5 `core-transport` (later; not a build dependency) | The real owner socket | Conformance only: tests use a fake built from C0 schemas; C16 runs the real pair |
 | C6 `daemon-lifecycle` (later) | A Tauri command `core_kickstart` | The 启动 action; C4 defines the TS port `CoreControl` and the default adapter that invokes it |
 | `design/system/*` | `theme.css`, `tokens.css`, `motion.ts`, `status.json`/`status.ts`, `icons.json`/`icons.ts` | Styling, states, icons |
@@ -51,7 +51,7 @@ One store per topic holding rows, `asOf`, `lastSeq`. Applying `changed` is a pur
 
 ### D5. Banner and typed errors come from the registry
 
-The banner text is the registry label (`core.reconnecting`, `core.disconnected`). A protocol major mismatch needs a reason that the registry does not have; writing it in a screen would break `status-literal`. Proposal: C0 adds `core.disconnected` reason `version_mismatch` (Q2). Until it lands, C4's test for that scenario is written against a stub registry entry in the test fixture and the task is blocked on C0 (no code path writes the sentence).
+The banner text is the registry label (`core.reconnecting`, `core.disconnected`). A protocol major mismatch needs a reason that the registry does not have; writing it in a screen would break `status-literal`. C0 adds `core.disconnected` reason `version_mismatch` (G-17); C4 depends on C0, so the banner reads that reason from the registry and no code path writes the sentence.
 - Source: states.md §6.2 (Core connection), §6.3 (single source), ST §8 `status-literal`.
 
 ### D6. Idempotent resend lives in one place
@@ -78,9 +78,9 @@ The banner text is the registry label (`core.reconnecting`, `core.disconnected`)
 Pixel baselines are pinned to one runner (macOS CI) as for the design gates (`docs/dev/README.md`), so `scripts/check --visual` runs them; `check:fast` does not.
 - Source: ADR 0002 §2.2, `docs/dev/README.md` "The two gate commands".
 
-### D9. Path ownership and lint scope (needs a lead decision)
+### D9. Path ownership and lint scope
 
-The scan roots of `design/scripts/lint.ts` are `screens`, `directions` and the HeroUI prototype; `scripts/lint-rules/` holds the project oxlint rules. Applying G2/G5 to product code needs (a) the same rule set pointed at `apps/shell/src`, (b) `apps/shell/src/icons/**` and `apps/shell/src/theme/**` (the oxlint rule `talktalk/no-js-animation` already confines morphicons to `apps/shell/src/icons/`), (c) the catalogue route. Recommended: C4 owns all three plus a minimal edit to `design/scripts/lint.ts` adding `apps/shell/src` to its scan roots (no rule change) and no new rule in `scripts/lint-rules/`. If the lead prefers, the edit moves to the design lane as a one-line follow-up and task 1.3 becomes `manual:`.
+The scan roots of `design/scripts/lint.ts` are `screens`, `directions` and the HeroUI prototype; `scripts/lint-rules/` holds the project oxlint rules. Applying G2/G5 to product code needs (a) the same rule set pointed at `apps/shell/src`, (b) `apps/shell/src/icons/**` and `apps/shell/src/theme/**` (the oxlint rule `talktalk/no-js-animation` already confines morphicons to `apps/shell/src/icons/`), (c) the catalogue route. Decision (recorded in overview §11.2): C4 owns all three plus one scan-root line in `design/scripts/lint.ts` adding `apps/shell/src` (no rule change) and no new rule in `scripts/lint-rules/`. C4 also owns `apps/shell/src-tauri/src/main.rs`, `tauri.conf.json` and `capabilities/**` (task 2.4 edits the CSP and capabilities); C6 and C15 each add declared one-line exceptions there (command registration, permission entries, and C15's `bundle.macOS.files` entry).
 - Alternative: re-implement the rules as oxlint JS-plugin rules in `scripts/lint-rules/`. More faithful to the repo's lint runner but duplicates 10 rules and doubles maintenance. Rejected for now.
 
 ### D10. Catalogue is a dev and test route, not a release route

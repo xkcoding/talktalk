@@ -44,15 +44,15 @@ Each recorded request SHALL be normalized and decided by `authorization` against
 - **THEN** a `decline` answer is queued, the audit row names the deny rule, and no owner item exists
 
 ### Requirement: Owner decisions open one approval and one owner item
-For an owner decision, one transaction SHALL create the approval in `pending`, one attention item of kind approval, the task transition to `waiting_approval`, the expiry timer if a TTL is set, and a notification candidate. Requests for the same normalized action pending in the same attempt SHALL share one item.
+For an owner decision, one transaction SHALL create the approval in `pending`, one attention item of kind approval, the task transition to `waiting_approval`, the expiry timer if a TTL is set, and a notification candidate. Each agent request SHALL have its own item with dedupe key `approval:<requestKey>` (protocol, INV-APPROVAL-001); a later request for the same `itemId` replaces the older one (`superseded(newer)`) and re-points the item.
 
 #### Scenario: Push request reaches the owner
 - **WHEN** Codex asks to run `git push origin change/X`
 - **THEN** after one commit the approval is `pending`, one approval item exists with dedupe key for its request, the task is `waiting_approval`, and a notification candidate exists
 
-#### Scenario: Two identical requests in one attempt
-- **WHEN** two requests for the same network destination arrive in the same attempt while the first approval is pending
-- **THEN** the owner has one item; both requests are attached to it and both receive the owner's decision
+#### Scenario: Two requests for the same network destination
+- **WHEN** two requests for the same network destination arrive in the same attempt while the first approval is pending, and the owner allows the first
+- **THEN** each request has its own item and approval; if Codex clears the second because the first answer unblocked it (CX per-destination rule), the second becomes `superseded(cleared)` and its item leaves the queue; otherwise it stays pending for the owner (or is answered by a matching task grant)
 
 #### Scenario: Owner item created in the applying commit
 - **WHEN** the journal record carrying an owner-tier request is applied
@@ -75,6 +75,11 @@ An owner answer SHALL be applied only if its approval is `pending` and its origi
 #### Scenario: Answer to a current request
 - **WHEN** the owner answers Deny with a note on a pending approval whose origin is current
 - **THEN** one commit moves the approval to `sending` and queues one `decline` answer for exactly that requestKey on the attempt's serial key
+
+#### Scenario: Another approval resolving does not supersede a queued answer
+- **GIVEN** two pending approvals A and B in one attempt and the owner's answer to A queued with preconditions `{controlVersion, attemptGeneration, mandateVersion, approvalState: sending, requestKey}`
+- **WHEN** B resolves first and the task moves `waiting_approval → running → waiting_approval`
+- **THEN** `controlVersion` is unchanged, the send gate passes, and exactly one answer is written for A
 
 #### Scenario: Answer after the attempt ended
 - **WHEN** the owner answers an approval whose attempt was cancelled
@@ -126,7 +131,7 @@ After an Allow for task grant, a later request in the same task whose normalized
 
 #### Scenario: Cleared after the owner answered, before the write
 - **WHEN** the owner's answer for request 41 is queued and Codex clears 41 before the answer is marked in flight
-- **THEN** the send gate supersedes the queued answer, nothing is written, and the approval is `superseded(cleared)`
+- **THEN** the send gate supersedes the queued answer, nothing is written, and the approval moves `sending → superseded(cleared)` (G-13)
 
 ### Requirement: Delivery failure and owner-only resend
 If the answer cannot be written, or the lane host or agent is lost while the approval is `sending` without an ack, the approval SHALL become `delivery_failed(agent_disconnected)` with a notification candidate. Only an owner command SHALL move it back to `sending`, and only while its request is open on a live connection. (INV-APPROVAL-003)
@@ -199,11 +204,11 @@ If a queued automatic or owner answer is superseded only because the mandate ver
 - **THEN** the queued answer is superseded, the other request is decided again under the new version, and exactly one answer is sent for it
 
 ### Requirement: Questions reach the owner once and the answer returns to the asking lane
-Questions from `tt ask` and Codex `item/tool/requestUserInput` SHALL become one question item per (attempt, normalized question) with the agent's options, and the task SHALL become `blocked(owner_input)`. The answer SHALL return only to the same lane and generation. Questions are answered only by the owner; `autoResolutionMs` is ignored.
+Questions from `tt ask` and Codex `item/tool/requestUserInput` SHALL become one question (entity `question`, G-18) and one question item per (attempt, normalized question) with the agent's options, and the task SHALL become `blocked(owner_input)`. The answer SHALL return only to the same lane and generation. Questions are answered only by the owner; `autoResolutionMs` is ignored.
 
 #### Scenario: tt ask answered
 - **WHEN** an agent runs `tt ask "Use the staging DB?" --option yes --option no` and the owner chooses yes
-- **THEN** the waiting `tt ask` call prints yes, the task returns to `running`, and the item is answered
+- **THEN** the question moves `pending → sending → answered`, the waiting `tt ask` call prints yes, the task returns to `running`, and the item is answered
 
 #### Scenario: Same question asked twice
 - **WHEN** the agent asks the same normalized question again in the same attempt while the first is open
@@ -215,11 +220,15 @@ Questions from `tt ask` and Codex `item/tool/requestUserInput` SHALL become one 
 
 #### Scenario: Codex question cleared
 - **WHEN** Codex clears a `requestUserInput` request before the owner answers
-- **THEN** the question item is superseded and no answer is sent
+- **THEN** the question is `superseded(cleared)`, the question item is superseded and no answer is sent
 
 #### Scenario: Answer for an old generation
 - **WHEN** the owner answers a question whose attempt has been replaced by a new generation
-- **THEN** nothing is delivered and the item is superseded
+- **THEN** nothing is delivered, the question is `superseded(task_ended)` and the item is superseded
+
+#### Scenario: Codex question answer lost with the lane
+- **WHEN** the lane host is lost while a Codex question answer is `sending` and no ack is in the journal
+- **THEN** the question is `delivery_failed(agent_disconnected)`, nothing is resent automatically, and only the owner's `question.resend` moves it back to `sending` while the request is open on a live connection
 
 ### Requirement: Answers containing secrets are not relayed
 Owner answers and notes SHALL pass `credentials` redaction before they are stored or sent; an answer that contains a secret SHALL be stored redacted, SHALL NOT be sent, and the owner SHALL be told to use a credential ref instead.

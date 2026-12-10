@@ -1,7 +1,7 @@
 /* Question card (D1): an agent's informational question, answered by the owner and routed back to the same lane
  * (overview §6 "Agent asks a question" → task.blocked(owner_input), attention kind `question`, DP-07).
  * Distinct from the approval card: no risk tier, no allow / deny — it asks for information, not permission.
- * States: proposed entity `question` (G-14, src/status/proposed.ts) — pending card · sending · answered receipt ·
+ * States: proposed entity `question` (G-18, src/status/proposed.ts) — pending card · sending · answered receipt ·
  * superseded receipt (task ended) · delivery_failed (manual 重新发送). */
 import { useState } from "react";
 import { Avatar, Button, Card, TextArea, ToggleButton } from "@heroui/react";

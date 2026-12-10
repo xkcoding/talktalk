@@ -19,7 +19,7 @@ Non-goals: new behaviour; eval sets (step 07); packaging; performance; U3 to U5.
 | C3 `credentials-keychain` | In-memory credential port, injection API | Canary journey |
 | C5 / C6 | Owner socket server; `main.ts` dispatch and settings; `core_kickstart` | Compiled core boots; the harness plays launchd by restarting the process |
 | C7 | Lane host, real lane profile generator, escalation probe | Journeys run the fake agent inside the real profile |
-| C10, C15 | Notification candidates and the shell posting port (recording implementation in tests) | Counts |
+| C10, C15 | Notification candidates, core-side suppression from `presence`, and the `NotificationPoster` port (recording implementation in tests; the notifier helper in the manual check) | Counts |
 | C11, C12, C13 | Dispatch, verify and finalize, approvals; named failpoints at: outbox `in_flight` mark of a `once` effect, lane-host before forward, after archive commit, after push before PR create, mid-verification | Crash journeys |
 | C14 / C4 | The built shell and its channel contract | UI-driven journeys; the shim replaces the Rust host |
 
@@ -50,7 +50,7 @@ Killing the core by watching state and sending SIGKILL races the next statement.
 The harness records three append-only logs: owner-channel frames (command and result, both directions, from the shim), the core's audit table (read from the temp database after the run), and call logs of the fake Codex (every request sent, every response received with ids), fake forge and recording notifier. Metrics are pure functions over these logs, so they are testable on recorded logs (unit tests with hand-written logs for each metric) and unaffected by UI timing (INV-SLICE1-005).
 
 Definitions used by the spec:
-- Status interaction: an owner-channel command, or a UI click on a control, whose effect is not a decision or a requested action. The decision set is `task.dispatch`, `attention.answer`, `task.accept`, `task.sendBack`, `task.retry`, `task.redispatch`, `task.resolveUnknown`, `task.discard`, `task.cancel`, open commands, settings and credential commands. Anything else counts.
+- Status interaction: an owner-channel command, or a UI click on a control, whose effect is not a decision or a requested action. The decision set is `task.dispatch`, `attention.answer`, `task.accept`, `task.sendBack`, `task.retry`, `task.resolveUnknown` (incl. `redispatch`), `task.discard`, `task.cancel`, open commands, settings and credential commands. Anything else counts.
 - Decision point: an attention item created from an agent request or question, plus review and merge items.
 - Events between request and card: count of core commits (audit seq values) strictly between the request's `agent.event` commit and the commit that creates its attention item; target 0 because one transaction writes both.
 - Duplicate external effect: pushes to the bare remote beyond one for the branch (read from a `reference-transaction` hook log), PRs beyond one, agent responses beyond forwarded decisions.

@@ -8,7 +8,7 @@ Provide a common structured agent session boundary with explicit capabilities an
 
 ### Requirement: Driver instance and session separation
 
-The adapter contract SHALL separate driver discovery/version support, configured instance readiness, and one session bound to one lane attempt. Operations SHALL expose start, send, respond, interrupt, optional resume, close, and an event stream. A session SHALL NOT accept a different attempt identity. Invariants: INV-DISPATCH-002; new INV-AGENT-CONTRACT-001 (session identity isolation).
+The adapter contract SHALL separate driver discovery/version support, configured instance readiness, and one session bound to one lane attempt. Operations SHALL expose start, send, respond, interrupt, optional resume, close, and an event stream. A session SHALL NOT accept a different attempt identity. Invariants: INV-DISPATCH-002; new INV-CONTRACT-001 (session identity isolation).
 
 #### Scenario: Two instances of one driver
 - **WHEN** two instances of one driver start sessions for different lanes
@@ -30,7 +30,7 @@ Drivers SHALL declare tested versions, resume, cancel, structured questions, app
 
 ### Requirement: Typed normalized events
 
-Sessions SHALL emit the event variants in the design's event table with stable origin and source identity. Item, turn, message and request identities SHALL remain distinct. Events SHALL convey observations rather than marking tasks accepted or done. Invariants: INV-DISPATCH-001, INV-DISPATCH-002, INV-DISPATCH-005; new INV-AGENT-CONTRACT-002 (lossless event identity).
+Sessions SHALL emit the event variants in the design's event table with stable origin and source identity. Item, turn, message and request identities SHALL remain distinct. Events SHALL convey observations rather than marking tasks accepted or done. Invariants: INV-DISPATCH-001, INV-DISPATCH-002, INV-DISPATCH-005; new INV-CONTRACT-002 (lossless event identity).
 
 #### Scenario: Normalized lifecycle
 - **WHEN** a script emits start, message deltas/completion, item start/completion, a request/resolution, a question, plan, usage, turn completion, session error and process exit
@@ -39,7 +39,7 @@ Sessions SHALL emit the event variants in the design's event table with stable o
 
 ### Requirement: Request keys preserve connection and wire identity
 
-An approval or question SHALL use requestKey scoped to laneId, connEpoch and typed wire requestId, with separate optional itemId, threadId and turnId. Numeric and string IDs SHALL remain distinct. Replayed source records SHALL preserve identities; a new connection SHALL use a new epoch. Invariants: INV-APPROVAL-001, INV-APPROVAL-002, INV-AGENT-CONTRACT-002.
+An approval or question SHALL use requestKey scoped to laneId, connEpoch and typed wire requestId, with separate optional itemId, threadId and turnId. Numeric and string IDs SHALL remain distinct. Replayed source records SHALL preserve identities; a new connection SHALL use a new epoch. Invariants: INV-APPROVAL-001, INV-APPROVAL-002, INV-CONTRACT-002.
 
 #### Scenario: Collisions and replay
 - **WHEN** requests use numeric 0, string "0", or the same ID in another lane/epoch, including two requests for one item
@@ -64,9 +64,20 @@ Interrupt SHALL target the active turn and distinguish submission from terminal 
 - **THEN** the session reports loss with its last known lifecycle state and does not resend
 - **AND** only the owner/recovery policy decides the unknown outcome; explicit resume cannot reuse an old request epoch
 
+### Requirement: Lane control port
+The contract SHALL define the lane control port every session receives from its lane: `agentRealPath` (the agent executable's real path pinned at lane start) and `killCommandTree()` (terminate the processes the agent started for commands, leaving the agent process and its stdio alive, and report what was killed). Adapters SHALL use only this port to reach the lane's processes; capability `lane-host` implements it and the fakes provide a scripted implementation.
+
+#### Scenario: Cancel fallback through the port
+- **WHEN** an adapter's cancel sequence still sees a command process after its own interrupt and clean steps
+- **THEN** it calls `killCommandTree()` on the session's lane control port, receives the killed process count, and the agent session stays open
+
+#### Scenario: Pinned path is read-only
+- **WHEN** an adapter reads `agentRealPath` twice during one session while the executable on PATH changed in between
+- **THEN** both reads return the path pinned at lane start
+
 ### Requirement: In-process and stdio fake parity
 
-The testkit SHALL offer scripted in-process sessions and stdio fake processes with equivalent observable events, replies and failures. Both SHALL support controlled approval, delay, disconnect, malformed input, duplicate source delivery and exit. Defaults SHALL invoke no real agent, Keychain or nonlocal network. New invariant: INV-AGENT-TEST-001 (isolated deterministic fakes).
+The testkit SHALL offer scripted in-process sessions and stdio fake processes with equivalent observable events, replies and failures. Both SHALL support controlled approval, delay, disconnect, malformed input, duplicate source delivery and exit. Defaults SHALL invoke no real agent, Keychain or nonlocal network. New invariant: INV-FAKEAGENT-001 (isolated deterministic fakes).
 
 #### Scenario: Reordered reply and exit
 - **WHEN** the same script schedules an approval, a withheld response, interrupt and EOF through injected scheduling in each mode
@@ -75,7 +86,7 @@ The testkit SHALL offer scripted in-process sessions and stdio fake processes wi
 
 ### Requirement: Versioned replay is strict and offline by default
 
-NDJSON replay SHALL consume versioned, ordered fixtures with declared CLI/schema versions, directions and expected outcomes. Missing fixtures, mismatched outbound messages, malformed records and secret-bearing recording input SHALL fail. Recording SHALL require an explicit separate mode and never occur in CI or as fallback. New invariant: INV-AGENT-TEST-002 (no implicit recording).
+NDJSON replay SHALL consume versioned, ordered fixtures with declared CLI/schema versions, directions and expected outcomes. Missing fixtures, mismatched outbound messages, malformed records and secret-bearing recording input SHALL fail. Recording SHALL require an explicit separate mode and never occur in CI or as fallback. New invariant: INV-FAKEAGENT-002 (no implicit recording).
 
 #### Scenario: Missing fixture and unsafe recording
 - **WHEN** a replay names a missing fixture or a record-mode input fails the injected pattern/exact-value scanner
@@ -87,7 +98,7 @@ NDJSON replay SHALL consume versioned, ordered fixtures with declared CLI/schema
 
 ### Requirement: Critical errors
 
-The contract suite MUST catch cross-lane answers, lost request identity, unsupported-mode emulation, agent self-report acceptance, implicit real I/O, leaked fixture secrets and automatic resend of an unknown once effect. Any such violation SHALL fail acceptance. Invariants: INV-AGENT-CONTRACT-001/002, INV-AGENT-TEST-001/002, INV-OUTBOX-002, INV-CRED-001.
+The contract suite MUST catch cross-lane answers, lost request identity, unsupported-mode emulation, agent self-report acceptance, implicit real I/O, leaked fixture secrets and automatic resend of an unknown once effect. Any such violation SHALL fail acceptance. Invariants: INV-CONTRACT-001/002, INV-FAKEAGENT-001/002, INV-OUTBOX-002, INV-CRED-001.
 
 #### Scenario: Negative controls
 - **WHEN** a test deliberately substitutes another epoch's request, enables unsupported resume, omits a fixture or repeats an uncertain send
@@ -95,7 +106,7 @@ The contract suite MUST catch cross-lane answers, lost request identity, unsuppo
 
 ### Requirement: Acceptance metrics
 
-Acceptance SHALL report passed/total cases for both fake modes, event coverage, identity collisions, capability refusals and isolation failures. Targets SHALL be 100% required cases passing and zero critical errors. Historical baseline fields SHALL be reported separately from protocol results. Invariants: INV-AGENT-CONTRACT-001/002, INV-AGENT-TEST-001/002.
+Acceptance SHALL report passed/total cases for both fake modes, event coverage, identity collisions, capability refusals and isolation failures. Targets SHALL be 100% required cases passing and zero critical errors. Historical baseline fields SHALL be reported separately from protocol results. Invariants: INV-CONTRACT-001/002, INV-FAKEAGENT-001/002.
 
 #### Scenario: Contract acceptance report
 - **WHEN** the suite runs randomized with each changed test repeated 10 times

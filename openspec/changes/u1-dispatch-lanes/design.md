@@ -35,16 +35,20 @@ owner acceptance, confirmed merge).
 
 ### D2. Attempt fence uses a control version, not the raw task row version
 
-Overview §2.2 lists `taskVersion` as a send-gate precondition. The task row version increases on
+Overview §2.2 (revision 1) listed `taskVersion` as a send-gate precondition. The task row version increases on
 every change, including `running ⇄ waiting_approval` when one of two concurrent approvals resolves
 and progress-line updates; using it would supersede a legitimate queued answer (spec scenario
 "Waiting transitions do not supersede answers"). The fence is therefore
-`attempt.current(taskId, attemptId, generation, controlVersion)` where `controlVersion` increases on
-every transition except the owner-waiting ones. Cancel, retry, verification start, acceptance and
-every terminal state still invalidate queued sends, which is what RC3 requires.
+`attempt.current(taskId, attemptId, generation, controlVersion)` where `controlVersion` is the
+protocol's attempt control version (C0 design D18): it increases exactly on entering `cancelled`,
+`queued`, `verifying`, `finalizing`, `outcome_unknown`, `done` or `failed`, never on the owner-waiting
+transitions. Cancel, retry, verification start, acceptance and every terminal state still invalidate
+queued sends, which is what RC3 requires. The send-gate preconditions recorded on each effect are
+C0's `{controlVersion, attemptGeneration, mandateVersion, approvalState?, requestKey?}`
+(`questionState?` for question answers, G-18).
 - Alternative: raw row version (literal reading of overview §2.2) — rejected for the reason above.
 - Alternative: generation only — rejected: a cancel within the same generation must supersede.
-- **Proposed overview note** for the lead: §2.2 "taskVersion" → "task control version (C11 D2)".
+- Adopted by C0 (design D18); overview §2.2 now names `controlVersion`.
 
 ### D3. One serial key per attempt; cancel = supersede + interrupt in one transaction
 
@@ -75,7 +79,17 @@ content at `baseSha` (TOCTOU closed because the worktree is created from that im
 
 `git worktree add <root>/<repo>.worktrees/<change-id>-g<N> -b change/<change-id>[-g<N>] <baseSha>`,
 run by the core outside lanes; `probeable` with probe = path exists ∧ `git -C <path> rev-parse HEAD`
-= base ∧ branch name matches. Collisions fail definitively; nothing existing is touched.
+= base ∧ branch name matches. Collisions fail definitively; nothing existing is touched. A probe
+after a setup crash that is inconclusive (anything but the exact expected path, branch and HEAD)
+leaves the effect `unknown` and moves the still-`queued` task to `outcome_unknown(setup_unconfirmed)`
+(C0 G-14 transition `queued → outcome_unknown`); a lane-host spawn that cannot be confirmed on
+restart does the same. The owner resolves it (`task.resolveUnknown`: `failed` or `redispatch`);
+nothing is deleted or retried automatically (P5, Q8).
+- Alternative: `outcome_unknown(lost_contact)` — rejected: `lost_contact` means an agent turn or send
+  was in flight (C0 D12), and `queued → outcome_unknown` needs its own reason so the owner sees that
+  no agent ever ran.
+- Alternative: `queued → failed(agent_start)` — rejected: the worktree or lane host may exist, and
+  calling it failed would hide a possible half-created lane (P5).
 - Source: overview §2.6, §12.1 Q3 (accepted default), §2.2 class table ("worktree create (path +
   HEAD)").
 
@@ -165,7 +179,7 @@ C1's seeded scheduler with fast-check (ADR 0003 §2.4).
 
 | Capability | What dispatch needs |
 |---|---|
-| `protocol` (C0) | Task states and reasons: approved gaps G-1 (`finalizing`), G-2 (`blocked.merge_conflict`), G-6 (`failed.timeout`), G-8 (`awaiting_merge`), G-9 (`outcome_unknown.lane_host_lost/verify_unclear/archive_unconfirmed`, keep `lost_contact`), G-11 (`failed.agent_start/pr_closed`). **Four transitions not yet in `status.json`:** `queued → failed` (agent start, worktree or credential failure), `verifying → running` (fix turn), `verifying → cancelled` and `awaiting_review → cancelled` (owner discard), `outcome_unknown → awaiting_review` (owner accepts passing evidence, Q9). Also: owner-command and error codes used in the spec (`gate_refused` with reasons `validate_failed`, `dirty_base`, `no_ready_instance`, `untested_instance`, `active_lane_exists`, `template_missing` as in C0, plus `credential_unavailable` not yet in C0; `stale_generation`, `lane_mismatch`, `path_outside_worktree`, `approval_relay_unavailable`, `not_cancellable`, `session_ended`, `done_requires_merge`, `not_terminal`, `not_permitted`). |
+| `protocol` (C0) | Task states and reasons: approved gaps G-1 (`finalizing`), G-2 (`blocked.merge_conflict`), G-6 (`failed.timeout`), G-8 (`awaiting_merge`), G-9 (`outcome_unknown.lane_host_lost/verify_unclear/archive_unconfirmed`, keep `lost_contact`), G-11 (`failed.agent_start/pr_closed`). G-14 transitions used here: `queued → failed` (agent start, worktree or credential failure), `queued → outcome_unknown` with reason `setup_unconfirmed` (inconclusive setup probe), `verifying → running` (fix turn), `verifying → cancelled` and `awaiting_review → cancelled` (owner discard), `outcome_unknown → awaiting_review` (owner accepts passing evidence, Q9). Attempt `controlVersion` and send-gate preconditions (D18); G-18 `question` states for question answers. Owner commands `task.dispatch`, `task.cancel`, `task.retry`, `task.sendBack`, `task.discard`, `task.resolveUnknown`, `task.openLane`. Error codes and detail reasons: `gate_refused` (`change_invalid`, `change_uncommitted`, `instance_not_ready`, `active_lane_exists`, `template_missing`, `credential_unavailable`), `stale_generation`, `lane_mismatch`, `invalid_args` (`path_outside_worktree`), `invalid_transition` (`not_cancellable`, `done_requires_merge`), `precondition_failed` (`session_ended`, `not_terminal`), `not_permitted`. `approval_relay_unavailable` is an audit slug of this change, not a protocol error. |
 | `core-store` (C1) | `commit()`, entity and migration registration (namespace `dispatch`), effects with classes and serial keys, `supersede`, precondition kinds, resolvers, durable timers, recovery hooks, seeded scheduler, kernel ports. |
 | `agent-adapters` (C2) | Driver/instance/session contract: start (cwd, env, sandbox policy), send turn, respond, interrupt, each taking the outbound effect context `(outboxId, claimEpoch)`; normalized events with `turnId`, `itemId`, `requestKey`; the JSON-RPC id of each send recoverable from the journal; capability flags; instance readiness (`ready`, `not_installed`, `not_logged_in`, `untested`); fake agents and replay harness. |
 | `credentials` (C3) | Credential refs and states; `resolveForInjection(refs)` returning in-memory values; exact-value redactor register/unregister; in-memory fake. |
@@ -176,11 +190,11 @@ C1's seeded scheduler with fast-check (ADR 0003 §2.4).
 
 | Interface | Consumers |
 |---|---|
-| Commands: `task.dispatch`, `task.cancel`, `task.retry`, `task.redispatch`, `task.accept`, `task.sendBack`, `task.discard` (review → `cancelled`; on a terminal task removes the worktree, as in C0's command table), `task.resolveUnknown`, `task.openLane` | C5 (owner ingress), C14 |
+| Command handlers: `task.dispatch`, `task.cancel`, `task.retry`, `task.sendBack`, `task.discard` (review → `cancelled`; on a terminal task removes the worktree, as in C0's command table), `task.resolveUnknown` (`review`, `done` → `done_requires_merge` for change tasks, `failed`, `redispatch` = new generation), `task.openLane`; the `awaiting_review → finalizing` transition of `task.accept` (handler in C12, transition applied by this reducer) | C5 (owner ingress), C14 |
 | `enqueueAgentSend(attempt, kind, payload, extraPreconditions)` on the attempt serial key with the fence | C13 (approval and question answers) |
 | Precondition kind `attempt.current` | C1 send gate, C13 |
-| Verification port: `verification.requested{attempt, candidate}` out; `verification.result{candidate, pass | code_fail | infra_fail | unclear, evidenceRef}` in; `candidate.recheck(attempt)` | C12 |
-| Finalize commands accepted from C12: `finalize.started/blocked(merge_conflict)/unknown(archive_unconfirmed)/failed(tests)/prOpened/mergeConfirmed/cleanedUp/prClosed` | C12 |
+| Verification port: `verification.requested{attempt, candidate}` out; `verification.result{candidate, outcome: pass | code_fail | infra_fail | unclear, failureClass?, evidenceRef}` in — a report only; the fix-round decision (OD5, INV-DISPATCH-006) is made here; `candidate.recheck(attempt)` | C12 |
+| Finalize commands accepted from C12: `finalize.started/blocked(merge_conflict | remote_diverged)/unknown(archive_unconfirmed)/reverifyFailed(evidenceRef)/prOpened/mergeConfirmed/cleanedUp/prClosed` — reports; this reducer decides and applies the transition (`reverifyFailed` → `finalizing → failed(tests)`, since `finalizing → running` does not exist and no automatic fix follows acceptance, Q20) | C12 |
 | Published lane projection and typed transitions with origin data | C10, C14, C16 |
 
 ## Risks / Trade-offs

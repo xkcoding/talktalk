@@ -8,7 +8,7 @@ Translate an isolated, version-pinned Codex app-server session into the common a
 
 ### Requirement: Pinned schema and drift gate
 
-The initial supported CLI SHALL be codex-cli 0.173.0, with generated types, a generation manifest and matching versioned fixtures. Regeneration against the exact pin SHALL fail on any unexplained file/content drift. Other versions SHALL be untested and require exact-version owner opt-in without waiving safety gates. Invariant: INV-ADAPTER-002.
+The initial supported CLI SHALL be codex-cli 0.173.0 (exercised by S1 and S4), with generated types, a generation manifest and matching versioned fixtures. Regeneration against the exact pin SHALL fail on any unexplained file/content drift. Other versions SHALL be untested and require exact-version owner opt-in without waiving safety gates. Invariant: INV-ADAPTER-002.
 
 #### Scenario: Version or generated output changes
 - **WHEN** the binary version differs, generation adds/removes/changes a file, or a pin bump leaves old fixtures without re-recorded evidence
@@ -71,12 +71,16 @@ serverRequest/resolved SHALL correlate by threadId and requestId within its sour
 
 ### Requirement: Decision mapping does not delegate policy to Codex
 
-The adapter SHALL map authorized Allow once to accept and Deny to decline. Allow for task SHALL remain a core grant, with accept sent separately for each eligible request. It SHALL never send acceptForSession or policy amendments. Supplied availableDecisions SHALL constrain choices; missing decision support SHALL fail to the owner. Invariants: INV-ADAPTER-004, INV-AUTHZ-001, INV-OUTBOX-004.
+The adapter SHALL map authorized Allow once to accept and Deny to decline. Allow for task SHALL remain a core grant, with accept sent separately for each eligible request. It SHALL never send acceptForSession or policy amendments. Supplied availableDecisions SHALL constrain accept; decline SHALL always be allowed, even when not listed (S4). Invariants: INV-ADAPTER-004, INV-AUTHZ-001, INV-OUTBOX-004.
 
 #### Scenario: Scoped grant and unsupported decision
 - **WHEN** authorization supplies a current matching task grant for a non-tier-3 request
 - **THEN** only accept is sent for that request, never acceptForSession, acceptWithExecpolicyAmendment or applyNetworkPolicyAmendment
-- **AND** a requested decision excluded by availableDecisions is refused; tier-3 and uncertain actions still require the owner
+- **AND** an accept excluded by availableDecisions is refused to the owner; tier-3 and uncertain actions still require the owner
+
+#### Scenario: Deny when decline is not listed
+- **WHEN** the owner denies a command request whose availableDecisions is `["accept", {acceptWithExecpolicyAmendment}, "cancel"]`
+- **THEN** the adapter sends `decline` for that requestId, never `cancel` or an amendment
 
 ### Requirement: Network approval retains destination uncertainty
 
@@ -98,12 +102,20 @@ item/permissions/requestApproval SHALL route as sandbox widening and return only
 
 ### Requirement: Interrupt waits for terminal observation
 
-Cancellation SHALL call turn/interrupt with the current threadId and turnId through the fenced attempt effect sequence. A successful RPC response SHALL mean only interrupt submission; turn/completed with status interrupted supplies terminal evidence. The approval decision cancel SHALL NOT substitute for task cancellation. Invariants: INV-DISPATCH-003, INV-OUTBOX-002, INV-ADAPTER-005.
+Cancellation SHALL register the turn-completion waiter, call turn/interrupt for the current threadId and turnId through the fenced attempt effect sequence, then call `thread/backgroundTerminals/clean` (`experimentalApi`), with a lane-host command tree kill as fallback. turn/completed(interrupted) is the terminal evidence; RPC success is not. The approval decision cancel SHALL NOT replace task cancellation. Invariants: INV-DISPATCH-003, INV-OUTBOX-002, INV-ADAPTER-005.
 
 #### Scenario: Cancel races with a queued answer
 - **WHEN** an owner cancel commits before an approval response is in flight
 - **THEN** no queued response is sent, turn/interrupt targets the active turn and cleared requests become superseded
 - **AND** if the process exits before terminal evidence, the adapter reports loss rather than successful interruption; an already in_flight answer is not resent
+
+#### Scenario: Interrupt with an approval pending
+- **WHEN** turn/interrupt is sent while a command approval is pending
+- **THEN** the adapter accepts turn/completed(interrupted) arriving before serverRequest/resolved for that request, and the request's item ending with no item/completed, as the documented order (S4); the request becomes cleared and the item's outcome is recorded as interrupted without completion evidence
+
+#### Scenario: Running command survives interrupt
+- **WHEN** a command (for example `sleep 45`) is still running after turn/completed(interrupted)
+- **THEN** the adapter calls thread/backgroundTerminals/clean, and if a command process remains after the clean bound it calls `killCommandTree()` on the C2 lane control port (implemented by the lane host); cancellation is reported complete only when no command process of the turn remains
 
 ### Requirement: Resume restores a thread without replaying an uncertain turn
 
@@ -116,30 +128,34 @@ Explicit owner re-dispatch MAY resume by threadId in a new app-server process, b
 
 ### Requirement: OD7 isolation precedes agent work while preserving login
 
-Every Codex launch SHALL receive a version-tested -c override recipe disabling inherited hooks and all MCP sources before execution, with explicit environment and the existing CLI-owned login context. talktalk SHALL not read/write login files, change CODEX_HOME to a new home, or persist config changes. Isolation uncertainty SHALL block readiness. Invariant: INV-ADAPTER-003.
+Every Codex launch SHALL use the S4-measured `-c` recipe (design "Launch isolation recipe": features hooks, apps and memories off, default plugins disabled, `notify=[]`, and one inline table per configured MCP server named by `codex mcp list --json`), an explicit environment and the existing CLI-owned login. talktalk SHALL not read/write login files, change CODEX_HOME or persist config changes. Isolation uncertainty SHALL block readiness. Invariant: INV-ADAPTER-003.
 
 #### Scenario: Hooks and MCP disabled before first turn
 - **WHEN** a process starts with user, project and plugin hook/MCP sentinel configurations in an isolated S4 fixture
-- **THEN** no sentinel executes, hooks/list shows zero effective hooks and all pages of mcpServerStatus/list show zero servers before turn/start
-- **AND** the same checks run for the started/resumed thread; CLI account status still confirms its own login without talktalk opening auth files
+- **THEN** no sentinel executes, hooks/list shows zero effective hooks, and after thread/start every entry of every page of mcpServerStatus/list has no tools and `serverInfo` null (configured servers stay listed; `-c` disables them but cannot remove them, S4) before turn/start
+- **AND** the same checks run for the started/resumed thread; `account/read` still confirms the CLI's own login without talktalk opening auth files
+
+#### Scenario: Per-server override shape
+- **WHEN** the configured MCP servers are one stdio server `a` and one HTTP server `b`
+- **THEN** the argv contains `-c mcp_servers.a={enabled=false, command="/usr/bin/false"}` and `-c mcp_servers.b={enabled=false, url="http://127.0.0.1:9/"}`, never a bare `mcp_servers.<n>.enabled=false` (which breaks config loading for some transports, S4)
 
 #### Scenario: Isolation drift at startup or runtime
-- **WHEN** isolation queries fail, return a hook/server, or hook/started or mcpServer/elicitation/request occurs
+- **WHEN** isolation queries fail, return a hook, return an MCP entry with tools or a non-null serverInfo, or hook/started or mcpServer/elicitation/request occurs
 - **THEN** readiness is blocked or session.error is raised and further work is stopped through the host
 - **AND** an elicitation receives the pinned decline response, never acceptance; no owner opt-in can waive OD7
 
 ### Requirement: Sandbox and approval policy are explicit and pin-correct
 
-Start/resume/turn requests SHALL explicitly apply the owner mandate's S4-tested policy with approvalsReviewer user. Field names SHALL follow generated types: thread start/resume use sandbox; turn/start uses sandboxPolicy. Nested versus externalSandbox SHALL follow S4 evidence; externalSandbox SHALL require the outer lane sandbox. Invariants: INV-SEC-001, INV-ADAPTER-003, INV-AUTHZ-003.
+Start/resume/turn requests SHALL explicitly apply the mandate's approval policy with approvalsReviewer user and Codex sandbox `externalSandbox` (S4 variant A: the lane profile is the boundary; nested Seatbelt fails with exit 71). Field names SHALL follow generated types: thread start/resume use sandbox; turn/start uses sandboxPolicy. externalSandbox SHALL be used only on a lane-host transport launched under a validated lane profile. Invariants: INV-SEC-001, INV-ADAPTER-003, INV-AUTHZ-003.
 
 #### Scenario: Missing sandbox feature in pinned schema
-- **WHEN** a desired readableRoots field or policy variant is absent from the pin or S4 cannot prove outer sandbox enforcement
-- **THEN** the adapter does not invent a wire field or silently use dangerFullAccess; readiness fails and the owner receives the compatibility limitation
-- **AND** an approved S4 variant is accepted only with its documented coverage gaps and explicit policy on each new turn/resume
+- **WHEN** a policy needs `readableRoots` or `workspaceWrite.readOnlyAccess` (rejected by codex 0.173.0 as no longer supported), or the transport has no validated outer lane profile
+- **THEN** the adapter does not invent a wire field, does not fall back to `workspaceWrite` or dangerFullAccess, and readiness fails with the compatibility limitation shown to the owner
+- **AND** every new turn/resume sends externalSandbox explicitly
 
 ### Requirement: Unknown requests and forbidden methods fail closed
 
-Unknown notifications SHALL produce bounded redacted diagnostics. Unknown requests SHALL receive a JSON-RPC error or supported deny response within 1 second of injected scheduler time and surface session.error. The adapter SHALL not call config/value/write, config/batchWrite, externalAgentConfig/import or thread/shellCommand. Invariants: INV-ADAPTER-001, INV-CRED-001.
+Unknown notifications SHALL produce bounded redacted diagnostics. Unknown requests SHALL receive a JSON-RPC error or supported deny response within 1 second of injected scheduler time and surface session.error. The adapter SHALL not call config/value/write, config/batchWrite, externalAgentConfig/import, thread/shellCommand or config/read (its response carries the full effective config; never in a harness that logs wire messages, S4). Invariants: INV-ADAPTER-001, INV-CRED-001.
 
 #### Scenario: Unknown method and malformed input
 - **WHEN** an unknown method with an ID, a notification without an ID, or an invalid JSON frame arrives

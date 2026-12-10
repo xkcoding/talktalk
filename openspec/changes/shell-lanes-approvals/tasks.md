@@ -20,17 +20,17 @@ Gating: groups 2 to 7 and 8 need design D1 approved under `design/screens/` (ADR
 - [ ] 2.2 Empty and first-use poem state. Verify: `bun test apps/shell/test/lanes/empty.test.ts` checks exact text and attribution against `design/system/voice.md` §2 (final text per D1).
 - [ ] 2.3 Dispatch sheet: preflight refusal, coverage gaps, credential names, first-dispatch default-check confirmation, single command. Verify: `bun test apps/shell/test/lanes/dispatch.test.ts` with preflight fixtures (invalid change, no ready instance, active lane, clean) and a double-click test asserting one `commandId`.
 - [ ] 2.4 Lane detail timeline: steps, fix rounds, 60 s freeze, stop control, open lane, cancel. Verify: `bun test apps/shell/test/lanes/detail.test.ts` and `bunx playwright test -c apps/shell/playwright.config.ts lanes-detail` (step failed to fixed morph, reduced motion).
-- [ ] 2.5 Needs-you section with the core's count, `routeFor`, open-from-notification for each attention kind. Verify: `bun test apps/shell/test/lanes/route.test.ts` covers 7 kinds plus a superseded item (INV-SURFACE-006) and the count-from-core case (3 vs 2 rows).
+- [ ] 2.5 Needs-you section with the core's count, `routeFor`, C4's `registerVisibleItems` on every screen that shows items, open-from-notification for each attention kind. Verify: `bun test apps/shell/test/lanes/route.test.ts` covers 7 kinds plus a superseded item (INV-SURFACE-006) and the count-from-core case (3 vs 2 rows).
 - [ ] 2.6 Failed, blocked, cancelled presentation and retry. Verify: `bun test apps/shell/test/lanes/terminal.test.ts` over reasons `tests`, `agent_exit`, `agent_start`, `pr_closed`, `dependency`, `owner_input`.
 
 ## 3. Question card (blocked on D1)
 
-- [ ] 3.1 Question card with options and free text, quoted receipt, cleared state. Verify: `bun test apps/shell/test/approval/question.test.ts` asserts agent, lane, change id and exact question text, one `attention.answer` per answer and an inert card when the origin is gone.
+- [ ] 3.1 Question card with options and free text, states from the `question` entity (G-18): pending, sending, answered receipt, superseded, delivery_failed with 重新发送. Verify: `bun test apps/shell/test/approval/question.test.ts` asserts agent, lane, change id and exact question text, one `attention.answer` per answer, receipt only on `question.answered`, one `question.resend` per owner press on `delivery_failed`, and an inert receipt on `superseded`.
 
 ## 4. Review and acceptance (blocked on D1)
 
 - [ ] 4.1 Checklist, evidence bundle, tamper flags, binding and denied counts. Verify: `bun test apps/shell/test/review/evidence.test.ts` with fixtures: passed, failed, manual, needs-owner-review, tamper flags, ignored files reused.
-- [ ] 4.2 Accept gating and candidate binding; candidate changed under the screen. Verify: `bun test apps/shell/test/review/accept.test.ts`: 验收 inactive with count reason, command carries `candidateSha` and item ids (INV-SURFACE-003), confirmations dropped on a new candidate, `candidate_changed` shows the new state.
+- [ ] 4.2 Accept gating and candidate binding; candidate changed under the screen. Verify: `bun test apps/shell/test/review/accept.test.ts`: 验收 inactive with count reason, command carries `candidateSha` and item ids (INV-SURFACE-003), confirmations dropped on a new candidate, `precondition_failed` (`stale_candidate`) shows the new state.
 - [ ] 4.3 Diff view virtualized above 500 lines. Verify: `bunx playwright test -c apps/shell/playwright.config.ts review-diff` asserts the DOM node count stays bounded for a 5,000-line fixture and no frame over 50 ms in the scroll probe (M3, M4).
 - [ ] 4.4 Send back with note and discard confirmation dialog. Verify: `bun test apps/shell/test/review/sendback.test.ts` (one command, note carried, dismiss sends nothing, Cancel default and leading, button 放弃任务).
 
@@ -48,7 +48,7 @@ Gating: groups 2 to 7 and 8 need design D1 approved under `design/screens/` (ADR
 ## 7. Surface coverage, copy, gates
 
 - [ ] 7.1 G1 checklists: one filled `screen-checklist.md` table per surface under the PR description (rows drawn or `n/a` with reason). Verify: `manual:` reviewer confirms each row is answered; `bun test apps/shell/test/checklist-evidence.test.ts` asserts every surface has baselines for each state it declares.
-- [ ] 7.2 Copy test extended to all surfaces (Chinese-only, spacing, punctuation, internal-term list including lane, outbox, generation, receipt). Verify: `bun test apps/shell/test/copy.test.ts`.
+- [ ] 7.2 Copy test for all C14 surfaces, reusing C4's copy checker without editing C4's `apps/shell/test/copy.test.ts` (Chinese-only, spacing, punctuation, internal-term list including lane, outbox, generation, receipt). Verify: `bun test apps/shell/test/review/copy-surfaces.test.ts`.
 - [ ] 7.3 Baselines light, dark, reduced motion for every state of every surface and contrast. Verify: `bunx playwright test -c apps/shell/playwright.config.ts baseline contrast` passes; owner reviews the gallery (`manual:`).
 - [ ] 7.4 Registry and lint discipline: no state words, colours, glyphs or spinners outside the registry components. Verify: `bun run lint && bun --cwd=design run lint` clean.
 

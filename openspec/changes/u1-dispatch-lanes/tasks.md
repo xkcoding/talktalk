@@ -14,14 +14,14 @@ name the invariant id they prove. Paths touched: `apps/core/src/dispatch/**` onl
 
 - [ ] 2.1 Implement the task/attempt reducer with generations, one active attempt, the attempt fence and `controlVersion` rules, transitions only from the protocol table (INV-DISPATCH-008). Verify: `bun test apps/core/src/dispatch/domain/task-machine.test.ts` (includes the ≥ 10,000-sequence property that every emitted transition is in the table)
 - [ ] 2.2 Implement the done guard (evidence for the current candidate + owner acceptance + confirmed merge; owner mark-result `done` refused for `change` tasks) (INV-DISPATCH-001). Verify: `bun test apps/core/src/dispatch/domain/done-guard.test.ts`
-- [ ] 2.3 Implement the fix-round counter with `min(maxFixRounds, 2)`, shared by verification and rebase fix turns, persisted on the attempt; owner send-back not counted (INV-DISPATCH-006). Verify: `bun test apps/core/src/dispatch/domain/fix-rounds.test.ts`
+- [ ] 2.3 Implement the fix-round counter with `min(maxFixRounds, 2)`, shared by verification and rebase fix turns, persisted on the attempt; owner send-back not counted; the decision is taken here from C12's `verification.result` and finalize reports, and a re-verification failure in `finalizing` → `failed(tests)` (INV-DISPATCH-006). Verify: `bun test apps/core/src/dispatch/domain/fix-rounds.test.ts`
 - [ ] 2.4 Implement owner-only commands for retry and re-dispatch creating generation + 1 (INV-DISPATCH-004), and the cancellable / terminal state rules. Verify: `bun test apps/core/src/dispatch/domain/owner-commands.test.ts`
 
 ## 3. Dispatch gate and lane start
 
 - [ ] 3.1 Implement the read-only gate precheck (validate at base, uncommitted change dir, instance readiness, template, credential states) and the in-transaction re-check; refusals carry typed reasons and create nothing (INV-DISPATCH-013). Verify: `bun test apps/core/src/dispatch/gate.test.ts`
 - [ ] 3.2 Implement the dispatch transaction (task + attempt + mandate via authorization + worktree effect) with fault injection at every statement (INV-AUTHZ-003). Verify: `bun test apps/core/src/dispatch/dispatch-txn.test.ts`
-- [ ] 3.3 Implement the worktree effect (naming per Q3, `probeable` probe, collision = definitive failure touching nothing). Verify: `bun test apps/core/src/dispatch/worktree.test.ts`
+- [ ] 3.3 Implement the worktree effect (naming per Q3, `probeable` probe, collision = definitive failure touching nothing, inconclusive probe or unconfirmed lane-host start while `queued` → `outcome_unknown(setup_unconfirmed)` with nothing deleted or retried). Verify: `bun test apps/core/src/dispatch/worktree.test.ts`
 - [ ] 3.4 Implement lane start through C7 with explicit env, in-memory credential hand-off, exact-value redactor registration and unregistration, and `failed(agent_start)` on unreadable credentials (INV-DISPATCH-011). Verify: `bun test apps/core/src/dispatch/lane-start.test.ts` (fake agent sees only `NPM_TOKEN`; exact-value scan of DB, journal, logs, outbox, worktree finds nothing)
 - [ ] 3.5 Implement session start + first turn as a `once` effect on the attempt serial key, `queued → running` at `in_flight`, the code-built first-turn text, and `failed(agent_start)` on start errors. Verify: `bun test apps/core/src/dispatch/session-start.test.ts`
 

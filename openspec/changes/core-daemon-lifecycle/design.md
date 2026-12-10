@@ -1,6 +1,7 @@
 # Design: core-daemon-lifecycle (C6)
 
 Sources: `docs/architecture/overview.md` §1 (process facts), §2.14, §8.2, §11.2 (C6 row), §12.1 Q16;
+`spikes/s4-sandboxed-codex/REPORT.md` ("Lane host survival", finding 7);
 ADR 0001 §4 and R3; `spikes/s3-core-packaging/REPORT.md` §3.4, §3.5, §10.3, §10.5, §10.7;
 `launchd.plist(5)` and `launchctl(1)` as shipped with macOS (read locally on this machine, Darwin 25.6);
 `docs/agents/LESSONS.md` (S3b candidates). Spec: `specs/daemon-lifecycle/spec.md`.
@@ -57,7 +58,8 @@ the wire protocol, UI.
 - Open detail checked by the real-launchd test: that `kill SIGTERM` reaches the core on this macOS.
 
 ### D4. `KeepAlive = {SuccessfulExit: false}`
-- Accepted recommendation of overview §12.1 Q16. Alternatives: `true` (the owner's stop would be
+- Accepted recommendation of overview §12.1 Q16, verified on the lane side by S4 (lane host survived
+  `kickstart -k` of a LaunchAgent with `AbandonProcessGroup = true`). Alternatives: `true` (the owner's stop would be
   undone), none (a crash stays down until the owner notices, which is the failure P1 forbids).
 - Default `ThrottleInterval` (10 s, `launchd.plist(5)`) is kept; it bounds a crash loop. Crash
   relaunch is untested in S3b §10.5, so it has an opt-in real-launchd test (task 3.1).
@@ -65,7 +67,20 @@ the wire protocol, UI.
 ### D5. `AbandonProcessGroup = true`, lane hosts in their own sessions
 - The core's shutdown never signals children. The lane side (detached `setsid`, journals) is C7;
   this change supplies the plist key and proves with a stand-in detached child that the key and the
-  shutdown path are enough (INV-DAEMON-004). Spike S4 proves the real lane host.
+  shutdown path are enough (INV-DAEMON-004).
+- S4 measured both settings against `launchctl kickstart -k`: setsid + Abandon → alive; setsid only →
+  alive; Abandon only → alive; neither → killed. Both are used, so either one alone still protects
+  lanes if the other regresses.
+
+### D5a. Uninstall stops lane hosts explicitly
+- S4: `bootout` of the core leaves `setsid` lane hosts running, so uninstall would leave orphaned
+  lanes (and sandboxed agents) with no core to reconnect to.
+- Chosen: uninstall lists running lanes (lane records in the control directory), asks the owner to
+  confirm ending them, boots the job out, then runs `talktalk-core lanes stop-all` (argv in
+  `main.ts`, implementation C7's `stopAllLaneHosts`), then removes the plist.
+- Alternative: leave lanes running after uninstall. Rejected: unsupervised agents keep running with
+  no owner channel. Alternative: stop lanes from inside the core before bootout. Rejected: works only
+  while the core is serving; `stop-all` works either way.
 
 ### D6. Single instance by exclusive file lock
 - `flock(LOCK_EX | LOCK_NB)` on `<control dir>/run/core.lock`, held for the process lifetime; the
@@ -106,7 +121,10 @@ the wire protocol, UI.
 | C1 `core-store-outbox` | `openStore()` with integrity check; `recovery.run(bootId)`; outbox drain API (`stopClaiming()`, `awaitInFlight(bound)`) |
 | C3 `credentials` | `redact(text)` filter |
 | C4 `shell-foundation` | `core.*` state, banner component, owner-channel bridge; calls `daemon::start()` from the 启动 button |
-| C0 `protocol` | `INV-DAEMON-001..005` registered from this spec; typed errors `shutting_down`, `bootout_timeout`, `label_not_owned`, `proxy_credentials_not_allowed` |
+| C0 `protocol` | `INV-DAEMON-001..005` registered from this spec; owner-channel errors `unavailable` (shutting down) and `invalid_args` (proxy with userinfo); `bootout_timeout` and `label_not_owned` are results of the shell's Rust daemon commands, not protocol codes |
+
+Also consumed: C7 `lane-host-sandbox` — `stopAllLaneHosts(controlDir)` and the `lane-host` / `tt`
+entry functions wired into `main.ts` argv.
 
 Provided: Rust `daemon` module (`install_or_repair`, `update`, `start`, `stop`, `uninstall`, `status`,
 `detect_path`, `version_check`); core `CoreModule` port, `childEnv(settings)`, `startCore({modules})`.
@@ -124,11 +142,11 @@ Provided: Rust `daemon` module (`install_or_repair`, `update`, `start`, `stop`, 
 
 ## Open Questions
 
-1. Ownership: this change needs `apps/core/src/daemon/**` (lock, settings, shutdown, logs, version)
-   and a stub `apps/core/src/modules.ts` (empty list) in addition to the paths in overview §11.2;
-   `modules.ts` passes to C16. Lead to confirm.
-2. Registration of the Rust `daemon` commands touches `apps/shell/src-tauri/src/main.rs`, which C4
-   also edits. Proposed: C6 adds only a one-line `daemon::register(builder)` call.
-3. Per-file and total log caps and the drain bound are set as constants in this change
+Recorded in overview §11.2 (no longer open): C6 owns `apps/core/src/daemon/**` and a stub
+`apps/core/src/modules.ts` (empty list) that passes to C16 in batch 1.5; C6's only edit to the
+C4-owned `apps/shell/src-tauri/src/main.rs` is the one-line `daemon::register(builder)` call
+(declared exception).
+
+1. Per-file and total log caps and the drain bound are set as constants in this change
    (defaults: 5 MB, 25 MB, 8 s) and recorded in the acceptance report; they can change without a
    spec change.
