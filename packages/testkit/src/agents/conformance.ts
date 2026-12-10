@@ -43,6 +43,37 @@ export interface ConformanceReport {
   readonly refusals: Set<string>;
 }
 
+/** Every way one case differs from its family's expectations; empty means the case passed. */
+export async function runConformanceCase(
+  target: ConformanceTarget,
+  scenario: Scenario,
+): Promise<{ readonly run: Run<AgentSession>; readonly problems: readonly string[] }> {
+  const scheduler = new VirtualScheduler();
+  const identity = testIdentity({ connEpoch: scenario.connEpoch ?? 1 });
+  const run = await startWith(target.driverFor(scenario, scheduler), { scheduler, identity });
+  await scenario.drive(run);
+  const problems: string[] = [];
+  const differs = (what: string, actual: unknown, expected: unknown) => {
+    if (!Bun.deepEquals(actual, expected, true)) problems.push(`${what}: ${JSON.stringify(actual)}`);
+  };
+  differs("event types", run.log.types(), [...scenario.expect.types]);
+  differs("results", run.results.map(outcome), [...scenario.expect.results]);
+  differs("written", run.writes.writes.length, scenario.expect.written);
+  differs("agent failures", target.agentFailures(run), []);
+  if (!run.log.events.every((event) => event.origin === identity))
+    problems.push("event origin differs from the session");
+  const audit = auditRun({
+    identity,
+    capabilities: scenario.capabilities ?? FAKE_CAPABILITIES,
+    capabilityMethods: target.capabilityMethods,
+    events: run.log.events,
+    writes: run.writes.attempts,
+    violations: isolation().log.read(),
+  });
+  problems.push(...audit.map((finding) => `audit: ${finding}`));
+  return { run, problems };
+}
+
 /** Registers the suite for `target`; afterAll asserts 15/15 variants and every refusal code. */
 export function defineConformanceSuite(target: ConformanceTarget): ConformanceReport {
   const report: ConformanceReport = { passed: 0, total: 0, variants: new Set(), refusals: new Set() };
@@ -51,24 +82,8 @@ export function defineConformanceSuite(target: ConformanceTarget): ConformanceRe
       "INV-FAKEAGENT-001 %s: expected events, results and writes; no critical error",
       async (_family, scenario) => {
         report.total += 1;
-        const scheduler = new VirtualScheduler();
-        const identity = testIdentity({ connEpoch: scenario.connEpoch ?? 1 });
-        const run = await startWith(target.driverFor(scenario, scheduler), { scheduler, identity });
-        await scenario.drive(run);
-        expect(run.log.types()).toEqual([...scenario.expect.types]);
-        expect(run.results.map(outcome)).toEqual([...scenario.expect.results]);
-        expect(run.writes.writes).toHaveLength(scenario.expect.written);
-        expect(target.agentFailures(run)).toEqual([]);
-        expect(run.log.events.every((event) => event.origin === identity)).toBe(true);
-        const audit = auditRun({
-          identity,
-          capabilities: scenario.capabilities ?? FAKE_CAPABILITIES,
-          capabilityMethods: target.capabilityMethods,
-          events: run.log.events,
-          writes: run.writes.attempts,
-          violations: isolation().log.read(),
-        });
-        expect(audit).toEqual([]);
+        const { run, problems } = await runConformanceCase(target, scenario);
+        expect(problems).toEqual([]);
         for (const type of run.log.types()) report.variants.add(type);
         if (scenario.refusal !== undefined) report.refusals.add(scenario.refusal);
         report.passed += 1;
