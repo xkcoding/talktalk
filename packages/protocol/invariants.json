@@ -21,6 +21,20 @@
       "layer": "property",
       "owner": "protocol-states-and-wire",
       "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-005",
+      "statement": "Every inbound frame on every channel is decoded against its schema before any part of it is used; a frame that fails decoding is never applied.",
+      "layer": "property",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-006",
+      "statement": "Secret-typed fields exist only in credential.set.args.value and lane.hello.laneToken; no core → client frame, result, row, error, tt frame or logged frame contains a secret value.",
+      "layer": "property",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
     }
   ]
 }
