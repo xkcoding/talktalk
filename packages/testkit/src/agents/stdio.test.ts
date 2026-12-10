@@ -40,6 +40,26 @@ describe("INV-FAKEAGENT-001 stdio and in-process fakes are equivalent", () => {
   });
 });
 
+const offset = (source: SourceRef) => (source.kind === "journal" ? source.journalOffset : -1);
+
+/** A stdio transport fed by hand; records agent lines and malformed input with their offsets. */
+function framing() {
+  const lines: [string, number][] = [];
+  const malformed: [string, number][] = [];
+  const transport = new StdioTransport({
+    script: script("framing", []),
+    scheduler: new VirtualScheduler(),
+    laneId: testIdentity().laneId,
+    connEpoch: 1,
+    sink: {
+      line: (text: string, source: SourceRef) => lines.push([text, offset(source)]),
+      malformed: (detail: string, source: SourceRef) => malformed.push([detail, offset(source)]),
+      exit: () => undefined,
+    },
+  });
+  return { transport, lines, malformed };
+}
+
 describe("framing", () => {
   const unicode = script("unicode", [
     emit("session/started", { sessionId: "s1" }),
@@ -57,18 +77,7 @@ describe("framing", () => {
   });
 
   test("a frame split inside a UTF-8 character and two frames in one read keep complete order", () => {
-    const lines: [string, number][] = [];
-    const transport = new StdioTransport({
-      script: unicode,
-      scheduler: new VirtualScheduler(),
-      laneId: testIdentity().laneId,
-      connEpoch: 1,
-      sink: {
-        line: (text: string, source: SourceRef) =>
-          lines.push([text, source.kind === "journal" ? source.journalOffset : -1]),
-        exit: () => undefined,
-      },
-    });
+    const { transport, lines } = framing();
     const bytes = new TextEncoder().encode('{"a":"✓"}\n{"b":1}\n{"c":2}\n');
     const cut = bytes.indexOf(0x9c); // the middle byte of "✓" (e2 9c 93)
     transport.push(bytes.subarray(0, cut));
@@ -80,5 +89,22 @@ describe("framing", () => {
       ['{"c":2}', 2],
     ]);
     expect(transport.failures).toEqual([]);
+  });
+
+  test("bytes that are not UTF-8 become a protocol error at their offset, not a harness failure", () => {
+    const { transport, lines, malformed } = framing();
+    transport.push(new TextEncoder().encode('{"a":1}\n'));
+    transport.push(Uint8Array.of(0x7b, 0xff, 0x7d, 0x0a));
+    expect(lines).toEqual([['{"a":1}', 0]]);
+    expect(malformed).toEqual([["frame is not valid UTF-8", 1]]);
+    expect(transport.failures).toEqual([]);
+  });
+
+  test("an unterminated final line at end of stream is reported, not dropped", () => {
+    const { transport, lines, malformed } = framing();
+    transport.push(new TextEncoder().encode('{"a":1}\n{"b":2}'));
+    transport.endOfStream();
+    expect(lines).toEqual([['{"a":1}', 0]]);
+    expect(malformed).toEqual([["unterminated final line at end of stream", 1]]);
   });
 });

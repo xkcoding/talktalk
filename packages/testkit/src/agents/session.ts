@@ -97,6 +97,8 @@ export class FakeSession implements AgentSession {
       connEpoch: request.identity.connEpoch,
       sink: {
         line: (text: string, source: Parameters<Normalizer["inbound"]>[1]) => this.#state.inbound(text, source),
+        malformed: (detail: string, source: Parameters<Normalizer["inbound"]>[1]) =>
+          this.#state.malformed(source, detail),
         exit: (code: number | null, signal: string | null) => this.#state.exit(code, signal),
       },
     };

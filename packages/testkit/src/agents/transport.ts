@@ -12,6 +12,8 @@ import { controlLine, parseControl, STDIO_AGENT_ENTRY } from "./stdio-agent.ts";
 
 interface TransportSink {
   line(text: string, source: SourceRef): void;
+  /** Agent bytes that are not a line (bad UTF-8, too large, unterminated at EOF), at their offset. */
+  malformed(detail: string, source: SourceRef): void;
   exit(code: number | null, signal: string | null): void;
 }
 
@@ -67,6 +69,12 @@ abstract class JournalTransport implements Transport {
     const ready = this.#waiters.filter((waiter) => waiter.count <= this.#lines.length);
     this.#waiters = this.#waiters.filter((waiter) => !ready.includes(waiter));
     for (const waiter of ready) waiter.resolve();
+  }
+
+  /** Malformed agent bytes take a journal offset like a line; replaying them stays malformed. */
+  protected agentMalformed(detail: string): void {
+    const offset = this.#lines.push("") - 1;
+    this.options.sink.malformed(detail, this.#source(offset));
   }
 
   /** A journal replay of an earlier line: same text, same offset. */
@@ -152,10 +160,17 @@ export class StdioTransport extends JournalTransport {
   /** Feeds raw stdout bytes (exposed so framing can be tested with exact chunk boundaries). */
   readonly decoder = new FrameDecoder(FRAME_LIMITS.lane);
 
+  #partial = false;
+  #broken = false;
+
   push(chunk: Uint8Array): void {
+    const lastNewline = chunk.lastIndexOf(0x0a);
+    this.#partial = lastNewline === -1 ? this.#partial || chunk.length > 0 : lastNewline < chunk.length - 1;
     for (const event of this.decoder.push(chunk)) {
       if (event.kind === "error") {
-        this.failures.push({ kind: "unexpected_outbound", actual: event.error.message });
+        // Fatal for the stream (the decoder stops): reported as the agent's protocol error.
+        this.#broken = true;
+        this.agentMalformed(event.error.message);
         continue;
       }
       const control = parseControl(event.line);
@@ -175,8 +190,15 @@ export class StdioTransport extends JournalTransport {
     }
   }
 
+  /** The agent's stdout ended; bytes after the last newline are an unterminated line. */
+  endOfStream(): void {
+    if (this.#partial && !this.#broken) this.agentMalformed("unterminated final line at end of stream");
+    this.#partial = false;
+  }
+
   async #read(child: Bun.Subprocess<"pipe", "pipe", "ignore">): Promise<void> {
     for await (const chunk of child.stdout) this.push(chunk);
+    this.endOfStream();
     await child.exited;
     const signal = typeof child.signalCode === "string" ? child.signalCode : null;
     this.agentExit(signal === null ? child.exitCode : null, signal);

@@ -121,6 +121,11 @@ export class Normalizer {
     });
   }
 
+  /** Agent bytes that could not be framed as a line. */
+  malformed(source: SourceRef, detail: string): void {
+    this.#error(source, "protocol_error", detail);
+  }
+
   /** One agent line at a journal offset. */
   inbound(line: string, source: SourceRef): void {
     let frame: unknown;
