@@ -24,7 +24,12 @@ export type Node =
   | { readonly kind: "nullable"; readonly inner: Node }
   | { readonly kind: "tagged"; readonly tag: string; readonly variants: Readonly<Record<string, Node>> }
   | { readonly kind: "oneOf"; readonly variants: readonly Node[] }
-  | { readonly kind: "refine"; readonly inner: Node; readonly check: (value: unknown) => Problem };
+  | { readonly kind: "refine"; readonly inner: Node; readonly check: (value: unknown) => Problem }
+  /**
+   * Decodes as `inner`; for redaction, `select` picks the real schema of the value from its parent
+   * object (a command frame's `args` by its `name`), which is decoded later by that schema.
+   */
+  | { readonly kind: "dynamic"; readonly inner: Node; readonly select: (parent: Json) => Node | undefined };
 
 export interface DecodeFailure {
   readonly ok: false;
@@ -89,7 +94,7 @@ function decodeObject(node: Extract<Node, { kind: "object" }>, input: unknown, p
 
 const ok = (value: unknown): Decoded<unknown> => ({ ok: true, value });
 
-function decodeNode(node: Node, input: unknown, path: string): Decoded<unknown> {
+export function decodeNode(node: Node, input: unknown, path = ""): Decoded<unknown> {
   switch (node.kind) {
     case "string":
     case "secret": {
@@ -133,6 +138,7 @@ function decodeNode(node: Node, input: unknown, path: string): Decoded<unknown> 
     case "object":
       return decodeObject(node, input, path);
     case "optional":
+    case "dynamic":
       return decodeNode(node.inner, input, path);
     case "nullable":
       return input === null ? ok(null) : decodeNode(node.inner, input, path);
@@ -240,6 +246,8 @@ export const s = {
   /** Narrow a decoded value with a type guard (e.g. a string that parses as a request key). */
   guard: <T>(inner: Schema<unknown>, isT: (value: unknown) => value is T, reason: string): Schema<T> =>
     make({ kind: "refine", inner: inner.node, check: (value) => (isT(value) ? undefined : reason) }),
+  dynamic: <T>(inner: Schema<T>, select: (parent: Json) => Node | undefined): Schema<T> =>
+    make({ kind: "dynamic", inner: inner.node, select }),
 };
 
 // ─── Walking ────────────────────────────────────────────────────────────────
@@ -263,6 +271,7 @@ export function walk(node: Node, visit: (node: Node, path: string) => void, path
     case "optional":
     case "nullable":
     case "refine":
+    case "dynamic":
       walk(node.inner, visit, path);
       break;
     default:
@@ -296,7 +305,9 @@ function mapSecrets(node: Node, value: unknown, onSecret: (secret: string) => un
       if (!isPlainObject(value)) return value;
       const out: Record<string, unknown> = { ...value };
       for (const [key, child] of Object.entries(node.fields)) {
-        if (Object.hasOwn(value, key)) out[key] = mapSecrets(child, value[key], onSecret);
+        if (!Object.hasOwn(value, key)) continue;
+        const actual = child.kind === "dynamic" ? (child.select(value) ?? child.inner) : child;
+        out[key] = mapSecrets(actual, value[key], onSecret);
       }
       return out;
     }
@@ -310,6 +321,7 @@ function mapSecrets(node: Node, value: unknown, onSecret: (secret: string) => un
     case "optional":
     case "nullable":
     case "refine":
+    case "dynamic":
       return mapSecrets(node.inner, value, onSecret);
     default:
       return value;
