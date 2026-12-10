@@ -16,7 +16,7 @@ Tests use the existing isolation preload, injected clocks/schedulers/IDs, explic
 - [x] 2.1 Implement scripted in-process sessions with injected scheduling, close/interrupt/resume failure observations and no policy decisions; document script controls beside the code. Verify: `bun test packages/testkit/src/agents/in-process.test.ts --randomize --rerun-each 10`.
 - [x] 2.2 Implement the local stdio fake entrypoint and explicit scrubbed env, chunk framing, EOF and malformed-message controls; test parity with the in-process trace. Verify: `bun test packages/testkit/src/agents/stdio.test.ts --randomize --rerun-each 10`.
 - [x] 2.3 Implement NDJSON manifest/version/order/expectation validation, strict replay exhaustion and explicit record mode with required scanner; add fixtures and documentation under agents. Verify: `bun test packages/testkit/src/agents/replay.test.ts --randomize --rerun-each 10`.
-- [ ] 2.4 Add negative controls for missing/unsafe fixtures, unexpected outbound decisions, forbidden real CLI access and swallowed isolation errors; record passed/total variant and refusal counts. Verify: `bun test packages/testkit/src/agents/safety.test.ts --randomize --rerun-each 10`.
+- [x] 2.4 Add negative controls for missing/unsafe fixtures, unexpected outbound decisions, forbidden real CLI access and swallowed isolation errors; record passed/total variant and refusal counts. Verify: `bun test packages/testkit/src/agents/safety.test.ts --randomize --rerun-each 10`.
 
 ## 3. Integration and delivery gates
 
