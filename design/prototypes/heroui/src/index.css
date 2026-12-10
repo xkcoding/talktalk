@@ -56,7 +56,7 @@ html, body, #root { height: 100%; margin: 0; }
  * muted attribution. A short fade in on entry; static under reduced motion (ADR 0001 M5). */
 /* The display line is the one place with tracking (.08em); it also trails the last glyph, so the matching
  * negative margin keeps the line optically centred. The attribution is ordinary text: no tracking. */
-.empty-line__text { font-family: var(--font-poem); font-size: 26px; line-height: 1.6; letter-spacing: .08em; margin-right: -.08em; font-weight: 400; }
+.empty-line__text { font-family: var(--font-poem); font-size: 18px; line-height: 1.6; letter-spacing: .06em; margin-right: -.06em; font-weight: 400; }
 @keyframes empty-line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) { .empty-line { animation: empty-line-in .6s ease-out both; } }
 

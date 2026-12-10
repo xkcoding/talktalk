@@ -32,7 +32,8 @@ action label says what to do.
 - One fixed line per module (not random): the line becomes part of the module's identity.
 - The line must echo the module's job; a line that only sounds nice does not qualify.
 - Quote exactly; attribution as `作者《篇名》`. Verify against an authoritative text before shipping.
-- Typography and motion are set by the screen's design artifact (G1); reduced motion shows it statically.
+- **Hint level, never content.** Poems and the slogan sit at placeholder tone (`--muted`), Song face 18/1.6, attribution `caption` muted, slightly above optical centre; they must never compete with the screen's action (e.g. the composer). No emphasis animation beyond a short fade; reduced motion shows it statically.
+- The slogan 「书上得来，聊中想透，事上躬行」 follows the same rule wherever it appears (first launch, About).
 
 ### Draft mapping (final per module when its design artifact is approved)
 

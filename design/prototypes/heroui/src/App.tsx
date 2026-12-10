@@ -662,15 +662,16 @@ function Thread({
 /* ───────────────────────── Empty ───────────────────────── */
 
 /** voice.md §2: one fixed classical line per module, its attribution, no explanatory text.
- * The composer below is the action, so the empty state adds none. */
+ * The composer below is the action, so the empty state adds none. The line is a hint, not content:
+ * placeholder-level tone and a modest size, so it never competes with the composer (voice.md §2). */
 export const emptyLine = { text: "闻道有先后，术业有专攻。", source: "韩愈《师说》" };
 
 function EmptyView() {
   return (
-    <div className="flex flex-1 items-center justify-center px-6">
-      <figure className="empty-line m-0 flex flex-col items-center gap-4 text-center">
-        <blockquote className="empty-line__text m-0 text-foreground">{emptyLine.text}</blockquote>
-        <figcaption className="text-ui text-muted">{emptyLine.source}</figcaption>
+    <div className="flex flex-1 items-center justify-center px-6 pb-[8vh]">
+      <figure className="empty-line m-0 flex flex-col items-center gap-2 text-center">
+        <blockquote className="empty-line__text m-0 text-muted">{emptyLine.text}</blockquote>
+        <figcaption className="text-caption text-muted">{emptyLine.source}</figcaption>
       </figure>
     </div>
   );

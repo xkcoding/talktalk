@@ -28,7 +28,7 @@ Reference implementation: `prototypes/heroui/src/index.css` (tokens in `@theme`,
 - SF applies size-specific tracking itself (Apple HIG tracking table); a manual value on top double-tracks the Latin runs.
 - HeroUI applies `tracking-tight` (-0.025em) in 12 heading/prose rules (`typography-prose h1–h6`, `typography--h1–h6`).
   Fix at the token: `:root { --tracking-tight: 0em; }`.
-- Exception: the empty-state poem line (display size, Song face) keeps `.08em` with a matching `margin-right: -.08em`.
+- Exception: the empty-state poem line (Song face, 18/1.6, `--muted`) keeps `.06em` with a matching `margin-right: -.06em`. It is hint-level text (voice.md §2), not a heading; its attribution is `caption` in `--muted`.
   Its attribution has no tracking.
 
 ## 3. Scale
