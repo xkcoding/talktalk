@@ -5,7 +5,14 @@ import { afterAll, describe, expect, test } from "bun:test";
 
 import { isolation } from "../index.ts";
 import { auditRun, type AuditInput } from "./audit.ts";
-import { EVENT_TYPES, REFUSAL_CODES, type AgentDriver, type AgentSession } from "./contract.ts";
+import {
+  EVENT_TYPES,
+  REFUSAL_CODES,
+  type AgentDriver,
+  type AgentSession,
+  type InstanceConfig,
+  type SessionIdentity,
+} from "./contract.ts";
 import { outcome, REFUSAL_SCENARIOS, SCENARIOS, type Scenario } from "./families.ts";
 import { testIdentity, VirtualScheduler } from "./ports.ts";
 import { startWith, type Run } from "./scenarios.ts";
@@ -19,6 +26,8 @@ export interface ConformanceTarget {
   readonly capabilityMethods: AuditInput["capabilityMethods"];
   /** Agent-side failures the target's harness observed (unexpected client lines, unfinished script). */
   agentFailures(run: Run<AgentSession>): readonly unknown[];
+  /** The driver's instance configuration for a session (default: the fake test instance). */
+  instanceFor?(identity: SessionIdentity): InstanceConfig;
 }
 
 export function fakeTarget(mode: FakeMode): ConformanceTarget {
@@ -50,7 +59,9 @@ export async function runConformanceCase(
 ): Promise<{ readonly run: Run<AgentSession>; readonly problems: readonly string[] }> {
   const scheduler = new VirtualScheduler();
   const identity = testIdentity({ connEpoch: scenario.connEpoch ?? 1 });
-  const run = await startWith(target.driverFor(scenario, scheduler), { scheduler, identity });
+  const driver = target.driverFor(scenario, scheduler);
+  const instance = target.instanceFor?.(identity);
+  const run = await startWith(driver, { scheduler, identity, ...(instance === undefined ? {} : { instance }) });
   await scenario.drive(run);
   const problems: string[] = [];
   const differs = (what: string, actual: unknown, expected: unknown) => {
@@ -60,11 +71,11 @@ export async function runConformanceCase(
   differs("results", run.results.map(outcome), [...scenario.expect.results]);
   differs("written", run.writes.writes.length, scenario.expect.written);
   differs("agent failures", target.agentFailures(run), []);
-  if (!run.log.events.every((event) => event.origin === identity))
+  if (!run.log.events.every((event) => Bun.deepEquals(event.origin, identity, true)))
     problems.push("event origin differs from the session");
   const audit = auditRun({
     identity,
-    capabilities: scenario.capabilities ?? FAKE_CAPABILITIES,
+    capabilities: driver.capabilities(),
     capabilityMethods: target.capabilityMethods,
     events: run.log.events,
     writes: run.writes.attempts,

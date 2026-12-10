@@ -5,6 +5,7 @@ import type {
   AgentDriver,
   AgentSession,
   EffectContext,
+  InstanceConfig,
   OpResult,
   SessionIdentity,
   WriteAccepted,
@@ -45,6 +46,8 @@ export interface RunPorts {
   /** A write gate to use instead of `writes` (e.g. one whose outcome the test releases later). */
   readonly gate?: WritePort;
   readonly scheduler?: VirtualScheduler;
+  /** The driver's instance configuration (default: the fake test instance). */
+  readonly instance?: InstanceConfig;
 }
 
 export interface StartOptions extends RunPorts, Partial<Omit<FakeDriverOptions, "mode" | "scheduler">> {}
@@ -58,7 +61,7 @@ export async function startWith(driver: AgentDriver, options: RunPorts = {}): Pr
   const log = new EventLog();
   writes.observe(() => log.events.length);
   const started = await driver.start({
-    instance: testInstance(identity),
+    instance: options.instance ?? testInstance(identity),
     identity,
     ports: { clock: virtualClock(scheduler), write: options.gate ?? writes, laneControl: lane },
     onEvent: log.push,
