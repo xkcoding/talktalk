@@ -3,7 +3,7 @@
  * `?state=ready|first-use|empty|loading|offline|error`. */
 import { Button, Skeleton, Tooltip } from "@heroui/react";
 import board from "../../../../screens/lanes-board/content.json";
-import { RiskChip, StatusCapsule, StatusIndicator, aggregate, counter, labelOf, reasonOf, type AnyStatusKey, type RiskId } from "../status";
+import { RiskChip, StatusCapsule, StatusIndicator, aggregate, counter, labelOf, reasonOf, type StatusKey, type RiskId } from "../status";
 import { CoreBanner, Frame, Poem, Rows, Section, laneKey, minutesAgo, mount, needsRank, needsYou, pickState } from "./common";
 import { specOf } from "../status/StatusIndicator";
 import { KINDS } from "../../../../system/status.ts";
@@ -96,7 +96,7 @@ function SkeletonRows({ n }: { n: number }) {
 function Board() {
   const g = groupsFor(state);
   const offline = state === "offline";
-  const liveKeys = [...g.needs, ...g.active, ...g.queued].map(laneKey) as AnyStatusKey[];
+  const liveKeys = [...g.needs, ...g.active, ...g.queued].map(laneKey) as StatusKey[];
   const showCapsule = (state === "ready" || offline) && liveKeys.length > 0;
   const top = aggregate(liveKeys); // first of the highest kind: the needs group is first, ordered by needsRank
   const counts = [g.needs.length && `${g.needs.length} 项${board.groups.needs}`, g.active.length && `${g.active.length} 项${board.groups.active}`, g.queued.length && `${g.queued.length} 项${board.groups.queued}`].filter(Boolean).join(" · ");

@@ -39,11 +39,6 @@
     "external-link": "在 GitHub 上打开（D1）",
     "file-clock": "结果未知：查看记录（D1）",
     "undo-2": "验收：退回修改（D1）",
-    "git-merge": "提议状态 task.awaiting_merge 的图形（G-8；C0 写入 status.json 前由 prototypes/heroui/src/status/proposed.ts 引用）",
-    "package-x": "提议状态 agent.not_installed 的图形（G-5；同上）",
-    "log-in": "提议状态 agent.not_logged_in 的图形（G-5；同上）",
-    "flask-conical": "提议状态 agent.untested 的图形（G-5；同上）",
-    "message-circle-question-mark": "提议状态 question.pending 的图形（G-14；同上）",
     "keyboard": "等你处理：键盘操作提示（D1）",
     "inbox": "侧栏「等你处理」（D1）"
   },

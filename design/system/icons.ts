@@ -19,19 +19,14 @@ export type IconName =
   | "file-pen-line"
   | "file-text"
   | "files"
-  | "flask-conical"
   | "git-branch"
-  | "git-merge"
   | "git-pull-request"
   | "globe"
   | "inbox"
   | "keyboard"
   | "list-checks"
   | "list-todo"
-  | "log-in"
-  | "message-circle-question-mark"
   | "moon"
-  | "package-x"
   | "paperclip"
   | "plus"
   | "reply"
@@ -132,19 +127,14 @@ export const ICONS = {
   "file-pen-line": "过程步骤：编辑文件",
   "file-text": "输入框：附件条",
   "files": "过程步骤：读取文件",
-  "flask-conical": "提议状态 agent.untested 的图形（G-5；同上）",
   "git-branch": "任务：分支（D1）",
-  "git-merge": "提议状态 task.awaiting_merge 的图形（G-8；C0 写入 status.json 前由 prototypes/heroui/src/status/proposed.ts 引用）",
   "git-pull-request": "任务：拉取请求 PR（D1）",
   "globe": "过程步骤：搜索网页",
   "inbox": "侧栏「等你处理」（D1）",
   "keyboard": "等你处理：键盘操作提示（D1）",
   "list-checks": "过程步骤：核对任务",
   "list-todo": "侧栏「任务」（D1）",
-  "log-in": "提议状态 agent.not_logged_in 的图形（G-5；同上）",
-  "message-circle-question-mark": "提议状态 question.pending 的图形（G-14；同上）",
   "moon": "切换到深色",
-  "package-x": "提议状态 agent.not_installed 的图形（G-5；同上）",
   "paperclip": "输入框：添加附件",
   "plus": "侧栏「新对话」",
   "reply": "回复操作：追问",

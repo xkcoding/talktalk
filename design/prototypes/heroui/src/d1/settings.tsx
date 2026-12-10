@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from "react";
 import { AlertDialog, Avatar, Button, Checkbox, Input, Label, Modal, Tabs } from "@heroui/react";
 import st from "../../../../screens/settings/content.json";
-import { RiskChip, StatusIndicator, type AnyStatusKey } from "../status";
+import { RiskChip, StatusIndicator, type StatusKey } from "../status";
 import { Icon } from "../icons";
 import { Frame, KV, Poem, Rows, mount, pickState } from "./common";
 
@@ -25,7 +25,7 @@ function Tag({ children }: { children: ReactNode }) {
 
 function Agents() {
   const c = st.agents.codex;
-  const key: AnyStatusKey = state === "agent-untested" ? "agent.untested" : state === "agent-not-installed" ? "agent.not_installed" : "agent.ready";
+  const key: StatusKey = state === "agent-untested" ? "agent.untested" : state === "agent-not-installed" ? "agent.not_installed" : "agent.ready";
   const rows = (
     state === "agent-untested" ? c.rows.map(([k, v]) => [k, k === "版本" ? c.untested.version : v]) : state === "agent-not-installed" ? c.rows.filter(([k]) => k === "已验证版本" || k === "隔离") : c.rows
   ) as [string, string][];
@@ -260,7 +260,7 @@ function Credentials() {
       <Card>
         <Rows>
           {c.items.map((it) => {
-            const key = (denied ? "credential.keychain_denied" : it.state) as AnyStatusKey;
+            const key = (denied ? "credential.keychain_denied" : it.state) as StatusKey;
             return (
               <li key={it.id} className="flex items-center gap-4 px-4 py-3" data-credential={it.id}>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">

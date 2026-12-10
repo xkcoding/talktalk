@@ -9,7 +9,7 @@ import "../index.css";
 import "./d1.css";
 import { rail } from "../../../shared/fixture";
 import { DevControls, showControls, useTheme } from "../theme";
-import { CountBadge, StatusIndicator, aggregate, counter, labelOf, type AnyStatusKey } from "../status";
+import { CountBadge, StatusIndicator, aggregate, counter, labelOf, type StatusKey } from "../status";
 import { Icon, type IconName } from "../icons";
 import board from "../../../../screens/lanes-board/content.json";
 
@@ -48,10 +48,10 @@ export function mount(Page: () => ReactNode) {
 /* ───────────────────────── Sidebar ───────────────────────── */
 
 type Lane = (typeof board.lanes)[number];
-export const laneKey = (l: Lane) => l.state as AnyStatusKey;
+export const laneKey = (l: Lane) => l.state as StatusKey;
 /** Needs-you: an open attention item (overview §2.11) — the owner's move, an unknown outcome, or a question only the owner can answer. */
 export function needsYou(l: { state: string; reason?: string }): boolean {
-  const k = l.state as AnyStatusKey;
+  const k = l.state as StatusKey;
   return ["task.waiting_approval", "task.awaiting_review", "task.awaiting_merge", "task.outcome_unknown"].includes(k) || (k === "task.blocked" && l.reason === "task.blocked.owner_input");
 }
 

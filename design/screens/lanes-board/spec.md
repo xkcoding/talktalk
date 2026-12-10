@@ -9,8 +9,8 @@ Prototype: `prototypes/heroui/lanes.html?state=<name>` (HeroUI v3, warm-coral, b
 These apply to every D1 spec (lanes-board, needs-you, lane-detail, review, outcome-unknown, settings).
 
 - **Window frame** (`common.tsx`): sidebar 248 px — traffic lights · **等你处理** (inbox icon, ink count badge = needs-you count) · **任务** (list icon, aggregated status glyph of all live tasks) · Bot / 群组 (as the conversation screen) · **设置** at the bottom. Title bar 52 px: optional back button (arrow-left, "返回任务") · title · trailing (status label, actions). Banner slot below the title bar. Main pane scrolls (`data-scroll`); an optional action bar sits under it at the window bottom.
-- **States are registry-driven.** Everything is drawn by `StatusIndicator` / `RiskChip` / `CountBadge` / `StatusCapsule` from `system/status.json` — except the proposals below, which `StatusIndicator` reads from `prototypes/heroui/src/status/proposed.ts` with the same discipline (kind fixes colour, motion, priority; the indicator carries `data-proposed="<gap>"`). `tests/d1.spec.ts` fails if any rendered key is neither.
-- **Proposals awaiting C0** (overview §12.3; `status.json` belongs to C0, so D1 cannot write it):
+- **States are registry-driven.** Everything is drawn by `StatusIndicator` / `RiskChip` / `CountBadge` / `StatusCapsule` from `system/status.json`. `tests/d1.spec.ts` fails if any rendered key is not a registry key.
+- **Keys this lane proposed, now in `status.json`** (overview §12.3; added by C0 `protocol-states-and-wire`):
 
   | Key | Label | Glyph | Kind | Gap | Status |
   |---|---|---|---|---|---|
@@ -18,12 +18,12 @@ These apply to every D1 spec (lanes-board, needs-you, lane-detail, review, outco
   | `task.awaiting_merge` | 待合并 | `git-merge` | needs_owner | G-8 | approved as C0 input §12.1 |
   | reason `task.awaiting_merge.ci_failed` | PR 上的 CI 没有通过 | — | — | **G-15 (new)** | needs owner approval |
   | reason `task.blocked.merge_conflict` | 目标分支已更新，合并有冲突 | — | — | G-2 | approved |
-  | reasons `task.outcome_unknown.{lane_host_lost, archive_unconfirmed, verify_unclear}` | see `proposed.ts` | — | — | G-9 | approved as C0 input |
+  | reasons `task.outcome_unknown.{lane_host_lost, archive_unconfirmed, verify_unclear}` | see `status.json` | — | — | G-9 | approved as C0 input |
   | reasons `task.failed.{agent_start, pr_closed}` | 编码代理没有启动 · PR 已关闭，没有合并 | — | — | G-11 | approved as C0 input |
   | `agent.{ready, not_installed, not_logged_in, untested}` | 就绪 · 未安装 · 未登录 · 版本未验证 | `circle-check` · `package-x` · `log-in` · `flask-conical` | success · warning ×3 | G-5 | approved (OD9); labels and glyphs proposed here |
   | `question.{pending, sending, answered, superseded, delivery_failed}` | 待回答 · (approval's words) · 已回答 · (approval's) · (approval's) | `message-circle-question-mark` · loader · `circle-check` · `replace` · `triangle-exclamation-point` | needs_owner · active · success · ended · error | **G-18 (new)** | needs owner approval; see needs-you spec |
 
-  When C0 lands them, `proposed.ts` is deleted; screens pass the same keys, so nothing else changes.
+  C0 landed them with these labels, glyphs and kinds; `proposed.ts` is deleted and the screens pass the same keys. The one copy C0 changed, `task.outcome_unknown.verify_unclear` (外部检查的结果不明确), is not drawn by any D1 state.
 - **Copy** lives in each screen's `content.json` (voice.md); registry words are read through `labelOf` / `reasonOf`, never retyped (`status-literal` lint).
 - **Accent**: one coral fill per view. Row actions are neutral (`tertiary`); coral text/glyph marks only items waiting on the owner (states.md decision 1). Checked checkboxes are ink, not coral (`d1.css`; open question).
 - **Icons** added to `system/icons.json` for D1 (via `icons:build`): `list-todo`, `settings`, `inbox`, `arrow-left`, `git-branch`, `git-pull-request`, `external-link`, `file-clock`, `undo-2`, `keyboard`, and the proposal glyphs `git-merge`, `package-x`, `log-in`, `flask-conical`, `message-circle-question-mark`.

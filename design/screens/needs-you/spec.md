@@ -31,7 +31,7 @@ An agent's **informational** question (`tt ask` or Codex `item/tool/requestUserI
 | Answer | text area, placeholder `回答 Codex` (`，⌘↩ 发送` only on the active card) |
 | Footer | `回答会送回同一任务；这是信息性问题，不是授权。` · **发送回答** (primary only when no approval is pending in view — one accent; otherwise tertiary) |
 
-States (proposed entity `question`, G-18 — needs owner approval; words shared with approvals are read from the registry):
+States (entity `question`, G-18, in `system/status.json`; words shared with approvals keep the approval copy):
 
 | State | Drawn as |
 |---|---|

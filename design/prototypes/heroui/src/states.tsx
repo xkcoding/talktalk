@@ -85,7 +85,7 @@ function EntityGrid({ e }: { e: EntityId }) {
                 <td className="py-1.5 pr-2 font-mono text-caption leading-[16px] text-muted">{s.to.map(stateId).join(" · ") || "终态"}</td>
                 {s.label === null ? (
                   <td colSpan={4} className="py-1.5 text-caption text-muted">
-                    不显示指示（就绪）
+                    不显示指示（静默态）
                   </td>
                 ) : (
                   PLACEMENTS.map((p) => (
@@ -168,7 +168,7 @@ function Player() {
           </div>
           <div className="flex min-h-8 items-center gap-6 text-ui" data-player-current={current}>
             {spec(current).label === null ? (
-              <span className="text-caption text-muted">不显示指示（就绪）</span>
+              <span className="text-caption text-muted">不显示指示（静默态）</span>
             ) : (
               PLACEMENTS.map((p) => (
                 <span key={p} className="flex items-center gap-2">

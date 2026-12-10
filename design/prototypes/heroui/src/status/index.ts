@@ -5,6 +5,5 @@ export { RiskChip } from "./RiskChip";
 export { CountBadge, StatusCapsule } from "./Counts";
 export { KindLegend } from "./KindLegend";
 export { labelOf, reasonOf, aggregate } from "./registry";
-export { PROPOSED, isProposed, type AnyStatusKey, type ProposedKey } from "./proposed";
 export { counter, formatDuration } from "./format";
 export type { StatusKey, RiskId, ReasonOf } from "../../../../system/status.ts";
