@@ -7,9 +7,9 @@ Tests use the existing isolation preload, injected clocks/schedulers/IDs, explic
 ## 1. Contract and identity
 
 - [ ] 1.1 Confirm the merged protocol IDs/errors/origin types and the four proposed C2 invariant registrations match the design; manual: lead verifies C0's merged interface and owner step-05 sign-off, recording any mismatch before coding rather than editing C0 paths.
-- [ ] 1.2 Define driver/instance/session operations, readiness and capability flags with unsupported/busy/origin refusal cases; add contract documentation and table tests under testkit agents. Verify: `bun test packages/testkit/src/agents/contract.test.ts --randomize --rerun-each 10` and `bun run typecheck`.
-- [ ] 1.2a Define the lane control port (`agentRealPath`, `killCommandTree()`) with a scripted fake; verify `bun test packages/testkit/src/agents/lane-control.test.ts` covers the cancel-fallback call and the pinned path.
-- [ ] 1.3 Define fifteen normalized event variants, typed requestKey, source-record identity and response/effect context; add string/number/epoch/lane collision and no-self-report-completion tests. Verify: `bun test packages/testkit/src/agents/identity.test.ts --randomize --rerun-each 10`.
+- [x] 1.2 Define driver/instance/session operations, readiness and capability flags with unsupported/busy/origin refusal cases; add contract documentation and table tests under testkit agents. Verify: `bun test packages/testkit/src/agents/contract.test.ts --randomize --rerun-each 10` and `bun run typecheck`.
+- [x] 1.2a Define the lane control port (`agentRealPath`, `killCommandTree()`) with a scripted fake; verify `bun test packages/testkit/src/agents/lane-control.test.ts` covers the cancel-fallback call and the pinned path.
+- [x] 1.3 Define fifteen normalized event variants, typed requestKey, source-record identity and response/effect context; add string/number/epoch/lane collision and no-self-report-completion tests. Verify: `bun test packages/testkit/src/agents/identity.test.ts --randomize --rerun-each 10`.
 
 ## 2. Deterministic substitutes and replay
 

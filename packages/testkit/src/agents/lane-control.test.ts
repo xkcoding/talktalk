@@ -1,0 +1,59 @@
+// Lane control port: pinned agent path and the cancel fallback (task 1.2a).
+import { describe, expect, test } from "bun:test";
+
+import { cancelWithFallback, type OpResult, type WriteAccepted } from "./contract.ts";
+import { ScriptedLaneControl } from "./lane-control.ts";
+import { cancels, runScenario, SCENARIOS } from "./scenarios.ts";
+
+const interruptReordered = SCENARIOS.find((scenario) => scenario.family === "interrupt-reordered");
+
+test("agentRealPath is pinned at lane start even when PATH resolution changes", () => {
+  const pinned = "/opt/homebrew/Cellar/fake/1.0.0/bin/fake";
+  const resolutions = [pinned, "/opt/homebrew/Cellar/fake/1.1.0/bin/fake"];
+  let calls = 0;
+  const lane = new ScriptedLaneControl({ resolveAgentPath: () => resolutions[calls++] ?? "unexpected" });
+  const first = lane.agentRealPath;
+  const second = lane.agentRealPath;
+  expect([first, second]).toEqual([pinned, pinned]);
+  expect(calls).toBe(1);
+});
+
+describe("cancel fallback through the lane control port", () => {
+  test.each(["in-process", "stdio"] as const)(
+    "%s: a command surviving interrupt is killed through the port and the session stays open",
+    async (mode) => {
+      if (interruptReordered === undefined) throw new Error("scenario missing");
+      const run = await runScenario(mode, interruptReordered);
+      const report = cancels.get(run);
+      expect(report?.interrupt.ok).toBe(true);
+      expect(report?.killed).toEqual({ killed: 1, pids: [4242] });
+      expect(run.lane.kills).toHaveLength(1);
+      // The agent exits on its own later (after the scripted delay), not because of the kill.
+      const exitAfterKill = run.log.events.findIndex((event) => event.type === "process.exited");
+      const completedAt = run.log.events.findIndex((event) => event.type === "turn.completed");
+      expect(exitAfterKill).toBeGreaterThan(completedAt + 1);
+      expect(run.log.events.some((event) => event.type === "session.error")).toBe(false);
+    },
+  );
+
+  const ok: OpResult<WriteAccepted> = { ok: true, value: { delivery: "accepted_locally", outboxId: "effect_x" } };
+  test.each([
+    ["no command left", false, 0],
+    ["command left after clean", true, 1],
+  ] as const)("%s", async (_name, running, kills) => {
+    const lane = new ScriptedLaneControl({ resolveAgentPath: () => "/opt/fake", commandPids: [7] });
+    const steps: string[] = [];
+    const report = await cancelWithFallback(
+      {
+        interrupt: () => (steps.push("interrupt"), Promise.resolve(ok)),
+        clean: () => (steps.push("clean"), Promise.resolve(ok)),
+        commandsRunning: () => (steps.push("check"), running),
+      },
+      lane,
+    );
+    expect(steps).toEqual(["interrupt", "clean", "check"]);
+    expect(lane.kills).toHaveLength(kills);
+    expect(report.killed === undefined).toBe(!running);
+    expect(report.clean).toEqual(ok);
+  });
+});

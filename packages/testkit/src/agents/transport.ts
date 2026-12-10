@@ -1,0 +1,206 @@
+// Fake transports: the agent engine in this process, or the stdio fake child. Both assign journal
+// offsets to agent lines in arrival order (as the lane host's journal does) and report the exit.
+import path from "node:path";
+
+import { FRAME_LIMITS, FrameDecoder, type LaneId } from "../../../../packages/protocol/src/index.ts";
+import { isolation } from "../index.ts";
+import type { SourceRef } from "./contract.ts";
+import { ScriptEngine } from "./engine.ts";
+import { VirtualScheduler } from "./ports.ts";
+import { CONTROL_KEY, parseFailure, type Script, type ScriptFailure } from "./script.ts";
+import { controlLine, parseControl, STDIO_AGENT_ENTRY } from "./stdio-agent.ts";
+
+export interface TransportSink {
+  line(text: string, source: SourceRef): void;
+  exit(code: number | null, signal: string | null): void;
+}
+
+export interface Transport {
+  /** Agent-side failures (mismatched or unexpected client lines, unfinished script). */
+  readonly failures: ScriptFailure[];
+  start(): void;
+  /** One client line (without newline). */
+  deliver(line: string): void;
+  /** Lines received so far; resolves when at least `count` agent lines arrived. */
+  whenReceived(count: number): Promise<void>;
+  /** Closes the client side; resolves once the exit was reported. */
+  close(): Promise<void>;
+  /** Resolves once the exit was reported. */
+  readonly exited: Promise<void>;
+}
+
+export interface TransportOptions {
+  readonly script: Script;
+  readonly scheduler: VirtualScheduler;
+  readonly laneId: LaneId;
+  readonly connEpoch: number;
+  readonly sink: TransportSink;
+}
+
+abstract class JournalTransport implements Transport {
+  readonly failures: ScriptFailure[] = [];
+  readonly exited: Promise<void>;
+  protected readonly options: TransportOptions;
+  readonly #lines: string[] = [];
+  #waiters: { readonly count: number; readonly resolve: () => void }[] = [];
+  #markExited!: () => void;
+
+  constructor(options: TransportOptions) {
+    this.options = options;
+    this.exited = new Promise((resolve) => {
+      this.#markExited = resolve;
+    });
+  }
+
+  abstract start(): void;
+  abstract deliver(line: string): void;
+  abstract close(): Promise<void>;
+
+  #source(journalOffset: number): SourceRef {
+    return { kind: "journal", laneId: this.options.laneId, connEpoch: this.options.connEpoch, journalOffset };
+  }
+
+  protected agentLine(text: string): void {
+    const offset = this.#lines.push(text) - 1;
+    this.options.sink.line(text, this.#source(offset));
+    const ready = this.#waiters.filter((waiter) => waiter.count <= this.#lines.length);
+    this.#waiters = this.#waiters.filter((waiter) => !ready.includes(waiter));
+    for (const waiter of ready) waiter.resolve();
+  }
+
+  /** A journal replay of an earlier line: same text, same offset. */
+  protected redeliver(offset: number): void {
+    const text = this.#lines[offset];
+    if (text !== undefined) this.options.sink.line(text, this.#source(offset));
+  }
+
+  protected agentExit(code: number | null, signal: string | null): void {
+    this.options.sink.exit(code, signal);
+    for (const waiter of this.#waiters.splice(0)) waiter.resolve();
+    this.#markExited();
+  }
+
+  whenReceived(count: number): Promise<void> {
+    if (this.#lines.length >= count) return Promise.resolve();
+    return new Promise((resolve) => this.#waiters.push({ count, resolve }));
+  }
+}
+
+/** In-process mode: no byte I/O; the engine calls straight into the session. */
+export class InProcessTransport extends JournalTransport {
+  readonly #engine: ScriptEngine;
+
+  constructor(options: TransportOptions) {
+    super(options);
+    this.#engine = new ScriptEngine(options.script, {
+      line: (text) => this.agentLine(text),
+      redeliver: (offset) => this.redeliver(offset),
+      delay: (ms, resume) => void options.scheduler.after(ms, resume),
+      exit: (code, signal) => this.agentExit(code, signal),
+      fail: (failure) => this.failures.push(failure),
+    });
+  }
+
+  start(): void {
+    this.#engine.start();
+  }
+
+  deliver(line: string): void {
+    this.#engine.receive(line);
+  }
+
+  close(): Promise<void> {
+    this.#engine.close();
+    return this.exited;
+  }
+}
+
+/** Only these variables reach the stdio fake; HOME and TMPDIR are the isolation's temp dirs. */
+export function fakeAgentEnv(): Record<string, string> {
+  const active = isolation();
+  return { PATH: process.env["PATH"] ?? "", HOME: active.home, TMPDIR: active.tmp, TT_FAKE_AGENT: "1" };
+}
+
+/** Stdio mode: a local Bun child running the same engine, with framing, chunking and EOF. */
+export class StdioTransport extends JournalTransport {
+  readonly env = fakeAgentEnv();
+  readonly #command: readonly string[];
+  readonly #chunkSize: number;
+  #process: Bun.Subprocess<"pipe", "pipe", "ignore"> | undefined;
+
+  constructor(options: TransportOptions & { readonly chunkSize?: number; readonly command?: readonly string[] }) {
+    super(options);
+    this.#chunkSize = options.chunkSize ?? 0;
+    this.#command = options.command ?? [process.execPath, STDIO_AGENT_ENTRY];
+  }
+
+  start(): void {
+    const child = Bun.spawn([...this.#command], {
+      cwd: path.dirname(STDIO_AGENT_ENTRY),
+      env: this.env,
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    this.#process = child;
+    this.#write(controlLine({ [CONTROL_KEY]: "load", script: this.options.script, chunkSize: this.#chunkSize }));
+    void this.#read(child);
+  }
+
+  /** Feeds raw stdout bytes (exposed so framing can be tested with exact chunk boundaries). */
+  readonly decoder = new FrameDecoder(FRAME_LIMITS.lane);
+
+  push(chunk: Uint8Array): void {
+    for (const event of this.decoder.push(chunk)) {
+      if (event.kind === "error") {
+        this.failures.push({ kind: "unexpected_outbound", actual: event.error.message });
+        continue;
+      }
+      const control = parseControl(event.line);
+      if (control === undefined) this.agentLine(event.line);
+      else this.#control(control);
+    }
+  }
+
+  #control(control: Readonly<Record<string, unknown>>): void {
+    const kind = control[CONTROL_KEY];
+    if (kind === "delay" && typeof control["ms"] === "number")
+      this.options.scheduler.after(control["ms"], () => this.#write(controlLine({ [CONTROL_KEY]: "tick" })));
+    else if (kind === "redeliver" && typeof control["offset"] === "number") this.redeliver(control["offset"]);
+    else if (kind === "fail") {
+      const failure = parseFailure(control["failure"]);
+      if (failure !== undefined) this.failures.push(failure);
+    }
+  }
+
+  async #read(child: Bun.Subprocess<"pipe", "pipe", "ignore">): Promise<void> {
+    for await (const chunk of child.stdout) this.push(chunk);
+    await child.exited;
+    const signal = typeof child.signalCode === "string" ? child.signalCode : null;
+    this.agentExit(signal === null ? child.exitCode : null, signal);
+  }
+
+  #write(text: string): void {
+    const stdin = this.#process?.stdin;
+    if (stdin === undefined) return;
+    try {
+      void stdin.write(text);
+      void stdin.flush();
+    } catch {
+      // The child is gone; its exit is reported by #read.
+    }
+  }
+
+  deliver(line: string): void {
+    this.#write(`${line}\n`);
+  }
+
+  async close(): Promise<void> {
+    try {
+      await this.#process?.stdin.end();
+    } catch {
+      // Already closed by the child's exit.
+    }
+    return this.exited;
+  }
+}
