@@ -108,3 +108,21 @@ malformed UTF-8/string input and mode changes close the stream with a safe code.
 EOF masks ambiguous suffixes, including partial exact matches; cancellation drops
 them. Byte mode decodes UTF-8 incrementally; string deltas may split surrogate pairs.
 C7 must enforce its active-stream count limit as well as this per-stream bound.
+
+## Paste input
+
+`PasteOffers` belongs to the ephemeral owner input context. It persists only the
+redacted message and returns opaque offer IDs; it never saves automatically.
+`save` requires an owner-bound confirmation of the exact ref (native service and
+account) and create/replace operation, then uses the independently authorized
+Keychain port. The integration must authenticate the owner and bind that port's
+authorization gate to the same confirmation. A caller-provided boolean alone is
+not authentication. Display metadata is confirmed by the owning UI.
+
+Pending input expires after five minutes of injected time, cancellation,
+disconnection or disposal. A clock check supplements the scheduled expiry. Any
+attempted save consumes the offer, including denial or uncertainty; recovery uses
+reference reconciliation, never replay. A new instance cannot recover an old offer.
+Local false-positive inspection uses a bounded callback and never updates history.
+There are at most 32 pending values, each at most 64 KiB. No durable offer storage,
+general-wire serialization or background external validation is provided.
