@@ -7,6 +7,7 @@ import {
   type Capabilities,
   type ItemStatus,
   type EffectOp,
+  type InFlightEffect,
   type LifecycleSnapshot,
   type Readiness,
   type RequestRef,
@@ -101,7 +102,7 @@ export class Normalizer {
       ...(this.activeTurnId === undefined ? {} : { activeTurnId: this.activeTurnId }),
       openItems: [...this.items.keys()],
       openRequests: [...this.requests.entries()].filter(([, entry]) => entry.state === "open").map(([key]) => key),
-      inFlight: [...this.effects].map(([outboxId, { op, outcome }]) => ({ outboxId, op, outcome })),
+      inFlight: [...this.effects].map(([outboxId, { op, outcome }]): InFlightEffect => ({ outboxId, op, outcome })),
     };
   }
 

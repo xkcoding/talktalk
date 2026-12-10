@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   cancelWithFallback,
   type CancelSteps,
+  type Confirmed,
   type EffectContext,
   type EventOf,
   type OpResult,
@@ -45,7 +46,10 @@ const done: EventOf<"turn.completed"> = {
   source: { kind: "exit", laneId: testIdentity().laneId, connEpoch: 1 },
 };
 const observed = { ok: true, value: done } as const;
-const confirmed = { ok: true, value: { confirmedBy: "background/clean" } } as const;
+const confirmed: { readonly ok: true; readonly value: Confirmed } = {
+  ok: true,
+  value: { confirmedBy: "background/clean" },
+};
 
 describe("cancel fallback through the lane control port", () => {
   test.each(["in-process", "stdio"] as const)(
