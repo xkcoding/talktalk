@@ -209,6 +209,22 @@ export function statesOf(entity: string): readonly string[] {
   return isEntityId(entity) ? Object.keys(STATES[entity].states) : [];
 }
 
+/** Typed state ids of one entity, in table order. */
+export function stateIds<E extends EntityId>(entity: E): readonly StateOf<E>[] {
+  const states = STATES[entity].states;
+  return Object.keys(states).filter((state): state is StateOf<E> => Object.hasOwn(states, state));
+}
+
+/** Every reason code of one entity, across its states. */
+export type EntityReason<E extends EntityId> = { [S in StateOf<E>]: ReasonOf<E, S> }[StateOf<E>];
+
+export function reasonIds<E extends EntityId>(entity: E): readonly EntityReason<E>[] {
+  const all = new Set<string>();
+  for (const state of statesOf(entity)) for (const reason of stateSpec(entity, state)?.reasons ?? []) all.add(reason);
+  const isReason = (reason: string): reason is EntityReason<E> => all.has(reason);
+  return [...all].filter(isReason);
+}
+
 export function isEntityId(value: string): value is EntityId {
   return Object.hasOwn(STATES, value);
 }
@@ -234,3 +250,8 @@ export const CONTROL_STATES = [
   "done",
   "failed",
 ] as const satisfies readonly StateOf<"task">[];
+
+/** Whether entering task state `state` increases the attempt's `controlVersion`. */
+export function bumpsControlVersion(state: string): boolean {
+  return CONTROL_STATES.some((control) => control === state);
+}

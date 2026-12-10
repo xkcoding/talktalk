@@ -9,6 +9,13 @@
       "slice": 1
     },
     {
+      "id": "INV-PROTOCOL-002",
+      "statement": "Every row of an entity in the state table carries state, since (when that state was entered), optional reason, asOf (when the row was read) and version (CAS counter); reason is absent or one of the reasons registered for that state.",
+      "layer": "unit",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
+    },
+    {
       "id": "INV-PROTOCOL-003",
       "statement": "Reducers emit only listed transitions: the protocol's one guard accepts a state change only if (entity, from, to) is listed in the state table, rejects every other pair (including self-transitions and terminal-state exits) with invalid_transition, and owning capabilities apply state changes only through it.",
       "layer": "property",
