@@ -31,3 +31,29 @@ Verification: `bun test packages/protocol/test/secrets.test.ts
 packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`
 passed 70 tests, zero failures. The registry test permits pending invariants for
 active changes; this is prerequisite evidence, not proof of C3 implementation.
+
+## Keychain port
+
+`credentialRef(id)` pins the native service to `dev.talktalk.credentials` and the
+account to the immutable credential ID. Display service/account labels remain
+metadata owned by the caller, so renaming a provider does not change its lookup.
+`ScopedKeychain` requires an injected authorization gate on every operation. The
+trusted caller binds owner confirmations to the exact reference and operation;
+only the injection entitlement resolver may authorize template reads. A gate
+exception denies access. Never use an unconditional gate outside tests.
+
+Create refuses duplicates. Replace updates in place. Reconcile checks the stable
+reference and discards the read value; it reports presence, not whether a specific
+uncertain replacement committed. Neither it nor any failure automatically retries.
+Metadata persistence is outside this module and must store references/status only.
+Read returns an owned `SecretValue` that the caller must dispose. Input values
+remain caller-owned. Native/adapter exceptions become safe categories with no raw
+message; a write exception is uncertain. Denial requests an app-wide banner;
+storage success leaves validity unresolved (`checking`, validation unavailable).
+External provider validation is not performed implicitly.
+
+`SecretValue.use` is a synchronous trusted-boundary callback. Its byte copy is
+cleared on return/throw; disposal clears the retained buffer. Consumers must not
+retain copied strings or bytes. JavaScript and native copies mean this is lifetime
+control, not a promise of physical memory erasure. `MemoryKeychain` is the explicit
+test double, including uncertain writes that may or may not have applied.
