@@ -212,6 +212,7 @@ export const SCENARIOS: readonly Scenario[] = [
           commandsRunning: () => run.session.commandsRunning(),
         },
         run.lane,
+        { scheduler: run.scheduler, stepTimeoutMs: 1000 },
       );
       cancels.set(run, cancel);
       await run.log.until("request.resolved");

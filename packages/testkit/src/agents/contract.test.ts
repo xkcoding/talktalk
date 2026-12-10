@@ -15,6 +15,7 @@ import {
   type WriteAccepted,
   type WritePort,
 } from "./contract.ts";
+import { ScriptedLaneControl } from "./lane-control.ts";
 import {
   effectContext,
   EventLog,
@@ -91,7 +92,7 @@ describe("readiness is a fact, never a decision", () => {
   });
 });
 
-const noLane = { agentRealPath: "/x", killCommandTree: () => Promise.resolve({ killed: 0, pids: [] }) };
+const noLane = new ScriptedLaneControl({ resolveAgentPath: () => "/x" });
 
 async function startOn(driver: FakeDriver, identity: SessionIdentity, instance: InstanceConfig, writes: WritePort) {
   const log = new EventLog();

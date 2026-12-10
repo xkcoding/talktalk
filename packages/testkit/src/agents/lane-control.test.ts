@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { cancelWithFallback, type OpResult, type WriteAccepted } from "./contract.ts";
 import { ScriptedLaneControl } from "./lane-control.ts";
+import { VirtualScheduler } from "./ports.ts";
 import { cancels, runScenario, SCENARIOS } from "./scenarios.ts";
 
 const interruptReordered = SCENARIOS.find((scenario) => scenario.family === "interrupt-reordered");
@@ -17,6 +18,8 @@ test("agentRealPath is pinned at lane start even when PATH resolution changes", 
   expect([first, second]).toEqual([pinned, pinned]);
   expect(calls).toBe(1);
 });
+
+const ok: OpResult<WriteAccepted> = { ok: true, value: { delivery: "accepted_locally", outboxId: "effect_x" } };
 
 describe("cancel fallback through the lane control port", () => {
   test.each(["in-process", "stdio"] as const)(
@@ -36,24 +39,44 @@ describe("cancel fallback through the lane control port", () => {
     },
   );
 
-  const ok: OpResult<WriteAccepted> = { ok: true, value: { delivery: "accepted_locally", outboxId: "effect_x" } };
-  test.each([
-    ["no command left", false, 0],
-    ["command left after clean", true, 1],
-  ] as const)("%s", async (_name, running, kills) => {
-    const lane = new ScriptedLaneControl({ resolveAgentPath: () => "/opt/fake", commandPids: [7] });
+  test.each<[string, boolean, number[], number]>([
+    ["nothing left anywhere", false, [], 0],
+    ["the adapter still sees a command item", true, [7], 1],
+    ["only the lane still sees a command process", false, [7], 1],
+  ])("%s", async (_name, itemsOpen, pids, kills) => {
+    const lane = new ScriptedLaneControl({ resolveAgentPath: () => "/opt/fake", commandPids: pids });
     const steps: string[] = [];
     const report = await cancelWithFallback(
       {
         interrupt: () => (steps.push("interrupt"), Promise.resolve(ok)),
         clean: () => (steps.push("clean"), Promise.resolve(ok)),
-        commandsRunning: () => (steps.push("check"), running),
+        commandsRunning: () => (steps.push("check"), itemsOpen),
       },
       lane,
+      { scheduler: new VirtualScheduler(), stepTimeoutMs: 1000 },
     );
     expect(steps).toEqual(["interrupt", "clean", "check"]);
     expect(lane.kills).toHaveLength(kills);
-    expect(report.killed === undefined).toBe(!running);
+    expect(report.killed === undefined).toBe(kills === 0);
     expect(report.clean).toEqual(ok);
+  });
+
+  test("a hung interrupt is bounded by the scheduler and the fallback kill still runs", async () => {
+    const lane = new ScriptedLaneControl({ resolveAgentPath: () => "/opt/fake", commandPids: [9] });
+    const scheduler = new VirtualScheduler();
+    const hung = new Promise<OpResult<WriteAccepted>>(() => undefined);
+    const cancel = cancelWithFallback(
+      { interrupt: () => hung, clean: () => hung, commandsRunning: () => false },
+      lane,
+      { scheduler, stepTimeoutMs: 100 },
+    );
+    await scheduler.whenPending();
+    scheduler.advance(100);
+    await scheduler.whenPending();
+    scheduler.advance(100);
+    const report = await cancel;
+    expect(report.interrupt).toEqual({ ok: false, refusal: { code: "transport_lost", reason: "step_timeout" } });
+    expect(report.clean).toEqual({ ok: false, refusal: { code: "transport_lost", reason: "step_timeout" } });
+    expect(report.killed).toEqual({ killed: 1, pids: [9] });
   });
 });

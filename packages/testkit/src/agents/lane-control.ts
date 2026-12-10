@@ -25,8 +25,8 @@ export class ScriptedLaneControl implements LaneControlPort {
     this.#commandPids.push(pid);
   }
 
-  commandsRunning(): boolean {
-    return this.#commandPids.length > 0;
+  commandProcesses(): Promise<readonly number[]> {
+    return Promise.resolve([...this.#commandPids]);
   }
 
   killCommandTree(): Promise<KillReport> {

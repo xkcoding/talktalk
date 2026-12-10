@@ -8,12 +8,14 @@ import {
   encodeRequestKey,
   type AgentInstanceId,
   type AttemptId,
+  type Cancel,
   type Clock,
   type EffectId,
   type Infer,
   type LaneId,
   type RequestKey,
   type RpcId,
+  type Scheduler,
   type SendPreconditions,
   type TaskId,
   type Timestamp,
@@ -142,10 +144,7 @@ export const refuse = (code: RefusalCode, reason: string, requestKey?: RequestKe
 });
 
 /** The lane host took the bytes. This is not an acknowledgement by the agent. */
-export interface WriteAccepted {
-  readonly delivery: "accepted_locally";
-  readonly outboxId: EffectId;
-}
+export type WriteAccepted = { readonly delivery: "accepted_locally"; readonly outboxId: EffectId };
 
 /** The caller's current effect context; the adapter encodes a supplied decision only. */
 export interface EffectContext {
@@ -184,10 +183,8 @@ export function decisionAllowed(available: readonly string[] | undefined, decisi
   return decision === "decline" || available === undefined || available.includes(decision);
 }
 
-/**
- * The final write gate (the lane host relay): performs the precondition check and serializes
- * writes. A rejected promise means the outcome is unknown; the adapter never resends it.
- */
+/** The final write gate (lane host relay): checks preconditions and serializes writes. A rejected
+ * promise means the outcome is unknown; the adapter never resends it. */
 export interface WritePort {
   write(line: string, ctx: EffectContext): Promise<WriteReceipt>;
 }
@@ -195,24 +192,19 @@ export type WriteReceipt =
   | { readonly written: true }
   | { readonly written: false; readonly reason: "stale_claim" | "superseded" | "lane_closed" };
 
-export interface KillReport {
-  readonly killed: number;
-  readonly pids: readonly number[];
-}
+export type KillReport = { readonly killed: number; readonly pids: readonly number[] };
 
 /** Implemented by the lane host (C7); the only way an adapter reaches the lane's processes. */
 export interface LaneControlPort {
   /** Real path of the agent executable, pinned at lane start; never re-resolved. */
   readonly agentRealPath: string;
+  /** Pids of command processes the agent started that are still running (the lane's process tree). */
+  commandProcesses(): Promise<readonly number[]>;
   /** Kills the processes the agent started for commands; the agent and its stdio stay alive. */
   killCommandTree(): Promise<KillReport>;
 }
 
-export interface SessionPorts {
-  readonly clock: Clock;
-  readonly write: WritePort;
-  readonly laneControl: LaneControlPort;
-}
+export type SessionPorts = { readonly clock: Clock; readonly write: WritePort; readonly laneControl: LaneControlPort };
 
 export const EVENT_TYPES = [
   "session.started",
@@ -367,7 +359,7 @@ export interface CancelSteps {
   interrupt(): Promise<OpResult<WriteAccepted>>;
   /** Dialect step that stops background commands, when the agent has one. */
   clean?(): Promise<OpResult<WriteAccepted>>;
-  /** Whether a command process the agent started is still running. */
+  /** The adapter's own view (open command items); the lane's process list is checked as well. */
   commandsRunning(): boolean;
 }
 
@@ -377,10 +369,30 @@ export interface CancelReport {
   readonly killed?: KillReport;
 }
 
-/** Interrupt, clean, then the lane's kill fallback if commands survive; the session stays open. */
-export async function cancelWithFallback(steps: CancelSteps, lane: LaneControlPort): Promise<CancelReport> {
-  const interrupt = await steps.interrupt();
-  const clean = steps.clean === undefined ? undefined : await steps.clean();
+type Bound = { readonly scheduler: Scheduler; readonly stepTimeoutMs: number };
+
+/** `step`, or a `step_timeout` refusal once `stepTimeoutMs` passed on the injected scheduler. */
+async function within(step: Promise<OpResult<WriteAccepted>>, bound: Bound): Promise<OpResult<WriteAccepted>> {
+  const timers: Cancel[] = [];
+  const timeout = new Promise<OpResult<WriteAccepted>>((resolve) =>
+    timers.push(bound.scheduler.after(bound.stepTimeoutMs, () => resolve(refuse("transport_lost", "step_timeout")))),
+  );
+  try {
+    return await Promise.race([step, timeout]);
+  } finally {
+    for (const cancel of timers) cancel();
+  }
+}
+
+/** Bounded interrupt and clean, then the lane's kill if the adapter or the lane sees a command left. */
+export async function cancelWithFallback(
+  steps: CancelSteps,
+  lane: LaneControlPort,
+  bound: Bound,
+): Promise<CancelReport> {
+  const interrupt = await within(steps.interrupt(), bound);
+  const clean = steps.clean === undefined ? undefined : await within(steps.clean(), bound);
   const report = clean === undefined ? { interrupt } : { interrupt, clean };
-  return steps.commandsRunning() ? { ...report, killed: await lane.killCommandTree() } : report;
+  const running = steps.commandsRunning() || (await lane.commandProcesses()).length > 0;
+  return running ? { ...report, killed: await lane.killCommandTree() } : report;
 }
