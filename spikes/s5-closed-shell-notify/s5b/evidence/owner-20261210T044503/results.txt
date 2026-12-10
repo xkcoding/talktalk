@@ -1,0 +1,7 @@
+S5b owner run 20261210T044503
+PASS  built dev.talktalk.spike.s5b with notifier nested at Contents/Helpers
+PASS  codesign --verify --strict --deep outer app
+authorization state before STEP 1: notDetermined
+
+>>> STEP 1: a permission prompt for 'S5b Notifier' will appear at the top right. Click ALLOW. (waiting up to 5 min)
+FAIL  STEP 1 permission is 'authorized', not authorized; click-tests skipped

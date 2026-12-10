@@ -1,0 +1,15 @@
+[package]
+name = "talktalk-s5b-app"
+version = "0.0.0"
+edition = "2024"
+publish = false
+rust-version = "1.91"
+
+[workspace]
+resolver = "3"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
