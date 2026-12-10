@@ -111,8 +111,12 @@ export class InProcessTransport extends JournalTransport {
     });
   }
 
+  /**
+   * The agent starts on a later macrotask, as a child process would: start() resolves before any
+   * agent line, so callers must await readiness gates instead of relying on synchronous delivery.
+   */
   start(): void {
-    this.#engine.start();
+    setImmediate(() => this.#engine.start());
   }
 
   deliver(line: string): void {

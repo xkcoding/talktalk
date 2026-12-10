@@ -17,6 +17,7 @@ describe("turn and item lifecycle", () => {
     ["completed", { turnId: "t1", status: "completed" }, "completed"],
   ])("turn status %s is reported as %s", async (_name, params, status) => {
     const run = await startRun("in-process", script("status", [started, emit("turn/completed", params)]));
+    await run.log.until("turn.completed");
     expect(run.log.events.at(-1)).toMatchObject({ type: "turn.completed", status });
   });
 
@@ -58,6 +59,7 @@ describe("turn and item lifecycle", () => {
       emit("item/completed", { itemId: "i1", turnId: "t0", status: "completed", historical: true }),
     ]);
     const run = await startRun("in-process", agent);
+    await run.log.until("item.completed");
     expect(run.session.snapshot().openItems).toEqual(["i1"]);
     expect(run.log.events.at(-1)).toMatchObject({ type: "item.completed", historical: true });
   });
@@ -108,6 +110,7 @@ describe("nothing is dropped silently", () => {
     ["a response to no request", { id: 41, result: {} }],
   ])("%s is a protocol error", async (_name, frame) => {
     const run = await startRun("in-process", script("bad-id", [started, { op: "emit", frame }]));
+    await run.log.until("session.error");
     expect(run.log.events.at(-1)).toMatchObject({ type: "session.error", code: "protocol_error" });
   });
 });
@@ -117,5 +120,6 @@ test.each([...ACTION_KINDS])("action kind %s is kept, not folded into other", as
     "in-process",
     script("action", [started, emitRequest(1, "request/approval", { action: kind })]),
   );
+  await run.log.until("request.opened");
   expect(run.log.events.at(-1)).toMatchObject({ type: "request.opened", action: { kind } });
 });

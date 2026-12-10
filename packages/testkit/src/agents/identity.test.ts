@@ -49,6 +49,10 @@ describe("INV-CONTRACT-002 request keys keep connection and wire identity", () =
       expectDecision(1, "decline"),
     ]);
     const run = await startRun("in-process", agent);
+    await run.log.until(
+      (event) =>
+        event.type === "request.opened" && run.log.types().filter((type) => type === "request.opened").length === 3,
+    );
     const opened = run.log.events.filter((event) => event.type === "request.opened");
     expect(opened.map((event) => event.itemId)).toEqual(["i1", "i1", "i1"]);
     expect(opened[0]?.requestKey).not.toBe(opened[1]?.requestKey);
@@ -72,6 +76,10 @@ describe("INV-CONTRACT-002 request keys keep connection and wire identity", () =
       redeliver(2),
     ]);
     const run = await startRun("in-process", agent);
+    await run.log.until(
+      (event) =>
+        event.type === "request.opened" && run.log.types().filter((type) => type === "request.opened").length === 2,
+    );
     expect(run.log.types().filter((type) => type === "request.opened")).toHaveLength(2);
     expect(run.session.snapshot().openRequests).toEqual([]);
     const key = await requestKeyOfNext(run, "request.opened");
@@ -202,6 +210,7 @@ describe("INV-CONTRACT-002 events are observations with lossless identity", () =
       "in-process",
       script("status", [emit("item/completed", { itemId: "i1", turnId: "t1", status: vendor })]),
     );
+    await run.log.until("item.completed");
     expect(run.log.events[0]).toMatchObject({ type: "item.completed", status: normalized, vendorStatus: vendor });
   });
 });

@@ -16,11 +16,19 @@ const offer = (decisions: string[]) =>
   emitRequest(3, "request/approval", { itemId: "i1", action: "exec", availableDecisions: decisions });
 
 describe("in-process fake", () => {
+  test("start resolves before the agent speaks, as in stdio: callers must await readiness", async () => {
+    const run = await startRun("in-process", script("ready", [started]));
+    expect(run.log.events).toEqual([]);
+    await run.log.until("session.started");
+    expect(run.log.types()).toEqual(["session.started"]);
+  });
+
   test("delays wait for the injected scheduler, not the wall clock", async () => {
     const run = await startRun(
       "in-process",
       script("delay", [started, delay(100), emit("turn/started", { turnId: "t1" })]),
     );
+    await run.log.until("session.started");
     expect(run.log.types()).toEqual(["session.started"]);
     run.scheduler.advance(99);
     expect(run.log.types()).toEqual(["session.started"]);
@@ -45,6 +53,7 @@ describe("in-process fake", () => {
 
   test("close stops the transport without reporting loss or success", async () => {
     const run = await startRun("in-process", script("idle", [started]));
+    await run.log.until("session.started");
     const snapshot = await run.session.close();
     expect(snapshot.state).toBe("closed");
     expect(run.log.types()).toEqual(["session.started", "process.exited"]);

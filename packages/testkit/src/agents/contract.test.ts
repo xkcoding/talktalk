@@ -141,6 +141,7 @@ describe("INV-CONTRACT-001 driver, instance and session stay separate", () => {
     const [one, two] = [testIdentity(), testIdentity()];
     const a = await startOn(driver, one, testInstance(one, { model: "m-a" }), writes);
     const b = await startOn(driver, two, testInstance(two, { model: "m-b" }), writes);
+    await Promise.all([a.log.until("session.started"), b.log.until("session.started")]);
     const [sessionA, sessionB] = driver.sessions;
     expect(sessionA).not.toBe(sessionB);
     expect(a.log.events.map((event) => event.origin)).toEqual([one]);
