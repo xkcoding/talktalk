@@ -10,6 +10,10 @@
 # S3_BUNDLE_ID (default dev.talktalk.spike.s3) selects the bundle id; the agent label and the core's
 # signing identifier are "<bundle id>.core". A fresh bundle id gives a fresh Background Task Management
 # record (records survive unregister). A different build-id changes the core's bytes → new cdhash.
+#
+# Spike S3b opt-ins (defaults keep the S3 behaviour):
+#   S3_CORE_ONLY=1           stop after compiling + signing build/talktalk-core (no Tauri build)
+#   S3_EMBED_AGENT_PLIST=0   do not place Contents/Library/LaunchAgents/<label>.plist in the app
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:?usage: build.sh adhoc|selfsigned [build-id]}"
@@ -39,17 +43,25 @@ bun build --compile --target=bun-darwin-arm64 --define "BUILD_ID=\"$BUILD_ID\"" 
 # 1. Core: inside-out signing starts here. Its entitlements are only allow-jit.
 codesign --force "${SIGN[@]}" --identifier "$LABEL" --options runtime \
   --entitlements packaging/core.entitlements.plist --timestamp=none build/talktalk-core
+if [ "${S3_CORE_ONLY:-0}" = 1 ]; then
+  echo "built build/talktalk-core (mode=$MODE identifier=$LABEL build-id=$BUILD_ID)"
+  exit 0
+fi
 
 # 2. LaunchAgent plist and the Tauri config overlay that places both files.
 sed -e "s|__LABEL__|$LABEL|g" -e "s|__BUNDLE_ID__|$BUNDLE_ID|g" packaging/agent.plist.template \
   >"build/LaunchAgents/$LABEL.plist"
 plutil -lint -s "build/LaunchAgents/$LABEL.plist"
+EMBED=""
+if [ "${S3_EMBED_AGENT_PLIST:-1}" = 1 ]; then
+  EMBED=",
+    \"Library/LaunchAgents/$LABEL.plist\": \"../build/LaunchAgents/$LABEL.plist\""
+fi
 cat >build/tauri.overlay.json <<EOF
 {
   "identifier": "$BUNDLE_ID",
   "bundle": { "macOS": { "files": {
-    "MacOS/talktalk-core": "../build/talktalk-core",
-    "Library/LaunchAgents/$LABEL.plist": "../build/LaunchAgents/$LABEL.plist"
+    "MacOS/talktalk-core": "../build/talktalk-core"$EMBED
   } } }
 }
 EOF

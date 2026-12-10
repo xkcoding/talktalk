@@ -50,3 +50,6 @@ _None yet._
   **Why:** Homebrew's `cargo`/`rustc` come earlier on this machine's PATH and ignore `rust-toolchain.toml` (Tauri 2.13 needs rustc ≥ 1.92; Homebrew has 1.91).
   **Evidence:** 2026-12-09, dev skeleton (`cargo build`, `cargo install`).
   **Seen:** 1
+
+- **Candidate (2026-12-09, spike S3b):** Filter `sfltool dumpbtm` output and BTM/launchd log queries to talktalk's own labels before printing or saving them. Why: they list every app's background items, which is other apps' data (N1). Evidence: S3b briefly printed other apps' item names from a broad log query. Seen: 1.
+- **Candidate (2026-12-09, spike S3b):** Do not rewrite the LaunchAgent plist on every launch or update; write it only when its bytes change. Why: a new or touched plist makes macOS recheck and post a "can run in the background" notification for every changed binary. Evidence: spikes/s3-core-packaging/REPORT.md §10. Seen: 1.
