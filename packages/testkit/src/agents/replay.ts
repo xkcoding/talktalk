@@ -251,7 +251,7 @@ function clientCall(run: Run, frame: Frame): Promise<OpResult<WriteAccepted>> {
     return session.respond({ requestKey, kind: "decision", decision }, run.answerCtx(requestKey));
   return session.respond(
     { requestKey, kind: "answers", answers: answersOf(result["answers"]) },
-    run.answerCtx(requestKey),
+    run.answerCtx(requestKey, "question"),
   );
 }
 

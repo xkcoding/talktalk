@@ -169,7 +169,14 @@ export class FakeSession implements AgentSession {
     return result;
   }
 
+  /** Every refusal carries the request key, so the caller can record a superseded audit result. */
   async respond(answer: RequestAnswer, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
+    const result = await this.#respond(answer, ctx);
+    if (result.ok || result.refusal.requestKey !== undefined) return result;
+    return { ok: false, refusal: { ...result.refusal, requestKey: answer.requestKey } };
+  }
+
+  async #respond(answer: RequestAnswer, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
     const refused = this.#precheck(ctx);
     if (refused !== undefined) return refused;
     const key = answer.requestKey;
@@ -183,6 +190,9 @@ export class FakeSession implements AgentSession {
     if (entry.state !== "open") return refuse("invalid_origin", "request_answered", key);
     if ((answer.kind === "decision") !== (entry.kind === "approval"))
       return refuse("protocol_error", "answer_kind_mismatch", key);
+    // The send gate marks the approval/question `sending` when it puts the answer in flight.
+    const state = entry.kind === "approval" ? ctx.preconditions.approvalState : ctx.preconditions.questionState;
+    if (state !== "sending") return refuse("invalid_origin", "request_state_mismatch", key);
     if (answer.kind === "decision" && !decisionAllowed(entry.availableDecisions, answer.decision))
       return refuse("unsupported", "decision_unavailable", key);
     const result = answer.kind === "decision" ? { decision: answer.decision } : { answers: answer.answers };

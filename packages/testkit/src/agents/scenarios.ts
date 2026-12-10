@@ -50,8 +50,8 @@ export interface Run {
   /** Every operation result, in call order. */
   readonly results: OpResult<WriteAccepted>[];
   ctx(overrides?: Partial<EffectContext>): EffectContext;
-  /** The caller's context for answering `requestKey`. */
-  answerCtx(requestKey: RequestKey): EffectContext;
+  /** The caller's context for answering `requestKey` (state precondition `sending`). */
+  answerCtx(requestKey: RequestKey, kind?: "approval" | "question"): EffectContext;
   record(result: Promise<OpResult<WriteAccepted>>): Promise<OpResult<WriteAccepted>>;
 }
 
@@ -93,10 +93,16 @@ export async function startRun(mode: FakeMode, agent: Script, options: StartOpti
     lane,
     results,
     ctx,
-    answerCtx: (requestKey) =>
-      ctx({
-        preconditions: { controlVersion: 1, attemptGeneration: identity.generation, mandateVersion: 1, requestKey },
-      }),
+    answerCtx: (requestKey, kind = "approval") => {
+      const state = kind === "approval" ? { approvalState: "sending" as const } : { questionState: "sending" as const };
+      const preconditions = {
+        controlVersion: 1,
+        attemptGeneration: identity.generation,
+        mandateVersion: 1,
+        requestKey,
+      };
+      return ctx({ preconditions: { ...preconditions, ...state } });
+    },
     record: async (result) => {
       const settled = await result;
       results.push(settled);
@@ -177,7 +183,7 @@ export const SCENARIOS: readonly Scenario[] = [
       const question = await requestKeyOfNext(run, "question.asked");
       const answers = { q1: ["a"] };
       await run.record(
-        run.session.respond({ requestKey: question, kind: "answers", answers }, run.answerCtx(question)),
+        run.session.respond({ requestKey: question, kind: "answers", answers }, run.answerCtx(question, "question")),
       );
       await run.log.until("process.exited");
     },

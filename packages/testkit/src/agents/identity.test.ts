@@ -2,9 +2,9 @@
 import { describe, expect, test } from "bun:test";
 
 import type { RequestKey } from "../../../../packages/protocol/src/index.ts";
-import { EVENT_TYPES, requestKeyOf, type EventType, type RequestRef } from "./contract.ts";
-import { testIdentity } from "./ports.ts";
-import { requestKeyOfNext, runScenario, SCENARIOS, startRun } from "./scenarios.ts";
+import { EVENT_TYPES, requestKeyOf, type EffectContext, type EventType, type RequestRef } from "./contract.ts";
+import { RecordingWritePort, testIdentity } from "./ports.ts";
+import { requestKeyOfNext, runScenario, SCENARIOS, startRun, type Run } from "./scenarios.ts";
 import { emit, emitRequest, expectDecision, redeliver, script } from "./script.ts";
 
 const scenario = (family: string) => {
@@ -94,6 +94,55 @@ describe("INV-CONTRACT-002 request keys keep connection and wire identity", () =
       refusal: { code: "invalid_origin", reason: "epoch_mismatch", requestKey: stale },
     });
     expect(run.writes.writes).toHaveLength(0);
+  });
+});
+
+const offered = script("offered", [
+  emit("session/started", { sessionId: "s1" }),
+  emitRequest(3, "request/approval", { action: "exec", availableDecisions: ["accept"] }),
+  expectDecision(3, "accept"),
+]);
+const decide = (key: RequestKey) => ({ requestKey: key, kind: "decision", decision: "accept" }) as const;
+
+describe("INV-CONTRACT-002 every refused answer keeps its request key", () => {
+  test.each<[string, (run: Run, key: RequestKey) => EffectContext, string]>([
+    ["context of another epoch", (run, key) => ({ ...run.answerCtx(key), connEpoch: 2 }), "epoch_mismatch"],
+    [
+      "context of another generation",
+      (run, key) =>
+        run.ctx({ attempt: { ...run.ctx().attempt, generation: 2 }, preconditions: run.answerCtx(key).preconditions }),
+      "generation_mismatch",
+    ],
+    [
+      "no approval state precondition",
+      (run, key) =>
+        run.ctx({ preconditions: { controlVersion: 1, attemptGeneration: 1, mandateVersion: 1, requestKey: key } }),
+      "request_state_mismatch",
+    ],
+    [
+      "approval not in sending",
+      (run, key) => run.ctx({ preconditions: { ...run.answerCtx(key).preconditions, approvalState: "pending" } }),
+      "request_state_mismatch",
+    ],
+  ])("%s", async (_name, ctxOf, reason) => {
+    const run = await startRun("in-process", offered);
+    const key = await requestKeyOfNext(run, "request.opened");
+    const result = await run.session.respond(decide(key), ctxOf(run, key));
+    expect(result).toEqual({ ok: false, refusal: { code: "invalid_origin", reason, requestKey: key } });
+    expect(run.writes.writes).toHaveLength(0);
+  });
+
+  test("a gate refusal and a closed session keep the key too", async () => {
+    const writes = new RecordingWritePort().queue({ written: false, reason: "superseded" });
+    const run = await startRun("in-process", offered, { writes });
+    const key = await requestKeyOfNext(run, "request.opened");
+    expect(await run.session.respond(decide(key), run.answerCtx(key))).toMatchObject({
+      refusal: { reason: "superseded", requestKey: key },
+    });
+    await run.session.close();
+    expect(await run.session.respond(decide(key), run.answerCtx(key))).toMatchObject({
+      refusal: { reason: "closed", requestKey: key },
+    });
   });
 });
 
