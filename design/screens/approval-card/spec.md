@@ -36,6 +36,8 @@ Icons are Lucide icon data (`vendor/icons.js`). Two kinds of slot are persistent
 | Status glyph (card, peek, receipt) | risk icon → `check` (approved) · `x` (denied) · `clock` (expired) · `triangle-alert` (failed); back to the risk icon on retry |
 | Details chevron | `chevron-down` ↔ `chevron-up` (morphicons resolves it as a rotation) |
 
+> Superseded by states.md §6.1–6.2 (decision 6): outcome glyphs are `circle-check` (allowed once) · `shield-check` (allowed for task) · `circle-slash` (denied) · `clock` (expired) · `replace` (superseded) · `triangle-exclamation-point` (delivery failed; `triangle-alert` is a Lucide alias), from `status.json` `approval.*`.
+
 Morph spring = `--morph-stiffness` / `--morph-damping` (per direction), settle ≤ 400 ms (checked by `tokens:check`, measured 330–370 ms in WebKit). Templates live in `approval-card.view.js` so the conversation screen renders the same component. Reduced motion follows the OS: the icon jumps. Proposed ADR 0001 M1 exception — see `directions/<id>/DESIGN.md` §6.
 
 ## States
@@ -50,6 +52,8 @@ Morph spring = `--morph-stiffness` / `--morph-damping` (per direction), settle �
 | `expired` | Card stays where it was, flattened (ring only) and dimmed, `inert`; glyph → clock, tier word neutral; footer: Expired · Codex stopped waiting at 14:32 | no |
 | `queued` | Three pending requests: the active one full, the others stacked beneath as one-line peeks (agent, lane, action, chip) | yes |
 | `failed` *(added for state coverage)* | Glyph → alert (danger); error line "Allow Once not delivered — approval-relay lane disconnected." + Retry. Never retried automatically (P5) | yes |
+
+> Superseded by states.md §6.2 (decision 7): `denied` is neutral (`ended`, muted `circle-slash`), not an error; `failed` is `approval.delivery_failed` (未送达); the 60 s spinner stop is replaced by states.md §4 and the failure timer lives in the core (§6.3).
 
 Not applicable: **empty** (no card exists without a request) and **loading** (the request arrives complete; the in-flight state is `approving`).
 

@@ -9,10 +9,12 @@
     "tokens:check": "bun scripts/tokens.ts check",
     "vendor:build": "bun scripts/vendor.ts build",
     "vendor:check": "bun scripts/vendor.ts check",
+    "status:build": "bun scripts/status.ts build",
+    "status:check": "bun scripts/status.ts check",
     "lint": "bun scripts/lint.ts",
     "contrast": "playwright test contrast",
     "screens:baseline": "playwright test baseline",
-    "verify": "bun run tokens:check && bun run vendor:check && bun run lint"
+    "verify": "bun run tokens:check && bun run vendor:check && bun run status:check && bun run lint"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

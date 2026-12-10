@@ -40,12 +40,16 @@ bun run dev        # http://127.0.0.1:4173/screens/approval-card/?direction=prec
 bun run tokens:check      # every package: generated files current, token contract, Open Design schema, icon-morph settle ≤ 400 ms;
                           #   palette.css sets colour tokens only; screens/directions.js matches directions/
 bun run vendor:check      # vendor/ matches node_modules (morphicons, lucide)
-bun run lint              # screens/, directions/, system/components.*: no raw colours, durations, easing, morph springs or private tokens (palette.css is a token file)
+bun run status:check      # system/status.json: schema, canonical Lucide glyphs (aliases rejected), transitions, distinct states,
+                          #   labels ≤ 6 characters; system/status.ts current (`bun run status:build` regenerates it)
+bun test scripts/         # fixture tests for the status lint rules and status:check
+bun run lint              # screens/, directions/, system/components.*: no raw colours, durations, easing, morph springs or private tokens (palette.css is a token file);
+                          #   HeroUI prototype: status-tone, status-primitive, status-literal (states.md §8)
 bun run contrast          # WCAG AA: 44 token pairs (approval card + conversation) × light/dark × every direction incl. palettes, resolved in WebKit;
                           #   plus distinctness (OKLab ΔE): action vs external/irreversible tiers, tiers vs each other, action text vs success, syntax hues
 bun run screens:baseline  # Playwright WebKit, 2x: every state × light/dark × every full direction, every screen → screens/*/baseline/<direction>/;
                           #   palettes: conversation streaming light/dark; palette board → screens/palette-board/baseline/board.png
-bun run verify            # tokens:check + vendor:check + lint
+bun run verify            # tokens:check + vendor:check + status:check + lint
 ```
 
 First run needs the browser: `bunx playwright install webkit`.
@@ -53,8 +57,8 @@ First run needs the browser: `bunx playwright install webkit`.
 ## Layout
 
 ```
-system/       manifest.json · DESIGN.md · tokens.css (contract) · motion.json
-              tailwind-v4.css, motion.ts (derived) · components.css · components.html · icons.svg
+system/       manifest.json · DESIGN.md · tokens.css (contract) · motion.json · states.md · status.json (registry) · screen-checklist.md
+              tailwind-v4.css, motion.ts, status.ts, theme.css (derived) · components.css · components.html · icons.svg
 directions/   <id>/ manifest.json · DESIGN.md · tokens.css · motion.json · components.css
                     tailwind-v4.css, motion.ts (derived) · fonts/ (woff2 + OFL licences)
               blend-<palette>/ manifest.json · DESIGN.md · palette.css (canonical) · components.css (imports blend's)

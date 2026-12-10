@@ -10,6 +10,18 @@
  *                  presets) and morphTo() calls that do not pass iconSpring() (motion tokens)
  *   private-token  var(--_…): package-private helpers stay inside their tokens.css
  *
+ * Status discipline (states.md §8), scanning the HeroUI prototype sources (prototypes/heroui/src, its *.html, and
+ * prototypes/shared):
+ *   status-tone       status colour utilities (text-/bg-/border-… danger|warning|success[-soft][-foreground],
+ *                     accent-soft[-foreground], status-*) and var(--status-*|--danger-*|--warning-*|--success-*|
+ *                     --accent-soft*) only inside src/status/ (StatusIndicator, RiskChip, …). The theme source and its
+ *                     output (palettes.ts, themes.css) define these tokens and are exempt.
+ *   status-primitive  HeroUI <Spinner>, <Chip>, <Badge> outside src/status/ must not express a state; a legitimate
+ *                     non-status use carries `status-primitive-ok: <reason>` on its line or the line above.
+ *   status-literal    words from the status registry (state labels, slow labels, reasons, risk words; from
+ *                     system/status.json) never appear as literals outside status.json / status.ts. Message
+ *                     content that merely contains such a word carries `status-literal-ok: <reason>`.
+ *
  * Scanned: screens/, directions/ (except token files and fonts/), system/components.*.
  * Token files (allowed to hold raw values) in system/ and directions/<id>/: tokens.css,
  * motion.json, tailwind-v4.css, motion.ts, and palette.css (palette variants' colour layer;
@@ -17,7 +29,7 @@
  * the base's and is scanned like any other. vendor/ is third-party and not scanned.
  * Markdown is documentation and not scanned.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname, relative, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -66,45 +78,134 @@ function stripComments(src: string, ext: string): string {
   return out;
 }
 
-function walk(dir: string): string[] {
+function walk(dir: string, exts = EXTENSIONS): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
-    if (name === "node_modules" || name === "baseline" || name === "fonts") continue;
+    if (name === "node_modules" || name === "baseline" || name === "fonts" || name === "dist" || name === "test-results") continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) out.push(...walk(p));
-    else if (EXTENSIONS.has(extname(p)) && !TOKEN_FILES.has(name)) out.push(p);
+    if (statSync(p).isDirectory()) out.push(...walk(p, exts));
+    else if (exts.has(extname(p)) && !TOKEN_FILES.has(name)) out.push(p);
   }
   return out;
 }
 
-const files = [...SCAN_DIRS.flatMap((d) => walk(join(ROOT, d))), ...SCAN_FILES.map((f) => join(ROOT, f))];
-if (files.length === 0) {
-  console.error("lint: no files to scan");
-  process.exit(1);
-}
+export type Violation = { file: string; line: number; col: number; id: string; match: string; why: string; text: string };
 
-let violations = 0;
-for (const file of files) {
-  const raw = readFileSync(file, "utf8");
-  const src = stripComments(raw, extname(file));
+function locator(file: string, raw: string, src: string) {
   const lineStarts = [0];
   for (let i = 0; i < src.length; i++) if (src[i] === "\n") lineStarts.push(i + 1);
-  const report = (idx: number, id: string, match: string, why: string) => {
+  const lines = raw.split("\n");
+  return (idx: number, id: string, match: string, why: string): Violation => {
     let line = lineStarts.findIndex((s) => s > idx);
     line = line === -1 ? lineStarts.length : line;
-    const col = idx - lineStarts[line - 1] + 1;
-    const text = raw.split("\n")[line - 1].trim();
-    console.error(`${relative(ROOT, file)}:${line}:${col}  ${id}  "${match}" — ${why}\n    ${text}`);
-    violations++;
+    return { file, line, col: idx - lineStarts[line - 1] + 1, id, match, why, text: lines[line - 1].trim() };
   };
-  for (const rule of RULES) {
-    for (const m of src.matchAll(rule.re)) report(m.index ?? 0, rule.id, m[0], rule.why);
-  }
-  for (const c of morphCalls(src)) report(c.index, "raw-spring", c.text, "morphTo() must pass iconSpring() as its spring (motion tokens)");
 }
 
-if (violations) {
-  console.error(`\nlint: ${violations} violation(s) in ${files.length} file(s).`);
-  process.exit(1);
+/** Token discipline (raw colours, durations, easing, springs, private tokens). */
+export function tokenViolations(file: string, raw: string): Violation[] {
+  const src = stripComments(raw, extname(file));
+  const at = locator(file, raw, src);
+  const out: Violation[] = [];
+  for (const rule of RULES) for (const m of src.matchAll(rule.re)) out.push(at(m.index ?? 0, rule.id, m[0], rule.why));
+  for (const c of morphCalls(src)) out.push(at(c.index, "raw-spring", c.text, "morphTo() must pass iconSpring() as its spring (motion tokens)"));
+  return out;
 }
-console.log(`lint: ${files.length} file(s) clean (no raw colours, durations, easing, morph springs or private tokens outside token files).`);
+
+// ─── Status discipline (states.md §8) ─────────────────────────────────────
+const STATUS_HUES = String.raw`(?:(?:danger|warning|success)(?:-soft)?(?:-foreground)?|accent-soft(?:-foreground)?|status-[a-z0-9-]+)`;
+const STATUS_TONE_UTILITY = new RegExp(
+  String.raw`(?<![\w-])(?:[a-z0-9-]+:)*!?(?:text|bg|border(?:-[trblxy])?|ring|ring-offset|outline|fill|stroke|decoration|divide|from|via|to|shadow|caret|placeholder)-${STATUS_HUES}(?:\/\d+)?(?![\w-])`,
+  "g",
+);
+const STATUS_TONE_VAR = new RegExp(String.raw`var\(\s*--${STATUS_HUES}\s*[,)]`, "g");
+const STATUS_PRIMITIVE = /<(Spinner|Chip|Badge)(?![\w.])/g;
+/** The reason must start with a letter or digit and run at least 3 characters (not just the comment's closing). */
+const ALLOW = (rule: string) => new RegExp(`${rule}-ok:\\s*[\\p{L}\\p{N}][^*\\n]{2,}`, "u");
+/** The theme source and its generated output (palettes.ts → themes.css) define the status colours; not consumers. */
+const STATUS_TONE_EXEMPT = new Set(["palettes.ts", "themes.css"]);
+/** An allow marker (`<rule>-ok: <reason>`) on the line or the line above. */
+const allowed = (lines: string[], line: number, rule: string) => [lines[line - 1], lines[line - 2] ?? ""].some((l) => ALLOW(rule).test(l));
+
+const inStatusDir = (file: string) => /(^|\/)src\/status\//.test(file);
+
+/** Words owned by the registry: state labels, slow labels, reason copy, risk words. */
+export function registryWords(registry: { entities: Record<string, { states: Record<string, { label: string | null; after?: { label: string } }> }>; reasons: Record<string, string>; risks: Record<string, { label: string }> }): string[] {
+  const words = new Set<string>();
+  for (const [k, e] of Object.entries(registry.entities)) {
+    if (k.startsWith("$")) continue;
+    for (const [sk, st] of Object.entries(e.states)) {
+      if (sk.startsWith("$")) continue;
+      if (st.label) words.add(st.label);
+      if (st.after?.label) words.add(st.after.label);
+    }
+  }
+  for (const [k, v] of Object.entries(registry.reasons)) if (!k.startsWith("$")) words.add(v);
+  for (const [k, v] of Object.entries(registry.risks)) if (!k.startsWith("$")) words.add(v.label);
+  return [...words].filter((w) => [...w].length >= 2).sort((a, b) => b.length - a.length);
+}
+
+/** status-tone, status-primitive, status-literal for one prototype source file (path relative to design/). */
+export function statusViolations(file: string, raw: string, words: string[]): Violation[] {
+  const ext = extname(file);
+  const src = stripComments(raw, ext);
+  const at = locator(file, raw, src);
+  const out: Violation[] = [];
+  const name = file.split("/").pop()!;
+  if (!inStatusDir(file) && !STATUS_TONE_EXEMPT.has(name)) {
+    for (const re of [STATUS_TONE_UTILITY, STATUS_TONE_VAR])
+      for (const m of src.matchAll(re)) out.push(at(m.index!, "status-tone", m[0], "status colours only inside src/status/ (StatusIndicator, RiskChip); render the state with StatusIndicator"));
+  }
+  const lines = raw.split("\n");
+  if (!inStatusDir(file) && ext !== ".css") {
+    for (const m of src.matchAll(STATUS_PRIMITIVE)) {
+      const v = at(m.index!, "status-primitive", m[0], "a HeroUI Spinner/Chip/Badge outside src/status/ must not express a state; use StatusIndicator, or mark a non-status use with `status-primitive-ok: <reason>`");
+      if (!allowed(lines, v.line, "status-primitive")) out.push(v);
+    }
+  }
+  if (ext !== ".css") {
+    const seen = new Set<number>();
+    for (const w of words) {
+      for (let i = src.indexOf(w); i !== -1; i = src.indexOf(w, i + w.length)) {
+        if (seen.has(i)) continue; // a longer word already reported here
+        for (let j = i; j < i + w.length; j++) seen.add(j);
+        const v = at(i, "status-literal", w, "registry word written as a literal; read it from system/status.ts (StatusIndicator, labelOf, RISKS)");
+        if (!allowed(lines, v.line, "status-literal")) out.push(v);
+      }
+    }
+  }
+  return out;
+}
+
+const PROTOTYPE = "prototypes/heroui";
+const STATUS_SCAN = [`${PROTOTYPE}/src`, "prototypes/shared"];
+const STATUS_EXT = new Set([".ts", ".tsx", ".css", ".html"]);
+
+export function statusFiles(): string[] {
+  const html = readdirSync(join(ROOT, PROTOTYPE)).filter((f) => f.endsWith(".html")).map((f) => join(ROOT, PROTOTYPE, f));
+  return [...STATUS_SCAN.filter((d) => existsSync(join(ROOT, d))).flatMap((d) => walk(join(ROOT, d), STATUS_EXT)), ...html];
+}
+
+export function statusTree(): { files: number; violations: Violation[] } {
+  const words = registryWords(JSON.parse(readFileSync(join(ROOT, "system", "status.json"), "utf8")));
+  const files = statusFiles();
+  return { files: files.length, violations: files.flatMap((f) => statusViolations(relative(ROOT, f), readFileSync(f, "utf8"), words)) };
+}
+
+if (import.meta.main) {
+  const files = [...SCAN_DIRS.flatMap((d) => walk(join(ROOT, d))), ...SCAN_FILES.map((f) => join(ROOT, f))];
+  if (files.length === 0) {
+    console.error("lint: no files to scan");
+    process.exit(1);
+  }
+  const violations = files.flatMap((f) => tokenViolations(relative(ROOT, f), readFileSync(f, "utf8")));
+  const status = statusTree();
+  violations.push(...status.violations);
+  for (const v of violations) console.error(`${v.file}:${v.line}:${v.col}  ${v.id}  "${v.match}" — ${v.why}\n    ${v.text}`);
+  if (violations.length) {
+    console.error(`\nlint: ${violations.length} violation(s) in ${files.length + status.files} file(s).`);
+    process.exit(1);
+  }
+  console.log(`lint: ${files.length} file(s) clean (no raw colours, durations, easing, morph springs or private tokens outside token files).`);
+  console.log(`lint: ${status.files} prototype file(s) clean (status-tone, status-primitive, status-literal).`);
+}

@@ -3,8 +3,7 @@
  * Each half is a HeroUI theme scope: `class="light|dark"` + `data-theme` on the panel. */
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Avatar, Chip, Typography } from "@heroui/react";
-import { Globe, Key, Shield, TrashBin } from "@gravity-ui/icons";
+import { Avatar, Typography } from "@heroui/react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import "./radius";
@@ -14,6 +13,8 @@ import { highlighter } from "./highlight";
 import { PALETTES, type Palette } from "./palettes";
 import { cssHex, themeAttrs } from "./theme";
 import { C } from "../../shared/fixture";
+import { RISKS } from "../../../system/status.ts";
+import { RiskChip, type RiskId } from "./status";
 
 const set = new URLSearchParams(location.search).get("set");
 const SHOWN = set === "warm" ? PALETTES.filter((p) => p.id.startsWith("warm-")) : PALETTES;
@@ -35,22 +36,9 @@ function Tiers() {
   return (
     <div className="flex flex-wrap items-center gap-1.5" aria-label="风险等级">
       <span className="mr-1 text-caption text-muted">风险等级</span>
-      <Chip size="sm" variant="soft">
-        <Shield className="size-3" aria-hidden="true" />
-        <Chip.Label>超出范围</Chip.Label>
-      </Chip>
-      <Chip size="sm" color="warning" variant="soft">
-        <Globe className="size-3" aria-hidden="true" />
-        <Chip.Label>外部</Chip.Label>
-      </Chip>
-      <Chip size="sm" color="danger" variant="soft">
-        <TrashBin className="size-3" aria-hidden="true" />
-        <Chip.Label>不可逆</Chip.Label>
-      </Chip>
-      <Chip size="sm" color="danger" variant="soft">
-        <Key className="size-3" aria-hidden="true" />
-        <Chip.Label>凭据</Chip.Label>
-      </Chip>
+      {(Object.keys(RISKS) as RiskId[]).map((r) => (
+        <RiskChip key={r} risk={r} />
+      ))}
     </div>
   );
 }

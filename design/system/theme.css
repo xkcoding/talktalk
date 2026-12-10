@@ -48,6 +48,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="warm-coral-dark"] {
@@ -97,4 +106,13 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }

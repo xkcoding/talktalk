@@ -10,6 +10,7 @@ UI copy is Simplified Chinese only (vision D-016, `../../system/voice.md`). The 
 
 0. **Window title bar** (shared with approval-card): traffic lights · Bot avatar, name, mono sub-line (`私聊 · opus`, `新对话`) · lane capsule (`2 个任务`). Hairline separator; content clipped below it.
 1. **Rail** (68 px): new conversation · Bots as avatars (架构师 current, 研究员 working, 评审 2 unread, 简报 idle; one-character avatars 架 / 研 / 评 / 简) · separator · one group chat (`躬行 核心`, 5 unread, Bots working) · owner avatar (lilac) at the bottom. No text; names live in `aria-label` and tooltips (e.g. `评审，2 条未读`). Current = tile + 4 px ink bar; unread = ink count badge; working = typing indicator badge.
+   > Superseded by states.md §6.2 (Bot, Conversation): a working Bot shows the `bot.working` spinner (`StatusIndicator`); typing dots mean only that a reply is being written; unread is an ink count badge.
 2. **Message scroller**: newest at the bottom, top/bottom fade masks, "scroll to latest" button when away from the bottom.
    - Divider `今天` (coss date divider); in `idle` an unread divider `新消息` before the reply.
    - Owner message: lilac bubble (tail corner in tactile/blend), mono time beneath.
@@ -29,6 +30,8 @@ One summary row, collapsible into a group of lines; each line collapsible into i
 | 核对任务 | `list-checks` | `6/6 已验证` | ✓ `2.0 秒` | the validate command |
 | 委托研究员 | `bot` | `调研 U4 的评审 Bot` | spinner `运行中` → ✓ `14.6 秒` | one line |
 
+> Superseded by states.md §6.1 (decision 6): trace outcomes use the circular family — `circle-check` / `circle-x` (registry `step.*`), not `check` / `x`; words and colours come from `status.json`.
+
 Summary: spinner + `已工作 27 秒 · 第 6/6 步` while live; ✓ + `用时 41 秒 · 共 6 步` when finished. Status colour is never alone: the word (`运行中`, `失败 → 已修复`, duration) carries it.
 
 ## States
@@ -40,7 +43,7 @@ Summary: spinner + `已工作 27 秒 · 第 6/6 步` while live; ✓ + `用时 4
 | `trace-expanded` | `streaming` with the trace group open and `运行 bun test` detail open; one line still running; "scroll to latest" visible | owner message at top |
 | `empty` | New conversation: the module's classical line, centred — 「闻道有先后，术业有专攻。」 with muted attribution 「韩愈《师说》」 (`system/voice.md` §2); no avatar, no explanatory text, no suggestions (the composer is the action); empty composer, no attachment, submit disabled | — |
 
-Not applicable here: loading (messages arrive by streaming; `streaming` is the in-flight state), error (a failed step is a trace line with `x` and a red status word; a dropped stream would be the submit's `x` state — not drawn yet, see questions). Approval states are covered by the approval-card screen; this screen exercises `pending` → `approving` → `approved`/`denied` interactively.
+Not applicable here: loading (messages arrive by streaming; `streaming` is the in-flight state), error (a failed step is a trace line with `x` and a red status word — superseded by states.md §6.1: `circle-x` + `step.failed`; a dropped stream would be the submit's `x` state — not drawn yet, see questions). Approval states are covered by the approval-card screen; this screen exercises `pending` → `approving` → `approved`/`denied` interactively.
 
 ## Accent rule
 
@@ -58,7 +61,7 @@ One lagoon/volt/ink-blue fill per view. A pending approval owns it; the submit b
 | `.message__approval` → `card()` / `receipt()` | assistant-ui-like **tool approval** (human-in-the-loop tool UI) = our `ApprovalCard` | same component as `screens/approval-card/` |
 | `.message__actions` | AI Elements `Actions` / `Action` | copy · retry · follow up |
 | `.divider`, `.divider--unread` | coss chat **divider** (date / unread) | |
-| `.typing` (rail badges) | coss chat **typing indicator** | here it marks a Bot working in another chat |
+| `.typing` (rail badges) | coss chat **typing indicator** | here it marks a Bot working in another chat (superseded by states.md §6.2: typing dots = a reply is being written; a working Bot shows the spinner) |
 | `.suggestions` / `.suggestion` | AI Elements `Suggestions` / `Suggestion` | |
 | `.prompt` | **Prompt Input**: `PromptInput` · `PromptInputHeader` + `PromptInputAttachmentsDisplay` (`.attachment` = shadcn AI **Attachment**) · `PromptInputBody` + `PromptInputTextarea` · `PromptInputFooter` + `PromptInputTools` (attach `PromptInputButton`, permission pill, `PromptInputSelect` for Bot/model) · `PromptInputSubmit` | `PromptInputSubmit status` maps to our morph: ready ↩/arrow · streaming square · error x (AI Elements source, checked via Context7) |
 | `.rail` | talktalk-specific | no library primitive |
@@ -74,6 +77,8 @@ Persistent morphicons slots (same `<svg>` across renders, spring from `--morph-*
 | Trace line chevron | `chevron-right` ↔ `chevron-down` |
 | Composer submit | `arrow-up` (send) ↔ `square` (stop) |
 | Approval card glyph and details chevron | as in the approval-card spec |
+
+> Superseded by states.md §6.4 / §4: outcome glyphs are `circle-check` / `circle-x`; a spinner rotates only while visible and under 60 s, then freezes upright with elapsed time.
 
 ## Motion
 

@@ -18,9 +18,13 @@
  *   avatarRing  → --avatar-ring: outer hairline on every Avatar, so the owner's bubble-coloured one shows too
  *   fieldBorder → --field-border (+ a 1px field border width): a visible outline for form fields
  *   keycap      → --keycap-on-accent: box-shadow of the shortcut keycap on the primary button
+ *   --status-<kind>-fg → alias of the kind's colour role (system/status.json `kinds`, states.md §6.1), declared
+ *                 in every theme block so it resolves inside each theme scope; StatusIndicator paints only with these
  * Risk tiers (system/DESIGN.md): outside scope = default (neutral), external = warning,
  * irreversible / credential = danger. Primary and focus must never read as either tier.
  */
+
+import { KINDS } from "../../../system/status.ts";
 
 export type Code = { keyword: string; fn: string; type: string; string: string; constant: string; comment: string; punct: string };
 
@@ -657,6 +661,7 @@ function block(selector: string, scheme: "light" | "dark", s: Scheme, isDefault:
     `  --code-foreground: var(--foreground);`,
     `  --code-inserted: var(--success-soft-foreground);`,
     `  --code-deleted: var(--danger-soft-foreground);`,
+    ...Object.values(KINDS).map((k) => `  ${k.cssVar}: var(${k.token});`),
   );
   return `[data-theme="${selector}"] {\n${lines.join("\n")}\n}`;
 }

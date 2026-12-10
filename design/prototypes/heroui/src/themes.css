@@ -23,6 +23,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="dark"] {
@@ -45,6 +54,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Graphite · coral: Neutral graphite, one warm coral button, the owner in solid graphite. */
@@ -92,6 +110,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="graphite-coral-dark"] {
@@ -137,6 +164,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Ink · indigo: Cool near-neutral paper, one deep electric indigo, the owner in quiet steel. */
@@ -184,6 +220,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="ink-indigo-dark"] {
@@ -229,6 +274,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Stone · emerald: Warm stone paper, one rich emerald, the owner in sand. A well-made notebook. */
@@ -276,6 +330,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="stone-emerald-dark"] {
@@ -321,6 +384,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Navy · amber: Cream by day, deep navy by night, one honey-amber button. A desk lamp. */
@@ -368,6 +440,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="navy-amber-dark"] {
@@ -413,6 +494,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Mono · red: Colourless greys and one signal-red button, like a hardware record lamp. */
@@ -460,6 +550,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="mono-red-dark"] {
@@ -505,6 +604,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Slate · lime: Cool slate with a volt-lime button and deep olive text; success moves to teal. */
@@ -552,6 +660,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="slate-lime-dark"] {
@@ -597,6 +714,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Mono: Neutral first: the primary is the ink itself; colour appears only for status and risk. */
@@ -644,6 +770,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="mono-dark"] {
@@ -689,6 +824,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Warm ink: Warm off-white and charcoal, an ink-black button, a muted clay only for links and focus. */
@@ -739,6 +883,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="warm-ink-dark"] {
@@ -788,6 +941,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Warm · terracotta: Warm ink neutrals, an earthy low-saturation terracotta button; olive external, wine irreversible. */
@@ -838,6 +1000,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="warm-terracotta-dark"] {
@@ -887,6 +1058,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Warm · coral: Warm ink neutrals, a lighter soft coral button with a dark label; the friendliest of the four. */
@@ -937,6 +1117,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="warm-coral-dark"] {
@@ -986,6 +1175,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Warm · persimmon: Warm ink neutrals, a persimmon orange-red button: the most vivid of the four, still soft. */
@@ -1036,6 +1234,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="warm-persimmon-dark"] {
@@ -1085,6 +1292,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Warm · clay: Warm ink neutrals, a muted clay red close to brick: the most restrained of the four. */
@@ -1135,6 +1351,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="warm-clay-dark"] {
@@ -1184,6 +1409,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Soft blue: Calm desaturated blue on cool neutrals; gentler than HeroUI's default blue. */
@@ -1231,6 +1465,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="soft-blue-dark"] {
@@ -1276,6 +1519,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Sage: Muted sage green-grey on slightly warm neutrals; quiet and organic. */
@@ -1323,6 +1575,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="sage-dark"] {
@@ -1368,6 +1629,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Muted violet: Dusty violet on plain neutral greys; no tinted backgrounds. */
@@ -1415,6 +1685,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="muted-violet-dark"] {
@@ -1460,6 +1739,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 /* Dusk: Deep blue-grey night first, soft grey day; a low-saturation teal-blue primary. */
@@ -1507,6 +1795,15 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }
 
 [data-theme="dusk-dark"] {
@@ -1552,4 +1849,13 @@
   --code-foreground: var(--foreground);
   --code-inserted: var(--success-soft-foreground);
   --code-deleted: var(--danger-soft-foreground);
+  --status-needs-owner-fg: var(--accent-soft-foreground);
+  --status-unknown-fg: var(--warning-soft-foreground);
+  --status-error-fg: var(--danger-soft-foreground);
+  --status-warning-fg: var(--warning-soft-foreground);
+  --status-active-fg: var(--foreground);
+  --status-queued-fg: var(--muted);
+  --status-success-fg: var(--success-soft-foreground);
+  --status-ended-fg: var(--muted);
+  --status-idle-fg: var(--muted);
 }

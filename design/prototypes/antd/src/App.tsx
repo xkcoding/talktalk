@@ -57,6 +57,7 @@ import {
   type Theme,
   type ViewState,
 } from "../../shared/fixture";
+import { RISKS, STATUS } from "../../../system/status.ts";
 
 const { Text } = Typography;
 
@@ -203,7 +204,7 @@ function TitleBar({ empty }: { empty: boolean }) {
           <Flex vertical gap={2}>
             {lanes.map((l) => (
               <span key={l.id}>
-                {l.agent} › {l.id} — {l.status}
+                {l.agent} › {l.id} — {STATUS[l.state].label}
               </span>
             ))}
           </Flex>
@@ -369,7 +370,7 @@ function ApprovalCard({ state, setState }: { state: ApprovalState; setState: (s:
               {approval.reasons.map((r) => (
                 <Flex key={r.type} gap={8} align="center">
                   <Tag color={r.type === "external" ? "warning" : undefined} variant="filled" style={{ minWidth: 92, textAlign: "center" }}>
-                    {r.label}
+                    {RISKS[r.type].label}
                   </Tag>
                   <Text>{r.text}</Text>
                 </Flex>

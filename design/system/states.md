@@ -134,7 +134,7 @@ working.
 |---|---|---|---|---|
 | idle | — | — | idle | — |
 | streaming | 正在回复 | caret (I) / typing dots (R) | active | I R |
-| stopped | 已停止，回复已保留 | `square` | ended | I |
+| stopped | 已停止 (reason: 回复已保留) | `square` | ended | I |
 | failed | 回复中断 | `circle-x` | error | I (+ manual 重试) R |
 | reconnecting | 正在重新连接 | `loader-circle` | active | B (after 1 s) |
 | unread (counter) | N 条未读 | count badge | — | R, dock |
@@ -164,7 +164,7 @@ working.
 | pending | 待审批 | tier glyph (card) / `hand` (rows) | needs_owner | I W R N |
 | sending | 正在发送 → after 15 s 等待对方确认 | `loader-circle` in the button | active | I |
 | allowed_once | 已允许一次 | `circle-check` | success | I W |
-| allowed_for_task | 本任务内已允许 | `shield-check` | success | I W |
+| allowed_for_task | 本任务已允许 | `shield-check` | success | I W |
 | denied | 已拒绝 | `circle-slash` | ended (neutral — decision 7) | I W |
 | expired | 已过期 | `clock` | ended | I W |
 | superseded | 已失效 (+ 已被新请求取代 / 任务已结束) | `replace` | ended | I W |
@@ -174,28 +174,35 @@ working.
 
 | State | 中文 | Glyph | Kind | Where |
 |---|---|---|---|---|
-| job.scheduled | 已排期 · 下次 周一 09:00 | `calendar-clock` | queued | W |
+| job.scheduled | 已排期 (row shows 下次 周一 09:00) | `calendar-clock` | queued | W |
 | job.running | 运行中 | `loader-circle` | active | W H |
-| job.delivered | 已送达 · 14:02 | `circle-check` | success | W N |
-| job.late | 已延迟 (+ why) | `clock-alert` | warning | W N |
+| job.delivered | 已送达 (row shows 14:02) | `circle-check` | success | W N |
+| job.late | 已延迟 (+ why) | `clock-exclamation-point` | warning | W N |
 | job.failed | 失败 (+ why) | `circle-x` | error | W N |
 | job.paused | 已暂停 | `circle-pause` | ended | W |
 | job.needs_owner | 等你处理 (e.g. 需要验证码) | `hand` | needs_owner | W R N |
+| source.ready | — | — | idle | — |
 | source.auth_expired | 授权已失效 | `hand` | needs_owner | W N |
 | source.unreachable | 无法访问 | `cloud-off` | warning | W |
 
 **File**: reading 读取中 (`loader-circle`, active) · ready (—) · too_large 文件过大 (`circle-x`, error) ·
-unsupported 格式不支持 (`circle-x`, error) · missing 文件已移动或删除 (`file-question-mark`, warning).
+unsupported 格式不支持 (`circle-x`, error) · missing 已移动或删除 (`file-question-mark`, warning).
 
 **Credential** (value never rendered): not_set 未设置 (`circle-dashed`, queued) · checking 检查中
 (active) · valid 可用 (`circle-check`, success; settings only) · invalid 已失效 (`circle-x`, error;
-raises a needs-you item) · keychain_denied 钥匙串拒绝访问 (`lock`, warning).
+raises a needs-you item) · keychain_denied 钥匙串已拒绝 (`lock`, warning).
+
+**Step** (trace lines and the trace summary): running 运行中 (`loader-circle`, active) · done 已完成
+(`circle-check`, success) · failed 失败 (`circle-x`, error) · fixed 已修复 (`circle-check`, success).
+
+**Counters** (unread, needs-you) are ink count badges, never danger red: red means error only. The
+新消息 divider is ink as well.
 
 **Core connection** (owned by the shell transport): connected (—) · reconnecting 正在重新连接
 (active, B after 1 s) · disconnected 核心未运行 (`unplug`, warning, B + 启动; data goes stale).
 
-Glyph names must be canonical in the pinned Lucide (aliases rejected by `status:check`); verify each
-at implementation time and substitute the canonical name if one differs.
+Glyph names must be canonical in the pinned Lucide (aliases rejected by `status:check`). The registry
+`status.json` is authoritative for exact labels and glyphs; this table mirrors it.
 
 ### 6.3 Single source of truth
 

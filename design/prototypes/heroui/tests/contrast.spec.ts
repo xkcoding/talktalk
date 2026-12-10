@@ -12,12 +12,19 @@
  * 3. Distinctness (OKLab ΔE, composited on the card surface): primary vs the external and
  *    irreversible tiers, the two tiers (text and fill), primary vs success, syntax function vs syntax type.
  *
- * Results: baseline/palettes/<id>/contrast-<scheme>.json; `bun scripts/contrast-table.ts` prints the table.
+ * 4. Status colours (states.md §8), product theme only (warm-coral, light and dark): every `--status-<kind>-fg`
+ *    alias from the registry (system/status.json `kinds`) against every surface a status can sit on, text ≥ 4.5:1
+ *    and glyph ≥ 3:1; plus the as-rendered walk (1.) over the state catalogue (states.html), which draws every
+ *    state in every placement, the kinds legend and the risk chips.
+ *
+ * Results: baseline/palettes/<id>/contrast-<scheme>.json and, for warm-coral, status-contrast-<scheme>.json;
+ * `bun scripts/contrast-table.ts` prints the table.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PALETTE_IDS } from "../src/palettes";
+import { PALETTE_IDS, PRODUCT_PALETTE } from "../src/palettes";
+import { KINDS } from "../../../system/status.ts";
 
 const OUT = join(import.meta.dirname, "..", "baseline", "palettes");
 const STATES = [
@@ -224,4 +231,95 @@ for (const id of PALETTE_IDS) {
       expect(distinctFailing.map((d) => `${d.label} ΔE ${d.deltaE} < ${d.min}`)).toEqual([]);
     });
   }
+}
+
+/* ── Status colours (states.md §8) ─────────────────────────────── */
+
+/** Surfaces a status can sit on, as composited stacks (bottom first), with where they occur. */
+const STATUS_SURFACES: Record<string, string[]> = {
+  "background (thread, title bar, receipts)": ["var(--background)"],
+  "background-secondary (rail)": ["var(--background)", "var(--background-secondary)"],
+  "default (selected rail row)": ["var(--background)", "var(--background-secondary)", "var(--default)"],
+  "default-soft (title capsule)": ["var(--background)", "var(--default-soft)"],
+  "surface (cards, composer, lists)": ["var(--background)", "var(--surface)"],
+  "surface-secondary (trace detail, banner)": ["var(--background)", "var(--surface-secondary)"],
+  "surface-secondary on surface (block inside a card)": ["var(--background)", "var(--surface)", "var(--surface-secondary)"],
+  "overlay (tooltip)": ["var(--background)", "var(--overlay)"],
+};
+
+/** Runs in the page: every status alias on every surface, text and glyph thresholds. */
+function statusTokens(arg: { kinds: { id: string; cssVar: string; glyph: boolean }[]; surfaces: Record<string, string[]> }): Row[] {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const probe = document.createElement("span");
+  document.body.append(probe);
+  const resolve = (expr: string) => {
+    probe.style.color = "";
+    probe.style.color = expr;
+    const c = getComputedStyle(probe).color;
+    if (!probe.style.color || !c) throw new Error(`invalid colour: ${expr}`);
+    return c;
+  };
+  const at = (stack: string[]) => {
+    ctx.clearRect(0, 0, 1, 1);
+    for (const layer of stack) {
+      ctx.fillStyle = resolve(layer);
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    const d = ctx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  };
+  const lum = ([r, g, b]: number[]) => {
+    const c = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * c(r) + 0.7152 * c(g) + 0.0722 * c(b);
+  };
+  const ratio = (a: number[], b: number[]) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return Math.floor(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+  };
+  const rows: Row[] = [];
+  for (const k of arg.kinds) {
+    // The alias must resolve (declared in the theme block) and differ from transparent.
+    resolve(`var(${k.cssVar})`);
+    for (const [surface, stack] of Object.entries(arg.surfaces)) {
+      const r = ratio(at([...stack, `var(${k.cssVar})`]), at(stack));
+      rows.push({ kind: "text", ratio: r, min: 4.5, label: `${k.cssVar} text · ${surface}` });
+      if (k.glyph) rows.push({ kind: "non-text", ratio: r, min: 3, label: `${k.cssVar} glyph · ${surface}` });
+    }
+  }
+  probe.remove();
+  return rows;
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`status contrast · ${PRODUCT_PALETTE} · ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const kinds = Object.values(KINDS).map((k) => ({ id: k.cssVar, cssVar: k.cssVar, glyph: k.glyph !== null }));
+    await page.goto(`/states.html?palette=${PRODUCT_PALETTE}&theme=${scheme}`);
+    await page.waitForSelector("html[data-ready]");
+    await expect(page.locator("html")).toHaveAttribute("data-palette", PRODUCT_PALETTE);
+    await page.waitForTimeout(1200); // timing examples settle (reconnecting appears after 1 s)
+    const tokenRows = (await page.evaluate(statusTokens, { kinds, surfaces: STATUS_SURFACES })).map((r) => ({ ...r, state: "status tokens" }));
+    const rendered = (await page.evaluate(measure)).map((r) => ({ ...r, state: "state catalogue" }));
+    const rows = [...tokenRows, ...rendered];
+    // Every status colour is exercised on the catalogue page (one rendered text row per kind at least).
+    expect(new Set(rendered.filter((r) => r.kind === "text").map((r) => r.label)).size).toBeGreaterThan(50);
+
+    const failing = rows.filter((r) => r.ratio < r.min);
+    const worst = (kind: Row["kind"], list: Row[]) => list.filter((r) => r.kind === kind).reduce((a, b) => (b.ratio / b.min < a.ratio / a.min ? b : a));
+    const perAlias = Object.fromEntries(
+      kinds.map((k) => {
+        const mine = tokenRows.filter((r) => r.label.startsWith(`${k.cssVar} text`));
+        return [k.cssVar, mine.reduce((a, b) => (b.ratio < a.ratio ? b : a)).ratio];
+      }),
+    );
+    const result = { palette: PRODUCT_PALETTE, scheme, checked: rows.length, minTextRatioPerAlias: perAlias, worstToken: worst("text", tokenRows), worstRendered: worst("text", rendered), failing, tokens: tokenRows };
+    mkdirSync(join(OUT, PRODUCT_PALETTE), { recursive: true });
+    writeFileSync(join(OUT, PRODUCT_PALETTE, `status-contrast-${scheme}.json`), JSON.stringify(result, null, 2) + "\n");
+    console.log(`\nstatus · ${PRODUCT_PALETTE} · ${scheme}: ${rows.length} checks (${tokenRows.length} token pairs over ${Object.keys(STATUS_SURFACES).length} surfaces, ${rendered.length} rendered on the catalogue)`);
+    for (const [v, r] of Object.entries(perAlias)) console.log(`  ${v.padEnd(26)} min ${r.toFixed(2)}:1`);
+    for (const f of failing) console.log(`  FAIL ${f.ratio.toFixed(2)} < ${f.min}  [${f.state}] ${f.label}`);
+    expect(failing.map((f) => `[${f.state}] ${f.label} ${f.ratio}:1 < ${f.min}:1`)).toEqual([]);
+  });
 }

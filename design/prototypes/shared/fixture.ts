@@ -4,11 +4,13 @@
  * every prototype shows the same words. UI copy is Simplified Chinese (vision D-016, system/voice.md);
  * code, commands, file names, commit hashes and model ids stay as-is. No styling here. */
 import content from "../../screens/conversation/content.json";
+import type { RiskId, StatusKey } from "../../system/status.ts";
 
 export const C = content;
 
 export type ViewState = "streaming" | "idle" | "trace-expanded" | "empty";
-export type ApprovalState = "pending" | "pending-expanded" | "approved" | "denied";
+/** approved = allowed once; approved-task = allowed for the task. */
+export type ApprovalState = "pending" | "pending-expanded" | "approved" | "approved-task" | "denied";
 export type Theme = "light" | "dark";
 
 const params = new URLSearchParams(location.search);
@@ -18,7 +20,7 @@ const pick = <T extends string>(key: string, allowed: readonly T[], fallback: T)
 };
 
 export const initialState = pick<ViewState>("state", ["streaming", "idle", "trace-expanded", "empty"], "streaming");
-export const initialApproval = pick<ApprovalState>("approval", ["pending", "pending-expanded", "approved", "denied"], "pending");
+export const initialApproval = pick<ApprovalState>("approval", ["pending", "pending-expanded", "approved", "approved-task", "denied"], "pending");
 export const initialTheme: Theme =
   (params.get("theme") as Theme | null) ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
@@ -54,6 +56,7 @@ export const markdownBody = [
   "`add-approval-relay` 的 6 个任务都已对照检查项验证通过。",
   "",
   "- 决定**先**落盘再投递，进程崩溃也不会丢失答复。",
+  // status-literal-ok: Bot reply prose (message content, not UI copy)
   "- 过期请求原地收起；`bun test` 抓到一处泄漏，已修复。",
   "- 路由规则已写进 `docs/relay.md`。",
   "",
@@ -85,9 +88,10 @@ export const approval = {
   time: "14:02",
   command: "git push origin change/add-approval-relay",
   impact: "3 个提交 → github.com/xkcoding/talktalk",
+  // Risk words, glyphs and colours come from the status registry (system/status.json `risks`).
   reasons: [
-    { type: "external" as const, label: "外部", text: "这台 Mac 之外可见" },
-    { type: "scope" as const, label: "超出范围", text: "任务范围：本地编辑和测试" },
+    { type: "external" as RiskId, text: "这台 Mac 之外可见" },
+    { type: "scope" as RiskId, text: "任务范围：本地编辑和测试" },
   ],
   commits: [
     ["a41c9e2", "feat(relay): persist decision before delivery"],
@@ -108,7 +112,8 @@ export const rail = {
   owner: { name: "我", mono: "我" },
 };
 
-export const lanes = [
-  { id: "approval-relay", agent: "Codex", status: "等你确认" },
-  { id: "ci-matrix", agent: "Claude Code", status: "运行中" },
+// State words come from the status registry (system/status.json); data carries only the key.
+export const lanes: { id: string; agent: string; state: StatusKey }[] = [
+  { id: "approval-relay", agent: "Codex", state: "task.waiting_approval" },
+  { id: "ci-matrix", agent: "Claude Code", state: "task.running" },
 ];

@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import {
   Accordion,
   Avatar,
-  Badge,
   Button,
   Card,
   Chip,
@@ -15,7 +14,6 @@ import {
   ListBox,
   ScrollShadow,
   Separator,
-  Spinner,
   Table,
   TextArea,
   Tooltip,
@@ -26,9 +24,6 @@ import {
   ArrowShapeTurnUpLeft,
   ArrowUp,
   ChevronDown,
-  CircleCheck,
-  CircleCheckFill,
-  CircleXmarkFill,
   Copy,
   FaceRobot,
   FileText,
@@ -64,6 +59,7 @@ import {
   type ViewState,
 } from "../../shared/fixture";
 import { DevControls, showControls, useTheme } from "./theme";
+import { CountBadge, RiskChip, StatusCapsule, StatusIndicator, counter, labelOf } from "./status";
 
 const stepIcon: Record<string, ReactNode> = {
   files: <Files />,
@@ -126,30 +122,18 @@ export function App() {
 
 /* ───────────────────────── Rail ───────────────────────── */
 
-function RailAvatar({ mono, unread }: { mono: string; unread?: number }) {
-  const avatar = (
-    <Avatar size="sm">
-      <Avatar.Fallback>{mono}</Avatar.Fallback>
-    </Avatar>
-  );
-  if (!unread) return avatar;
-  return (
-    <Badge.Anchor>
-      {avatar}
-      <Badge color="danger" size="sm" placement="top-right">
-        {unread}
-      </Badge>
-    </Badge.Anchor>
-  );
-}
-
 function RailItem({ id, name, mono, unread, working }: { id: string; name: string; mono: string; unread?: number; working?: boolean }) {
-  const label = [name, working ? "工作中" : "", unread ? `${unread} 条未读` : ""].filter(Boolean).join("，");
+  // A group shows its highest-priority Bot (states.md §6.1); here both rail entries that work are bot.working.
+  const label = [name, working ? labelOf("bot.working") : "", unread ? counter("unread", unread) : ""].filter(Boolean).join("，");
   return (
     <ListBox.Item id={id} textValue={name} aria-label={label} className="data-[selected=true]:bg-default">
-      <RailAvatar mono={mono} unread={unread} />
+      <CountBadge counter="unread" n={unread ?? 0}>
+        <Avatar size="sm">
+          <Avatar.Fallback>{mono}</Avatar.Fallback>
+        </Avatar>
+      </CountBadge>
       <Label className="flex-1 truncate">{name}</Label>
-      {working && <Spinner size="sm" color="current" aria-label="工作中" className="text-muted" />}
+      {working && <StatusIndicator status="bot.working" placement="icon" />}
     </ListBox.Item>
   );
 }
@@ -208,17 +192,15 @@ function TitleBar({ empty }: { empty: boolean }) {
         <span className="text-ui text-muted">{empty ? "新对话" : `私聊 · ${C.bot.model}`}</span>
       </div>
       <Tooltip delay={200}>
-        <Tooltip.Trigger aria-label={`${lanes.length} 个任务进行中`}>
-          <Chip size="sm" variant="soft">
-            <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
-            <Chip.Label>{lanes.length} 个任务</Chip.Label>
-          </Chip>
+        <Tooltip.Trigger aria-label={[counter("tasks", lanes.length), ...lanes.map((l) => `${l.agent} ${labelOf(l.state)}`)].join("，")}>
+          <StatusCapsule statuses={lanes.map((l) => l.state)} counter="tasks" />
         </Tooltip.Trigger>
         <Tooltip.Content>
           <div className="flex flex-col gap-0.5 py-1 text-caption">
             {lanes.map((l) => (
-              <span key={l.id}>
-                {l.agent} › {l.id} · {l.status}
+              <span key={l.id} className="flex items-center gap-1.5">
+                {l.agent} › {l.id}
+                <StatusIndicator status={l.state} placement="label" />
               </span>
             ))}
           </div>
@@ -230,25 +212,20 @@ function TitleBar({ empty }: { empty: boolean }) {
 
 /* ───────────────────────── Trace ───────────────────────── */
 
+/* Trace line status (circular family, states.md §6.1 decision 6): words, glyphs and colours from the registry. */
 function StepStatus({ s }: { s: StepView }) {
-  if (s.status === "running")
-    return (
-      <span className="flex items-center gap-1.5 text-caption tabular-nums text-muted">
-        <Spinner size="sm" color="current" />
-        运行中 · {s.time}
-      </span>
-    );
-  if (s.status === "fixed")
-    return (
-      <span className="flex items-center gap-1.5 text-caption tabular-nums text-muted">
-        <span className="text-danger-soft-foreground">失败</span> → <span className="text-success-soft-foreground">已修复</span> · {s.time}
-        <CircleCheck className="size-3.5 text-success-soft-foreground" aria-hidden="true" />
-      </span>
-    );
   return (
     <span className="flex items-center gap-1.5 text-caption tabular-nums text-muted">
-      {s.time}
-      <CircleCheck className="size-3.5 text-success-soft-foreground" aria-hidden="true" />
+      {s.status === "running" && <StatusIndicator status="step.running" placement="label" />}
+      {s.status === "fixed" && (
+        <>
+          <StatusIndicator status="step.failed" placement="label" />
+          <span aria-hidden="true">→</span>
+          <StatusIndicator status="step.fixed" placement="label" />
+        </>
+      )}
+      <span>{s.time}</span>
+      {s.status === "done" && <StatusIndicator status="step.done" placement="icon" />}
     </span>
   );
 }
@@ -268,6 +245,7 @@ function StepDetail({ s }: { s: StepView }) {
       return (
         <div className="flex flex-wrap gap-1.5">
           {d.items!.map((h, i) => (
+            // status-primitive-ok: a source citation (number + host), not a state
             <Chip key={h} size="sm" variant="secondary">
               <Chip.Label>
                 {i + 1} · {h}
@@ -280,7 +258,8 @@ function StepDetail({ s }: { s: StepView }) {
       return (
         <pre className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-code">
           {d.lines!.map(([k, l], i) => (
-            <div key={i} className={k === "fail" ? "text-danger-soft-foreground" : k === "pass" ? "text-success-soft-foreground" : k === "dim" ? "text-muted" : ""}>
+            // Terminal output is code: ANSI-like red/green from the code palette (--code-deleted/--code-inserted), not a state.
+            <div key={i} className={k === "fail" ? "text-code-deleted" : k === "pass" ? "text-code-inserted" : k === "dim" ? "text-muted" : ""}>
               {l}
             </div>
           ))}
@@ -290,7 +269,7 @@ function StepDetail({ s }: { s: StepView }) {
       return (
         <ol className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-code" aria-label="改动">
           {d.lines!.map(([op, l], i) => (
-            <li key={i} className={op === "+" ? "text-success-soft-foreground" : "text-danger-soft-foreground"}>
+            <li key={i} className={op === "+" ? "text-code-inserted" : "text-code-deleted"}>
               <span className="sr-only">{op === "+" ? "新增" : "删除"}</span>
               {op} {l}
             </li>
@@ -308,7 +287,7 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
     <Disclosure defaultExpanded={initiallyOpen}>
       <Disclosure.Heading>
         <Disclosure.Trigger className="flex items-center gap-2 text-ui">
-          {live ? <Spinner size="sm" color="current" /> : <CircleCheck className="size-4 text-success-soft-foreground" aria-hidden="true" />}
+          <StatusIndicator status={live ? "step.running" : "step.done"} placement="icon" />
           <span>{summary.text}</span>
           <span className="tabular-nums text-muted">· {summary.count}</span>
           <Disclosure.Indicator />
@@ -449,12 +428,11 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
   const expanded = state === "pending-expanded";
   const [note, setNote] = useState("");
 
-  if (state === "approved" || state === "denied") {
-    const ok = state === "approved";
+  if (state === "approved" || state === "approved-task" || state === "denied") {
+    const outcome = state === "approved" ? "approval.allowed_once" : state === "approved-task" ? "approval.allowed_for_task" : "approval.denied";
     return (
       <div className="flex items-center gap-2 py-1 text-ui" tabIndex={0} role="status">
-        {ok ? <CircleCheckFill className="size-4 text-success-soft-foreground" aria-hidden="true" /> : <CircleXmarkFill className="size-4 text-muted" aria-hidden="true" />}
-        <span className="font-medium">{ok ? "已允许一次" : "已拒绝"}</span>
+        <StatusIndicator status={outcome} placement="label" />
         <code className="font-mono text-caption">{approval.command}</code>
         <span className="tabular-nums text-muted">
           {approval.agent} · {approval.resolvedAt}
@@ -473,12 +451,9 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
           {approval.agent} › {approval.lane}
         </Card.Title>
         <span className="ml-auto flex items-center gap-1.5">
-          <Chip size="sm" color="warning" variant="soft">
-            <Chip.Label>外部</Chip.Label>
-          </Chip>
-          <Chip size="sm" variant="soft">
-            <Chip.Label>超出范围</Chip.Label>
-          </Chip>
+          {approval.reasons.map((r) => (
+            <RiskChip key={r.type} risk={r.type} />
+          ))}
           <time className="text-caption text-muted">{approval.time}</time>
         </span>
       </Card.Header>
@@ -492,7 +467,7 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
             允许一次
             <KeyHint keys={["command", "enter"]} light />
           </Button>
-          <Button variant="tertiary" size="sm" onPress={() => setState("approved")}>
+          <Button variant="tertiary" size="sm" onPress={() => setState("approved-task")}>
             本任务内允许
             <KeyHint keys={["option", "command", "enter"]} />
           </Button>
@@ -519,9 +494,9 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
             <ul className="flex flex-col gap-2 text-ui">
               {approval.reasons.map((r) => (
                 <li key={r.type} className="flex items-center gap-2">
-                  <Chip size="sm" color={r.type === "external" ? "warning" : "default"} variant="soft" className="w-24 justify-center">
-                    <Chip.Label>{r.label}</Chip.Label>
-                  </Chip>
+                  <span className="flex w-24 flex-none">
+                    <RiskChip risk={r.type} />
+                  </span>
                   {r.text}
                 </li>
               ))}
@@ -603,7 +578,7 @@ function Thread({
           <time className="text-caption text-muted">{C.owner.time}</time>
         </li>
         {view === "idle" && (
-          <li role="separator" aria-label="新消息" className="flex items-center gap-3 text-caption text-danger-soft-foreground">
+          <li role="separator" aria-label="新消息" className="flex items-center gap-3 text-caption font-medium text-foreground">
             <Separator className="flex-1" />
             新消息
             <Separator className="flex-1" />
@@ -702,6 +677,7 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
       <Card className="gap-2 p-3">
         {attached && (
           <div>
+            {/* status-primitive-ok: an attachment (file name + size), not a state */}
             <Chip size="lg" variant="secondary">
               <FileText aria-hidden="true" />
               <Chip.Label>

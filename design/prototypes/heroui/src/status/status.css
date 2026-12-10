@@ -1,0 +1,51 @@
+/* Status components (StatusIndicator, RiskChip, CountBadge, StatusCapsule, KindLegend). Colour arrives inline from
+ * the registry as var(--status-<kind>-fg); motion durations and curves arrive as --status-* from motion.json.
+ * Unlayered, so it wins over HeroUI's layered component rules (badge colours). */
+
+.status { display: inline-flex; align-items: center; flex: none; transition: color var(--status-fast) var(--status-ease); }
+.status--dot, .status--icon { line-height: 0; }
+.status--label { gap: 4px; white-space: nowrap; }
+.status--row { gap: 6px; white-space: nowrap; min-width: 0; }
+.status--row .status__label { font-weight: 500; }
+/* Status words and times never truncate (states.md §5); only the reason gives way. */
+.status__label { flex: none; }
+.status__meta { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.status--row .status__meta:first-of-type:not(:last-child) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status__meta::before { content: "·"; margin-inline-end: 4px; }
+.status__glyph { flex: none; display: block; transform-origin: 50% 50%; }
+
+/* Active glyph: rotation while visible and < 60 s; breathing under reduced motion; paused off-screen.
+ * The breathing trough (.55) keeps the glyph ≥ 3:1 at every phase (contrast gate measures mid-animation). */
+@keyframes status-spin { to { transform: rotate(1turn); } }
+@keyframes status-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.status__glyph[data-motion="spin"] { animation: status-spin var(--status-spin) var(--status-linear) infinite; }
+.status__glyph[data-motion="breathe"] { animation: status-breathe calc(var(--status-spin) * 2) var(--status-ease) infinite; }
+.status__glyph[data-paused], .status__typing[data-paused] i { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .status__glyph[data-motion="spin"] { animation-name: status-breathe; animation-duration: calc(var(--status-spin) * 2); }
+}
+
+/* Typing dots: opacity + 1.5 px lift, staggered; reduced motion fades only; still = static. */
+.status__typing { display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+.status__typing i { width: 3px; height: 3px; border-radius: 9999px; background: currentColor; }
+@keyframes status-typing { 0%, 100% { opacity: .55; transform: none; } 40% { opacity: 1; transform: translateY(-1.5px); } }
+@keyframes status-typing-reduced { 0%, 100% { opacity: .55; } 40% { opacity: 1; } }
+.status__typing[data-motion="spin"] i { animation: status-typing calc(var(--status-spin) * 1.4) var(--status-ease) infinite; }
+.status__typing[data-motion="breathe"] i { animation: status-typing-reduced calc(var(--status-spin) * 1.4) var(--status-ease) infinite; }
+.status__typing i:nth-child(2) { animation-delay: calc(var(--status-spin) * .2); }
+.status__typing i:nth-child(3) { animation-delay: calc(var(--status-spin) * .4); }
+@media (prefers-reduced-motion: reduce) { .status__typing[data-motion="spin"] i { animation-name: status-typing-reduced; } }
+
+/* Risk chip: word + glyph + colour (HeroUI Chip soft, tier colour). */
+.risk-chip .status__glyph { margin-inline-end: 2px; }
+
+/* Count badge (unread): ink, not a status colour (states.md §3; conversation spec "ink count badge"). */
+.badge.status-count { --badge-bg: var(--foreground); --badge-fg: var(--background); font-variant-numeric: tabular-nums; }
+
+/* Capsule: the aggregated glyph sits before the count word. */
+.status-capsule .status { margin-inline-end: 4px; }
+
+/* Kinds legend (state catalogue). */
+.kind-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 24px; }
+.kind-legend__item { display: grid; grid-template-columns: 20px 1fr; column-gap: 8px; align-items: start; }
+.kind-legend__item .status__glyph { margin-top: 2px; }

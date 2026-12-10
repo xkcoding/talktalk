@@ -8,7 +8,7 @@
     "bubble": "#ebe5da",
     "bubbleLabel": "#2a251e"
   },
-  "checked": 510,
+  "checked": 533,
   "worstText": {
     "kind": "text",
     "ratio": 5.51,
@@ -18,9 +18,9 @@
   },
   "worstNonText": {
     "kind": "non-text",
-    "ratio": 5.97,
+    "ratio": 3.99,
     "min": 3,
-    "label": "icon \"0.8 秒\" <span.text-caption.text-muted>",
+    "label": "icon \"\" <span>",
     "state": "trace-expanded"
   },
   "failing": [],

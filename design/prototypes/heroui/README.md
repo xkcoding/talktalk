@@ -12,7 +12,7 @@ Versions: @heroui/react 3.2.8 · @heroui/styles 3.2.8 · Tailwind CSS 4.3 · Rea
 ```sh
 bun install
 bun run dev        # http://127.0.0.1:5182/?state=streaming&approval=pending
-bun run build      # dist/ (two pages: index.html, board.html)
+bun run build      # dist/ (three pages: index.html, board.html, states.html)
 bun run typecheck
 bun run themes     # regenerate src/themes.css from src/palettes.ts (themes:check fails if stale)
 # default-look baselines (both prototypes), from design/:
@@ -22,10 +22,15 @@ bunx playwright test -c prototypes/heroui/playwright.config.ts
 ```
 
 - `?state=streaming|idle|trace-expanded|empty` (default `streaming`)
-- `?approval=pending|pending-expanded|approved|denied` (default `pending`)
+- `?approval=pending|pending-expanded|approved|approved-task|denied` (default `pending`)
+- State catalogue: `/states.html?theme=light|dark` — every registry state × placement, kinds legend, risk tiers, timing rules, transition player (`tests/states.spec.ts` → `baseline/states/catalogue-{light,dark,reduced-light}.png`)
 - `?theme=light|dark` (default: OS)
 - `?palette=<id>` (default `default`), `?controls=1` for the palette panel
 - Keys: ⌘↩ allow once · ⌘⌫ deny · Esc stop streaming
+
+## States (`src/status/`)
+
+Every state is drawn by `StatusIndicator({ status, placement: "dot" | "icon" | "label" | "row", since?, reason? })` from the registry `../../system/status.json` (→ `status.ts`, `bun run status:build` in `design/`); risk tiers by `RiskChip`, unread by `CountBadge`, the title capsule by `StatusCapsule`. No colour, icon, label or className props. Colours are the `--status-<kind>-fg` aliases the theme generator writes into every theme block; glyphs are the registry's pinned Lucide data, morphed by morphicons (`morphicons/dom`, resolved from `design/node_modules`). `design/scripts/lint.ts` enforces `status-tone`, `status-primitive`, `status-literal` over `src/` and `../shared/` (rules and allow markers in its header). See `../../system/states.md`.
 
 ## Component mapping
 
@@ -33,12 +38,12 @@ HeroUI has no chat-specific components. Every chat part below is composed from g
 
 | Screen part | HeroUI component |
 |---|---|
-| Left list (Bots, Groups) | `ListBox` + `ListBox.Section` + `Header`, `Avatar`, `Badge.Anchor` + `Badge` (unread), `Spinner` (working), `ScrollShadow`, `Button` (new conversation) |
-| Title bar, lanes indicator | `Avatar`, `Chip`, `Tooltip` |
+| Left list (Bots, Groups) | `ListBox` + `ListBox.Section` + `Header`, `Avatar`, `CountBadge` (unread; HeroUI `Badge`), `StatusIndicator` `bot.working`, `ScrollShadow`, `Button` (new conversation) |
+| Title bar, lanes indicator | `Avatar`, `StatusCapsule` (HeroUI `Chip`; aggregates the highest-priority task), `Tooltip` |
 | Thread | `ScrollShadow`, `Separator` (Today / New dividers), `Avatar`; owner bubble is a styled `div` |
-| Trace | `Disclosure` (summary) containing `Accordion` (`allowsMultipleExpanded`, one item per step), `Spinner`, `Chip` (sources) |
+| Trace | `Disclosure` (summary) containing `Accordion` (`allowsMultipleExpanded`, one item per step), `StatusIndicator` `step.*`, `Chip` (sources) |
 | Markdown | `react-markdown` + `remark-gfm` inside `Typography.Prose`. Fenced code goes to a `Card` with Shiki (one `talktalk` theme painted with `var(--code-*)`, JS regex engine, three languages). GFM table goes to `Table` (React Aria table) |
-| Approval card | `Card` (`Header` / `Title` / `Content` / `Description` / `Footer`), `Chip color="warning"`, `Button` (primary / secondary / tertiary / ghost icon), `Kbd` + `Kbd.Abbr`, `Separator`, `Input` (note) |
+| Approval card | `Card` (`Header` / `Title` / `Content` / `Description` / `Footer`), `RiskChip`, receipts via `StatusIndicator` `approval.*`, `Button` (primary / secondary / tertiary / ghost icon), `Kbd` + `Kbd.Abbr`, `Separator`, `Input` (note) |
 | Composer | `Card`, `Chip` (attachment + remove `Button`), `TextArea`, `Dropdown` (permission mode, Bot/model), `Kbd`, `Button` (send / stop), `Tooltip` |
 | Empty state | Plain `figure` / `blockquote` / `figcaption`: the module's classical line (`system/voice.md` §2) in the system Song face (`--font-poem`: Songti SC), muted attribution. No HeroUI component needed |
 | Message actions (idle) | `Button` (ghost, icon-only) + `Tooltip` |

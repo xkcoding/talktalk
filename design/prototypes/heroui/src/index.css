@@ -7,6 +7,9 @@
 @theme inline {
   --color-bubble: var(--bubble);
   --color-bubble-foreground: var(--bubble-foreground);
+  /* Code colours for diffs and terminal output (text-code-inserted / text-code-deleted); not status colours. */
+  --color-code-inserted: var(--code-inserted);
+  --color-code-deleted: var(--code-deleted);
 }
 
 /* Type scale (design/system/typography.md). px, size/line-height; weights only 400/500/600.

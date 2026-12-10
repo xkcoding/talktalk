@@ -4,8 +4,9 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // shared/fixture.ts imports ../../screens/conversation/content.json
-  server: { fs: { allow: ["..", "../../screens"] } },
-  // Two pages: the conversation screen and the palette board.
-  build: { rollupOptions: { input: { main: "index.html", board: "board.html" } } },
+  // shared/fixture.ts imports ../../screens/conversation/content.json; the status registry and motion tokens
+  // live in ../../system; morphicons resolves from design/node_modules (pinned in design/package.json).
+  server: { fs: { allow: ["..", "../../screens", "../../system", "../../node_modules"] } },
+  // Three pages: the conversation screen, the palette board, the state catalogue.
+  build: { rollupOptions: { input: { main: "index.html", board: "board.html", states: "states.html" } } },
 });
