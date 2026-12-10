@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TalkTalkS5b",
+  "version": "0.0.0",
+  "identifier": "dev.talktalk.spike.s5b",
+  "build": { "frontendDist": "web" },
+  "app": {
+    "windows": [{ "label": "main", "title": "TalkTalk S5b main app", "width": 520, "height": 200 }],
+    "security": { "csp": "default-src 'self'" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.png"],
+    "macOS": { "minimumSystemVersion": "13.0", "hardenedRuntime": true, "signingIdentity": "-" }
+  }
+}

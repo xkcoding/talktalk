@@ -1,0 +1,128 @@
+
+=== placement helpers (Contents/Helpers/Notifier.app)  main=dev.talktalk.spike.s5b.auto2h notifier=dev.talktalk.spike.s5b.auto2h.notifier
+build/dev.talktalk.spike.s5b.auto2h/Notifier.app: replacing existing signature
+        Warn --no-sign flag detected: Signing will be skipped.
+        Info Looking up installed tauri packages to check mismatched versions...
+   Compiling talktalk-s5b-app v0.0.0 (<repo>/spikes/s5-closed-shell-notify/s5b/app)
+warning: talktalk-s5b-app@0.0.0: STATIC_VCRUNTIME is deprecated; use build.windows.staticVCRuntime in tauri.conf.json or tauri_build::WindowsAttributes::static_vc_runtime instead.
+    Finished `release` profile [optimized] target(s) in 12.15s
+       Built application at: <repo>/spikes/s5-closed-shell-notify/s5b/app/target/release/talktalk-s5b-app
+    Bundling TalkTalkS5b.app (<repo>/spikes/s5-closed-shell-notify/s5b/app/target/release/bundle/macos/TalkTalkS5b.app)
+        Warn Skipping signing due to --no-sign flag.
+    Finished 1 bundle at:
+        <repo>/spikes/s5-closed-shell-notify/s5b/app/target/release/bundle/macos/TalkTalkS5b.app
+
+app/target/release/bundle/macos/TalkTalkS5b.app: replacing existing signature
+built build/dev.talktalk.spike.s5b.auto2h/TalkTalkS5b.app placement=helpers main=dev.talktalk.spike.s5b.auto2h notifier=dev.talktalk.spike.s5b.auto2h.notifier
+PASS  build (tauri build --no-sign, then codesign; notifier placed by bundle.macOS.files)
+--- codesign --verify --strict --deep (outer app):
+--prepared:<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2h/TalkTalkS5b.app/Contents/Helpers/Notifier.app
+--validated:<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2h/TalkTalkS5b.app/Contents/Helpers/Notifier.app
+<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2h/TalkTalkS5b.app: valid on disk
+<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2h/TalkTalkS5b.app: satisfies its Designated Requirement
+PASS  codesign --verify --strict --deep outer app exits 0
+--- notifier signature:
+Identifier=dev.talktalk.spike.s5b.auto2h.notifier
+CodeDirectory v=20500 size=487 flags=0x10000(runtime) hashes=8+3 location=embedded
+Authority=talktalk S3 Local Signing
+TeamIdentifier=not set
+PASS  nested notifier Identifier=dev.talktalk.spike.s5b.auto2h.notifier
+PASS  outer app Identifier=dev.talktalk.spike.s5b.auto2h
+PASS  main app NOT running
+--- LaunchServices record BEFORE any launch of the helper (informational):
+--- core stand-in execs the helper by path (main app not running):
+"exit":0,"ms":673,"stdout":["authorized"]
+{"attempt":1,"err":"none","ev":"authResult","granted":true,"id":"dev.talktalk.spike.s5b.auto2h.notifier","mode":"request","ms":2,"pid":69931,"tEpochMs":1796902736920}
+status word: provisional
+PASS  status prints a state word (authorized|provisional)
+"args":["post","--id","auto2h-1","--title","S5b helpers","--body","posted by core stand-in, main app not running"],"exit":0,"ms":159
+PASS  post via direct exec exits 0
+--- usernoted / NotificationCenter attribution:
+2026-12-10 04:38:57.245 Adding new request <NotificationRecord app:"dev.talktalk.spike.s5b.auto2h.notifier" ident:"4D7B-AB7B" req:"auto2h-1"
+2026-12-10 04:38:57.349 Delivering <NotificationRecord app:"dev.talktalk.spike.s5b.auto2h.notifier" ident:"4D7B-AB7B" req:"auto2h-1"
+PASS  usernoted delivered a notification for dev.talktalk.spike.s5b.auto2h.notifier
+PASS  no helper process remains after post
+PASS  main app still NOT running after post
+--- LaunchServices record AFTER the helper ran:
+path: <repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2h/TalkTalkS5b.app/Contents/Helpers/Notifier.app (0x13db0)
+PASS  LaunchServices registered dev.talktalk.spike.s5b.auto2h.notifier at the nested path
+--- second half of a click only (open-main, NOT a click simulation): main app not running, then running
+"ev":"openedMainApp","id":"dev.talktalk.spike.s5b.auto2h.notifier","mainBundle":"dev.talktalk.spike.s5b.auto2h","mainPid":70567,"mode":"open-main","pid":70564,"tEpochMs":1796902752182,"url":"talktalk-s5b:\/\/attention\/auto2h-A"
+"ev":"openedMainApp","id":"dev.talktalk.spike.s5b.auto2h.notifier","mainBundle":"dev.talktalk.spike.s5b.auto2h","mainPid":70567,"mode":"open-main","pid":70821,"tEpochMs":1796902755364,"url":"talktalk-s5b:\/\/attention\/auto2h-B"
+--- main app log:
+{"ev":"start","pid":70567,"tEpochMs":1796902752127,"detail":"<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2h/TalkTalkS5b.app/Contents/MacOS/talktalk-s5b-app"}
+{"ev":"opened","pid":70567,"tEpochMs":1796902752405,"detail":"talktalk-s5b://attention/auto2h-A"}
+{"ev":"opened","pid":70567,"tEpochMs":1796902755370,"detail":"talktalk-s5b://attention/auto2h-B"}
+PASS  main app started once and received URL A
+PASS  running main app received URL B in the same process (no 2nd start)
+--- LaunchServices can launch the helper by bundle id (what a banner click does); no response -> exits 6 after 10 s
+PASS  LS launched the helper by id (listen mode logged)
+{"argv":"<repo>\/spikes\/s5-closed-shell-notify\/s5b\/build\/dev.talktalk.
+{"ev":"noResponse","id":"dev.talktalk.spike.s5b.auto2h.notifier","mode":"listen","pid":70987,"tEpochMs":1796902769393}
+{"code":6,"ev":"exit","id":"dev.talktalk.spike.s5b.auto2h.notifier","mode":"listen","pid":70987,"tEpochMs":1796902769396}
+PASS  listen-mode helper exited by itself (no process left)
+
+=== placement loginitems (Contents/Library/LoginItems/Notifier.app)  main=dev.talktalk.spike.s5b.auto2l notifier=dev.talktalk.spike.s5b.auto2l.notifier
+build/dev.talktalk.spike.s5b.auto2l/Notifier.app: replacing existing signature
+        Warn --no-sign flag detected: Signing will be skipped.
+        Info Looking up installed tauri packages to check mismatched versions...
+   Compiling talktalk-s5b-app v0.0.0 (<repo>/spikes/s5-closed-shell-notify/s5b/app)
+warning: talktalk-s5b-app@0.0.0: STATIC_VCRUNTIME is deprecated; use build.windows.staticVCRuntime in tauri.conf.json or tauri_build::WindowsAttributes::static_vc_runtime instead.
+    Finished `release` profile [optimized] target(s) in 12.08s
+       Built application at: <repo>/spikes/s5-closed-shell-notify/s5b/app/target/release/talktalk-s5b-app
+    Bundling TalkTalkS5b.app (<repo>/spikes/s5-closed-shell-notify/s5b/app/target/release/bundle/macos/TalkTalkS5b.app)
+        Warn Skipping signing due to --no-sign flag.
+    Finished 1 bundle at:
+        <repo>/spikes/s5-closed-shell-notify/s5b/app/target/release/bundle/macos/TalkTalkS5b.app
+
+app/target/release/bundle/macos/TalkTalkS5b.app: replacing existing signature
+built build/dev.talktalk.spike.s5b.auto2l/TalkTalkS5b.app placement=loginitems main=dev.talktalk.spike.s5b.auto2l notifier=dev.talktalk.spike.s5b.auto2l.notifier
+PASS  build (tauri build --no-sign, then codesign; notifier placed by bundle.macOS.files)
+--- codesign --verify --strict --deep (outer app):
+--prepared:<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2l/TalkTalkS5b.app/Contents/Library/LoginItems/Notifier.app
+--validated:<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2l/TalkTalkS5b.app/Contents/Library/LoginItems/Notifier.app
+<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2l/TalkTalkS5b.app: valid on disk
+<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2l/TalkTalkS5b.app: satisfies its Designated Requirement
+PASS  codesign --verify --strict --deep outer app exits 0
+--- notifier signature:
+Identifier=dev.talktalk.spike.s5b.auto2l.notifier
+CodeDirectory v=20500 size=487 flags=0x10000(runtime) hashes=8+3 location=embedded
+Authority=talktalk S3 Local Signing
+TeamIdentifier=not set
+PASS  nested notifier Identifier=dev.talktalk.spike.s5b.auto2l.notifier
+PASS  outer app Identifier=dev.talktalk.spike.s5b.auto2l
+PASS  main app NOT running
+--- LaunchServices record BEFORE any launch of the helper (informational):
+--- core stand-in execs the helper by path (main app not running):
+"exit":0,"ms":780,"stdout":["authorized"]
+{"attempt":1,"err":"none","ev":"authResult","granted":true,"id":"dev.talktalk.spike.s5b.auto2l.notifier","mode":"request","ms":3,"pid":72396,"tEpochMs":1796902792724}
+status word: provisional
+PASS  status prints a state word (authorized|provisional)
+"args":["post","--id","auto2l-1","--title","S5b loginitems","--body","posted by core stand-in, main app not running"],"exit":0,"ms":151
+PASS  post via direct exec exits 0
+--- usernoted / NotificationCenter attribution:
+2026-12-10 04:39:53.043 Adding new request <NotificationRecord app:"dev.talktalk.spike.s5b.auto2l.notifier" ident:"B53C-0D66" req:"auto2l-1"
+2026-12-10 04:39:53.149 Delivering <NotificationRecord app:"dev.talktalk.spike.s5b.auto2l.notifier" ident:"B53C-0D66" req:"auto2l-1"
+PASS  usernoted delivered a notification for dev.talktalk.spike.s5b.auto2l.notifier
+PASS  no helper process remains after post
+PASS  main app still NOT running after post
+--- LaunchServices record AFTER the helper ran:
+path: <repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2l/TalkTalkS5b.app/Contents/Library/LoginItems/Notifier.app (0x13ddc)
+PASS  LaunchServices registered dev.talktalk.spike.s5b.auto2l.notifier at the nested path
+--- second half of a click only (open-main, NOT a click simulation): main app not running, then running
+"ev":"openedMainApp","id":"dev.talktalk.spike.s5b.auto2l.notifier","mainBundle":"dev.talktalk.spike.s5b.auto2l","mainPid":73255,"mode":"open-main","pid":73244,"tEpochMs":1796902807989,"url":"talktalk-s5b:\/\/attention\/auto2l-A"
+"ev":"openedMainApp","id":"dev.talktalk.spike.s5b.auto2l.notifier","mainBundle":"dev.talktalk.spike.s5b.auto2l","mainPid":73255,"mode":"open-main","pid":73303,"tEpochMs":1796902811196,"url":"talktalk-s5b:\/\/attention\/auto2l-B"
+--- main app log:
+{"ev":"start","pid":73255,"tEpochMs":1796902807902,"detail":"<repo>/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b.auto2l/TalkTalkS5b.app/Contents/MacOS/talktalk-s5b-app"}
+{"ev":"opened","pid":73255,"tEpochMs":1796902808157,"detail":"talktalk-s5b://attention/auto2l-A"}
+{"ev":"opened","pid":73255,"tEpochMs":1796902811286,"detail":"talktalk-s5b://attention/auto2l-B"}
+PASS  main app started once and received URL A
+PASS  running main app received URL B in the same process (no 2nd start)
+--- LaunchServices can launch the helper by bundle id (what a banner click does); no response -> exits 6 after 10 s
+PASS  LS launched the helper by id (listen mode logged)
+{"argv":"<repo>\/spikes\/s5-closed-shell-notify\/s5b\/build\/dev.talktalk.
+{"ev":"noResponse","id":"dev.talktalk.spike.s5b.auto2l.notifier","mode":"listen","pid":73497,"tEpochMs":1796902825104}
+{"code":6,"ev":"exit","id":"dev.talktalk.spike.s5b.auto2l.notifier","mode":"listen","pid":73497,"tEpochMs":1796902825105}
+PASS  listen-mode helper exited by itself (no process left)
+
+failures: 0
