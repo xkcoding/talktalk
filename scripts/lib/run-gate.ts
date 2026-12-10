@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { changedFiles } from "./changes.ts";
-import { repoFiles, ROOT } from "./proc.ts";
+import { repoFiles, ROOT, run } from "./proc.ts";
 import { command, runSteps, sequence, skip, type Step } from "./steps.ts";
 import { typecheck } from "./typecheck.ts";
 import { affectedPackages, loadWorkspace, type Pkg } from "./workspace.ts";
@@ -120,6 +120,24 @@ async function fastSteps(quick: boolean, filesFrom: string | undefined): Promise
   return steps;
 }
 
+/** Conventional-commit subjects of this branch (origin/main..HEAD). CI checks the PR range in its own
+ * step (BASE_SHA..HEAD_SHA), so the gate skips there; locally it catches what CI would reject. */
+function commitMessagesStep(): Step {
+  return {
+    name: "commit messages",
+    async run() {
+      if (process.env["CI"] === "true") return { status: "skip", note: "checked by the CI commit-messages step" };
+      const base = await run(["git", "merge-base", "origin/main", "HEAD"], {});
+      if (base.exitCode !== 0) return { status: "skip", note: "no origin/main to compare against" };
+      const range = `${base.output.trim()}..HEAD`;
+      const result = await run(["committed", "--config", "committed.toml", range], {});
+      if (result.missing)
+        return { status: "fail", note: "committed not installed — run `mise install`", output: result.output };
+      return { status: result.exitCode === 0 ? "pass" : "fail", note: range, output: result.output };
+    },
+  };
+}
+
 type Group = "ts" | "rust" | "shell" | "workflows" | "design";
 const GROUPS: readonly Group[] = ["ts", "rust", "shell", "workflows", "design"];
 
@@ -145,6 +163,7 @@ async function fullSteps(visual: boolean, groups: ReadonlySet<Group>): Promise<S
       ]),
     ],
     ["ts", command("typos", ["typos"])],
+    ["ts", commitMessagesStep()],
     [
       "ts",
       sequence("gitleaks", [
