@@ -7,13 +7,13 @@ plus the coordination file in 1.2.
 
 ## 1. Prerequisites and coordination
 
-- [ ] 1.1 Confirm C0 `protocol` is merged with the error codes listed in design.md "Interfaces consumed" and that the registry holds this change's new ids (INV-STORE-008…011, INV-OUTBOX-005…007). Verify: `bun -e 'const r=await Bun.file("packages/protocol/invariants.json").json();const ids=new Set(r.invariants.map(i=>i.id));const need=["INV-STORE-001","INV-STORE-005","INV-STORE-006","INV-STORE-007","INV-STORE-008","INV-STORE-009","INV-STORE-010","INV-STORE-011","INV-OUTBOX-001","INV-OUTBOX-002","INV-OUTBOX-003","INV-OUTBOX-004","INV-OUTBOX-005","INV-OUTBOX-006","INV-OUTBOX-007"];const miss=need.filter(i=>!ids.has(i));if(miss.length){console.error(miss);process.exit(1)}'`
-- [ ] 1.2 Create `apps/core/bunfig.toml` preloading `packages/testkit/src/preload.ts` (coordination item: only this change creates it; C2/C3 reuse it). Verify: `bun test packages/testkit/test/test-roots.test.ts`
+- [x] 1.1 Confirm C0 `protocol` is merged with the error codes listed in design.md "Interfaces consumed" and that the registry holds this change's new ids (INV-STORE-008…011, INV-OUTBOX-005…007). Verify: `bun -e 'const r=await Bun.file("packages/protocol/invariants.json").json();const ids=new Set(r.invariants.map(i=>i.id));const need=["INV-STORE-001","INV-STORE-005","INV-STORE-006","INV-STORE-007","INV-STORE-008","INV-STORE-009","INV-STORE-010","INV-STORE-011","INV-OUTBOX-001","INV-OUTBOX-002","INV-OUTBOX-003","INV-OUTBOX-004","INV-OUTBOX-005","INV-OUTBOX-006","INV-OUTBOX-007"];const miss=need.filter(i=>!ids.has(i));if(miss.length){console.error(miss);process.exit(1)}'`
+- [x] 1.2 Create `apps/core/bunfig.toml` preloading `packages/testkit/src/preload.ts` (coordination item: only this change creates it; C2/C3 reuse it). Verify: `bun test packages/testkit/test/test-roots.test.ts`
 
 ## 2. Kernel ports
 
-- [ ] 2.1 Implement Clock (wall + monotonic), Scheduler, Random, IdGen ports and deterministic fakes in `apps/core/src/kernel/`. Verify: `bun test apps/core/src/kernel/ports.test.ts` (timer fires exactly at the advanced time; same seed gives identical ids)
-- [ ] 2.2 Implement the seeded interleaving scheduler and seed reporting. Verify: `bun test apps/core/src/kernel/interleave.test.ts` (a planted failing interleaving reproduces with its printed seed)
+- [x] 2.1 Implement Clock (wall + monotonic), Scheduler, Random, IdGen ports and deterministic fakes in `apps/core/src/kernel/`. Verify: `bun test apps/core/src/kernel/ports.test.ts` (timer fires exactly at the advanced time; same seed gives identical ids)
+- [x] 2.2 Implement the seeded interleaving scheduler and seed reporting. Verify: `bun test apps/core/src/kernel/interleave.test.ts` (a planted failing interleaving reproduces with its printed seed)
 
 ## 3. Opening the store
 
