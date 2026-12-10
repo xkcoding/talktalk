@@ -86,7 +86,7 @@ One user (the owner). An engineer who:
 | D-012 | 2026-12-09 | Every UI screen and interaction has a design artifact before it is built; design tool chosen by evaluation (Open Design, Pencil, Figma) | Designs are the owner's main review surface when agents write the code (P8, P9) |
 | D-013 | 2026-12-09 | Tech stack: TypeScript core on Bun (compiled, LaunchAgent) + Tauri 2 + React shell; UI motion limited to compositor CSS/WAAPI (ADR 0001) | Spikes S1 (pass) and S2; the transcript is the main surface and behaves the same under every web-based option |
 | D-014 | 2026-12-09 | UI component library: HeroUI v3 (React Aria + Tailwind v4); icons via morphicons (bounded JS exception M1-E1) | Owner compared custom components, Ant Design, HeroUI on the same screen; HeroUI felt cleanest and fits ADR 0001 |
-| D-015 | 2026-12-09 | Product name: **躬行**; slogan 「书上得来，聊中想透，事上躬行」. English name pending ("Kiln" collides with two AI desktop apps). `talktalk` stays the codename for the repo and identifiers until the English name is decided | Owner choice among Claude/codex/agy proposals; from 陆游「纸上得来终觉浅，绝知此事要躬行」, matching the philosophy 「从书中学，和高人聊，在事上练」 |
+| D-015 | 2026-12-09 | Product name: **躬行**; slogan 「书上得来，聊中想透，事上躬行」. English name: **talktalk** until the MVP ships, then renamed to **Kiln** (owner decision 2026-12-09; re-check the Kiln name collisions — Kiln AI, raya-ac/kiln — before the rename). Repo and identifiers keep `talktalk` until then | Owner choice among Claude/codex/agy proposals; from 陆游「纸上得来终觉浅，绝知此事要躬行」, matching the philosophy 「从书中学，和高人聊，在事上练」 |
 | D-016 | 2026-12-09 | UI language: Simplified Chinese only; no i18n in v1. Each independent module's empty state carries one line of classical Chinese poetry (`design/system/voice.md`) | Owner decision; multi-language revisited later |
 
 ## 8. Candidate directions (not decided — reviewed at steps 03–04)
@@ -129,4 +129,4 @@ Each item is a hypothesis with its source. See docs/research/README.md.
 | 0.5 | 2026-12-09 | Added D-012: design artifacts required before UI build — user decision |
 | 0.6 | 2026-12-09 | Added D-013: tech stack accepted (ADR 0001) — user decision |
 | 0.7 | 2026-12-09 | Added D-014: HeroUI as UI component library — user decision |
-| 0.8 | 2026-12-09 | Added D-015 (name 躬行) and D-016 (Chinese-only UI, poem empty states) — user decisions |
+| 0.8 | 2026-12-09 | Added D-015 (name 躬行; English talktalk until MVP, then Kiln) and D-016 (Chinese-only UI, poem empty states) — user decisions |
