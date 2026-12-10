@@ -49,8 +49,10 @@ Every surveyed client (Orca, T3Code, multica) keeps per-agent dialect code; the 
 
 ## 4. Decision
 
-**Core: TypeScript (strict) on Bun, compiled to a single binary, registered as a LaunchAgent (SMAppService).**
-- Signed with hardened runtime plus the JIT entitlements Bun requires (minimal set to be confirmed).
+**Core: TypeScript (strict) on Bun, compiled to a single binary, run as a per-user LaunchAgent.**
+- Signed with hardened runtime plus `com.apple.security.cs.allow-jit` only (spike S3); the Tauri shell gets no JIT. The core is placed in the bundle via `bundle.macOS.files` (never `externalBin`, which Tauri re-signs with the app's entitlements) and signed before the app.
+- Launch mechanism (owner decision 2026-12-09, amended after S3): **no Team ID during development and validation** (no other users yet; the Apple Developer Program has low return now). Without a Team ID an `SMAppService` agent fails to launch after every core rebuild (launch constraint), so the core runs as a classic user LaunchAgent: a plist with an absolute `Program` loaded with `launchctl bootstrap gui/$UID` (and `kickstart -k` after rebuilds), `ProcessType = Standard` (Background throttles 2–4×), separate dev bundle id. Switch to `SMAppService` + a Team ID identity when the app is distributed (at the latest with the Kiln rename after the MVP, vision D-015). Persistence of a plist installed in `~/Library/LaunchAgents` across rebuilds is verified in spike S3b.
+- Keychain in development: one persistent self-signed code-signing identity kept in a dedicated keychain file (not the login keychain); ad-hoc signing loses Keychain item access on every rebuild.
 - Agents: Claude Agent SDK; Codex app-server with types generated from a pinned schema (CI fails on drift); ACP SDK for agy and omp; one adapter per agent behind a capability-declaring interface. Each adapter declares its **approval coverage** (e.g. omp does not gate new-file writes) and its **config-isolation policy** (e.g. Codex loads the user's `~/.codex` hooks and MCP servers).
 - State: SQLite (`bun:sqlite`); event + projection + receipt + outbox in one transaction; lane and approval lifecycles as explicit state machines.
 - Secrets: macOS Keychain via `bun:ffi` to Security.framework.
