@@ -134,6 +134,25 @@ describe("an effect with an unknown outcome is never resent", () => {
     expect(run.writes.writes).toHaveLength(0);
   });
 
+  test("an unknown answer to one request does not block answering another", async () => {
+    const writes = new RecordingWritePort().queue("throw");
+    const agent = script("two-requests", [
+      started,
+      emitRequest(1, "request/approval", { action: "exec" }),
+      emitRequest(2, "request/approval", { action: "exec" }),
+      expectDecision(2, "accept"),
+    ]);
+    const run = await startRun("in-process", agent, { writes });
+    await run.log.until((event) => event.type === "request.opened" && event.request.rpcId === 2);
+    const [first, second] = run.session.snapshot().openRequests;
+    if (first === undefined || second === undefined) throw new Error("two requests expected");
+    const accept = (key: typeof first) => ({ requestKey: key, kind: "decision", decision: "accept" }) as const;
+    expect(await run.session.respond(accept(first), run.answerCtx(first))).toMatchObject({
+      refusal: { reason: "write_outcome_unknown" },
+    });
+    expect((await run.session.respond(accept(second), run.answerCtx(second))).ok).toBe(true);
+  });
+
   test("the same outbox effect is never written twice", async () => {
     const run = await startRun("in-process", resumable, { identity: testIdentity({ connEpoch: 2 }) });
     const ctx = run.ctx();

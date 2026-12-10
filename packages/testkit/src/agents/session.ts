@@ -143,18 +143,21 @@ export class FakeSession implements AgentSession {
   ): Promise<OpResult<WriteAccepted>> {
     const line = JSON.stringify(frame);
     const effects = this.#state.effects;
+    // An unknown outcome blocks only further effects on the same target: the turn for send, the
+    // session for resume, the one request for an answer.
+    const target = op === "respond" ? `request:${String(frame.id)}` : op;
     if (effects.has(ctx.outboxId)) return refuse("busy", "effect_already_sent");
-    if (once && [...effects.values()].some((effect) => effect.op === op && effect.outcome === "unknown"))
+    if (once && [...effects.values()].some((effect) => effect.target === target && effect.outcome === "unknown"))
       return refuse("busy", "outcome_unknown");
     try {
       const receipt = await this.#ports.write.write(line, ctx);
       if (!receipt.written)
         return refuse(receipt.reason === "lane_closed" ? "transport_lost" : "invalid_origin", receipt.reason);
     } catch {
-      if (once) effects.set(ctx.outboxId, { op, outcome: "unknown" });
+      if (once) effects.set(ctx.outboxId, { op, outcome: "unknown", target });
       return refuse("transport_lost", "write_outcome_unknown");
     }
-    if (once) effects.set(ctx.outboxId, { op, outcome: "written" });
+    if (once) effects.set(ctx.outboxId, { op, outcome: "written", target });
     onAccepted?.();
     if (frame.method !== undefined && typeof frame.id === "number" && op !== "respond")
       this.#state.clientRequests.set(frame.id, { op, outboxId: ctx.outboxId });

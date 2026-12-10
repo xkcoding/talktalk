@@ -68,7 +68,11 @@ export class Normalizer {
   turnRequested = false;
   activeTurnId: string | undefined;
   /** Once effects by outbox id until an observation confirms them; unknown ones are never resent. */
-  readonly effects = new Map<EffectId, { readonly op: EffectOp; readonly outcome: "written" | "unknown" }>();
+  /** `target`: what the effect acts on (the turn, the session, or one request), for the resend guard. */
+  readonly effects = new Map<
+    EffectId,
+    { readonly op: EffectOp; readonly outcome: "written" | "unknown"; readonly target: string }
+  >();
 
   constructor(
     identity: SessionIdentity,
