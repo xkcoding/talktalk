@@ -67,7 +67,7 @@ function measure(): Row[] {
     return o;
   };
   const exempt = (el: Element) => {
-    if (el.closest('[disabled], [data-disabled="true"], [aria-disabled="true"], [aria-label="Palette controls"], .caret')) return true;
+    if (el.closest('[disabled], [data-disabled="true"], [aria-disabled="true"], [aria-label="配色控制"], .caret')) return true;
     const r = el.getBoundingClientRect();
     if (r.width <= 1 || r.height <= 1) return true; // sr-only, collapsed panels
     const cs = getComputedStyle(el);

@@ -6,13 +6,15 @@ Prototype: `index.html?direction=<id>&state=<name>` (`blend` default; `precise`,
 
 ## Anatomy
 
-0. **Window title bar** (shared with approval-card): traffic lights · Bot avatar, name, mono sub-line (`private · opus`, `new conversation`) · lane capsule. Hairline separator; content clipped below it.
-1. **Rail** (68 px): new conversation · Bots as avatars (Architect current, Researcher working, Reviewer 2 unread, Digest idle) · separator · one group chat (5 unread, Bots working) · owner avatar (lilac) at the bottom. No text; names live in `aria-label` and tooltips. Current = tile + 4 px ink bar; unread = ink count badge; working = typing indicator badge.
+UI copy is Simplified Chinese only (vision D-016, `../../system/voice.md`). The HeroUI prototype carries it; the vanilla prototype here still has English chrome around the shared Chinese content.
+
+0. **Window title bar** (shared with approval-card): traffic lights · Bot avatar, name, mono sub-line (`私聊 · opus`, `新对话`) · lane capsule (`2 个任务`). Hairline separator; content clipped below it.
+1. **Rail** (68 px): new conversation · Bots as avatars (架构师 current, 研究员 working, 评审 2 unread, 简报 idle; one-character avatars 架 / 研 / 评 / 简) · separator · one group chat (`躬行 核心`, 5 unread, Bots working) · owner avatar (lilac) at the bottom. No text; names live in `aria-label` and tooltips (e.g. `评审，2 条未读`). Current = tile + 4 px ink bar; unread = ink count badge; working = typing indicator badge.
 2. **Message scroller**: newest at the bottom, top/bottom fade masks, "scroll to latest" button when away from the bottom.
-   - Divider `Today` (coss date divider); in `idle` an unread divider `New` before the reply.
+   - Divider `今天` (coss date divider); in `idle` an unread divider `新消息` before the reply.
    - Owner message: lilac bubble (tail corner in tactile/blend), mono time beneath.
-   - Bot message: avatar · name · mono time, then parts in order: **Trace** → **Markdown** (heading, list with inline code, fenced TypeScript block with header + copy, 3-row table) → **approval card** (Codex › approval-relay, `git push`, state `pending`) → **Markdown tail** that keeps streaming while the request waits (non-blocking relay) → **actions** (idle only: copy · retry · follow up · mono time).
-3. **Dock**: suggestion chips (idle, empty) · **Prompt input** card: attachment chip (`review-notes.md` · `2.1 KB` · remove) · multi-line textarea (auto rows; draft in `idle`) · footer: attach · permission pill (`Ask first`, shield) · spacer · Bot/model indicator (`Ar Architect opus ▾`) · keycap hint (`↩`, `esc` while streaming) · round submit.
+   - Bot message: avatar · name · mono time, then parts in order: **Trace** → **Markdown** (heading, list with inline code, fenced TypeScript block with header + copy, 3-row table) → **approval card** (Codex › approval-relay, `git push`, state `pending`; actions `允许一次` / `本任务内允许` / `拒绝`; tiers `外部` / `超出范围` / `不可逆` / `凭据`) → **Markdown tail** that keeps streaming while the request waits (non-blocking relay) → **actions** (idle only: 复制 · 重试 · 追问 · mono time).
+3. **Dock**: suggestion chips (idle, empty) · **Prompt input** card: attachment chip (`review-notes.md` · `2.1 KB` · remove) · multi-line textarea (auto rows; draft in `idle`) · footer: attach · placeholder `给架构师发消息` · permission pill (`先问我`, shield) · spacer · Bot/model indicator (`架 架构师 · opus ▾`) · keycap hint (`↩`, `esc` while streaming) · round submit.
 
 ## Trace
 
@@ -20,29 +22,29 @@ One summary row, collapsible into a group of lines; each line collapsible into i
 
 | Line | Icon | Description | Status (right) | Detail |
 |---|---|---|---|---|
-| Read 3 files | `files` | — | ✓ `0.8s` | mono paths |
-| Searched web | `globe` | `4 sources` | ✓ `3.1s` | numbered source chips (domains) |
-| Ran bun test | `terminal` | — | ✓ `failed → fixed` (red → green) | hairline-framed output: failing run, fix, passing run |
-| Edited decision.ts | `file-pen-line` | `+6 −2` | ✓ `1.2s` | diff (system `.diff`) |
-| Checked tasks | `list-checks` | `6 of 6 verified` | ✓ `2.0s` | the validate command |
-| Delegated to Researcher | `bot` | `review bots for U4` | spinner `running` → ✓ `14.6s` | one line |
+| 读取 3 个文件 | `files` | — | ✓ `0.8 秒` | mono paths |
+| 搜索网页 | `globe` | `4 个来源` | ✓ `3.1 秒` | numbered source chips (domains) |
+| 运行 bun test | `terminal` | — | ✓ `失败 → 已修复` (red → green) | hairline-framed output: failing run, fix, passing run |
+| 编辑 decision.ts | `file-pen-line` | `+6 −2` | ✓ `1.2 秒` | diff (system `.diff`) |
+| 核对任务 | `list-checks` | `6/6 已验证` | ✓ `2.0 秒` | the validate command |
+| 委托研究员 | `bot` | `调研 U4 的评审 Bot` | spinner `运行中` → ✓ `14.6 秒` | one line |
 
-Summary: spinner + `Working for 27s · step 6 of 6` while live; ✓ + `Worked for 41s · 6 steps` when finished. Status colour is never alone: the word (`running`, `failed → fixed`, duration) carries it.
+Summary: spinner + `已工作 27 秒 · 第 6/6 步` while live; ✓ + `用时 41 秒 · 共 6 步` when finished. Status colour is never alone: the word (`运行中`, `失败 → 已修复`, duration) carries it.
 
 ## States
 
 | `?state=` | What the owner sees | Scroll |
 |---|---|---|
-| `streaming` | Trace collapsed and live (summary spinner, Researcher running); Markdown complete above the card; tail mid-sentence with the breathing caret; no suggestions (nothing to follow up yet); submit = **stop** (square), keycap `esc`; message `aria-busy` | bottom |
-| `idle` | Reply finished: caret gone, tail complete, actions row (copy, retry, follow up); trace summary ✓ `Worked for 41s`; unread divider `New`; suggestions visible; two-line draft; submit = **send** (arrow), keycap `↩` | bottom |
-| `trace-expanded` | `streaming` with the trace group open and `Ran bun test` detail open; one line still running; "scroll to latest" visible | owner message at top |
-| `empty` | New conversation: hero avatar, Bot name, one line; three suggestions; empty composer, no attachment, submit disabled | — |
+| `streaming` | Trace collapsed and live (summary spinner, 研究员 running); Markdown complete above the card; tail mid-sentence with the breathing caret; no suggestions (nothing to follow up yet); submit = **stop** (square), keycap `esc`; message `aria-busy` | bottom |
+| `idle` | Reply finished: caret gone, tail complete, actions row (copy, retry, follow up); trace summary ✓ `用时 41 秒`; unread divider `新消息`; suggestions visible; two-line draft; submit = **send** (arrow), keycap `↩` | bottom |
+| `trace-expanded` | `streaming` with the trace group open and `运行 bun test` detail open; one line still running; "scroll to latest" visible | owner message at top |
+| `empty` | New conversation: the module's classical line, centred — 「闻道有先后，术业有专攻。」 with muted attribution 「韩愈《师说》」 (`system/voice.md` §2); no avatar, no explanatory text, no suggestions (the composer is the action); empty composer, no attachment, submit disabled | — |
 
 Not applicable here: loading (messages arrive by streaming; `streaming` is the in-flight state), error (a failed step is a trace line with `x` and a red status word; a dropped stream would be the submit's `x` state — not drawn yet, see questions). Approval states are covered by the approval-card screen; this screen exercises `pending` → `approving` → `approved`/`denied` interactively.
 
 ## Accent rule
 
-One lagoon/volt/ink-blue fill per view. A pending approval owns it; the submit button is a neutral raised control while anything waits on the owner or while streaming (stop is neutral), and turns accent once the approval resolves and there is something to send. Verified interactively: Allow Once → receipt → submit becomes primary.
+One lagoon/volt/ink-blue fill per view. A pending approval owns it; the submit button is a neutral raised control while anything waits on the owner or while streaming (stop is neutral), and turns accent once the approval resolves and there is something to send. Verified interactively: 允许一次 → receipt (`已允许一次`) → submit becomes primary.
 
 ## Component mapping (for the build)
 
@@ -95,16 +97,16 @@ Reduced motion: no translate/scale/clip; parts crossfade; spinners breathe; care
 |---|---|
 | ↩ / ⇧↩ (in composer) | Send / newline |
 | Esc | Stop streaming (reply kept) |
-| ⌘↩ · ⌥⌘↩ · ⌘⌫ | Approval card: Allow Once · Allow for Task · Deny (window-wide, as in the approval-card spec) |
+| ⌘↩ · ⌥⌘↩ · ⌘⌫ | Approval card: 允许一次 · 本任务内允许 · 拒绝 (window-wide, as in the approval-card spec) |
 | Space | Toggle the focused trace summary / line / card details (native button) |
 | Tab | Rail → scroller content → dock, native order |
 
 ## Accessibility
 
-- Rail is a `nav` of buttons with full names in `aria-label` (incl. "2 unread", "working"); current chat `aria-current="page"`.
-- Bot message `aria-busy="true"` while streaming; one polite live region announces "Architect is writing", "Reply finished", "Stopped. Reply kept.", approval outcomes.
+- Rail is a `nav` of buttons with full names in `aria-label` (incl. `2 条未读`, `工作中`); current chat `aria-current="page"`.
+- Bot message `aria-busy="true"` while streaming; one polite live region announces `架构师正在回复`, `回复完成`, `已停止，回复已保留`, approval outcomes.
 - Trace summary and lines are buttons with `aria-expanded` / `aria-controls`; status is text, icons are `aria-hidden`.
-- Diff lines carry "added/removed"; table has `th scope`.
+- Diff lines carry `新增` / `删除`; table has `th scope`.
 - Contrast gated by `bun run contrast` (44 pairs per scheme × 4 directions), incl. code on the canvas, table header, unread badge, pill labels, trace status words. Targets ≥ 24 px (trace rows 32 px, rail 46 px).
 
 ## Edge cases

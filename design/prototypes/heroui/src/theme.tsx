@@ -71,9 +71,9 @@ export function DevControls({ palette, scheme, setPalette, setScheme }: ReturnTy
   });
 
   return (
-    <Card role="region" aria-label="Palette controls" className="fixed bottom-3 left-3 z-50 w-[224px] gap-2 p-2.5 shadow-overlay">
+    <Card role="region" aria-label="配色控制" className="fixed bottom-3 left-3 z-50 w-[224px] gap-2 p-2.5 shadow-overlay">
       <div className="flex items-center gap-1">
-        <Button isIconOnly size="sm" variant="ghost" aria-label="Previous palette" onPress={() => step(-1)}>
+        <Button isIconOnly size="sm" variant="ghost" aria-label="上一套配色" onPress={() => step(-1)}>
           <ChevronLeft />
         </Button>
         <Dropdown>
@@ -83,7 +83,7 @@ export function DevControls({ palette, scheme, setPalette, setScheme }: ReturnTy
           </Button>
           <Dropdown.Popover>
             <Dropdown.Menu
-              aria-label="Palette"
+              aria-label="配色"
               selectionMode="single"
               selectedKeys={[palette]}
               onSelectionChange={(keys) => {
@@ -100,14 +100,14 @@ export function DevControls({ palette, scheme, setPalette, setScheme }: ReturnTy
             </Dropdown.Menu>
           </Dropdown.Popover>
         </Dropdown>
-        <Button isIconOnly size="sm" variant="ghost" aria-label="Next palette" onPress={() => step(1)}>
+        <Button isIconOnly size="sm" variant="ghost" aria-label="下一套配色" onPress={() => step(1)}>
           <ChevronRight />
         </Button>
       </div>
       <div className="flex items-center gap-2 px-1">
-        <Button size="sm" variant="tertiary" onPress={flip} aria-label={`Switch to ${scheme === "dark" ? "light" : "dark"}`}>
+        <Button size="sm" variant="tertiary" onPress={flip} aria-label={`切换到${scheme === "dark" ? "浅色" : "深色"}`}>
           {scheme === "dark" ? <Sun /> : <Moon />}
-          {scheme === "dark" ? "Light" : "Dark"}
+          {scheme === "dark" ? "浅色" : "深色"}
         </Button>
         <span className="ml-auto flex items-center gap-1.5 font-mono text-xs text-muted">
           <i className="size-3 rounded-full bg-accent" aria-hidden="true" />
@@ -115,7 +115,7 @@ export function DevControls({ palette, scheme, setPalette, setScheme }: ReturnTy
         </span>
       </div>
       <p className="px-1 text-xs text-muted">
-        <kbd>[</kbd> <kbd>]</kbd> palette · <kbd>\</kbd> light/dark
+        <kbd>[</kbd> <kbd>]</kbd> 切换配色 · <kbd>\</kbd> 浅色/深色
       </p>
     </Card>
   );

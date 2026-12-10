@@ -24,6 +24,22 @@ html:not([data-radius="heroui"]) .bubble { border-radius: calc(var(--radius) * 3
 /* Layout only; type comes from HeroUI. */
 html, body, #root { height: 100%; margin: 0; }
 
+/* UI is Simplified Chinese only (vision D-016). HeroUI's sans stack starts with -apple-system, which falls back to
+ * PingFang SC on macOS anyway; naming the CJK faces makes the choice explicit. System fonts only, no downloads.
+ * Unlayered, so it wins over Tailwind's @layer theme value. */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --font-poem: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+}
+
+/* Empty state: one line of classical poetry (system/voice.md §2). Quiet: system Song face, foreground ink,
+ * muted attribution. A short fade in on entry; static under reduced motion (ADR 0001 M5). */
+/* letter-spacing also trails the last glyph; the matching negative margin keeps the line optically centred. */
+.empty-line__text { font-family: var(--font-poem); font-size: 26px; line-height: 1.6; letter-spacing: .08em; margin-right: -.08em; font-weight: 400; }
+.empty-line figcaption { letter-spacing: .06em; margin-right: -.06em; }
+@keyframes empty-line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) { .empty-line { animation: empty-line-in .6s ease-out both; } }
+
 /* Shiki: the "talktalk" theme paints tokens with var(--code-*), so code follows the palette. */
 .shiki { background: transparent !important; margin: 0; }
 

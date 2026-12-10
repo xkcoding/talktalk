@@ -144,12 +144,12 @@ function RailAvatar({ mono, unread }: { mono: string; unread?: number }) {
 }
 
 function RailItem({ id, name, mono, unread, working }: { id: string; name: string; mono: string; unread?: number; working?: boolean }) {
-  const label = [name, working ? "working" : "", unread ? `${unread} unread` : ""].filter(Boolean).join(", ");
+  const label = [name, working ? "工作中" : "", unread ? `${unread} 条未读` : ""].filter(Boolean).join("，");
   return (
     <ListBox.Item id={id} textValue={name} aria-label={label} className="data-[selected=true]:bg-default">
       <RailAvatar mono={mono} unread={unread} />
       <Label className="flex-1 truncate">{name}</Label>
-      {working && <Spinner size="sm" color="current" aria-label="working" className="text-muted" />}
+      {working && <Spinner size="sm" color="current" aria-label="工作中" className="text-muted" />}
     </ListBox.Item>
   );
 }
@@ -167,19 +167,19 @@ function Rail({ onNew }: { onNew: () => void }) {
       <div className="px-3 pb-2">
         <Button variant="tertiary" fullWidth onPress={onNew}>
           <Plus />
-          New conversation
+          新对话
         </Button>
       </div>
       <ScrollShadow className="flex-1 px-2" hideScrollBar>
-        <ListBox aria-label="Conversations" selectionMode="single" defaultSelectedKeys={["architect"]} disallowEmptySelection>
+        <ListBox aria-label="对话" selectionMode="single" defaultSelectedKeys={["architect"]} disallowEmptySelection>
           <ListBox.Section>
-            <Header>Bots</Header>
+            <Header>Bot</Header>
             {rail.bots.map((b) => (
               <RailItem key={b.id} {...b} />
             ))}
           </ListBox.Section>
           <ListBox.Section>
-            <Header>Groups</Header>
+            <Header>群组</Header>
             {rail.groups.map((g) => (
               <RailItem key={g.id} {...g} />
             ))}
@@ -204,14 +204,14 @@ function TitleBar({ empty }: { empty: boolean }) {
         <Avatar size="sm">
           <Avatar.Fallback>{C.bot.mono}</Avatar.Fallback>
         </Avatar>
-        <span className="text-sm font-medium">Architect</span>
-        <span className="text-sm text-muted">{empty ? "new conversation" : `private · ${C.bot.model}`}</span>
+        <span className="text-sm font-medium">{C.bot.name}</span>
+        <span className="text-sm text-muted">{empty ? "新对话" : `私聊 · ${C.bot.model}`}</span>
       </div>
       <Tooltip delay={200}>
-        <Tooltip.Trigger aria-label="2 lanes running">
+        <Tooltip.Trigger aria-label={`${lanes.length} 个任务进行中`}>
           <Chip size="sm" variant="soft">
             <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
-            <Chip.Label>{lanes.length} lanes</Chip.Label>
+            <Chip.Label>{lanes.length} 个任务</Chip.Label>
           </Chip>
         </Tooltip.Trigger>
         <Tooltip.Content>
@@ -235,13 +235,13 @@ function StepStatus({ s }: { s: StepView }) {
     return (
       <span className="flex items-center gap-1.5 text-xs text-muted">
         <Spinner size="sm" color="current" />
-        running · {s.time}
+        运行中 · {s.time}
       </span>
     );
   if (s.status === "fixed")
     return (
       <span className="flex items-center gap-1.5 text-xs text-muted">
-        <span className="text-danger-soft-foreground">failed</span> → <span className="text-success-soft-foreground">fixed</span> · {s.time}
+        <span className="text-danger-soft-foreground">失败</span> → <span className="text-success-soft-foreground">已修复</span> · {s.time}
         <CircleCheck className="size-3.5 text-success-soft-foreground" aria-hidden="true" />
       </span>
     );
@@ -288,10 +288,10 @@ function StepDetail({ s }: { s: StepView }) {
       );
     case "diff":
       return (
-        <ol className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-xs leading-5" aria-label="Diff">
+        <ol className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-xs leading-5" aria-label="改动">
           {d.lines!.map(([op, l], i) => (
             <li key={i} className={op === "+" ? "text-success-soft-foreground" : "text-danger-soft-foreground"}>
-              <span className="sr-only">{op === "+" ? "added" : "removed"}</span>
+              <span className="sr-only">{op === "+" ? "新增" : "删除"}</span>
               {op} {l}
             </li>
           ))}
@@ -359,10 +359,10 @@ export function CodeBlock({ code, lang, hlReady }: { code: string; lang: string;
           {lang} · {codeFile}
         </span>
         <Tooltip delay={200}>
-          <Button isIconOnly size="sm" variant="ghost" aria-label="Copy code">
+          <Button isIconOnly size="sm" variant="ghost" aria-label="复制代码">
             <Copy />
           </Button>
-          <Tooltip.Content>Copy</Tooltip.Content>
+          <Tooltip.Content>复制</Tooltip.Content>
         </Tooltip>
       </div>
       {html ? (
@@ -398,7 +398,7 @@ function MdTable({ node }: { node?: Element }) {
   return (
     <Table className="my-3">
       <Table.ScrollContainer>
-        <Table.Content aria-label="Checks">
+        <Table.Content aria-label="检查结果">
           <Table.Header>
             {head.map((th, i) => (
               <Table.Column key={i} isRowHeader={i === 0}>
@@ -454,7 +454,7 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
     return (
       <div className="flex items-center gap-2 py-1 text-sm" tabIndex={0} role="status">
         {ok ? <CircleCheckFill className="size-4 text-success-soft-foreground" aria-hidden="true" /> : <CircleXmarkFill className="size-4 text-muted" aria-hidden="true" />}
-        <span className="font-medium">{ok ? "Allowed once" : "Denied"}</span>
+        <span className="font-medium">{ok ? "已允许一次" : "已拒绝"}</span>
         <code className="font-mono text-xs">{approval.command}</code>
         <span className="text-muted">
           {approval.agent} · {approval.resolvedAt}
@@ -474,10 +474,10 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
         </Card.Title>
         <span className="ml-auto flex items-center gap-1.5">
           <Chip size="sm" color="warning" variant="soft">
-            <Chip.Label>external</Chip.Label>
+            <Chip.Label>外部</Chip.Label>
           </Chip>
           <Chip size="sm" variant="soft">
-            <Chip.Label>outside scope</Chip.Label>
+            <Chip.Label>超出范围</Chip.Label>
           </Chip>
           <span className="text-xs text-muted">{approval.time}</span>
         </span>
@@ -489,15 +489,15 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
       <Card.Footer className="flex-col items-stretch gap-3">
         <div className="flex items-center gap-2">
           <Button variant="primary" size="sm" onPress={() => setState("approved")}>
-            Allow once
+            允许一次
             <KeyHint keys={["command", "enter"]} light />
           </Button>
           <Button variant="tertiary" size="sm" onPress={() => setState("approved")}>
-            Allow for task
+            本任务内允许
             <KeyHint keys={["option", "command", "enter"]} />
           </Button>
           <Button variant="tertiary" size="sm" onPress={() => setState("denied")}>
-            Deny
+            拒绝
             <KeyHint keys={["command", "delete"]} />
           </Button>
           <Button
@@ -505,7 +505,7 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
             size="sm"
             variant="ghost"
             className="ml-auto"
-            aria-label="Details"
+            aria-label="详情"
             aria-expanded={expanded}
             aria-controls="approval-details"
             onPress={() => setState(expanded ? "pending" : "pending-expanded")}
@@ -535,8 +535,8 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
               ))}
             </ul>
             <Input
-              aria-label={`Note for ${approval.agent}`}
-              placeholder={`Note for ${approval.agent} — ↩ to deny`}
+              aria-label={`给 ${approval.agent} 的备注`}
+              placeholder={`给 ${approval.agent} 的备注，↩ 拒绝`}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && setState("denied")}
@@ -593,9 +593,9 @@ function Thread({
   return (
     <ScrollShadow ref={scroller} className="min-h-0 flex-1" size={48}>
       <ol ref={content} className="mx-auto flex w-full max-w-[820px] flex-col gap-6 px-6 py-6">
-        <li role="separator" aria-label="Today" className="flex items-center gap-3 text-xs text-muted">
+        <li role="separator" aria-label="今天" className="flex items-center gap-3 text-xs text-muted">
           <Separator className="flex-1" />
-          Today
+          今天
           <Separator className="flex-1" />
         </li>
         <li ref={owner} className="flex scroll-mt-6 flex-col items-end gap-1">
@@ -603,9 +603,9 @@ function Thread({
           <time className="text-xs text-muted">{C.owner.time}</time>
         </li>
         {view === "idle" && (
-          <li role="separator" aria-label="New" className="flex items-center gap-3 text-xs text-danger-soft-foreground">
+          <li role="separator" aria-label="新消息" className="flex items-center gap-3 text-xs text-danger-soft-foreground">
             <Separator className="flex-1" />
-            New
+            新消息
             <Separator className="flex-1" />
           </li>
         )}
@@ -615,7 +615,7 @@ function Thread({
           </Avatar>
           <div className="flex min-w-0 max-w-[640px] flex-1 flex-col gap-3">
             <div className="flex items-baseline gap-2 text-sm">
-              <span className="font-medium">Architect</span>
+              <span className="font-medium">{C.bot.name}</span>
               <time className="text-xs text-muted">{C.bot.time}</time>
             </div>
             <Trace live={live} initiallyOpen={view === "trace-expanded"} />
@@ -632,22 +632,22 @@ function Thread({
               </p>
             </Typography.Prose>
             {!live && (
-              <div className="flex items-center gap-1" role="toolbar" aria-label="Message actions">
+              <div className="flex items-center gap-1" role="toolbar" aria-label="消息操作">
                 <Tooltip delay={200}>
-                  <Button isIconOnly size="sm" variant="ghost" aria-label="Copy">
+                  <Button isIconOnly size="sm" variant="ghost" aria-label="复制">
                     <Copy />
                   </Button>
-                  <Tooltip.Content>Copy</Tooltip.Content>
+                  <Tooltip.Content>复制</Tooltip.Content>
                 </Tooltip>
                 <Tooltip delay={200}>
-                  <Button isIconOnly size="sm" variant="ghost" aria-label="Retry">
+                  <Button isIconOnly size="sm" variant="ghost" aria-label="重试">
                     <ArrowRotateLeft />
                   </Button>
-                  <Tooltip.Content>Retry</Tooltip.Content>
+                  <Tooltip.Content>重试</Tooltip.Content>
                 </Tooltip>
                 <Button size="sm" variant="ghost">
                   <ArrowShapeTurnUpLeft />
-                  Follow up
+                  追问
                 </Button>
                 <time className="ml-1 text-xs text-muted">{C.bot.finishedAt}</time>
               </div>
@@ -661,21 +661,17 @@ function Thread({
 
 /* ───────────────────────── Empty ───────────────────────── */
 
+/** voice.md §2: one fixed classical line per module, its attribution, no explanatory text.
+ * The composer below is the action, so the empty state adds none. */
+export const emptyLine = { text: "闻道有先后，术业有专攻。", source: "韩愈《师说》" };
+
 function EmptyView() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-      <Avatar size="lg">
-        <Avatar.Fallback>{C.bot.mono}</Avatar.Fallback>
-      </Avatar>
-      <Typography.Heading level={2}>Architect</Typography.Heading>
-      <Typography.Paragraph color="muted">{C.welcome}</Typography.Paragraph>
-      <div className="mt-3 flex flex-wrap justify-center gap-2">
-        {C.suggestions.empty.map((s) => (
-          <Button key={s} variant="outline" size="sm">
-            {s}
-          </Button>
-        ))}
-      </div>
+    <div className="flex flex-1 items-center justify-center px-6">
+      <figure className="empty-line m-0 flex flex-col items-center gap-4 text-center">
+        <blockquote className="empty-line__text m-0 text-foreground">{emptyLine.text}</blockquote>
+        <figcaption className="text-sm text-muted">{emptyLine.source}</figcaption>
+      </figure>
     </div>
   );
 }
@@ -710,15 +706,15 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
               <Chip.Label>
                 {C.attachment.name} <span className="font-mono text-muted">{C.attachment.size}</span>
               </Chip.Label>
-              <Button isIconOnly size="sm" variant="ghost" aria-label={`Remove ${C.attachment.name}`} onPress={() => setAttached(false)} className="-mr-1 size-5 min-w-5">
+              <Button isIconOnly size="sm" variant="ghost" aria-label={`移除 ${C.attachment.name}`} onPress={() => setAttached(false)} className="-mr-1 size-5 min-w-5">
                 <Xmark className="size-3" />
               </Button>
             </Chip>
           </div>
         )}
         <TextArea
-          aria-label="Message Architect"
-          placeholder="Message Architect"
+          aria-label={`给${C.bot.name}发消息`}
+          placeholder={`给${C.bot.name}发消息`}
           rows={2}
           value={value}
           onChange={(e) => setValue(e.target.value)}
@@ -728,28 +724,28 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
         />
         <div className="flex items-center gap-1">
           <Tooltip delay={200}>
-            <Button isIconOnly size="sm" variant="ghost" aria-label="Attach">
+            <Button isIconOnly size="sm" variant="ghost" aria-label="添加附件">
               <Paperclip />
             </Button>
-            <Tooltip.Content>Attach</Tooltip.Content>
+            <Tooltip.Content>添加附件</Tooltip.Content>
           </Tooltip>
           <Dropdown>
             <Button size="sm" variant="ghost">
               <Shield />
-              Ask first
+              先问我
             </Button>
             <Dropdown.Popover>
-              <Dropdown.Menu aria-label="Permission mode" selectionMode="single" defaultSelectedKeys={["ask"]}>
-                <Dropdown.Item id="ask" textValue="Ask first">
-                  <Label>Ask first</Label>
+              <Dropdown.Menu aria-label="权限模式" selectionMode="single" defaultSelectedKeys={["ask"]}>
+                <Dropdown.Item id="ask" textValue="先问我">
+                  <Label>先问我</Label>
                   <Dropdown.ItemIndicator />
                 </Dropdown.Item>
-                <Dropdown.Item id="auto" textValue="Auto in scope">
-                  <Label>Auto in scope</Label>
+                <Dropdown.Item id="auto" textValue="范围内自动执行">
+                  <Label>范围内自动执行</Label>
                   <Dropdown.ItemIndicator />
                 </Dropdown.Item>
-                <Dropdown.Item id="plan" textValue="Plan only">
-                  <Label>Plan only</Label>
+                <Dropdown.Item id="plan" textValue="只做计划">
+                  <Label>只做计划</Label>
                   <Dropdown.ItemIndicator />
                 </Dropdown.Item>
               </Dropdown.Menu>
@@ -761,17 +757,17 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
               <Avatar size="sm" className="size-5 text-[10px]">
                 <Avatar.Fallback>{C.bot.mono}</Avatar.Fallback>
               </Avatar>
-              Architect · {C.bot.model}
+              {C.bot.name} · {C.bot.model}
               <ChevronDown />
             </Button>
             <Dropdown.Popover>
-              <Dropdown.Menu aria-label="Bot and model" selectionMode="single" defaultSelectedKeys={["opus"]}>
-                <Dropdown.Item id="opus" textValue="Architect · opus">
-                  <Label>Architect · opus</Label>
+              <Dropdown.Menu aria-label="Bot 与模型" selectionMode="single" defaultSelectedKeys={["opus"]}>
+                <Dropdown.Item id="opus" textValue={`${C.bot.name} · opus`}>
+                  <Label>{C.bot.name} · opus</Label>
                   <Dropdown.ItemIndicator />
                 </Dropdown.Item>
-                <Dropdown.Item id="sonnet" textValue="Architect · sonnet">
-                  <Label>Architect · sonnet</Label>
+                <Dropdown.Item id="sonnet" textValue={`${C.bot.name} · sonnet`}>
+                  <Label>{C.bot.name} · sonnet</Label>
                   <Dropdown.ItemIndicator />
                 </Dropdown.Item>
               </Dropdown.Menu>
@@ -779,11 +775,11 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
           </Dropdown>
           <Kbd className="mx-1">{live ? <Kbd.Content>esc</Kbd.Content> : <Kbd.Abbr keyValue="enter" />}</Kbd>
           {live ? (
-            <Button isIconOnly size="sm" variant="tertiary" aria-label="Stop" onPress={onStop} className="rounded-full">
+            <Button isIconOnly size="sm" variant="tertiary" aria-label="停止" onPress={onStop} className="rounded-full">
               <StopFill />
             </Button>
           ) : (
-            <Button isIconOnly size="sm" variant={approvalPending ? "tertiary" : "primary"} aria-label="Send" isDisabled={!canSend} onPress={() => setValue("")} className="rounded-full">
+            <Button isIconOnly size="sm" variant={approvalPending ? "tertiary" : "primary"} aria-label="发送" isDisabled={!canSend} onPress={() => setValue("")} className="rounded-full">
               <ArrowUp />
             </Button>
           )}

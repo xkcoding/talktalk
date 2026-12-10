@@ -1,7 +1,8 @@
 /* Shared fixture for the library prototypes (antd, heroui).
  * Conversation data comes from screens/conversation/content.json; the Markdown body and the
  * approval request mirror screens/conversation/conversation.js and approval-card.view.js so
- * every prototype shows the same words. No styling here. */
+ * every prototype shows the same words. UI copy is Simplified Chinese (vision D-016, system/voice.md);
+ * code, commands, file names, commit hashes and model ids stay as-is. No styling here. */
 import content from "../../screens/conversation/content.json";
 
 export const C = content;
@@ -43,18 +44,18 @@ export function steps(live: boolean): StepView[] {
 export function traceSummary(live: boolean) {
   const n = C.steps.length;
   return live
-    ? { text: C.trace.live.summary, count: `step ${n} of ${n}` }
-    : { text: C.trace.done.summary, count: `${n} steps` };
+    ? { text: C.trace.live.summary, count: `第 ${n}/${n} 步` }
+    : { text: C.trace.done.summary, count: `共 ${n} 步` };
 }
 
 export const markdownBody = [
-  "### approval-relay is ready to ship",
+  "### approval-relay 可以发布了",
   "",
-  "All 6 tasks in `add-approval-relay` are verified against their checks.",
+  "`add-approval-relay` 的 6 个任务都已对照检查项验证通过。",
   "",
-  "- Decisions are stored **before** delivery, so a crash never loses an answer.",
-  "- Expired requests flatten in place; `bun test` caught one leak, now fixed.",
-  "- Lane routing is documented in `docs/relay.md`.",
+  "- 决定**先**落盘再投递，进程崩溃也不会丢失答复。",
+  "- 过期请求原地收起；`bun test` 抓到一处泄漏，已修复。",
+  "- 路由规则已写进 `docs/relay.md`。",
   "",
   "```ts",
   "// expiry is checked before anything is stored",
@@ -65,7 +66,7 @@ export const markdownBody = [
   "}",
   "```",
   "",
-  "| Check | Result | Time |",
+  "| 检查 | 结果 | 耗时 |",
   "| --- | --- | ---: |",
   ...C.checks.map(([c, r, t]) => `| \`${c}\` | ${r} | ${t} |`),
 ].join("\n");
@@ -73,8 +74,8 @@ export const markdownBody = [
 export const codeFile = "decision.ts";
 
 export function markdownTail(live: boolean) {
-  const base = "Codex is waiting on the push above. Once you allow it I’ll open the review request and ask Reviewer for a second";
-  return live ? base : `${base} opinion.`;
+  const base = "Codex 在等你批准上面的推送。批准后我会发起评审请求，再请评审出一份第二";
+  return live ? base : `${base}意见。`;
 }
 
 export const approval = {
@@ -83,10 +84,10 @@ export const approval = {
   lane: "approval-relay",
   time: "14:02",
   command: "git push origin change/add-approval-relay",
-  impact: "3 commits → github.com/xkcoding/talktalk",
+  impact: "3 个提交 → github.com/xkcoding/talktalk",
   reasons: [
-    { type: "external" as const, label: "External", text: "Visible outside this Mac" },
-    { type: "scope" as const, label: "Outside scope", text: "Lane scope: local edits and tests" },
+    { type: "external" as const, label: "外部", text: "这台 Mac 之外可见" },
+    { type: "scope" as const, label: "超出范围", text: "任务范围：本地编辑和测试" },
   ],
   commits: [
     ["a41c9e2", "feat(relay): persist decision before delivery"],
@@ -98,16 +99,16 @@ export const approval = {
 
 export const rail = {
   bots: [
-    { id: "architect", name: "Architect", mono: "Ar", current: true },
-    { id: "researcher", name: "Researcher", mono: "Re", working: true },
-    { id: "reviewer", name: "Reviewer", mono: "Rv", unread: 2 },
-    { id: "digest", name: "Digest", mono: "Di" },
+    { id: "architect", name: "架构师", mono: "架", current: true },
+    { id: "researcher", name: "研究员", mono: "研", working: true },
+    { id: "reviewer", name: "评审", mono: "评", unread: 2 },
+    { id: "digest", name: "简报", mono: "简" },
   ],
-  groups: [{ id: "core", name: "talktalk core", mono: "tc", unread: 5, working: true }],
-  owner: { name: "You", mono: "YS" },
+  groups: [{ id: "core", name: "躬行 核心", mono: "躬", unread: 5, working: true }],
+  owner: { name: "我", mono: "我" },
 };
 
 export const lanes = [
-  { id: "approval-relay", agent: "Codex", status: "waiting on you" },
-  { id: "ci-matrix", agent: "Claude Code", status: "running" },
+  { id: "approval-relay", agent: "Codex", status: "等你确认" },
+  { id: "ci-matrix", agent: "Claude Code", status: "运行中" },
 ];

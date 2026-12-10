@@ -20,7 +20,7 @@
     "kind": "non-text",
     "ratio": 5.97,
     "min": 3,
-    "label": "icon \"0.8s\" <span.text-xs.text-muted>",
+    "label": "icon \"0.8 秒\" <span.text-xs.text-muted>",
     "state": "trace-expanded"
   },
   "failing": [],

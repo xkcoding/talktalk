@@ -19,7 +19,7 @@ const set = new URLSearchParams(location.search).get("set");
 const SHOWN = set === "warm" ? PALETTES.filter((p) => p.id.startsWith("warm-")) : PALETTES;
 
 const snippet = [
-  "All 6 tasks in `add-approval-relay` are verified against their checks.",
+  "`add-approval-relay` 的 6 个任务都已对照检查项验证通过。",
   "",
   "```ts",
   "// expiry is checked before anything is stored",
@@ -33,23 +33,23 @@ const snippet = [
 
 function Tiers() {
   return (
-    <div className="flex flex-wrap items-center gap-1.5" aria-label="Risk tiers">
-      <span className="mr-1 text-xs text-muted">Risk tiers</span>
+    <div className="flex flex-wrap items-center gap-1.5" aria-label="风险等级">
+      <span className="mr-1 text-xs text-muted">风险等级</span>
       <Chip size="sm" variant="soft">
         <Shield className="size-3" aria-hidden="true" />
-        <Chip.Label>outside scope</Chip.Label>
+        <Chip.Label>超出范围</Chip.Label>
       </Chip>
       <Chip size="sm" color="warning" variant="soft">
         <Globe className="size-3" aria-hidden="true" />
-        <Chip.Label>external</Chip.Label>
+        <Chip.Label>外部</Chip.Label>
       </Chip>
       <Chip size="sm" color="danger" variant="soft">
         <TrashBin className="size-3" aria-hidden="true" />
-        <Chip.Label>irreversible</Chip.Label>
+        <Chip.Label>不可逆</Chip.Label>
       </Chip>
       <Chip size="sm" color="danger" variant="soft">
         <Key className="size-3" aria-hidden="true" />
-        <Chip.Label>credential</Chip.Label>
+        <Chip.Label>凭据</Chip.Label>
       </Chip>
     </div>
   );
@@ -68,7 +68,7 @@ function KeyArea({ hlReady }: { hlReady: boolean }) {
         </Avatar>
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex items-baseline gap-2 text-sm">
-            <span className="font-medium">Architect</span>
+            <span className="font-medium">{C.bot.name}</span>
             <time className="text-xs text-muted">{C.bot.time}</time>
           </div>
           <Typography.Prose>
@@ -103,11 +103,11 @@ function Tile({ p, hlReady, onMeasured }: { p: Palette; hlReady: boolean; onMeas
           <span className="ml-auto flex flex-none items-center gap-3 font-mono text-xs text-[#3f3f46]">
             <span className="flex items-center gap-1.5">
               <i className="size-3 rounded-full border border-black/15" style={{ background: hex[0] }} />
-              light {hex[0]}
+              浅色 {hex[0]}
             </span>
             <span className="flex items-center gap-1.5">
               <i className="size-3 rounded-full border border-black/15" style={{ background: hex[1] }} />
-              dark {hex[1]}
+              深色 {hex[1]}
             </span>
           </span>
         )}
@@ -137,9 +137,9 @@ function Board() {
   return (
     <main className="w-[2492px] bg-[#e4e4e7] p-8 font-sans">
       <header className="mb-6 flex items-baseline gap-4 text-[#18181b]">
-        <h1 className="text-2xl font-semibold">talktalk · HeroUI palette board{set === "warm" ? " · warm family" : ""}</h1>
+        <h1 className="text-2xl font-semibold">躬行 · HeroUI 配色板{set === "warm" ? " · 暖色系" : ""}</h1>
         <span className="text-sm text-[#52525b]">
-          {SHOWN.length} themes · light | dark · HeroUI 3.2.8 structure, radii and type unchanged · one accent per view (the pending approval owns it)
+          {SHOWN.length} 套主题 · 浅色 | 深色 · 沿用 HeroUI 3.2.8 的结构、圆角和字体 · 每屏只有一个强调色（归待处理的审批）
         </span>
       </header>
       <div className="grid grid-cols-2 gap-6">

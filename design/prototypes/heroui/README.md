@@ -5,7 +5,7 @@ The conversation screen (`../../screens/conversation/spec.md`) built with HeroUI
 - HeroUI structure, radii, type and shadows are unchanged. Palettes change colour only.
 - Custom CSS: layout utility classes, the macOS traffic-light dots, the generated palette themes (`src/themes.css`), a Shiki theme painted with CSS variables, a `Typography.Prose` reset inside the code block, and the streaming caret.
 
-Content comes from `../../screens/conversation/content.json` via `../shared/fixture.ts`.
+Content comes from `../../screens/conversation/content.json` via `../shared/fixture.ts`. UI copy is Simplified Chinese only (vision D-016, `../../system/voice.md`); type uses the system CJK stack (`--font-sans` with PingFang SC in `src/index.css`), no web fonts. Product name 躬行 in the page title.
 
 Versions: @heroui/react 3.2.8 · @heroui/styles 3.2.8 · Tailwind CSS 4.3 · React Aria (via peers) · React 19.3 · react-markdown 10 + remark-gfm 4 · Shiki 4.6 · @gravity-ui/icons (the set HeroUI's docs use) · Vite 8.
 
@@ -40,7 +40,7 @@ HeroUI has no chat-specific components. Every chat part below is composed from g
 | Markdown | `react-markdown` + `remark-gfm` inside `Typography.Prose`. Fenced code goes to a `Card` with Shiki (one `talktalk` theme painted with `var(--code-*)`, JS regex engine, three languages). GFM table goes to `Table` (React Aria table) |
 | Approval card | `Card` (`Header` / `Title` / `Content` / `Description` / `Footer`), `Chip color="warning"`, `Button` (primary / secondary / tertiary / ghost icon), `Kbd` + `Kbd.Abbr`, `Separator`, `Input` (note) |
 | Composer | `Card`, `Chip` (attachment + remove `Button`), `TextArea`, `Dropdown` (permission mode, Bot/model), `Kbd`, `Button` (send / stop), `Tooltip` |
-| Empty state | `Avatar`, `Typography.Heading`, `Typography.Paragraph`, `Button variant="outline"` (suggestions) |
+| Empty state | Plain `figure` / `blockquote` / `figcaption`: the module's classical line (`system/voice.md` §2) in the system Song face (`--font-poem`: Songti SC), muted attribution. No HeroUI component needed |
 | Message actions (idle) | `Button` (ghost, icon-only) + `Tooltip` |
 
 ## Facts (from source, `node_modules/`)
@@ -107,7 +107,7 @@ HeroUI has no chat-specific components. Every chat part below is composed from g
   Each palette moves `warning` and `danger` away from its primary. For example, navy-amber's external tier is vermilion and its irreversible tier magenta-crimson, and graphite-coral's are mustard and raspberry. Sage and stone-emerald use a leaf-green success, and slate-lime a teal one.
 
   The warm orange-red family (`warm-terracotta`, `warm-coral`, `warm-persimmon`, `warm-clay`) shares one tier set, chosen to stay off the orange-red band. External is olive-mustard (fill `#c4af31` / `#ddc458`, text `#655d00` / `#ddcc6b`). Irreversible and credential are wine-magenta (fill `#9b2065` / `#d160a9`, text `#912061` / `#ef90cb`). Success is leaf green, so "danger" never reads as the primary.
-- One accent per view. HeroUI's `secondary` button paints its label with `--accent-soft-foreground`, so every secondary button counts as an accent use. "Allow for task", "New conversation" and the Stop button are now `tertiary` (neutral). Send is `tertiary` while an approval is pending and `primary` otherwise. The owner avatar uses the bubble colour instead of `color="accent"`. In the streaming view the only accent is "Allow once" (plus the focus ring while focused).
+- One accent per view. HeroUI's `secondary` button paints its label with `--accent-soft-foreground`, so every secondary button counts as an accent use. "本任务内允许" (Allow for task), "新对话" (New conversation) and the Stop button are now `tertiary` (neutral). Send is `tertiary` while an approval is pending and `primary` otherwise. The owner avatar uses the bubble colour instead of `color="accent"`. In the streaming view the only accent is "允许一次" (Allow once) (plus the focus ring while focused).
 
 ### Switch themes
 
@@ -165,7 +165,7 @@ What the gate checks:
   - tinted text vs success ≥ 0.05
   - syntax function vs syntax type ≥ 0.10
 
-All 34 runs pass. "Worst" is the lowest ratio found (L = light, D = dark), and the quoted text is where it was found.
+All 34 runs pass. Quoted labels come from the last full run, before the UI was translated to Chinese (D-016); `warm-coral` was re-run after translation with the same figures. "Worst" is the lowest ratio found (L = light, D = dark), and the quoted text is where it was found.
 
 | Theme | Primary L / D | Owner bubble L / D | Worst text L / D | Worst non-text L / D | Min ΔE (floor 0.10) | Checks · failing |
 |---|---|---|---|---|---|---|
