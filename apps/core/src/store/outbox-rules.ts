@@ -169,6 +169,26 @@ export function resultHandler(registry: Registry, args: ResultArgs): InternalHan
   };
 }
 
+/**
+ * `effect.unrecordable`: the worker could not commit the result or probe verdict of an `in_flight`
+ * row (a module hook that cannot be applied, or another deterministic refusal). The row becomes
+ * `unknown` without running module hooks (they may be what fails); the audit row names the cause.
+ */
+export function unrecordableHandler(outboxId: EffectId, claimEpoch: number, code: string): InternalHandler<Outcome> {
+  return (ctx) => {
+    const row = ctx.outbox(outboxId);
+    if (row === undefined || row.status !== "in_flight" || row.claimEpoch !== claimEpoch) {
+      return { result: { status: row?.status ?? "done" } };
+    }
+    const reason = "result_not_recorded";
+    const entry = audit(row, "unknown", "code:store.outbox.unrecordable", reason, { code });
+    return {
+      result: { status: "unknown" },
+      outbox: [set(row, { status: "unknown", raiseEpoch: true, reason, audit: entry })],
+    };
+  };
+}
+
 /** `effect.deadline`: the executor exceeded its deadline; treated as ambiguous with the epoch raised. */
 export function deadlineHandler(registry: Registry, outboxId: EffectId, claimEpoch: number): InternalHandler<Outcome> {
   return (ctx) => {

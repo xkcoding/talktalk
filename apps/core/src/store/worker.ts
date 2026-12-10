@@ -4,10 +4,12 @@
 // driven by the Scheduler. Woken after commits that touch the outbox (never before them).
 import type { Cancel } from "@talktalk/protocol";
 
-import { deadlineHandler, probeHandler, resultHandler } from "./outbox-rules.ts";
+import type { InternalHandler } from "./commit.ts";
+import type { FailureCode } from "./errors.ts";
+import { deadlineHandler, probeHandler, resultHandler, unrecordableHandler } from "./outbox-rules.ts";
 import type { EffectView, ExecutorResult, ProbeOutcome } from "./registry.ts";
 import type { Store } from "./store.ts";
-import type { OutboxRow } from "./types.ts";
+import type { CommitOutcome, JsonValue, OutboxRow } from "./types.ts";
 
 const DEFAULT_LEASE_MS = 30_000;
 
@@ -22,12 +24,27 @@ const view = (row: OutboxRow): EffectView => ({
 
 const text = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** Refusals meaning the row moved on (a later epoch, a resolution): nothing is left to record. */
+const MOVED_ON: ReadonlySet<FailureCode> = new Set(["stale_claim_epoch", "not_found", "invalid_transition"]);
+/** Failures that may pass: retry after a backoff. */
+const TRANSIENT: ReadonlySet<FailureCode> = new Set(["store_busy", "store_unavailable"]);
+const SETTLE_BASE_MS = 100;
+const SETTLE_CAP_MS = 30_000;
+
+interface Submission {
+  readonly name: string;
+  readonly args: JsonValue;
+  readonly handler: InternalHandler<JsonValue>;
+}
+
 export class OutboxWorker {
   readonly id: string;
   readonly #store: Store;
   readonly #leaseMs: number;
   readonly #active = new Set<Promise<void>>();
   readonly #busy = new Set<string>();
+  readonly #retries = new Set<() => void>();
+  #stopped = false;
   #wakePending = false;
   #nextWake: Cancel | undefined;
   #unsubscribe: (() => void) | undefined;
@@ -39,11 +56,15 @@ export class OutboxWorker {
   }
 
   start(): void {
+    this.#stopped = false;
     this.#unsubscribe ??= this.#store.onCommitted(() => this.wake());
     this.wake();
   }
 
   stop(): void {
+    this.#stopped = true;
+    for (const cancel of this.#retries) cancel();
+    this.#retries.clear();
     this.#unsubscribe?.();
     this.#unsubscribe = undefined;
     this.#nextWake?.();
@@ -133,12 +154,13 @@ export class OutboxWorker {
     let finished = false;
     const cancel = ports.scheduler.after(deadlineMs, () => {
       if (finished) return;
+      const args = { outboxId: row.id, claimEpoch: epoch };
       this.#track(
-        this.#submit(
-          "effect.deadline",
-          { outboxId: row.id, claimEpoch: epoch },
-          deadlineHandler(registry, row.id, epoch),
-        ),
+        this.#settle(row.id, epoch, () => ({
+          name: "effect.deadline",
+          args,
+          handler: deadlineHandler(registry, row.id, epoch),
+        })),
       );
     });
     let result: ExecutorResult;
@@ -150,8 +172,11 @@ export class OutboxWorker {
     }
     finished = true;
     cancel();
-    const args = { outboxId: row.id, claimEpoch: epoch, result };
-    await this.#submit(`effect.${result.kind}`, args, resultHandler(registry, args));
+    await this.#settle(row.id, epoch, (withheld) => {
+      const recorded: ExecutorResult = withheld ? { kind: result.kind } : result;
+      const args = { outboxId: row.id, claimEpoch: epoch, result: recorded };
+      return { name: `effect.${result.kind}`, args, handler: resultHandler(registry, args) };
+    });
   }
 
   async #runProbe(row: OutboxRow): Promise<ProbeOutcome> {
@@ -166,17 +191,68 @@ export class OutboxWorker {
 
   async #probe(row: OutboxRow): Promise<void> {
     const outcome = await this.#runProbe(row);
-    const args = { outboxId: row.id, claimEpoch: row.claimEpoch, outcome };
-    await this.#submit("effect.probed", args, probeHandler(this.#store.registry, row.id, row.claimEpoch, outcome));
+    await this.#settle(row.id, row.claimEpoch, (withheld) => {
+      const recorded: ProbeOutcome = withheld ? { kind: outcome.kind } : outcome;
+      const args = { outboxId: row.id, claimEpoch: row.claimEpoch, outcome: recorded };
+      return {
+        name: "effect.probed",
+        args,
+        handler: probeHandler(this.#store.registry, row.id, row.claimEpoch, recorded),
+      };
+    });
+  }
+
+  /**
+   * Commit a result or probe verdict until the row has moved on: a persist-filter refusal is
+   * resubmitted with only the result kind; any other non-transient refusal records the row `unknown`
+   * (`effect.unrecordable`); transient failures (busy, read-only) are retried after a backoff on the
+   * Scheduler. The row never stays in flight unattended; a stopped worker leaves it to recovery.
+   */
+  async #settle(
+    outboxId: OutboxRow["id"],
+    claimEpoch: number,
+    build: (withheld: boolean) => Submission,
+    attempt = 0,
+    withheld = false,
+  ): Promise<void> {
+    if (this.#stopped) return;
+    const submission = build(withheld);
+    const outcome = await this.#submit(submission.name, submission.args, submission.handler);
+    if (outcome.ok || MOVED_ON.has(outcome.error.code)) return;
+    if (outcome.error.code === "secret_in_payload" && !withheld) {
+      await this.#settle(outboxId, claimEpoch, build, attempt, true);
+      return;
+    }
+    if (!TRANSIENT.has(outcome.error.code)) {
+      const args = { outboxId, claimEpoch, code: outcome.error.code };
+      const fallback = await this.#submit(
+        "effect.unrecordable",
+        args,
+        unrecordableHandler(outboxId, claimEpoch, args.code),
+      );
+      if (fallback.ok || MOVED_ON.has(fallback.error.code)) return;
+    }
+    this.#later(Math.min(SETTLE_CAP_MS, SETTLE_BASE_MS * 2 ** attempt), () =>
+      this.#settle(outboxId, claimEpoch, build, attempt + 1, withheld),
+    );
+  }
+
+  /** Run `work` after `ms` on the Scheduler; `stop()` cancels it. Not counted by `idle()` until it starts. */
+  #later(ms: number, work: () => Promise<void>): void {
+    const cancel = this.#store.ports.scheduler.after(ms, () => {
+      this.#retries.delete(cancel);
+      this.#track(work());
+    });
+    this.#retries.add(cancel);
   }
 
   async #submit(
     name: string,
     args: Parameters<Store["commitInternal"]>[0]["args"],
     handler: Parameters<Store["commitInternal"]>[1],
-  ): Promise<void> {
+  ): Promise<CommitOutcome<JsonValue>> {
     const store = this.#store;
-    await store.commitInternal(
+    return store.commitInternal(
       { commandId: store.ports.ids.id("cmd"), name, args, actor: `code:outbox.worker:${this.id}` },
       handler,
     );
