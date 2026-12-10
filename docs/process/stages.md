@@ -43,4 +43,4 @@ This governs **how the talktalk project is run**. It is not a mechanism inside t
 |---|---|---|---|
 | 01 | Done | 2026-12-09 | v1 = U1–U5; Grok Build excluded |
 | 02 | In progress | | Runs in parallel with 03–04 (D-009) |
-| 04 | Tech-stack ADR signed | 2026-12-09 | ADR 0001 accepted (option A). Remaining: design workflow ADR 0002, dev conventions and CI |
+| 04 | Tech-stack ADR signed; design ADR signed | 2026-12-09 | ADR 0001 accepted (option A). ADR 0002 accepted 2026-12-09 (HeroUI, warm-coral, balanced radius). Remaining: dev conventions and CI |

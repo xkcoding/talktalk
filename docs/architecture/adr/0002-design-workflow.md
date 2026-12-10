@@ -1,6 +1,6 @@
 # ADR 0002 — Design workflow, tooling, and UI component sources
 
-- **Status:** Proposed (component library: HeroUI; palette: warm-coral; radius: balanced; awaiting owner sign-off)
+- **Status:** Accepted — signed off by the owner 2026-12-09 (component library: HeroUI; palette: warm-coral; radius: balanced)
 - **Date:** 2026-12-09
 - **Deciders:** the owner (sign-off), Claude (lead)
 - **Serves:** vision P8, P9, D-012; ADR 0001 (stack, motion conventions M1–M5)
@@ -8,7 +8,7 @@
 
 ## 1. Context
 
-D-012 requires a design artifact for every UI screen and interaction before it is built. Agents write the code and humans do not review it (P8), so the design artifact is the owner's main review surface. P9 asks for Apple-level fluidity with talktalk's own visual character (not native macOS look). ADR 0001 fixes the UI stack (Tauri 2 + React 19 + Tailwind v4 + shadcn on Base UI) and limits motion to compositor CSS/WAAPI.
+D-012 requires a design artifact for every UI screen and interaction before it is built. Agents write the code and humans do not review it (P8), so the design artifact is the owner's main review surface. P9 asks for Apple-level fluidity with talktalk's own visual character (not native macOS look). ADR 0001 fixes the UI stack (Tauri 2 + React 19 + Tailwind v4; component library amended to HeroUI v3 by this ADR) and limits motion to compositor CSS/WAAPI.
 
 ## 2. Decision
 
