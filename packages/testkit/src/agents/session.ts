@@ -227,14 +227,6 @@ export class FakeSession implements AgentSession {
     return this.#write({ id: this.#nextId++, method: "turn/interrupt", params: { turnId } }, ctx, "interrupt", false);
   }
 
-  /** Interrupt, resolving after the turn's terminal event (the waiter is registered first). */
-  async interruptAndObserve(ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
-    const observed = new Promise<void>((resolve) => this.#turnWaiters.push(resolve));
-    const result = await this.interrupt(ctx);
-    if (result.ok) await observed;
-    return result;
-  }
-
   async resume(instruction: ResumeInstruction, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
     const refused = this.#precheck(ctx);
     if (refused !== undefined) return refused;

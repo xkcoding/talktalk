@@ -1,12 +1,29 @@
 // Lane control port: pinned agent path and the cancel fallback (task 1.2a).
 import { describe, expect, test } from "bun:test";
 
-import { cancelWithFallback, type OpResult, type WriteAccepted } from "./contract.ts";
+import {
+  cancelWithFallback,
+  type CancelSteps,
+  type EffectContext,
+  type EventOf,
+  type OpResult,
+  type WriteAccepted,
+} from "./contract.ts";
 import { cancels, runScenario, SCENARIOS } from "./families.ts";
 import { ScriptedLaneControl } from "./lane-control.ts";
-import { VirtualScheduler } from "./ports.ts";
+import { testIdentity, VirtualScheduler } from "./ports.ts";
 
 const interruptReordered = SCENARIOS.find((scenario) => scenario.family === "interrupt-reordered");
+
+/** `true` when a function of type F can be passed where T is expected. */
+type Accepts<T, F> = F extends T ? true : false;
+type SessionInterrupt = (ctx: EffectContext) => Promise<OpResult<WriteAccepted>>;
+
+test("AgentSession.interrupt (accepted locally) cannot be passed as an observed cancel step", () => {
+  const interruptAccepted: Accepts<CancelSteps["interrupt"], () => ReturnType<SessionInterrupt>> = false;
+  const cleanAccepted: Accepts<NonNullable<CancelSteps["clean"]>, () => ReturnType<SessionInterrupt>> = false;
+  expect([interruptAccepted, cleanAccepted]).toEqual([false, false]);
+});
 
 test("agentRealPath is pinned at lane start even when PATH resolution changes", () => {
   const pinned = "/opt/homebrew/Cellar/fake/1.0.0/bin/fake";
@@ -19,7 +36,16 @@ test("agentRealPath is pinned at lane start even when PATH resolution changes", 
   expect(calls).toBe(1);
 });
 
-const ok: OpResult<WriteAccepted> = { ok: true, value: { delivery: "accepted_locally", outboxId: "effect_x" } };
+const done: EventOf<"turn.completed"> = {
+  type: "turn.completed",
+  turnId: "t1",
+  status: "interrupted",
+  origin: testIdentity(),
+  observedAt: "2026-12-10T00:00:00.000Z",
+  source: { kind: "exit", laneId: testIdentity().laneId, connEpoch: 1 },
+};
+const observed = { ok: true, value: done } as const;
+const confirmed = { ok: true, value: { confirmedBy: "background/clean" } } as const;
 
 describe("cancel fallback through the lane control port", () => {
   test.each(["in-process", "stdio"] as const)(
@@ -48,8 +74,8 @@ describe("cancel fallback through the lane control port", () => {
     const steps: string[] = [];
     const report = await cancelWithFallback(
       {
-        interrupt: () => (steps.push("interrupt"), Promise.resolve(ok)),
-        clean: () => (steps.push("clean"), Promise.resolve(ok)),
+        interrupt: () => (steps.push("interrupt"), Promise.resolve(observed)),
+        clean: () => (steps.push("clean"), Promise.resolve(confirmed)),
         commandsRunning: () => (steps.push("check"), itemsOpen),
       },
       lane,
@@ -58,13 +84,13 @@ describe("cancel fallback through the lane control port", () => {
     expect(steps).toEqual(["interrupt", "clean", "check"]);
     expect(lane.kills).toHaveLength(kills);
     expect(report.killed === undefined).toBe(kills === 0);
-    expect(report.clean).toEqual(ok);
+    expect(report.clean).toEqual(confirmed);
   });
 
   test("a hung interrupt is bounded by the scheduler and the fallback kill still runs", async () => {
     const lane = new ScriptedLaneControl({ resolveAgentPath: () => "/opt/fake", commandPids: [9] });
     const scheduler = new VirtualScheduler();
-    const hung = new Promise<OpResult<WriteAccepted>>(() => undefined);
+    const hung = new Promise<never>(() => undefined);
     const cancel = cancelWithFallback(
       { interrupt: () => hung, clean: () => hung, commandsRunning: () => false },
       lane,
@@ -99,7 +125,7 @@ describe("cancel fallback through the lane control port", () => {
   test("a step that rejects after its timeout is handled, not left unhandled", async () => {
     const lane = new ScriptedLaneControl({ resolveAgentPath: () => "/opt/fake" });
     const scheduler = new VirtualScheduler();
-    const late = Promise.withResolvers<OpResult<WriteAccepted>>();
+    const late = Promise.withResolvers<OpResult<EventOf<"turn.completed">>>();
     const cancel = cancelWithFallback({ interrupt: () => late.promise, commandsRunning: () => false }, lane, {
       scheduler,
       stepTimeoutMs: 100,

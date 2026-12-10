@@ -344,30 +344,34 @@ export interface AgentDriver {
   start(request: StartRequest): Promise<OpResult<AgentSession>>;
 }
 
+/** A step the adapter saw take effect: the agent's confirming response, never local acceptance. */
+export type Confirmed = Readonly<{ confirmedBy: string }>;
+
+/** Each step resolves only after the adapter observed its effect, so the process check comes after. */
 export interface CancelSteps {
-  /** Interrupts and resolves after the adapter observed the turn's terminal event. */
-  interrupt(): Promise<OpResult<WriteAccepted>>;
+  /** Interrupts and resolves with the observed terminal event of the turn. */
+  readonly interrupt: () => Promise<OpResult<EventOf<"turn.completed">>>;
   /** Dialect step that stops background commands, when the agent has one. */
-  clean?(): Promise<OpResult<WriteAccepted>>;
+  readonly clean?: () => Promise<OpResult<Confirmed>>;
   /** The adapter's own view (open command items); the lane's process list is checked as well. */
-  commandsRunning(): boolean;
+  readonly commandsRunning: () => boolean;
 }
 
 export interface CancelReport {
-  readonly interrupt: OpResult<WriteAccepted>;
-  readonly clean?: OpResult<WriteAccepted>;
+  readonly interrupt: OpResult<EventOf<"turn.completed">>;
+  readonly clean?: OpResult<Confirmed>;
   readonly killed?: KillReport;
 }
 
 type Bound = { readonly scheduler: Scheduler; readonly stepTimeoutMs: number };
 
 /** The step's result; `step_failed` if it throws or rejects; `step_timeout` once the bound passed. */
-async function within(run: () => Promise<OpResult<WriteAccepted>>, bound: Bound): Promise<OpResult<WriteAccepted>> {
+async function within<T>(run: () => Promise<OpResult<T>>, bound: Bound): Promise<OpResult<T>> {
   const step = Promise.resolve()
     .then(run)
     .catch(() => refuse("transport_lost", "step_failed"));
   const timers: Cancel[] = [];
-  const timeout = new Promise<OpResult<WriteAccepted>>((resolve) =>
+  const timeout = new Promise<OpResult<T>>((resolve) =>
     timers.push(bound.scheduler.after(bound.stepTimeoutMs, () => resolve(refuse("transport_lost", "step_timeout")))),
   );
   try {
@@ -383,9 +387,8 @@ export async function cancelWithFallback(
   lane: LaneControlPort,
   bound: Bound,
 ): Promise<CancelReport> {
-  const interrupt = await within(() => steps.interrupt(), bound);
-  const clean =
-    steps.clean === undefined ? undefined : await within(() => steps.clean?.() ?? Promise.resolve(interrupt), bound);
+  const interrupt = await within(steps.interrupt, bound);
+  const clean = steps.clean === undefined ? undefined : await within(steps.clean, bound);
   const report = clean === undefined ? { interrupt } : { interrupt, clean };
   const running = steps.commandsRunning() || (await lane.commandProcesses()).length > 0;
   return running ? { ...report, killed: await lane.killCommandTree() } : report;

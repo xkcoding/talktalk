@@ -2,9 +2,11 @@
 // plan (only AgentSession calls and event gates), and the expected events, results and writes.
 import {
   cancelWithFallback,
+  refuse,
   type AgentSession,
   type CancelReport,
   type Capabilities,
+  type EventOf,
   type EventType,
   type OpResult,
   type RefusalCode,
@@ -163,11 +165,14 @@ export const SCENARIOS: readonly Scenario[] = [
       await sendTurn(run);
       const key = await requestKeyOfNext(run, "request.opened");
       run.lane.startCommand(4242);
-      const interrupt = async () => {
+      const interrupt = async (): Promise<OpResult<EventOf<"turn.completed">>> => {
         const observed = run.log.until("turn.completed"); // registered before the interrupt is sent
         const result = await run.record(run.session.interrupt(run.ctx()));
-        if (result.ok) await observed;
-        return result;
+        if (!result.ok) return { ok: false, refusal: result.refusal };
+        const event = await observed;
+        return event.type === "turn.completed"
+          ? { ok: true, value: event }
+          : refuse("protocol_error", "no_terminal_event");
       };
       const bound = { scheduler: run.scheduler, stepTimeoutMs: 1000 };
       cancels.set(
