@@ -64,8 +64,8 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 
 ## 11. Integration
 
-- [ ] 11.1 Run `bun test packages/protocol --rerun-each 10` and verify it passes with no flaky test
-- [ ] 11.2 Run `openspec validate --all --strict` and `bun run check:fast`; verify both pass and paste their output into the PR description
+- [x] 11.1 Run `bun test packages/protocol --rerun-each 10` and verify it passes with no flaky test
+- [x] 11.2 Run `openspec validate --all --strict` and `bun run check:fast`; verify both pass and paste their output into the PR description
 
 ## Workflow follow-up
 
