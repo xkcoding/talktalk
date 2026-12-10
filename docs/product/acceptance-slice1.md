@@ -2,7 +2,7 @@
 
 - **Stage:** 05, acceptance criteria. This document and the 17 Slice 1 OpenSpec changes are what the owner signs.
 - **Slice 1:** U1 + U2 closed loop with Codex as the first agent (overview §11, OD1, OD2).
-- **Date of this draft:** 2026-12-10.
+- **Status:** **Signed by the owner 2026-12-10** — all P1 recommendations in §10 accepted (gaps G-13…G-18, S4 lane profile rules, step-07 targets ≤ 26% rework and ≤ 8% for three or more returns, exit rule, six journeys). The bar is locked (H1); changes to it need a new owner sign-off.
 - **Baseline:** `scripts/baseline/out/baseline.json`, a 60-day window (2026-10-10 to 2026-12-10). Field paths below are cited as `B:<path>`.
 
 ## 1. Purpose and how sign-off locks the bar

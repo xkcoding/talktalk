@@ -29,7 +29,7 @@ From `docs/product/current-state.md` §3 and `scripts/baseline/out/baseline.json
 - **Codex mapping**: allow once → `accept`; allow for task → owner grant + `accept`; deny → `decline`; never `acceptForSession` or exec-policy amendments; only decisions in `availableDecisions`.
 - **Acknowledgement** from the journal order: `serverRequest/resolved` after our write is the ack; before our write (or with no write) it means the agent cleared the request.
 - **Expiry timers** owned by the core, persisted, re-armed after restart.
-- **Questions** routed back to the same lane and generation, with the `question` entity's states (G-18, proposed in `protocol`, pending owner approval) and owner-only `question.resend`; `tt ask` answers kept for pickup when the caller has gone.
+- **Questions** routed back to the same lane and generation, with the `question` entity's states (G-18, proposed in `protocol`, approved by the owner 2026-12-10) and owner-only `question.resend`; `tt ask` answers kept for pickup when the caller has gone.
 - **Send-gate preconditions** per `protocol` (design D18): `{controlVersion, attemptGeneration, mandateVersion, approvalState?, questionState?, requestKey?}`, never the raw task row version.
 - **Supersede rules** on attempt end, cancel, newer request, and re-decision after a mandate change.
 

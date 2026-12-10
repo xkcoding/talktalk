@@ -35,7 +35,7 @@ Answers are `once` effects on the attempt's serial key with the protocol's send-
 |---|---|---|
 | G-10 (already proposed, overview §12.3) | `approval.superseded` reason `cleared` | Codex cleared the request before our answer |
 | **G-13** (C0, owner confirms at sign-off) | Transition `approval.sending → superseded` with reasons `cleared`, `task_ended` | The owner answered, but the agent cleared the request or the attempt ended before the answer went in flight; the send gate superseded the write. Without it the approval would have to claim `delivery_failed` (wrong: nothing failed, nothing should be resent) or stay `sending` forever |
-| **G-18** (C0, proposed, pending owner approval) | Entity `question`: `pending` → sending, superseded; `sending` → answered, delivery_failed, superseded; `answered` terminal; `superseded` reasons `task_ended`, `cleared`; `delivery_failed` reason `agent_disconnected` → sending; row `question` on topic `questions`; owner command `question.resend` | The question card (D1 `needs-you`) needs the same honest lifecycle as approvals: sending, acknowledged, cleared, failed delivery |
+| **G-18** (C0, proposed, approved by the owner 2026-12-10) | Entity `question`: `pending` → sending, superseded; `sending` → answered, delivery_failed, superseded; `answered` terminal; `superseded` reasons `task_ended`, `cleared`; `delivery_failed` reason `agent_disconnected` → sending; row `question` on topic `questions`; owner command `question.resend` | The question card (D1 `needs-you`) needs the same honest lifecycle as approvals: sending, acknowledged, cleared, failed delivery |
 
 No reason `no_ack` is added: a live connection with our write and no ack stays `sending` (the shell shows "等待对方确认" after 15 s); attempt end or connection loss turns it into `delivery_failed(agent_disconnected)`. These are owner decisions at the `protocol` gate; this change does not apply until `protocol` carries them.
 
@@ -72,7 +72,7 @@ Owner answers pass `credentials` redaction (INV-CRED-003). A hit blocks the send
 | `core-store` (C1, transitive) | `commit()`, receipts, outbox with send gate and supersede reason, Scheduler timers, `unknown` resolution by probe |
 | `lane-host` (C7, dependency) | Journal order of `out` records versus agent messages; `tt.ask` forwarding and delivered / no-waiter results |
 | `credentials` (C3, transitive) | Redaction of owner answers and notes |
-| `protocol` (C0) | Approval states including G-10 and G-13; question entity G-18 (pending owner approval) and command `question.resend`; send-gate preconditions `{controlVersion, attemptGeneration, mandateVersion, approvalState?, questionState?, requestKey?}` (D18); invariant ids INV-APPROVAL-001..006 |
+| `protocol` (C0) | Approval states including G-10 and G-13; question entity G-18 (approved by the owner 2026-12-10) and command `question.resend`; send-gate preconditions `{controlVersion, attemptGeneration, mandateVersion, approvalState?, questionState?, requestKey?}` (D18); invariant ids INV-APPROVAL-001..006 |
 
 ## Interfaces provided
 

@@ -173,7 +173,7 @@ The shell SHALL show the active approval in full and the others as one-line peek
 - **THEN** the projection carries the same attention id and the shell shows one card (INV-APPROVAL-001)
 
 ### Requirement: Question card
-The shell SHALL render an agent question with its code-enumerated options and a free-text field, its state from the `question` entity (G-18, pending owner approval), and SHALL send the answer once to the same lane. Design: D1 (`design/screens/needs-you/spec.md`).
+The shell SHALL render an agent question with its code-enumerated options and a free-text field, its state from the `question` entity (G-18, approved by the owner 2026-12-10), and SHALL send the answer once to the same lane. Design: D1 (`design/screens/needs-you/spec.md`).
 
 #### Scenario: Answer an option
 - **WHEN** the owner chooses an option

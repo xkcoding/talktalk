@@ -18,7 +18,7 @@ The protocol package SHALL be the only place where display entities, their state
 - **THEN** the derived entity, state and reason types change with it and code using a removed name fails `tsc --noEmit`
 
 ### Requirement: Display entity set and owners
-The table SHALL contain exactly these entities with these owners: `bot`, `conversation`, `task`, `step`, `approval`, `question`, `job`, `source`, `file`, `credential`, `agent` (owner `core`) and `core` (owner `shell`). Entity `question` is gap G-18, pending the owner's approval at sign-off. Only the shell transport may set `core.*`; only the core may set every other entity.
+The table SHALL contain exactly these entities with these owners: `bot`, `conversation`, `task`, `step`, `approval`, `question`, `job`, `source`, `file`, `credential`, `agent` (owner `core`) and `core` (owner `shell`). Entity `question` is gap G-18, approved by the owner 2026-12-10 at sign-off. Only the shell transport may set `core.*`; only the core may set every other entity.
 
 #### Scenario: Entity list
 - **WHEN** the table's entity ids are listed
@@ -93,7 +93,7 @@ Entity `approval` SHALL have states `pending`, `sending`, `allowed_once`, `allow
 - **THEN** the only allowed move is `sending → superseded` with reason `cleared` or `task_ended` respectively (G-10 reason, G-13 transition)
 
 ### Requirement: Question states and transitions
-Entity `question` (G-18, pending owner approval) SHALL carry the display state of an agent's informational question to the owner (a Codex `item/tool/requestUserInput` request or a `tt ask` call). It SHALL have states `pending`, `sending`, `answered`, `superseded`, `delivery_failed`; `answered` and `superseded` are terminal. The attention item of kind `question` remains the needs-you and dedupe carrier; the `question` entity is its display state.
+Entity `question` (G-18, approved by the owner 2026-12-10) SHALL carry the display state of an agent's informational question to the owner (a Codex `item/tool/requestUserInput` request or a `tt ask` call). It SHALL have states `pending`, `sending`, `answered`, `superseded`, `delivery_failed`; `answered` and `superseded` are terminal. The attention item of kind `question` remains the needs-you and dedupe carrier; the `question` entity is its display state.
 
 #### Scenario: Allowed question transitions and reasons
 - **WHEN** the question table is listed

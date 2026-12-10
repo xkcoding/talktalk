@@ -154,5 +154,5 @@ notification worker, the `NotificationPoster` port (implemented by C15) with its
 
 1. Should a `failed` task count toward the needs-you badge? Proposed: no (the owner can only retry or
    discard, nothing is waiting for a decision); it still notifies. Owner to confirm.
-2. G-18 (`question` entity) is a protocol gap pending owner approval; if rejected, question items fall
+2. G-18 (`question` entity) is a protocol gap approved by the owner 2026-12-10; if rejected, question items fall
    back to `task.blocked(owner_input)` and the card loses its sending/answered/failed words.

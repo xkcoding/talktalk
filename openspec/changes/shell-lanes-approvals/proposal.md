@@ -70,7 +70,7 @@ Credential values are entered in a masked field, sent once, cleared immediately 
 
 ## Risks and dependencies
 
-- Depends on C0 (entities, commands, registry gaps G-1, G-5, G-8, G-9, G-10, G-11, G-15, and G-18 `question` pending owner approval), C4 (frame, status components, bridge), D1 (owner-approved designs). Runtime peers whose interfaces this change assumes are listed in design.md "Interfaces consumed": C9 (mandate template and coverage gaps), C10 (attention items, count), C11 (task commands), C12 (evidence bundle, accept), C13 (approval projection), C3 (credential states), C8 (agent readiness).
+- Depends on C0 (entities, commands, registry gaps G-1, G-5, G-8, G-9, G-10, G-11, G-15, and G-18 `question` approved by the owner 2026-12-10), C4 (frame, status components, bridge), D1 (owner-approved designs). Runtime peers whose interfaces this change assumes are listed in design.md "Interfaces consumed": C9 (mandate template and coverage gaps), C10 (attention items, count), C11 (task commands), C12 (evidence bundle, accept), C13 (approval projection), C3 (credential states), C8 (agent readiness).
 - R1: the D1 screens (including lane detail, needs-you and the question card) are drawn but not yet approved; layout may still change at sign-off.
 - R2: the credential value must travel to the core once over the owner socket, which seems to conflict with "wire messages carry refs only" (INV-CRED-001). Q2.
 - R3: if D1 changes shape, the requirements that cite it change with it; only behaviour and states are locked here.

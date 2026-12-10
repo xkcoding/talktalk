@@ -28,7 +28,7 @@ An attention item SHALL have an id, a kind (`approval`, `question`, `review`, `m
 
 #### Scenario: Question items carry the question entity
 - **WHEN** an agent question (Codex `item/tool/requestUserInput` or `tt ask`) becomes an item
-- **THEN** the item has kind `question`, dedupe key `question:<attemptId>:<sha256 of the normalized text>`, and its display state is the `question` entity (G-18, pending owner approval in protocol) starting at `question.pending`
+- **THEN** the item has kind `question`, dedupe key `question:<attemptId>:<sha256 of the normalized text>`, and its display state is the `question` entity (G-18, approved by the owner 2026-12-10 in protocol) starting at `question.pending`
 
 #### Scenario: Stored text is redacted
 - **WHEN** a question text containing a string matching a secret pattern becomes an item

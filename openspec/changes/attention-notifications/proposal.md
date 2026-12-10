@@ -52,7 +52,7 @@ calls in 60 days (`B:lanes.herdr.notificationShowOk`).
   shows the in-app banner when `notificationPermission` is denied or not determined, keeps the dock
   badge, and hosts the onboarding step that asks for notification permission while the owner is
   present (it calls C15's `notifier_request` through an injected port).
-- **Question entity (G-18, pending owner approval in protocol)**: question items carry the display
+- **Question entity (G-18, approved by the owner 2026-12-10 in protocol)**: question items carry the display
   state `question.*` (pending, sending, answered, superseded, delivery_failed), handled like approval
   items.
 
