@@ -27,7 +27,7 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 
 ## 4. Framing
 
-- [ ] 4.1 Write `src/framing.ts` (`FrameDecoder`, `encodeFrame`, `logFrame`, per-channel limits); verify `bun test packages/protocol/test/framing.test.ts` passes property tests for arbitrary chunk splits (including inside multi-byte UTF-8), `frame_too_large` at limit + 1 byte without buffering the remainder, `malformed_frame` for non-JSON, non-object and missing `type`
+- [x] 4.1 Write `src/framing.ts` (`FrameDecoder`, `encodeFrame`, `logFrame`, per-channel limits); verify `bun test packages/protocol/test/framing.test.ts` passes property tests for arbitrary chunk splits (including inside multi-byte UTF-8), `frame_too_large` at limit + 1 byte without buffering the remainder, `malformed_frame` for non-JSON, non-object and missing `type`
 
 ## 5. Owner channel schemas
 
