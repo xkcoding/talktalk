@@ -9,7 +9,19 @@
   --color-bubble-foreground: var(--bubble-foreground);
 }
 
-/* Layout only; radii and type come from HeroUI. */
+/* Radius scales; product scale: balanced (owner decision 2026-12-09). HeroUI derives every radius from --radius (default 8px: buttons 3x = pill, cards 3x, chips 2x).
+ * The candidate scales lower the base and flatten the multipliers: controls 2x, chips 1.5x, cards / popovers 3x.
+ * Unlayered, so they win over HeroUI's layered component rules. Avatars stay circular. */
+html[data-radius="gentle"] { --radius: 5px; }
+html[data-radius="balanced"] { --radius: 4px; }
+html[data-radius="crisp"] { --radius: 3px; }
+html:not([data-radius="heroui"]) { --field-radius: calc(var(--radius) * 2); }
+html:not([data-radius="heroui"]) .button:not(.button-group .button) { border-radius: calc(var(--radius) * 2); }
+html:not([data-radius="heroui"]) .avatar { --avatar-radius: 9999px; }
+html:not([data-radius="heroui"]) .chip { border-radius: calc(var(--radius) * 1.5); }
+html:not([data-radius="heroui"]) .bubble { border-radius: calc(var(--radius) * 3); }
+
+/* Layout only; type comes from HeroUI. */
 html, body, #root { height: 100%; margin: 0; }
 
 /* Shiki: the "talktalk" theme paints tokens with var(--code-*), so code follows the palette. */

@@ -7,6 +7,7 @@ import { Avatar, Chip, Typography } from "@heroui/react";
 import { Globe, Key, Shield, TrashBin } from "@gravity-ui/icons";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import "./radius";
 import "./index.css";
 import { ApprovalCard, Dock, md } from "./App";
 import { highlighter } from "./highlight";
@@ -58,7 +59,7 @@ function KeyArea({ hlReady }: { hlReady: boolean }) {
   return (
     <div className="flex flex-col gap-4 pt-5">
       <div className="flex flex-col items-end gap-1 px-5">
-        <div className="max-w-[80%] rounded-2xl rounded-br-md bg-bubble px-4 py-2.5 text-sm text-bubble-foreground">{C.owner.text}</div>
+        <div className="bubble max-w-[80%] rounded-2xl bg-bubble px-4 py-2.5 text-sm text-bubble-foreground">{C.owner.text}</div>
         <time className="text-xs text-muted">{C.owner.time}</time>
       </div>
       <div className="flex gap-3 px-5">

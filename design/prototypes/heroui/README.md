@@ -1,6 +1,6 @@
 # Conversation — HeroUI v3
 
-The conversation screen (`../../screens/conversation/spec.md`) built with HeroUI (owner decision, ADR 0002 §2.4), plus 17 palette candidates as real HeroUI themes. **Product theme: `warm-coral`** (owner decision 2026-12-09, ADR 0002 §2.6); it is the default when no `?palette=` is given, and `bun run themes` also writes it to `design/system/theme.css`. The other palettes stay for comparison only. See [Palettes](#palettes).
+The conversation screen (`../../screens/conversation/spec.md`) built with HeroUI (owner decision, ADR 0002 §2.4), plus 17 palette candidates as real HeroUI themes. **Product theme: `warm-coral`** (owner decision 2026-12-09, ADR 0002 §2.6); it is the default when no `?palette=` is given, and `bun run themes` also writes it to `design/system/theme.css`. The other palettes stay for comparison only. **Radius scale: `balanced`** (ADR 0002 §2.7), the default; compare with `?radius=heroui|gentle|crisp`. See [Palettes](#palettes).
 
 - HeroUI structure, radii, type and shadows are unchanged. Palettes change colour only.
 - Custom CSS: layout utility classes, the macOS traffic-light dots, the generated palette themes (`src/themes.css`), a Shiki theme painted with CSS variables, a `Typography.Prose` reset inside the code block, and the streaming caret.

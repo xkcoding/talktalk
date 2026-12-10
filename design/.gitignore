@@ -11,3 +11,5 @@ prototypes/heroui/baseline/palettes/*
 !prototypes/heroui/baseline/palettes/warm-coral/
 !prototypes/heroui/baseline/palettes/warm-board.png
 prototypes/heroui/baseline/palette-board*.png
+prototypes/heroui/baseline/radius/*
+!prototypes/heroui/baseline/radius/balanced-*.png

@@ -1,6 +1,6 @@
 # ADR 0002 — Design workflow, tooling, and UI component sources
 
-- **Status:** Proposed (component library: HeroUI; palette: warm-coral; awaiting owner sign-off)
+- **Status:** Proposed (component library: HeroUI; palette: warm-coral; radius: balanced; awaiting owner sign-off)
 - **Date:** 2026-12-09
 - **Deciders:** the owner (sign-off), Claude (lead)
 - **Serves:** vision P8, P9, D-012; ADR 0001 (stack, motion conventions M1–M5)
@@ -74,6 +74,21 @@ Product theme: **`warm-coral`** — warm-ink neutrals (warm off-white / warm cha
 - One accent per view: secondary actions use HeroUI's neutral `tertiary` style; while an approval is pending, its "Allow once" is the only accent.
 - Source of truth: `design/prototypes/heroui/src/palettes.ts` (`PRODUCT_PALETTE`). `bun run themes` derives `design/system/theme.css` (product theme only) and the comparison `themes.css`; `themes:check` fails on drift.
 - Gate (G2): WCAG AA text and non-text contrast in both schemes, and ΔE separation (primary vs each risk tier ≥ 0.12; tiers apart ≥ 0.12), via `tests/contrast.spec.ts`. warm-coral: worst text 5.51 / 5.44, worst non-text 5.97 / 7.34, min ΔE primary vs tiers 0.142.
+
+### 2.7 Shape: radius scale `balanced` (owner decision 2026-12-09)
+
+HeroUI's default shape (pill buttons, 24 px cards) read as too round; square corners read as harsh. The product uses the **`balanced`** scale, chosen from four (`heroui`, `gentle`, `balanced`, `crisp`; captures in `design/prototypes/heroui/baseline/radius/`).
+
+| Element | Radius |
+|---|---|
+| Buttons (including icon-only send/stop), inputs, text areas | 8 px |
+| Chips (risk tiers, attachments) | 6 px |
+| Cards, popovers, owner bubble | 12 px |
+| Avatars | circle |
+
+- One base value drives the scale: `--radius: 4px`; controls 2x, chips 1.5x, cards and popovers 3x (HeroUI's own derivation for the rest). Nested shapes stay concentric: containers are rounder than the controls inside them.
+- The owner bubble has four equal corners; a single sharper "tail" corner read as a rendering fault.
+- Source: `design/prototypes/heroui/src/index.css` (radius scales) and `src/radius.ts` (`PRODUCT_RADIUS`).
 
 ## 3. Consequences
 

@@ -599,7 +599,7 @@ function Thread({
           <Separator className="flex-1" />
         </li>
         <li ref={owner} className="flex scroll-mt-6 flex-col items-end gap-1">
-          <div className="max-w-[75%] rounded-2xl rounded-br-md bg-bubble px-4 py-2.5 text-sm text-bubble-foreground">{C.owner.text}</div>
+          <div className="bubble max-w-[75%] rounded-2xl bg-bubble px-4 py-2.5 text-sm text-bubble-foreground">{C.owner.text}</div>
           <time className="text-xs text-muted">{C.owner.time}</time>
         </li>
         {view === "idle" && (
