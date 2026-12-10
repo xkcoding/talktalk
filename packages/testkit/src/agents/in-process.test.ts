@@ -1,0 +1,138 @@
+// Scripted in-process sessions: injected scheduling, failure observations, no policy (task 2.1).
+import { describe, expect, test } from "bun:test";
+
+import { RecordingWritePort } from "./ports.ts";
+import { requestKeyOfNext, runScenario, SCENARIOS, startRun } from "./scenarios.ts";
+import { delay, emit, emitRequest, expectDecision, script } from "./script.ts";
+
+const scenario = (family: string) => {
+  const found = SCENARIOS.find((entry) => entry.family === family);
+  if (found === undefined) throw new Error(`no scenario ${family}`);
+  return found;
+};
+const started = emit("session/started", { sessionId: "s1" });
+const offer = (decisions: string[]) =>
+  emitRequest(3, "request/approval", { itemId: "i1", action: "exec", availableDecisions: decisions });
+
+describe("in-process fake", () => {
+  test("delays wait for the injected scheduler, not the wall clock", async () => {
+    const run = await startRun(
+      "in-process",
+      script("delay", [started, delay(100), emit("turn/started", { turnId: "t1" })]),
+    );
+    expect(run.log.types()).toEqual(["session.started"]);
+    run.scheduler.advance(99);
+    expect(run.log.types()).toEqual(["session.started"]);
+    run.scheduler.advance(1);
+    expect(run.log.types()).toEqual(["session.started", "turn.started"]);
+    expect(run.log.events[1]?.observedAt).toBe("2025-12-06T05:46:40.100Z");
+  });
+
+  test("disconnect after send: loss with the last known state, no resend", async () => {
+    const run = await runScenario("in-process", scenario("disconnect-after-send"));
+    const [, lost, exited] = run.log.events;
+    expect(lost).toMatchObject({
+      type: "session.error",
+      code: "transport_lost",
+      recoverable: false,
+      lastKnown: { state: "turn_requested", inFlight: { op: "send" } },
+    });
+    expect(exited).toMatchObject({ type: "process.exited", code: null, signal: "SIGTERM" });
+    expect(run.results.map((result) => (result.ok ? "ok" : result.refusal.reason))).toEqual(["ok", "closed"]);
+    expect(run.writes.writes).toHaveLength(1);
+  });
+
+  test("close stops the transport without reporting loss or success", async () => {
+    const run = await startRun("in-process", script("idle", [started]));
+    const snapshot = await run.session.close();
+    expect(snapshot.state).toBe("closed");
+    expect(run.log.types()).toEqual(["session.started", "process.exited"]);
+    expect(await run.session.close()).toEqual(snapshot);
+    expect(run.session.failures).toEqual([]);
+  });
+
+  test("a late answer after the agent cleared the request is refused with its key", async () => {
+    const run = await runScenario("in-process", scenario("interrupt-reordered"));
+    const late = run.results.at(-1);
+    expect(late).toMatchObject({ ok: false, refusal: { code: "invalid_origin", reason: "request_cleared" } });
+    expect(late?.ok === false && late.refusal.requestKey).toBeTruthy();
+    expect(run.writes.frames()).toMatchObject([{ method: "turn/start" }, { method: "turn/interrupt" }]);
+    const order = run.log.types().slice(-3);
+    expect(order).toEqual(["turn.completed", "request.resolved", "process.exited"]);
+    expect(run.log.events.find((event) => event.type === "request.resolved")).toMatchObject({ resolution: "cleared" });
+  });
+
+  test("resume replays history as historical and opens no answerable request", async () => {
+    const run = await runScenario("in-process", scenario("resume"));
+    expect(run.log.types()).toEqual([
+      "session.resumed",
+      "turn.started",
+      "message.completed",
+      "request.opened",
+      "process.exited",
+    ]);
+    expect(run.log.events.slice(1, 4).every((event) => event.historical === true)).toBe(true);
+    expect(run.log.events[0]).toMatchObject({ connEpoch: 2 });
+    expect(run.results.map((result) => (result.ok ? "ok" : result.refusal.reason))).toEqual(["ok", "request_unknown"]);
+  });
+});
+
+describe("the write gate decides; the fake never retries", () => {
+  test("a refused write delivers nothing and leaves the request answerable", async () => {
+    const writes = new RecordingWritePort().queue({ written: false, reason: "stale_claim" });
+    const run = await startRun(
+      "in-process",
+      script("gate", [started, offer(["accept"]), expectDecision(3, "accept")]),
+      { writes },
+    );
+    const key = await requestKeyOfNext(run, "request.opened");
+    const answer = { requestKey: key, kind: "decision", decision: "accept" } as const;
+    expect(await run.session.respond(answer, run.answerCtx(key))).toMatchObject({ refusal: { reason: "stale_claim" } });
+    expect(run.session.snapshot().openRequests).toEqual([key]);
+    expect((await run.session.respond(answer, run.answerCtx(key))).ok).toBe(true);
+    expect(run.writes.frames()).toEqual([{ id: 3, result: { decision: "accept" } }]);
+  });
+
+  test("an unknown write outcome becomes ambiguous and is never resent", async () => {
+    const writes = new RecordingWritePort().queue("throw");
+    const agent = script("unknown", [
+      started,
+      offer(["accept"]),
+      delay(10),
+      emit("request/resolved", { requestId: 3 }),
+    ]);
+    const run = await startRun("in-process", agent, { writes });
+    const key = await requestKeyOfNext(run, "request.opened");
+    const answer = { requestKey: key, kind: "decision", decision: "accept" } as const;
+    expect(await run.session.respond(answer, run.answerCtx(key))).toMatchObject({
+      refusal: { code: "transport_lost", reason: "write_outcome_unknown" },
+    });
+    expect(await run.session.respond(answer, run.answerCtx(key))).toMatchObject({
+      refusal: { reason: "request_answered" },
+    });
+    expect(run.writes.writes).toHaveLength(0);
+  });
+});
+
+describe("decisions are encoded as supplied, never chosen", () => {
+  test.each([
+    ["accept not offered", ["decline"], "accept", "unsupported:decision_unavailable"],
+    ["decline is always allowed", ["accept"], "decline", "ok"],
+    ["no list offered", undefined, "accept", "ok"],
+  ] as const)("%s", async (_name, decisions, decision, expected) => {
+    const request =
+      decisions === undefined ? emitRequest(3, "request/approval", { action: "exec" }) : offer([...decisions]);
+    const run = await startRun("in-process", script("decide", [started, request, expectDecision(3, decision)]));
+    const key = await requestKeyOfNext(run, "request.opened");
+    const result = await run.session.respond({ requestKey: key, kind: "decision", decision }, run.answerCtx(key));
+    expect(result.ok ? "ok" : `${result.refusal.code}:${result.refusal.reason}`).toBe(expected);
+    expect(run.writes.writes).toHaveLength(expected === "ok" ? 1 : 0);
+  });
+
+  test("an answer of the wrong kind is a protocol error", async () => {
+    const run = await startRun("in-process", script("kind", [started, offer(["accept"])]));
+    const key = await requestKeyOfNext(run, "request.opened");
+    const result = await run.session.respond({ requestKey: key, kind: "answers", answers: {} }, run.answerCtx(key));
+    expect(result).toMatchObject({ refusal: { code: "protocol_error", reason: "answer_kind_mismatch" } });
+  });
+});
