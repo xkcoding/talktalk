@@ -21,6 +21,26 @@ export interface FakeTime {
   jumpWall(ms: number): void;
   /** Timers scheduled and not yet fired or cancelled. */
   pending(): number;
+  /** Advance to the next pending timer and fire it; false when none is pending. */
+  advanceToNext(): boolean;
+}
+
+/**
+ * Await `promise` while driving fake time: between macrotask turns (which flush every microtask),
+ * advance to the next pending timer. For code that waits on the Scheduler (busy backoff, retries).
+ */
+export async function drive<T>(time: FakeTime, promise: Promise<T>, maxSteps = 10_000): Promise<T> {
+  const state = { settled: false };
+  promise.then(
+    () => (state.settled = true),
+    () => (state.settled = true),
+  );
+  for (let step = 0; step < maxSteps; step += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    if (state.settled) return promise;
+    time.advanceToNext();
+  }
+  throw new Error(`drive: the promise did not settle within ${maxSteps} steps`);
 }
 
 export function createFakeTime(startWallMs = Date.UTC(2026, 11, 10, 9, 0, 0)): FakeTime {
@@ -76,6 +96,12 @@ export function createFakeTime(startWallMs = Date.UTC(2026, 11, 10, 9, 0, 0)): F
       wall += ms;
     },
     pending: () => timers.filter((timer) => !timer.cancelled).length,
+    advanceToNext() {
+      const next = nextDue(Number.POSITIVE_INFINITY);
+      if (next === undefined) return false;
+      this.advance(next.due - mono);
+      return true;
+    },
   };
 }
 

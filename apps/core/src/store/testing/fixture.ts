@@ -94,7 +94,9 @@ export function fixtureRegistry(): Fixture {
   }
   registry.registerPrecondition("fixture.generation", (ctx, ref, expected) => {
     const generation = ctx.get("task", ref)?.fields["generation"];
-    return generation === expected ? { ok: true } : { ok: false, detail: `generation is ${JSON.stringify(generation)}` };
+    return generation === expected
+      ? { ok: true }
+      : { ok: false, detail: `generation is ${JSON.stringify(generation)}` };
   });
   registry.registerResolver(FX.once, (_ctx, row, fact) =>
     typeof fact === "object" && fact !== null && Reflect.get(fact, "ackFor") === row.id
@@ -133,7 +135,12 @@ export function openFixtureStore(
 
 export function fakeStore(
   seed = 1,
-  options: { readonly volatile?: boolean; readonly hooks?: StoreHooks; readonly path?: string } = {},
+  options: {
+    readonly volatile?: boolean;
+    readonly hooks?: StoreHooks;
+    readonly path?: string;
+    readonly fixture?: Fixture;
+  } = {},
 ) {
   const ports: FakePorts = fakePorts(seed);
   return { ...openFixtureStore({ ...options, ports }), ports };

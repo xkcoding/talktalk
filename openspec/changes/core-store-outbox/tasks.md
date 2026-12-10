@@ -22,10 +22,10 @@ plus the coordination file in 1.2.
 
 ## 4. Commit pipeline
 
-- [ ] 4.1 Implement `commit()`: receipts with payload digest (duplicate returns the recorded result, rejections receipted, `command_id_conflict`), version CAS with `stale_version`, `{state, since, reason?, asOf, version}`, audit rows with mandatory decider, append-only triggers, gapless sequence, publish and worker wake-up after commit only (INV-STORE-001, -005, -008, -010, INV-OUTBOX-001). Verify: `bun test apps/core/src/store/commit.test.ts`
-- [ ] 4.2 Implement the statement fault hook and the child-process SIGKILL harness; prove no partial commit after every statement, in-process and with a real crash. Verify: `bun test apps/core/src/store/commit-faults.test.ts`
-- [ ] 4.3 Implement `SQLITE_BUSY` absorption with bounded backoff and read-only mode on other commit failures (INV-STORE-006). Verify: `bun test apps/core/src/store/busy.test.ts` (forced busy commits once; forced `SQLITE_FULL` gives `store_unavailable`, health `read_only`, no claims, reads still work)
-- [ ] 4.4 Implement persist filters on every written string field, refusing with `secret_in_payload` that names the field only. Verify: `bun test apps/core/src/store/persist-filter.test.ts`
+- [x] 4.1 Implement `commit()`: receipts with payload digest (duplicate returns the recorded result, rejections receipted, `command_id_conflict`), version CAS with `stale_version`, `{state, since, reason?, asOf, version}`, audit rows with mandatory decider, append-only triggers, gapless sequence, publish and worker wake-up after commit only (INV-STORE-001, -005, -008, -010, INV-OUTBOX-001). Verify: `bun test apps/core/src/store/commit.test.ts`
+- [x] 4.2 Implement the statement fault hook and the child-process SIGKILL harness; prove no partial commit after every statement, in-process and with a real crash. Verify: `bun test apps/core/src/store/commit-faults.test.ts`
+- [x] 4.3 Implement `SQLITE_BUSY` absorption with bounded backoff and read-only mode on other commit failures (INV-STORE-006). Verify: `bun test apps/core/src/store/busy.test.ts` (forced busy commits once; forced `SQLITE_FULL` gives `store_unavailable`, health `read_only`, no claims, reads still work)
+- [x] 4.4 Implement persist filters on every written string field, refusing with `secret_in_payload` that names the field only. Verify: `bun test apps/core/src/store/persist-filter.test.ts`
 
 ## 5. Outbox
 
