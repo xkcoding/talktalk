@@ -72,7 +72,7 @@ Every agent request SHALL be normalized to an action with kind, argv, cwd, canon
 - **WHEN** a file-change request targets `worktree/link/x` and `link` points outside the worktree
 - **THEN** the action's path is the resolved outside path and it is classified outside scope
 
-#### Scenario: Unparseable command
+#### Scenario: Unparsable command
 - **WHEN** a command contains a construct the parser does not support (for example, an unterminated quote or command substitution)
 - **THEN** normalization reports a classification error and the action goes to the owner
 

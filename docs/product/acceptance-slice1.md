@@ -365,7 +365,7 @@ Item 8, declared exceptions:
 | # | Question | Options | Recommendation | Affects |
 |---|---|---|---|---|
 | 35 | ↩ or ⌘↩ sends a question answer | ⌘↩ (now, same as the approval card) / ↩ like a chat composer | ⌘↩ (needs-you Q2) | C14 |
-| 36 | Question receipts: also baseline the `sending`, `superseded`, `delivery_failed` card states (+6 PNGs) | yes / no | Yes, since G-18 adds these states (needs-you Q4) | C14, D1 |
+| 36 | Question receipts: also baseline the `sending`, `superseded`, `delivery_failed` card states (+6 baseline images) | yes / no | Yes, since G-18 adds these states (needs-you Q4) | C14, D1 |
 | 37 | Checked boxes in ink instead of coral (keeps 验收 the only accent) | ink / HeroUI default coral | Ink (review Q2) | C14 |
 | 38 | 重新派发 alert button: danger style (states.md rule) or neutral | danger / neutral | Danger, because the previous attempt may have run the external command (states.md rule; outcome-unknown Q3) | C14 |
 | 39 | Poems for settings modules: confirm no poem for Agents; approve 仓库模板 · 工欲善其事 and 凭据 · 君子藏器于身 for voice.md §2 | approve / change | Approve (settings Q1–Q2, C14 Q1) | C14, `design/system/voice.md` |
