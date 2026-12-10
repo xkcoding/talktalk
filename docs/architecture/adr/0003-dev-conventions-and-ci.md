@@ -1,6 +1,6 @@
 # ADR 0003 — Dev conventions, quality gates, and CI
 
-- **Status:** Proposed (awaiting owner sign-off)
+- **Status:** Accepted — signed off by the owner 2026-12-09
 - **Date:** 2026-12-09
 - **Deciders:** the owner (sign-off), Claude (lead)
 - **Serves:** vision P8 (quality by mechanism), P9; AGENTS.md R5, R6, §5; ADR 0001 (stack), ADR 0002 (G1–G5)
