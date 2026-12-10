@@ -1,8 +1,8 @@
 # Spike S5b report: nested notifier and banner click (C15 tasks 1.1 / 1.2)
 
 - **Date:** 2026-12-10 · macOS 26.7.3 arm64 · Tauri 2.12.7 · Swift 6.4 · Bun 1.4.4
-- **Check 1 (nested placement): PASS** (automatic). **Check 2 (banner click): half proven**; the real click
-  awaits the owner run (`scripts/owner-run.sh`).
+- **Check 1 (nested placement): PASS.** **Check 2 (banner click): PASS** — owner run 2026-12-10T04:47:39,
+  `evidence/owner-20261210T044739/`, 0 failures.
 
 ## Built (under this directory)
 
@@ -71,10 +71,20 @@ Screen unlocked, Focus/Do Not Disturb off: `spikes/s5-closed-shell-notify/s5b/sc
 Each wait is 150 s. Results go to `evidence/owner-<timestamp>/`. Report whether the banner showed the name
 "S5b Notifier" and the icon (manual part of task 1.1). If "no didReceive", re-run once and click faster.
 
+## Owner run result (2026-12-10T04:47:39, 0 failures)
+
+- Permission already authorized for `dev.talktalk.spike.s5b.notifier` (granted in the first run, which aborted on
+  a script bug fixed in `owner-run.sh`: `A || B && C` parsed as `(A || B) && C`).
+- **A (main app closed, helper exited):** post 128 ms, delivered attributed to the notifier; the click relaunched
+  the helper, `didReceive` fired, the main app started and received `talktalk-s5b://attention/owner-A-…`
+  (459 ms from `didReceive`); no helper process left.
+- **B (main app running):** post 128 ms; the click relaunched the helper, `didReceive` fired, the deep link reached
+  the already-running main app (115 ms, no second process start); no helper process left.
+
 ## Mapping to C15
 
-Task 1.1: automatic parts pass for `Contents/Helpers`; the manual banner check waits for the owner run.
-Task 1.2: waits for the owner run.
+Task 1.1: PASS for `Contents/Helpers` (banner name/icon confirmation from the owner recorded in the PR).
+Task 1.2: PASS — banner click relaunches the exited helper and opens the main app at the deep link, closed or running.
 
 ## Cleanup state
 
