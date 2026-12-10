@@ -9,7 +9,7 @@ import type { EffectView, ExecutorResult, ProbeOutcome } from "./registry.ts";
 import type { Store } from "./store.ts";
 import type { OutboxRow } from "./types.ts";
 
-export const DEFAULT_LEASE_MS = 30_000;
+const DEFAULT_LEASE_MS = 30_000;
 
 const view = (row: OutboxRow): EffectView => ({
   id: row.id,

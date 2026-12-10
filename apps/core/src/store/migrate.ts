@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { StoreError } from "./errors.ts";
 import { Rec } from "./record.ts";
 
-export interface MigrationDb {
+interface MigrationDb {
   run(sql: string, ...params: readonly (string | number | null)[]): void;
 }
 
@@ -25,7 +25,7 @@ export interface MigrationSet {
   readonly migrations: readonly Migration[];
 }
 
-export interface AppliedMigration {
+interface AppliedMigration {
   readonly namespace: string;
   readonly version: number;
 }

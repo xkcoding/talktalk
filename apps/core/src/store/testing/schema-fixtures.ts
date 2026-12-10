@@ -12,7 +12,7 @@ import type { Registry } from "../registry.ts";
 import { Store } from "../store.ts";
 import { tempDb } from "./fixture.ts";
 
-export const FIXTURES_DIR = path.join(import.meta.dir, "..", "fixtures");
+const FIXTURES_DIR = path.join(import.meta.dir, "..", "fixtures");
 
 type Row = Readonly<Record<string, unknown>>;
 /** Maps a pre-migration row of `table` to its expected migrated form (identity when absent). */

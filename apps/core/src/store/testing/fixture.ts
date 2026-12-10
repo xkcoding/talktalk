@@ -25,14 +25,14 @@ export const FX = {
 } as const;
 export const DEADLINE_MS = 1_000;
 
-export interface Execution {
+interface Execution {
   readonly id: EffectId;
   readonly type: string;
   readonly dedupeKey: string;
   readonly epoch: number;
 }
 
-export interface FixtureControls {
+interface FixtureControls {
   /** What executors return (default `completed`). */
   outcome: (effect: EffectView) => ExecutorResult | Promise<ExecutorResult>;
   /** What the probe returns (default `confirmed`). */

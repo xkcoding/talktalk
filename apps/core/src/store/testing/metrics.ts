@@ -15,10 +15,10 @@ function memo<T>(compute: () => Promise<T>): () => Promise<T> {
   return () => (result ??= compute());
 }
 
-export const CRASH_RUNS = 1_000;
-export const CLAIM_SEQUENCES = 10_000;
-export const BUSY_COMMITS = 1_000;
-export const GATE_SEQUENCES = 300;
+const CRASH_RUNS = 1_000;
+const CLAIM_SEQUENCES = 10_000;
+const BUSY_COMMITS = 1_000;
+const GATE_SEQUENCES = 300;
 
 export const metrics = {
   faultsInProcess: memo<FaultReport>(() => faultInjection("throw")),

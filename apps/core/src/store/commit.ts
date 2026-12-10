@@ -48,7 +48,7 @@ function isFailure(value: JsonValue): value is JsonValue & Failure {
   return isRecord(value) && typeof value["code"] === "string" && typeof value["message"] === "string";
 }
 
-export function commandDigest(command: Command): string {
+function commandDigest(command: Command): string {
   return createHash("sha256")
     .update(canonicalJson({ name: command.name, args: command.args, actor: command.actor }))
     .digest("hex");

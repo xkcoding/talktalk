@@ -64,7 +64,7 @@ function effectId(value: string): EffectId {
   return value;
 }
 
-export function decodeOutbox(rec: Rec): OutboxRow {
+function decodeOutbox(rec: Rec): OutboxRow {
   const preconditions = parseJson(rec.str("preconditions"));
   const evidence = parseJson(rec.str("evidence"));
   const result = rec.strOrNull("result");
@@ -120,7 +120,7 @@ export function listArmedTimers(sql: Pick<Sql, "all">): TimerRow[] {
   return sql.all("SELECT * FROM timers WHERE armed = 1 ORDER BY due_at, id").map(decodeTimer);
 }
 
-export function readLease(sql: Pick<Sql, "get">, name: string): LeaseRow | undefined {
+function readLease(sql: Pick<Sql, "get">, name: string): LeaseRow | undefined {
   const rec = sql.get("SELECT * FROM leases WHERE name = ?", name);
   return rec === undefined
     ? undefined

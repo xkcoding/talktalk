@@ -100,7 +100,7 @@ export interface HandlerContext extends ReadContext {
 }
 
 /** `decider`: a rule id, `owner`, or a code path; mandatory on every transition (INV-STORE-008). */
-export type Change =
+type Change =
   | {
       readonly op: "insert";
       readonly entity: EntityId;

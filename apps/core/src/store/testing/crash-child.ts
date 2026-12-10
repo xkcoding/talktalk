@@ -12,7 +12,7 @@ import { commitWrites, createTask, effect, enqueue, fixtureRegistry, FX } from "
 
 export const CRASH_CHILD = import.meta.path;
 
-export const MATRIX_POINTS = [
+const MATRIX_POINTS = [
   "before_commit",
   "after_commit",
   "pending",
@@ -38,7 +38,7 @@ export interface CrashPlan {
 }
 
 /** The target of the `commit` scenario: two state changes and two effects in one command. */
-export function twoRowsTwoEffects(plan: Pick<CrashPlan, "effectId">) {
+function twoRowsTwoEffects(plan: Pick<CrashPlan, "effectId">) {
   return {
     result: { ok: true },
     changes: [

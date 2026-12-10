@@ -36,7 +36,7 @@ export type ProbeOutcome =
   | { readonly kind: "not_confirmed" }
   | { readonly kind: "probe_error"; readonly detail?: string };
 
-export interface ProbeRegistration {
+interface ProbeRegistration {
   /** Read-only check whether the effect happened. */
   readonly run: (effect: EffectView) => Promise<ProbeOutcome>;
   /** Probe errors tolerated before the row becomes `unknown`. */
@@ -44,7 +44,7 @@ export interface ProbeRegistration {
   readonly backoffMs?: number;
 }
 
-export interface RetryPolicy {
+interface RetryPolicy {
   /** Total executor runs, including the first. */
   readonly maxAttempts: number;
   /** Delay before run n+1 is `backoffMs * 2^(n-1)`. */
@@ -52,8 +52,8 @@ export interface RetryPolicy {
 }
 
 /** Module hooks run in the same transaction as the outbox change they react to. */
-export type OutboxHook = (ctx: ReadContext, row: OutboxRow) => Writes;
-export type ResultHook = (ctx: ReadContext, row: OutboxRow, result: ExecutorResult) => Writes;
+type OutboxHook = (ctx: ReadContext, row: OutboxRow) => Writes;
+type ResultHook = (ctx: ReadContext, row: OutboxRow, result: ExecutorResult) => Writes;
 
 export interface EffectRegistration {
   readonly type: string;
@@ -75,7 +75,7 @@ export type PreconditionCheck = (
   expected: JsonValue,
 ) => { readonly ok: true } | { readonly ok: false; readonly detail: string };
 
-export type FactResolution =
+type FactResolution =
   | { readonly confirmed: true; readonly outcome: "done" | "failed"; readonly ref: string }
   | { readonly confirmed: false };
 

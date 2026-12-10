@@ -4,7 +4,7 @@
 // secret value and never uses the protocol's `details.reason` key (registered slugs only).
 import { isErrorCode, isRetryable, type ErrorCode, type Json, type ProtocolError } from "@talktalk/protocol";
 
-export const STORE_ERROR_WIRE = {
+const STORE_ERROR_WIRE = {
   command_id_conflict: "conflict",
   stale_version: "conflict",
   stale_claim_epoch: "stale_epoch",
@@ -24,7 +24,7 @@ export const STORE_ERROR_WIRE = {
   store_busy: "unavailable",
 } as const satisfies Readonly<Record<string, ErrorCode>>;
 
-export type StoreErrorCode = keyof typeof STORE_ERROR_WIRE;
+type StoreErrorCode = keyof typeof STORE_ERROR_WIRE;
 export type FailureCode = StoreErrorCode | ErrorCode;
 
 export interface Failure {

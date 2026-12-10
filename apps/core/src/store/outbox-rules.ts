@@ -34,7 +34,7 @@ const audit = (row: OutboxRow, to: OutboxStatus, decider: string, reason: string
 });
 
 /** Mark `row` unknown (epoch raised) and run its module's unknown hook in the same transaction. */
-export function toUnknown(
+function toUnknown(
   registry: Registry,
   ctx: ReadContext,
   row: OutboxRow,
