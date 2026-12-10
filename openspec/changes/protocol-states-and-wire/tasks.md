@@ -53,9 +53,9 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 
 ## 9. Invariant registry
 
-- [ ] 9.1 Seed `invariants.json` with the 114 entries of design.md D9 (statements of new ids copied from their owners' specs) (`id`, `statement`, `layer`, `owner`, `slice`); verify `bun test packages/protocol/test/registry-seed.test.ts` asserts the exact id set, each owner change id, and that the 19 §10.1 ids are present
-- [ ] 9.2 Extend `test/invariant-registry.test.ts` with field validation, owner resolution (active / archived / unknown), pending reporting and `TT_INVARIANTS_REQUIRE_SLICE`; verify `bun test packages/protocol/test/invariant-registry.test.ts` passes and prints the pending entries, and `bun test packages/protocol/test/registry-rules.test.ts` covers each rule on an in-memory registry and a temp `openspec/changes` tree
-- [ ] 9.3 Verify strict mode fails today as intended: `TT_INVARIANTS_REQUIRE_SLICE=1 bun test packages/protocol/test/invariant-registry.test.ts` exits non-zero listing the untested Slice 1 ids owned by other changes (run as `! TT_INVARIANTS_REQUIRE_SLICE=1 bun test …`), and `grep -rlE "INV-PROTOCOL-00(1|2|3|5|6|7)" packages/protocol/test | wc -l` prints at least 6
+- [x] 9.1 Seed `invariants.json` with the 114 entries of design.md D9 (statements of new ids copied from their owners' specs) (`id`, `statement`, `layer`, `owner`, `slice`); verify `bun test packages/protocol/test/registry-seed.test.ts` asserts the exact id set, each owner change id, and that the 19 §10.1 ids are present
+- [x] 9.2 Extend `test/invariant-registry.test.ts` with field validation, owner resolution (active / archived / unknown), pending reporting and `TT_INVARIANTS_REQUIRE_SLICE`; verify `bun test packages/protocol/test/invariant-registry.test.ts` passes and prints the pending entries, and `bun test packages/protocol/test/registry-rules.test.ts` covers each rule on an in-memory registry and a temp `openspec/changes` tree
+- [x] 9.3 Verify strict mode fails today as intended: `TT_INVARIANTS_REQUIRE_SLICE=1 bun test packages/protocol/test/invariant-registry.test.ts` exits non-zero listing the untested Slice 1 ids owned by other changes (run as `! TT_INVARIANTS_REQUIRE_SLICE=1 bun test …`), and `grep -rlE "INV-PROTOCOL-00(1|2|3|5|6|7)" packages/protocol/test | wc -l` prints at least 6
 
 ## 10. Package entry and documentation
 
