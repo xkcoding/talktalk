@@ -67,7 +67,10 @@ export async function claimFencing(numRuns: number, seed = 42): Promise<ClaimRep
           ports.time.advance(LEASE_MS + 1);
           await store.outbox.expireLeases();
         } else if (op.kind === "claim") {
-          held[op.worker] = (await store.outbox.claim(id, WORKERS[op.worker] ?? "w", LEASE_MS)) ?? held[op.worker];
+          const epoch = await store.outbox.claim(id, WORKERS[op.worker] ?? "w", LEASE_MS);
+          // Only a pending row may be claimed: anything else is a second live claim (or a resend).
+          if (epoch !== undefined && before.status !== "pending") report.doubleClaims += 1;
+          held[op.worker] = epoch ?? held[op.worker];
         } else if (op.kind === "in_flight") {
           const epoch = held[op.worker];
           if (epoch === undefined) continue;
