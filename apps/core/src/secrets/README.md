@@ -74,3 +74,25 @@ path restricts every query through a search-list array and every create through
 `kSecUseKeychain`; opening it does not change the user's default/search list.
 Ordinary tests inject `NativeApi` and cover native status conversion and resource
 release without loading either framework. The opt-in native smoke is separate.
+
+## Versioned redaction and sink coverage
+
+`credentials-v1` declares provider-key prefixes (sk/gh/github_pat/AKIA/AIza),
+Bearer/Basic authorization headers, Cookie/Set-Cookie lines, private-key blocks,
+and common credential assignments. `corpus.ts` contains 16 synthetic cases (14
+pattern, 2 exact-value) and 9 labeled benign controls. This is bounded corpus
+recall, not universal secret detection. Exact registrations are retained separately
+per use/rotation; release only when the corresponding recipient can no longer emit
+that value. Marker text is reserved and not rescanned inside `[redacted]`.
+
+`Redactor.data` accepts plain JSON and inspects nested strings and keys. It masks
+sensitive-key values even when pattern-free. An unsafe routing identity or key
+collision refuses the frame. Scanner/getter/cycle/depth/size errors return safe
+codes only; callers must not print the rejected object or serialize it as a fallback.
+
+Every consumer must apply this boundary before its sink: conversation messages,
+state/metadata, audit, receipts, outbox, journal, logs/diagnostics, notifications,
+ordinary wire, tool results, diffs, error text, stdout/stderr and exported artifacts.
+C3 supplies ports and conformance tests; C7/C11/C14/C16 own actual integration.
+The dedicated confirmed owner-entry and one-use trusted host handoff are the only
+value-bearing local paths; neither is an ordinary sink.
