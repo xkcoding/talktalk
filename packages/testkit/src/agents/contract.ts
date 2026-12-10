@@ -1,0 +1,411 @@
+// Agent adapter contract (OpenSpec change agent-adapter-contract, capability agent-adapters;
+// overview §2.5). One driver per agent dialect, owner-configured instances, and sessions bound to
+// one lane attempt. A session reports observations as normalized events. It never decides
+// authorization, never marks a task accepted or done, and never resends an effect whose outcome is
+// unknown. Ids, request keys, preconditions and action kinds come from @talktalk/protocol (imported
+// by path: neither apps/core nor packages/testkit declares the workspace dependency yet).
+//
+// Canonical file: apps/core/src/adapters/contract.ts. packages/testkit/src/agents/contract.ts is a
+// byte-identical copy for the fakes (packages may not import apps); contract.test.ts compares them.
+import {
+  ACTION_KINDS,
+  encodeRequestKey,
+  type AgentInstanceId,
+  type AttemptId,
+  type Clock,
+  type EffectId,
+  type Infer,
+  type LaneId,
+  type RequestKey,
+  type RpcId,
+  type SendPreconditions,
+  type TaskId,
+  type Timestamp,
+} from "../../../../packages/protocol/src/index.ts";
+
+export type ActionKind = (typeof ACTION_KINDS)[number];
+
+// ─── Identity ─────────────────────────────────────────────────────────────────────────────────
+
+export interface AttemptRef {
+  readonly taskId: TaskId;
+  readonly attemptId: AttemptId;
+  readonly generation: number;
+}
+
+/** Immutable for the life of a session; every event carries it as `origin`. */
+export interface SessionIdentity extends AttemptRef {
+  readonly laneId: LaneId;
+  readonly instanceId: AgentInstanceId;
+  /** Supplied by the transport (lane host); never inferred from a vendor thread id. */
+  readonly connEpoch: number;
+}
+
+/** Structured request identity; `requestKey` is its C0 encoding (numeric and string ids differ). */
+export interface RequestRef {
+  readonly laneId: LaneId;
+  readonly connEpoch: number;
+  readonly rpcId: RpcId;
+}
+
+/**
+ * Where an observation came from. `journal`: one agent line at a lane-journal offset (a replayed
+ * line keeps its offset). `exit`: the end of one connection (one per lane and epoch).
+ */
+export type SourceRef =
+  | { readonly kind: "journal"; readonly laneId: LaneId; readonly connEpoch: number; readonly journalOffset: number }
+  | { readonly kind: "exit"; readonly laneId: LaneId; readonly connEpoch: number };
+
+// ─── Driver, instance, readiness, capabilities ────────────────────────────────────────────────
+
+export interface InstanceConfig {
+  readonly instanceId: AgentInstanceId;
+  readonly driver: string;
+  /** Explicit executable path; discovery never searches agent homes or credential files. */
+  readonly executablePath: string;
+  readonly model?: string;
+  /** Owner opt-in recorded for exactly one untested version. */
+  readonly versionOptIn?: { readonly version: string; readonly recordedAt: Timestamp };
+}
+
+export type Tri = "yes" | "no" | "unknown";
+/** Approval coverage per action class; an action class the driver does not list is `unknown`. */
+export type Coverage = "gated" | "not_gated" | "unknown";
+
+export interface Capabilities {
+  readonly driver: string;
+  readonly testedVersions: readonly string[];
+  readonly resume: boolean;
+  /** Interrupt of the active turn. */
+  readonly cancel: boolean;
+  readonly structuredQuestions: boolean;
+  readonly approvalCoverage: Readonly<Partial<Record<ActionKind, Coverage>>>;
+  readonly ownSandbox: Tri;
+  /** Runs inside the lane's outer sandbox. */
+  readonly outerSandbox: Tri;
+  readonly configIsolation: "enforced" | "partial" | "none" | "unknown";
+  readonly toolDenialEndsTurn: Tri;
+}
+
+/** Facts discovery observed; probing never reads the agent's credential files. */
+export interface DiscoveryProbe {
+  readonly installed: boolean;
+  readonly loggedIn: boolean;
+  readonly version?: string;
+}
+
+export type VersionStatus = "tested" | "opted_in" | "untested" | "unknown";
+export type ReadinessStatus = "ready" | "untested" | "not_installed" | "not_logged_in";
+
+export interface Readiness {
+  readonly instanceId: AgentInstanceId;
+  readonly status: ReadinessStatus;
+  readonly versionStatus: VersionStatus;
+  readonly detectedVersion?: string;
+  /** Action classes the agent cannot gate; shown at dispatch even after a version opt-in. */
+  readonly coverageGaps: readonly ActionKind[];
+}
+
+export function coverageOf(capabilities: Capabilities, kind: ActionKind): Coverage {
+  return capabilities.approvalCoverage[kind] ?? "unknown";
+}
+
+/** Every action class the agent does not declare as gated (unknown counts as a gap). */
+export function coverageGaps(capabilities: Capabilities): ActionKind[] {
+  return ACTION_KINDS.filter((kind) => coverageOf(capabilities, kind) !== "gated");
+}
+
+export function versionStatus(capabilities: Capabilities, instance: InstanceConfig, detected?: string): VersionStatus {
+  if (detected === undefined) return "unknown";
+  if (capabilities.testedVersions.includes(detected)) return "tested";
+  return instance.versionOptIn?.version === detected ? "opted_in" : "untested";
+}
+
+export function readinessFrom(instance: InstanceConfig, capabilities: Capabilities, probe: DiscoveryProbe): Readiness {
+  const version = versionStatus(capabilities, instance, probe.version);
+  const status: ReadinessStatus = !probe.installed
+    ? "not_installed"
+    : !probe.loggedIn
+      ? "not_logged_in"
+      : version === "tested" || version === "opted_in"
+        ? "ready"
+        : "untested";
+  return {
+    instanceId: instance.instanceId,
+    status,
+    versionStatus: version,
+    ...(probe.version === undefined ? {} : { detectedVersion: probe.version }),
+    coverageGaps: coverageGaps(capabilities),
+  };
+}
+
+// ─── Results, effect context, ports ───────────────────────────────────────────────────────────
+
+export const REFUSAL_CODES = [
+  "unsupported",
+  "invalid_origin",
+  "not_ready",
+  "busy",
+  "transport_lost",
+  "protocol_error",
+] as const;
+export type RefusalCode = (typeof REFUSAL_CODES)[number];
+
+export interface Refusal {
+  readonly code: RefusalCode;
+  /** Short slug, e.g. `generation_mismatch`, `request_cleared`, `resume_unsupported`. */
+  readonly reason: string;
+  /** Kept on refused answers so the caller can record a superseded audit result. */
+  readonly requestKey?: RequestKey;
+}
+
+export type OpResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly refusal: Refusal };
+
+export const refuse = (code: RefusalCode, reason: string, requestKey?: RequestKey): OpResult<never> => ({
+  ok: false,
+  refusal: requestKey === undefined ? { code, reason } : { code, reason, requestKey },
+});
+
+/** The lane host took the bytes. This is not an acknowledgement by the agent. */
+export interface WriteAccepted {
+  readonly delivery: "accepted_locally";
+  readonly outboxId: EffectId;
+}
+
+/** The caller's current effect context; the adapter encodes a supplied decision only. */
+export interface EffectContext {
+  readonly outboxId: EffectId;
+  readonly claimEpoch: number;
+  readonly attempt: AttemptRef;
+  readonly laneId: LaneId;
+  readonly connEpoch: number;
+  readonly preconditions: Infer<typeof SendPreconditions>;
+}
+
+/** Rejects an effect context that does not belong to this session; `undefined` when it does. */
+export function checkOrigin(identity: SessionIdentity, ctx: EffectContext): Refusal | undefined {
+  if (ctx.attempt.taskId !== identity.taskId || ctx.attempt.attemptId !== identity.attemptId)
+    return { code: "invalid_origin", reason: "attempt_mismatch" };
+  if (ctx.attempt.generation !== identity.generation || ctx.preconditions.attemptGeneration !== identity.generation)
+    return { code: "invalid_origin", reason: "generation_mismatch" };
+  if (ctx.laneId !== identity.laneId) return { code: "invalid_origin", reason: "lane_mismatch" };
+  if (ctx.connEpoch !== identity.connEpoch) return { code: "invalid_origin", reason: "epoch_mismatch" };
+  return undefined;
+}
+
+/** The request key of a wire request; an unsafe numeric id is refused, never rounded. */
+export function requestKeyOf(ref: RequestRef): OpResult<RequestKey> {
+  try {
+    return { ok: true, value: encodeRequestKey(ref.laneId, ref.connEpoch, ref.rpcId) };
+  } catch {
+    return refuse("protocol_error", "unsafe_request_id");
+  }
+}
+
+/** Decisions the core ever sends; `decline` is always allowed, `accept` only if offered. */
+export type AgentDecision = "accept" | "decline";
+
+export function decisionAllowed(available: readonly string[] | undefined, decision: AgentDecision): boolean {
+  return decision === "decline" || available === undefined || available.includes(decision);
+}
+
+/**
+ * The final write gate (the lane host relay): performs the precondition check and serializes
+ * writes. A rejected promise means the outcome is unknown; the adapter never resends it.
+ */
+export interface WritePort {
+  write(line: string, ctx: EffectContext): Promise<WriteReceipt>;
+}
+export type WriteReceipt =
+  | { readonly written: true }
+  | { readonly written: false; readonly reason: "stale_claim" | "superseded" | "lane_closed" };
+
+export interface KillReport {
+  readonly killed: number;
+  readonly pids: readonly number[];
+}
+
+/** Implemented by the lane host (C7); the only way an adapter reaches the lane's processes. */
+export interface LaneControlPort {
+  /** Real path of the agent executable, pinned at lane start; never re-resolved. */
+  readonly agentRealPath: string;
+  /** Kills the processes the agent started for commands; the agent and its stdio stay alive. */
+  killCommandTree(): Promise<KillReport>;
+}
+
+export interface SessionPorts {
+  readonly clock: Clock;
+  readonly write: WritePort;
+  readonly laneControl: LaneControlPort;
+}
+
+// ─── Normalized events ────────────────────────────────────────────────────────────────────────
+
+export const EVENT_TYPES = [
+  "session.started",
+  "session.resumed",
+  "turn.started",
+  "message.delta",
+  "message.completed",
+  "item.started",
+  "item.completed",
+  "request.opened",
+  "request.resolved",
+  "question.asked",
+  "plan.updated",
+  "usage",
+  "turn.completed",
+  "session.error",
+  "process.exited",
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export interface LifecycleSnapshot {
+  readonly state: "starting" | "idle" | "turn_requested" | "turn_active" | "closed";
+  readonly activeTurnId?: string;
+  readonly openItems: readonly string[];
+  readonly openRequests: readonly RequestKey[];
+  /** A `once` effect written without an observed outcome. */
+  readonly inFlight?: { readonly outboxId: EffectId; readonly op: "send" | "respond" | "interrupt" | "resume" };
+}
+
+export type ItemStatus = "completed" | "failed" | "declined" | "interrupted" | "unknown";
+export type UsageCounter = "inputTokens" | "cachedInputTokens" | "outputTokens" | "reasoningTokens" | "totalTokens";
+
+interface Payloads {
+  "session.started": { sessionId: string; threadId?: string; readiness: Readiness; capabilities: Capabilities };
+  "session.resumed": { sessionId: string; threadId: string; connEpoch: number };
+  "turn.started": { threadId?: string; turnId: string };
+  "message.delta": { messageId: string; itemId?: string; turnId: string; delta: string };
+  "message.completed": { messageId: string; itemId?: string; turnId: string; text: string };
+  "item.started": { itemId: string; turnId: string; kind: string; detail?: string };
+  /** `vendorStatus` is the agent's word; `status` never turns declined into completed. */
+  "item.completed": { itemId: string; turnId: string; status: ItemStatus; vendorStatus: string; outcome?: string };
+  "request.opened": {
+    requestKey: RequestKey;
+    request: RequestRef;
+    method: string;
+    kind: string;
+    action: { kind: ActionKind; summary?: string };
+    itemId?: string;
+    threadId?: string;
+    turnId?: string;
+    availableDecisions?: readonly string[];
+  };
+  "request.resolved": {
+    requestKey: RequestKey;
+    resolution: "answered" | "cleared" | "ambiguous";
+    delivery?: { outboxId: EffectId; claimEpoch: number };
+  };
+  "question.asked": {
+    requestKey: RequestKey;
+    request: RequestRef;
+    questions: readonly { id: string; text: string; options: readonly string[] }[];
+    itemId?: string;
+    turnId?: string;
+  };
+  "plan.updated": { turnId: string; steps: readonly { step: string; status: string }[] };
+  /** Counters the agent did not report are absent, never zero. */
+  usage: { turnId?: string; threadId?: string; counters: Partial<Record<UsageCounter, number>> };
+  "turn.completed": { turnId: string; status: "completed" | "failed" | "interrupted"; error?: string };
+  "session.error": {
+    code: "transport_lost" | "protocol_error" | "agent_error";
+    affected?: { turnId?: string; requestKey?: RequestKey; itemId?: string };
+    detail: string;
+    recoverable: boolean;
+    lastKnown?: LifecycleSnapshot;
+  };
+  "process.exited": { code: number | null; signal: string | null; activeTurnId?: string; openItems: readonly string[] };
+}
+
+export type AgentEvent = {
+  readonly [T in EventType]: Readonly<Payloads[T]> & {
+    readonly type: T;
+    readonly origin: SessionIdentity;
+    /** From the injected clock. */
+    readonly observedAt: Timestamp;
+    readonly source: SourceRef;
+    /** Resumed history: not new turn or request work. */
+    readonly historical?: true;
+    /** Vendor method name; never drives authorization. */
+    readonly vendor?: string;
+  };
+}[EventType];
+export type EventOf<T extends EventType> = Extract<AgentEvent, { readonly type: T }>;
+
+// ─── Session and driver ───────────────────────────────────────────────────────────────────────
+
+export interface TurnInput {
+  readonly text: string;
+}
+
+export type RequestAnswer =
+  | { readonly requestKey: RequestKey; readonly kind: "decision"; readonly decision: AgentDecision }
+  | {
+      readonly requestKey: RequestKey;
+      readonly kind: "answers";
+      readonly answers: Readonly<Record<string, readonly string[]>>;
+    };
+
+/** Resume needs an explicit caller instruction and a new connection epoch. */
+export interface ResumeInstruction {
+  readonly threadId: string;
+  readonly by: "owner" | "recovery_policy";
+  readonly previousConnEpoch: number;
+}
+
+/**
+ * One session per lane attempt. `send` starts a new turn (no steering of an active turn);
+ * `interrupt` resolves on submission, the outcome is a later `turn.completed`; `close` stops the
+ * transport and is neither a task cancel nor evidence of success.
+ */
+export interface AgentSession {
+  readonly identity: SessionIdentity;
+  send(input: TurnInput, ctx: EffectContext): Promise<OpResult<WriteAccepted>>;
+  respond(answer: RequestAnswer, ctx: EffectContext): Promise<OpResult<WriteAccepted>>;
+  interrupt(ctx: EffectContext): Promise<OpResult<WriteAccepted>>;
+  resume(instruction: ResumeInstruction, ctx: EffectContext): Promise<OpResult<WriteAccepted>>;
+  close(): Promise<LifecycleSnapshot>;
+  snapshot(): LifecycleSnapshot;
+}
+
+export interface StartRequest {
+  readonly instance: InstanceConfig;
+  readonly identity: SessionIdentity;
+  readonly ports: SessionPorts;
+  /** Receives every event of the session in source order, from the first one. */
+  readonly onEvent: (event: AgentEvent) => void;
+}
+
+export interface AgentDriver {
+  readonly kind: string;
+  capabilities(): Capabilities;
+  /** Readiness facts only; never starts a task or mutates state. */
+  discover(instance: InstanceConfig): Promise<Readiness>;
+  start(request: StartRequest): Promise<OpResult<AgentSession>>;
+}
+
+// ─── Cancel fallback ──────────────────────────────────────────────────────────────────────────
+
+export interface CancelSteps {
+  /** Interrupts and resolves after the adapter observed the turn's terminal event. */
+  interrupt(): Promise<OpResult<WriteAccepted>>;
+  /** Dialect step that stops background commands, when the agent has one. */
+  clean?(): Promise<OpResult<WriteAccepted>>;
+  /** Whether a command process the agent started is still running. */
+  commandsRunning(): boolean;
+}
+
+export interface CancelReport {
+  readonly interrupt: OpResult<WriteAccepted>;
+  readonly clean?: OpResult<WriteAccepted>;
+  readonly killed?: KillReport;
+}
+
+/** Interrupt, clean, then the lane's kill fallback if commands survive; the session stays open. */
+export async function cancelWithFallback(steps: CancelSteps, lane: LaneControlPort): Promise<CancelReport> {
+  const interrupt = await steps.interrupt();
+  const clean = steps.clean === undefined ? undefined : await steps.clean();
+  const report = clean === undefined ? { interrupt } : { interrupt, clean };
+  return steps.commandsRunning() ? { ...report, killed: await lane.killCommandTree() } : report;
+}
