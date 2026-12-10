@@ -151,12 +151,14 @@ export class Normalizer {
       return;
     }
     const requestKey = keyed.value;
-    const historical = params["historical"] === true;
+    // Resumed history, a journal replay of a request already seen, or of one already resolved,
+    // never (re)opens an answerable request: redelivery is idempotent.
+    const opens = params["historical"] !== true && !this.requests.has(requestKey) && !this.resolved.has(requestKey);
     const context = { ...opt("itemId", params["itemId"]), ...opt("turnId", params["turnId"]) };
     if (method === "request/approval") {
       const available = Array.isArray(params["availableDecisions"]) ? strings(params["availableDecisions"]) : undefined;
       const action = ACTIONS.find((kind) => kind === params["action"]) ?? "other";
-      if (!historical && !this.requests.has(requestKey))
+      if (opens)
         this.requests.set(requestKey, {
           ref,
           kind: "approval",
@@ -179,8 +181,7 @@ export class Normalizer {
         frame,
       );
     } else if (method === "request/question") {
-      if (!historical && !this.requests.has(requestKey))
-        this.requests.set(requestKey, { ref, kind: "question", state: "open" });
+      if (opens) this.requests.set(requestKey, { ref, kind: "question", state: "open" });
       const questions = (Array.isArray(params["questions"]) ? params["questions"] : []).filter(isObj).map((q) => ({
         id: str(q["id"]) ?? "",
         text: str(q["text"]) ?? "",

@@ -63,6 +63,25 @@ describe("INV-CONTRACT-002 request keys keep connection and wire identity", () =
     expect(run.writes.frames()).toEqual([{ id: 1, result: { decision: "decline" } }]);
   });
 
+  test("a redelivered record of an already-resolved request does not reopen it", async () => {
+    const agent = script("redeliver-resolved", [
+      emit("session/started", { sessionId: "s1" }),
+      emitRequest(1, "request/approval", { itemId: "i1", action: "exec" }),
+      emit("request/resolved", { requestId: 1 }),
+      redeliver(2),
+    ]);
+    const run = await startRun("in-process", agent);
+    expect(run.log.types().filter((type) => type === "request.opened")).toHaveLength(2);
+    expect(run.session.snapshot().openRequests).toEqual([]);
+    const key = await requestKeyOfNext(run, "request.opened");
+    const late = await run.session.respond(
+      { requestKey: key, kind: "decision", decision: "accept" },
+      run.answerCtx(key),
+    );
+    expect(late).toMatchObject({ ok: false, refusal: { code: "invalid_origin", reason: "request_cleared" } });
+    expect(run.writes.writes).toHaveLength(0);
+  });
+
   test("an answer for another epoch's request is refused with its key and writes nothing", async () => {
     const run = await startRun("in-process", script("epoch", [emit("session/started", { sessionId: "s1" })]));
     const stale = keyOf({ laneId: run.identity.laneId, connEpoch: 2, rpcId: 0 });
