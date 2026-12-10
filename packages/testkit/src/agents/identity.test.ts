@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test";
 
 import type { RequestKey } from "../../../../packages/protocol/src/index.ts";
 import { EVENT_TYPES, requestKeyOf, type EffectContext, type EventType, type RequestRef } from "./contract.ts";
+import { runScenario, SCENARIOS } from "./families.ts";
 import { RecordingWritePort, testIdentity } from "./ports.ts";
-import { requestKeyOfNext, runScenario, SCENARIOS, startRun, type Run } from "./scenarios.ts";
+import { requestKeyOfNext, startRun, type Run } from "./scenarios.ts";
 import { emit, emitRequest, expectDecision, redeliver, script } from "./script.ts";
 
 const scenario = (family: string) => {

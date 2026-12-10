@@ -138,7 +138,8 @@ describe("INV-CONTRACT-001 driver, instance and session stay separate", () => {
   });
 });
 
-describe("refusals write nothing", () => {
+// Both modes: every test awaits readiness instead of relying on the in-process start being synchronous.
+describe.each(["in-process", "stdio"] as const)("refusals write nothing (%s)", (mode) => {
   const cases: [string, (run: Run) => Promise<OpResult<WriteAccepted>>, string][] = [
     [
       "older generation",
@@ -172,34 +173,43 @@ describe("refusals write nothing", () => {
     ],
   ];
   test.each(cases)("%s", async (_name, act, expected) => {
-    const run = await startRun("in-process", startedOnly);
+    const run = await startRun(mode, startedOnly);
+    await run.log.until("session.started");
     const result = await act(run);
     expect(result.ok ? "ok" : `${result.refusal.code}:${result.refusal.reason}`).toBe(expected);
     expect(run.writes.writes).toHaveLength(0);
+    await run.session.close();
   });
 
   test("send before session start is not_ready; a second turn while one is active is busy", async () => {
-    const early = await startRun("in-process", script("silent", [expectTurnStart(1, "go"), exit(0)]));
+    const early = await startRun(mode, script("silent", [expectTurnStart(1, "go"), exit(0)]));
     expect(await early.session.send({ text: "go" }, early.ctx())).toMatchObject({ refusal: { code: "not_ready" } });
-    const run = await startRun("in-process", inTurn);
+    await early.session.close();
+    const run = await startRun(mode, inTurn);
+    await run.log.until("session.started");
     expect((await run.session.send({ text: "go" }, run.ctx())).ok).toBe(true);
+    await run.log.until("turn.started");
     expect(await run.session.send({ text: "again" }, run.ctx())).toMatchObject({
       refusal: { code: "busy", reason: "turn_active" },
     });
     expect(run.writes.writes).toHaveLength(1);
+    await run.session.close();
   });
 
   test.each([
     ["resume", { ...FAKE_CAPABILITIES, resume: false }, "resume_unsupported"],
     ["cancel", { ...FAKE_CAPABILITIES, cancel: false }, "cancel_unsupported"],
   ] as const)("%s not advertised: unsupported, not emulated", async (name, capabilities, reason) => {
-    const run = await startRun("in-process", inTurn, { capabilities, identity: testIdentity({ connEpoch: 2 }) });
+    const run = await startRun(mode, inTurn, { capabilities, identity: testIdentity({ connEpoch: 2 }) });
+    await run.log.until("session.started");
     await run.session.send({ text: "go" }, run.ctx());
+    await run.log.until("turn.started");
     const result =
       name === "resume"
         ? await run.session.resume({ threadId: "th1", by: "owner", previousConnEpoch: 1 }, run.ctx())
         : await run.session.interrupt(run.ctx());
     expect(result).toEqual({ ok: false, refusal: { code: "unsupported", reason } });
     expect(run.writes.writes).toHaveLength(1);
+    await run.session.close();
   });
 });

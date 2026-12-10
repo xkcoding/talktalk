@@ -73,6 +73,22 @@ unknown request or a malformed line becomes `session.error{protocol_error}`. Cli
 `{id, result: {decision} | {answers}}`. `request.resolved.resolution` is `answered` when the write was
 accepted, `ambiguous` when its outcome is unknown, `cleared` otherwise.
 
+## Conformance suite (`conformance.ts`, `families.ts`, `audit.ts`)
+
+`families.ts` holds the scenario families (lifecycle, interrupt-reordered, disconnect-after-send,
+malformed-duplicate, resume, one per refusal code). Each has a fake agent script, a client plan
+that uses only `AgentSession` calls and event gates, and the expected event types, operation
+results (`ok` or `code:reason`) and number of admitted writes. `defineConformanceSuite(target)`
+registers them for any driver; `fakeTarget(mode)` is the fake. A real adapter supplies
+`driverFor(scenario, scheduler)` (its agent side plays the family, e.g. from replay fixtures),
+its `capabilityMethods` (wire methods per optional capability) and `agentFailures(run)`. Every
+case also runs `auditRun`, which replays events and write attempts in order (`RecordingWritePort`
+records every attempt, including refused and unknown ones, with the number of events seen before
+it) and reports cross-lane answers, lost request identity (an answer to a request that its context
+did not authorize, that is not open, historical or resolved), foreign event origins, emulation of
+an unadvertised capability, self-reported completion, resent effects, and isolation violations.
+After the suite, 15/15 event variants and all six refusal codes must have been exercised.
+
 ## Fixtures (`replay.ts`, `fixtures/`)
 
 `<agent>-<scenario>-<cliVersion>.ndjson` plus `<…>.expected.ndjson`:

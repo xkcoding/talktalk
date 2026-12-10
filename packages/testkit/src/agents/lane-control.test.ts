@@ -2,9 +2,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { cancelWithFallback, type OpResult, type WriteAccepted } from "./contract.ts";
+import { cancels, runScenario, SCENARIOS } from "./families.ts";
 import { ScriptedLaneControl } from "./lane-control.ts";
 import { VirtualScheduler } from "./ports.ts";
-import { cancels, runScenario, SCENARIOS } from "./scenarios.ts";
 
 const interruptReordered = SCENARIOS.find((scenario) => scenario.family === "interrupt-reordered");
 

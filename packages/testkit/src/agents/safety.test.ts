@@ -7,10 +7,11 @@ import path from "node:path";
 import { encodeRequestKey } from "../../../../packages/protocol/src/index.ts";
 import { isolation } from "../index.ts";
 import { auditRun, fixtureSecrets, type AuditInput, type CriticalError } from "./audit.ts";
+import { runScenario, SCENARIOS } from "./families.ts";
 import { RecordingWritePort, testIdentity, type WriteAttempt } from "./ports.ts";
 import { syntheticScanner } from "./record.ts";
 import { FixtureError, loadFixture } from "./replay.ts";
-import { requestKeyOfNext, runScenario, SCENARIOS, startRun, type Run } from "./scenarios.ts";
+import { requestKeyOfNext, startRun, type Run } from "./scenarios.ts";
 import { emit, emitRequest, expectDecision, script } from "./script.ts";
 import { FAKE_CAPABILITIES, FAKE_CAPABILITY_METHODS } from "./session.ts";
 

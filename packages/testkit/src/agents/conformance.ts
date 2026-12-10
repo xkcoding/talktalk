@@ -1,0 +1,90 @@
+// The shared conformance suite as a reusable entry point: a real AgentDriver (adapter-codex, the
+// ACP adapter) runs it by supplying a target, without editing the harness. Each family's agent
+// side comes from the target (the fake: its script; a real adapter: its replay fixture).
+import { afterAll, describe, expect, test } from "bun:test";
+
+import { isolation } from "../index.ts";
+import { auditRun, type AuditInput } from "./audit.ts";
+import { EVENT_TYPES, REFUSAL_CODES, type AgentDriver, type AgentSession } from "./contract.ts";
+import { outcome, REFUSAL_SCENARIOS, SCENARIOS, type Scenario } from "./families.ts";
+import { testIdentity, VirtualScheduler } from "./ports.ts";
+import { startWith, type Run } from "./scenarios.ts";
+import { FakeDriver, FakeSession, FAKE_CAPABILITIES, FAKE_CAPABILITY_METHODS, type FakeMode } from "./session.ts";
+
+export interface ConformanceTarget {
+  readonly name: string;
+  /** A driver whose agent side plays `scenario` (honouring its declared capabilities). */
+  driverFor(scenario: Scenario, scheduler: VirtualScheduler): AgentDriver;
+  /** The dialect's wire methods per optional capability, for the emulation audit. */
+  readonly capabilityMethods: AuditInput["capabilityMethods"];
+  /** Agent-side failures the target's harness observed (unexpected client lines, unfinished script). */
+  agentFailures(run: Run<AgentSession>): readonly unknown[];
+}
+
+export function fakeTarget(mode: FakeMode): ConformanceTarget {
+  return {
+    name: `fake ${mode}`,
+    driverFor: (scenario, scheduler) =>
+      new FakeDriver({
+        mode,
+        scheduler,
+        script: scenario.script,
+        capabilities: scenario.capabilities ?? FAKE_CAPABILITIES,
+      }),
+    capabilityMethods: FAKE_CAPABILITY_METHODS,
+    agentFailures: (run) => (run.session instanceof FakeSession ? run.session.failures : ["not a fake session"]),
+  };
+}
+
+export interface ConformanceReport {
+  passed: number;
+  total: number;
+  readonly variants: Set<string>;
+  readonly refusals: Set<string>;
+}
+
+/** Registers the suite for `target`; afterAll asserts 15/15 variants and every refusal code. */
+export function defineConformanceSuite(target: ConformanceTarget): ConformanceReport {
+  const report: ConformanceReport = { passed: 0, total: 0, variants: new Set(), refusals: new Set() };
+  describe(`conformance: ${target.name}`, () => {
+    test.each([...SCENARIOS, ...REFUSAL_SCENARIOS].map((scenario) => [scenario.family, scenario] as const))(
+      "INV-FAKEAGENT-001 %s: expected events, results and writes; no critical error",
+      async (_family, scenario) => {
+        report.total += 1;
+        const scheduler = new VirtualScheduler();
+        const identity = testIdentity({ connEpoch: scenario.connEpoch ?? 1 });
+        const run = await startWith(target.driverFor(scenario, scheduler), { scheduler, identity });
+        await scenario.drive(run);
+        expect(run.log.types()).toEqual([...scenario.expect.types]);
+        expect(run.results.map(outcome)).toEqual([...scenario.expect.results]);
+        expect(run.writes.writes).toHaveLength(scenario.expect.written);
+        expect(target.agentFailures(run)).toEqual([]);
+        expect(run.log.events.every((event) => event.origin === identity)).toBe(true);
+        const audit = auditRun({
+          identity,
+          capabilities: scenario.capabilities ?? FAKE_CAPABILITIES,
+          capabilityMethods: target.capabilityMethods,
+          events: run.log.events,
+          writes: run.writes.attempts,
+          violations: isolation().log.read(),
+        });
+        expect(audit).toEqual([]);
+        for (const type of run.log.types()) report.variants.add(type);
+        if (scenario.refusal !== undefined) report.refusals.add(scenario.refusal);
+        report.passed += 1;
+      },
+    );
+  });
+  afterAll(() => {
+    console.log(
+      `agent-adapters conformance (${target.name}): cases ${report.passed}/${report.total}, ` +
+        `event variants ${report.variants.size}/${EVENT_TYPES.length}, ` +
+        `refusal codes ${report.refusals.size}/${REFUSAL_CODES.length}`,
+    );
+    if (report.total === 0) return; // filtered run
+    expect(report.passed).toBe(report.total);
+    expect([...report.variants].toSorted()).toEqual([...EVENT_TYPES].toSorted());
+    expect([...report.refusals].toSorted()).toEqual([...REFUSAL_CODES].toSorted());
+  });
+  return report;
+}

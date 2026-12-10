@@ -4,8 +4,9 @@ import path from "node:path";
 
 import { isolation } from "../index.ts";
 import type { SourceRef } from "./contract.ts";
+import { runScenario, SCENARIOS } from "./families.ts";
 import { testIdentity, VirtualScheduler } from "./ports.ts";
-import { runScenario, SCENARIOS, startRun, type Run } from "./scenarios.ts";
+import { startRun, type Run } from "./scenarios.ts";
 import { emit, exit, script } from "./script.ts";
 import { StdioTransport } from "./transport.ts";
 
@@ -20,7 +21,7 @@ describe("INV-FAKEAGENT-001 stdio and in-process fakes are equivalent", () => {
   test.each(SCENARIOS.map((scenario) => [scenario.family, scenario] as const))(
     "%s: same events, writes, results and failures in both modes",
     async (_family, scenario) => {
-      const identity = scenario.options?.identity ?? testIdentity();
+      const identity = testIdentity({ connEpoch: scenario.connEpoch ?? 1 });
       const inProcess = await runScenario("in-process", scenario, identity);
       const stdio = await runScenario("stdio", scenario, identity);
       expect(outcome(stdio)).toEqual(outcome(inProcess));

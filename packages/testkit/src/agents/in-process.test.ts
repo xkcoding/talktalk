@@ -1,8 +1,9 @@
 // Scripted in-process sessions: injected scheduling, failure observations, no policy (task 2.1).
 import { describe, expect, test } from "bun:test";
 
+import { runScenario, SCENARIOS } from "./families.ts";
 import { HeldWritePort, RecordingWritePort, testIdentity } from "./ports.ts";
-import { requestKeyOfNext, runScenario, SCENARIOS, startRun } from "./scenarios.ts";
+import { requestKeyOfNext, startRun } from "./scenarios.ts";
 import { delay, emit, emitRequest, expectDecision, expectResume, script } from "./script.ts";
 
 const scenario = (family: string) => {
@@ -110,7 +111,10 @@ describe("the write gate decides; the fake never retries", () => {
     expect(await run.session.respond(answer, run.answerCtx(key))).toMatchObject({
       refusal: { reason: "request_answered" },
     });
-    expect(run.writes.writes).toHaveLength(0);
+    run.scheduler.advance(10);
+    expect(run.log.events.at(-1)).toMatchObject({ type: "request.resolved", resolution: "ambiguous" });
+    expect(run.log.events.at(-1)).not.toHaveProperty("delivery");
+    expect(run.writes.attempts.map((write) => write.outcome)).toEqual(["unknown"]);
   });
 });
 
