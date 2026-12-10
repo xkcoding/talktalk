@@ -57,3 +57,20 @@ cleared on return/throw; disposal clears the retained buffer. Consumers must not
 retain copied strings or bytes. JavaScript and native copies mean this is lifetime
 control, not a promise of physical memory erasure. `MemoryKeychain` is the explicit
 test double, including uncertain writes that may or may not have applied.
+
+## Native adapter
+
+`nativeKeychain(authorize)` composes the same port with a lazy Security.framework
+backend. Construction/import does not open Keychain. The first authorized call
+loads the framework; allocation and load failures return `unavailable`, submitted
+writes with an unknown outcome return `uncertain`. Replacement uses SecItemUpdate.
+Native status/message buffers never enter errors. Every owned CF object is released
+in reverse order; read bytes are copied into the opaque handle and then cleared.
+Call `close()` when the component shuts down.
+
+Native queries disable authentication UI: locked/denied access becomes
+`keychain_denied`, to be resolved by an explicit owner action. A dedicated keychain
+path restricts every query through a search-list array and every create through
+`kSecUseKeychain`; opening it does not change the user's default/search list.
+Ordinary tests inject `NativeApi` and cover native status conversion and resource
+release without loading either framework. The opt-in native smoke is separate.
