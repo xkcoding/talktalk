@@ -17,8 +17,9 @@ export function protectedRoots(homes: readonly string[]): string[] {
   return roots;
 }
 
-// APFS is case-insensitive by default: ~/.Claude is ~/.claude.
-const normalise = (p: string): string => (process.platform === "darwin" ? p.toLowerCase() : p);
+// APFS is case-insensitive by default: ~/.Claude is ~/.claude. Match case-insensitively on every
+// platform: the guard fails closed, and Linux CI must enforce the same rule as macOS, the product platform.
+const normalise = (p: string): string => p.toLowerCase();
 
 function realpathOfExistingPrefix(absolute: string): string {
   let current = absolute;
