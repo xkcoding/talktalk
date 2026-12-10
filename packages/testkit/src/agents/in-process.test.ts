@@ -1,7 +1,7 @@
 // Scripted in-process sessions: injected scheduling, failure observations, no policy (task 2.1).
 import { describe, expect, test } from "bun:test";
 
-import { RecordingWritePort } from "./ports.ts";
+import { HeldWritePort, RecordingWritePort } from "./ports.ts";
 import { requestKeyOfNext, runScenario, SCENARIOS, startRun } from "./scenarios.ts";
 import { delay, emit, emitRequest, expectDecision, script } from "./script.ts";
 
@@ -112,6 +112,36 @@ describe("the write gate decides; the fake never retries", () => {
     });
     expect(run.writes.writes).toHaveLength(0);
   });
+});
+
+describe("a resolution reflects the write's actual outcome", () => {
+  test.each([
+    ["refused", { written: false, reason: "stale_claim" }],
+    ["accepted", { written: true }],
+  ] as const)(
+    "resolved while the write is pending, then %s: ambiguous, no delivery evidence",
+    async (_name, receipt) => {
+      const writes = new HeldWritePort();
+      const agent = script("pending", [
+        started,
+        offer(["accept"]),
+        delay(10),
+        emit("request/resolved", { requestId: 3 }),
+      ]);
+      const run = await startRun("in-process", agent, { gate: writes });
+      const key = await requestKeyOfNext(run, "request.opened");
+      const pending = run.session.respond(
+        { requestKey: key, kind: "decision", decision: "accept" },
+        run.answerCtx(key),
+      );
+      run.scheduler.advance(10);
+      writes.release(receipt);
+      await pending;
+      const resolved = run.log.events.find((event) => event.type === "request.resolved");
+      expect(resolved).toMatchObject({ resolution: "ambiguous" });
+      expect(resolved).not.toHaveProperty("delivery");
+    },
+  );
 });
 
 describe("decisions are encoded as supplied, never chosen", () => {

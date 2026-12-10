@@ -130,7 +130,13 @@ export class FakeSession implements AgentSession {
   }
 
   /** Writes through the caller's gate; an unknown outcome is recorded and never resent. */
-  async #write(frame: object, ctx: EffectContext, op: Op, once: boolean): Promise<OpResult<WriteAccepted>> {
+  async #write(
+    frame: object,
+    ctx: EffectContext,
+    op: Op,
+    once: boolean,
+    onAccepted?: () => void,
+  ): Promise<OpResult<WriteAccepted>> {
     const line = JSON.stringify(frame);
     try {
       const receipt = await this.#ports.write.write(line, ctx);
@@ -141,6 +147,7 @@ export class FakeSession implements AgentSession {
       return refuse("transport_lost", "write_outcome_unknown");
     }
     if (once) this.#state.inFlight = { outboxId: ctx.outboxId, op };
+    onAccepted?.();
     this.transport.deliver(line);
     return accepted(ctx.outboxId);
   }
@@ -179,18 +186,14 @@ export class FakeSession implements AgentSession {
     if (answer.kind === "decision" && !decisionAllowed(entry.availableDecisions, answer.decision))
       return refuse("unsupported", "decision_unavailable", key);
     const result = answer.kind === "decision" ? { decision: answer.decision } : { answers: answer.answers };
-    // Claimed before the write: a concurrent answer is refused, and the agent's resolution (which
-    // can arrive while the line is being delivered) sees it as answered.
-    entry.state = "answered";
-    entry.delivery = { outboxId: ctx.outboxId, claimEpoch: ctx.claimEpoch };
-    const written = await this.#write({ id: entry.ref.rpcId, result }, ctx, "respond", true);
-    if (!written.ok) {
-      if (written.refusal.reason === "write_outcome_unknown") entry.state = "ambiguous";
-      else {
-        entry.state = "open";
-        delete entry.delivery;
-      }
-    }
+    // Claimed before the write so a concurrent answer is refused; answered (with delivery evidence)
+    // only once the gate accepted the line, before it reaches the agent.
+    entry.state = "sending";
+    const written = await this.#write({ id: entry.ref.rpcId, result }, ctx, "respond", true, () => {
+      entry.state = "answered";
+      entry.delivery = { outboxId: ctx.outboxId, claimEpoch: ctx.claimEpoch };
+    });
+    if (!written.ok) entry.state = written.refusal.reason === "write_outcome_unknown" ? "ambiguous" : "open";
     return written;
   }
 

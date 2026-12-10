@@ -8,6 +8,7 @@ import {
   type OpResult,
   type SessionIdentity,
   type WriteAccepted,
+  type WritePort,
 } from "./contract.ts";
 import { ScriptedLaneControl } from "./lane-control.ts";
 import {
@@ -57,6 +58,8 @@ export interface Run {
 export interface StartOptions extends Partial<Omit<FakeDriverOptions, "mode" | "scheduler">> {
   readonly identity?: SessionIdentity;
   readonly writes?: RecordingWritePort;
+  /** A write gate to use instead of `writes` (e.g. one whose outcome the test releases later). */
+  readonly gate?: WritePort;
 }
 
 /** Starts one fake session; throws if the driver refuses (refusals are tested separately). */
@@ -70,7 +73,7 @@ export async function startRun(mode: FakeMode, agent: Script, options: StartOpti
   const started = await driver.start({
     instance: testInstance(identity),
     identity,
-    ports: { clock: virtualClock(scheduler), write: writes, laneControl: lane },
+    ports: { clock: virtualClock(scheduler), write: options.gate ?? writes, laneControl: lane },
     onEvent: log.push,
   });
   if (!started.ok) throw new Error(`fake driver refused: ${started.refusal.reason}`);

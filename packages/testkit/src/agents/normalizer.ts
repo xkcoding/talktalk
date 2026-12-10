@@ -45,7 +45,8 @@ export interface OpenRequest {
   readonly ref: RequestRef;
   readonly kind: "approval" | "question";
   readonly availableDecisions?: readonly string[];
-  state: "open" | "answered" | "ambiguous";
+  /** `sending`: claimed, the write's outcome is not known yet. */
+  state: "open" | "sending" | "answered" | "ambiguous";
   delivery?: { readonly outboxId: EffectId; readonly claimEpoch: number };
 }
 
@@ -311,15 +312,17 @@ export class Normalizer {
     this.requests.delete(keyed.value);
     this.resolved.add(keyed.value);
     if (entry?.delivery !== undefined && this.inFlight?.outboxId === entry.delivery.outboxId) this.inFlight = undefined;
+    // Resolved while our answer's write is still pending: its outcome is unknown, so ambiguous
+    // and without delivery evidence. Only an accepted write counts as answered.
     const resolution =
-      entry?.state === "answered" ? "answered" : entry?.state === "ambiguous" ? "ambiguous" : "cleared";
+      entry === undefined || entry.state === "open" ? "cleared" : entry.state === "answered" ? "answered" : "ambiguous";
     this.#event(
       source,
       {
         type: "request.resolved",
         requestKey: keyed.value,
         resolution,
-        ...(entry?.delivery === undefined ? {} : { delivery: entry.delivery }),
+        ...(entry?.state === "answered" && entry.delivery !== undefined ? { delivery: entry.delivery } : {}),
       },
       frame,
     );

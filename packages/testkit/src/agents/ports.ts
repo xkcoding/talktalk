@@ -101,6 +101,19 @@ export class RecordingWritePort implements WritePort {
   }
 }
 
+/** A write gate whose outcomes the test releases later, one per pending write, in order. */
+export class HeldWritePort implements WritePort {
+  readonly #pending: ((receipt: WriteReceipt) => void)[] = [];
+
+  write(): Promise<WriteReceipt> {
+    return new Promise((resolve) => this.#pending.push(resolve));
+  }
+
+  release(receipt: WriteReceipt): void {
+    this.#pending.shift()?.(receipt);
+  }
+}
+
 /** Collects a session's events; `until` registers a gate before the action that triggers it. */
 export class EventLog {
   readonly events: AgentEvent[] = [];
