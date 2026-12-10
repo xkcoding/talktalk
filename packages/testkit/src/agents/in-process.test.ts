@@ -4,7 +4,16 @@ import { describe, expect, test } from "bun:test";
 import { runScenario, SCENARIOS } from "./families.ts";
 import { HeldWritePort, RecordingWritePort, testIdentity } from "./ports.ts";
 import { requestKeyOfNext, startRun } from "./scenarios.ts";
-import { delay, emit, emitRequest, expectDecision, expectResume, expectTurnStart, script } from "./script.ts";
+import {
+  delay,
+  emit,
+  emitRequest,
+  emitResult,
+  expectDecision,
+  expectResume,
+  expectTurnStart,
+  script,
+} from "./script.ts";
 
 const scenario = (family: string) => {
   const found = SCENARIOS.find((entry) => entry.family === family);
@@ -189,6 +198,25 @@ describe("an effect with an unknown outcome is never resent", () => {
       refusal: { code: "busy", reason: "effect_already_sent" },
     });
     expect(run.writes.writes).toHaveLength(1);
+  });
+
+  test("an unknown send is settled by its turn/started, not by a bare result (same rule as the audit)", async () => {
+    const writes = new RecordingWritePort().queue("throw");
+    const agent = script("unknown-result", [
+      started,
+      delay(10),
+      emitResult(1, { turnId: "t1" }),
+      delay(10),
+      emit("turn/started", { turnId: "t1" }),
+    ]);
+    const run = await startRun("in-process", agent, { writes });
+    await run.log.until("session.started");
+    await run.session.send({ text: "go" }, run.ctx());
+    run.scheduler.advance(10);
+    expect(run.session.snapshot().inFlight).toMatchObject([{ op: "send", outcome: "unknown" }]);
+    run.scheduler.advance(10);
+    await run.log.until("turn.started");
+    expect(run.session.snapshot().inFlight).toEqual([]);
   });
 
   test("unknown effects are tracked per outbox id; a later turn completion does not clear them", async () => {

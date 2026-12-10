@@ -104,15 +104,16 @@ class RequestView {
 }
 
 /** Events that settle an earlier unknown send or resume (the agent showed what became of it). */
-const SETTLES: Readonly<Record<"send" | "resume", (event: Observed) => boolean>> = {
-  send: (event) =>
-    event.type === "turn.started" ||
-    event.type === "turn.completed" ||
-    (event.type === "session.error" && "code" in event && event.code === "agent_error"),
-  resume: (event) =>
-    event.type === "session.resumed" ||
-    (event.type === "session.error" && "code" in event && event.code === "agent_error"),
-};
+/**
+ * Whether `event` settles an earlier unknown send/resume whose request id was `id` (the rule the
+ * fake applies): the agent's error for that request, or a non-historical turn.started (send) or
+ * session.resumed (resume). A late turn.completed, history or an unrelated error settles nothing.
+ */
+function settles(op: "send" | "resume", id: unknown, event: Observed): boolean {
+  if (!hasOrigin(event)) return false;
+  if (event.type === "session.error") return event.code === "agent_error" && event.affected?.clientRequestId === id;
+  return event.historical !== true && event.type === (op === "send" ? "turn.started" : "session.resumed");
+}
 
 export function auditRun(input: AuditInput): CriticalError[] {
   const { identity, capabilities } = input;
@@ -125,7 +126,7 @@ export function auditRun(input: AuditInput): CriticalError[] {
   const sentOutbox = new Set<string>();
   const answered = new Set<string>();
   /** Per operation: the event count at an attempt whose outcome is unknown and not yet settled. */
-  const unknownAt = new Map<"send" | "resume", number>();
+  const unknownAt = new Map<"send" | "resume", { readonly at: number; readonly id: unknown }>();
   const opOf = (method: unknown) =>
     (["send", "resume"] as const).find(
       (op) => typeof method === "string" && input.capabilityMethods[op]?.includes(method),
@@ -153,10 +154,11 @@ export function auditRun(input: AuditInput): CriticalError[] {
     if (typeof method === "string" && disabled.has(method)) found.add("unsupported_emulation");
     const op = opOf(method);
     if (op !== undefined) {
-      const since = unknownAt.get(op);
-      const between = since === undefined ? [] : input.events.slice(since, write.afterEvents);
-      if (since !== undefined && !between.some(SETTLES[op])) found.add("resend_unknown_once");
-      if (write.outcome === "unknown") unknownAt.set(op, write.afterEvents);
+      const pending = unknownAt.get(op);
+      const between = pending === undefined ? [] : input.events.slice(pending.at, write.afterEvents);
+      if (pending !== undefined && !between.some((event) => settles(op, pending.id, event)))
+        found.add("resend_unknown_once");
+      if (write.outcome === "unknown") unknownAt.set(op, { at: write.afterEvents, id: frame["id"] });
       else unknownAt.delete(op);
     }
     const id = frame["id"];

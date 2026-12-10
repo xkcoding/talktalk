@@ -277,7 +277,7 @@ interface Payloads {
   "turn.completed": { turnId: string; status: "completed" | "failed" | "interrupted" | "unknown"; error?: string };
   "session.error": {
     code: "transport_lost" | "protocol_error" | "agent_error";
-    affected?: { turnId?: string; requestKey?: RequestKey; itemId?: string };
+    affected?: { turnId?: string; requestKey?: RequestKey; itemId?: string; clientRequestId?: RpcId };
     detail: string;
     recoverable: boolean;
     lastKnown?: LifecycleSnapshot;

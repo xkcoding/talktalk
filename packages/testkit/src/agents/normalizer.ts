@@ -119,13 +119,19 @@ export class Normalizer {
     });
   }
 
-  #error(source: SourceRef, code: "protocol_error" | "agent_error" | "transport_lost", detail: string): void {
+  #error(
+    source: SourceRef,
+    code: "protocol_error" | "agent_error" | "transport_lost",
+    detail: string,
+    clientRequestId?: number,
+  ): void {
     const recoverable = code !== "transport_lost";
     this.#event(source, {
       type: "session.error",
       code,
       detail,
       recoverable,
+      ...(clientRequestId === undefined ? {} : { affected: { clientRequestId } }),
       ...(code === "transport_lost" ? { lastKnown: this.snapshot() } : {}),
     });
   }
@@ -170,10 +176,18 @@ export class Normalizer {
       return;
     }
     this.clientRequests.delete(id);
+    // Settlement rule shared with the audit: an unknown-outcome effect is settled only by the
+    // agent's error for its own request (reported with that request id) or by the non-historical
+    // turn/started (send) / session/resumed (resume) that follows it. A plain result, which the
+    // audit cannot see, settles only an effect whose write was accepted.
     const error = frame["error"];
-    if (pending.op === "send") this.turnRequested = this.turnRequested && !isObj(error);
+    if (!isObj(error)) {
+      if (this.effects.get(pending.outboxId)?.outcome === "written") this.effects.delete(pending.outboxId);
+      return;
+    }
+    if (pending.op === "send") this.turnRequested = false;
     this.effects.delete(pending.outboxId);
-    if (isObj(error)) this.#error(source, "agent_error", str(error["message"]) ?? "agent rejected the request");
+    this.#error(source, "agent_error", str(error["message"]) ?? "agent rejected the request", id);
   }
 
   #request(frame: Obj, method: string, params: Obj, rpcId: number | string, source: SourceRef): void {
@@ -255,7 +269,7 @@ export class Normalizer {
           },
           frame,
         );
-        this.#confirm("resume");
+        if (params["historical"] !== true) this.#confirm("resume");
         return;
       case "turn/started":
         if (!historical) {

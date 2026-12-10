@@ -7,6 +7,7 @@ import path from "node:path";
 import { encodeRequestKey } from "../../../../packages/protocol/src/index.ts";
 import { isolation } from "../index.ts";
 import { auditRun, fixtureSecrets, type AuditInput, type CriticalError } from "./audit.ts";
+import type { AgentEvent } from "./contract.ts";
 import { runScenario, SCENARIOS } from "./families.ts";
 import { RecordingWritePort, testIdentity, type WriteAttempt } from "./ports.ts";
 import { syntheticScanner } from "./record.ts";
@@ -198,6 +199,40 @@ describe("each critical substitution is caught by a concrete assertion", () => {
     run.scheduler.advance(10);
     expect((await run.session.send({ text: "go" }, run.ctx())).ok).toBe(true);
     expect(auditRun(auditOf(run))).toEqual([]);
+  });
+
+  test.each<[string, (env: Omit<AgentEvent, "type">) => AgentEvent]>([
+    [
+      "a late completion of an earlier turn",
+      (env) => ({ ...env, type: "turn.completed", turnId: "t0", status: "completed" }),
+    ],
+    ["a historical turn start", (env) => ({ ...env, type: "turn.started", turnId: "t0", historical: true })],
+    [
+      "an unrelated agent error",
+      (env) => ({
+        ...env,
+        type: "session.error",
+        code: "agent_error",
+        detail: "rate limited, continuing",
+        recoverable: true,
+      }),
+    ],
+  ])("%s does not settle an unknown send: the retry is a resend", async (_name, observation) => {
+    const agent = script("unknown-send", [emit("session/started", { sessionId: "s1" }), expectTurnStart(2, "go")]);
+    const run = await startRun("in-process", agent, { writes: new RecordingWritePort().queue("throw") });
+    const first = await run.log.until("session.started");
+    await run.session.send({ text: "go" }, run.ctx());
+    const events = [
+      ...run.log.events,
+      observation({ origin: first.origin, observedAt: first.observedAt, source: first.source }),
+    ];
+    const retry = {
+      ...attempt(run, JSON.stringify({ id: 2, method: "turn/start", params: { input: { text: "go" } } })),
+      afterEvents: events.length,
+    };
+    expect(auditRun(auditOf(run, { events, writes: [...run.writes.attempts, retry] }))).toContain(
+      "resend_unknown_once",
+    );
   });
 
   test("a retry after an unknown write outcome is a resend, even under a new outbox id", async () => {
