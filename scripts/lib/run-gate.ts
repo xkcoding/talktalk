@@ -167,7 +167,18 @@ async function fullSteps(visual: boolean, groups: ReadonlySet<Group>): Promise<S
     [
       "ts",
       sequence("gitleaks", [
-        command("gitleaks git", ["gitleaks", "git", "--redact", "--no-banner", "-c", ".gitleaks.toml", "."]),
+        // Current branch history only: lane worktrees share one object store, so a plain `gitleaks git .`
+        // also scans sibling branches and one lane's fixtures would fail every other lane's gate.
+        command("gitleaks git", [
+          "gitleaks",
+          "git",
+          "--redact",
+          "--no-banner",
+          "-c",
+          ".gitleaks.toml",
+          "--log-opts=HEAD",
+          ".",
+        ]),
         command("gitleaks dir", ["gitleaks", "dir", "--redact", "--no-banner", "-c", ".gitleaks.toml", "."]),
       ]),
     ],
