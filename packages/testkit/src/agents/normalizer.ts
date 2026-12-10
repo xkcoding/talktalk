@@ -1,9 +1,8 @@
 // Fake dialect → normalized events (README.md "Fake dialect"). Shared by both fake modes; it keeps
 // the session's observable state (active turn, open items, open requests) and decides nothing.
-import type { Clock, EffectId, RequestKey } from "../../../../packages/protocol/src/index.ts";
+import { ACTION_KINDS, type Clock, type EffectId, type RequestKey } from "../../../../packages/protocol/src/index.ts";
 import {
   requestKeyOf,
-  type ActionKind,
   type AgentEvent,
   type Capabilities,
   type ItemStatus,
@@ -38,7 +37,6 @@ const ITEM_STATUSES: Readonly<Record<string, ItemStatus>> = {
   declined: "declined",
   interrupted: "interrupted",
 };
-const ACTIONS: readonly ActionKind[] = ["exec", "write", "create", "delete", "move", "network", "trust_config"];
 const TURN_STATUSES = ["completed", "failed", "interrupted"] as const;
 const COUNTERS = ["inputTokens", "cachedInputTokens", "outputTokens", "reasoningTokens", "totalTokens"] as const;
 
@@ -173,7 +171,7 @@ export class Normalizer {
     const context = { ...opt("itemId", params["itemId"]), ...opt("turnId", params["turnId"]) };
     if (method === "request/approval") {
       const available = Array.isArray(params["availableDecisions"]) ? strings(params["availableDecisions"]) : undefined;
-      const action = ACTIONS.find((kind) => kind === params["action"]) ?? "other";
+      const action = ACTION_KINDS.find((kind) => kind === params["action"]) ?? "other";
       if (opens)
         this.requests.set(requestKey, {
           ref,

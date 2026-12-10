@@ -1,8 +1,9 @@
 // Fake-dialect normalization edge cases: unknown never becomes success, nothing is dropped silently.
 import { describe, expect, test } from "bun:test";
 
+import { ACTION_KINDS } from "../../../../packages/protocol/src/index.ts";
 import { startRun } from "./scenarios.ts";
-import { emit, expectTurnStart, script } from "./script.ts";
+import { emit, emitRequest, expectTurnStart, script } from "./script.ts";
 
 const started = emit("session/started", { sessionId: "s1" });
 
@@ -73,4 +74,12 @@ describe("nothing is dropped silently", () => {
     const run = await startRun("in-process", script("bad-id", [started, { op: "emit", frame }]));
     expect(run.log.events.at(-1)).toMatchObject({ type: "session.error", code: "protocol_error" });
   });
+});
+
+test.each([...ACTION_KINDS])("action kind %s is kept, not folded into other", async (kind) => {
+  const run = await startRun(
+    "in-process",
+    script("action", [started, emitRequest(1, "request/approval", { action: kind })]),
+  );
+  expect(run.log.events.at(-1)).toMatchObject({ type: "request.opened", action: { kind } });
 });
