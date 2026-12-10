@@ -1,0 +1,21 @@
+/* D1 screens: layout only. Colours are theme tokens; states are drawn by StatusIndicator (status.css). */
+
+/* Rows inside a section card: hairline between rows, none above the first. */
+.d1-rows > li + li { border-top: 1px solid var(--separator); }
+
+/* Middle truncation for paths (states.md §5): the directory gives way, the file name stays. */
+.d1-path { display: inline-flex; min-width: 0; max-width: 100%; white-space: nowrap; }
+.d1-path__head { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.d1-path__tail { flex: none; }
+
+/* The main pane scrolls; the review action bar stays at the bottom of the window. */
+.d1-scroll { scrollbar-gutter: stable; }
+
+/* One accent per view (ADR 0002 §2.6): a checked box is a selection, not "your move", so it is ink instead of HeroUI's
+ * coral fill (light: ink fill + paper check; dark: the inverse). Proposal for the owner (review spec, open questions).
+ * The fill is painted on the control itself (not only HeroUI's ::before), so the contrast walk sees the real backdrop;
+ * the unchecked checkmark (not drawn: dash offset) takes the ink colour so the walk does not read it against nothing. */
+.checkbox [data-slot="checkbox-default-indicator--checkmark"] { color: var(--foreground); }
+.checkbox[data-selected="true"] .checkbox__control { background-color: var(--foreground); color: var(--background); }
+.checkbox[data-selected="true"] .checkbox__control::before { background-color: var(--foreground); }
+.checkbox[data-selected="true"] [data-slot="checkbox-default-indicator--checkmark"] { color: var(--background); }

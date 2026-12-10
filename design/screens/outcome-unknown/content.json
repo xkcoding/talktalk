@@ -1,0 +1,90 @@
+{
+  "$comment": "Outcome unknown (D1) content: two variants. `lost_contact` (registry reason) happens while the agent runs; `archive_unconfirmed` (proposed reason G-9) happens during finalize after acceptance. State words never live here.",
+  "labels": {
+    "back": "任务",
+    "known": "已确认",
+    "unknown": "无法确认",
+    "evidence": "证据",
+    "worktree": "工作区改动",
+    "record": "最后的记录",
+    "verify": "可以自己核对",
+    "viewRecord": "查看记录",
+    "mark": "标记结果",
+    "redispatch": "重新派发",
+    "never": "躬行不会自动重试，也不会自动判断结果。",
+    "markTitle": "你确认的结果",
+    "markNoteLabel": "备注（可选）",
+    "markNotePlaceholder": "例如：#37 上已经有这条评论",
+    "markApply": "标记",
+    "cancel": "取消",
+    "markedBy": "你在 14:44 标记",
+    "markedNote": "#37 上没有这条评论；工作区保留，可以重试或放弃。",
+    "redispatchTitle": "重新派发 keychain-ffi？",
+    "redispatchBody": "上一次的 gh issue comment 37 可能已经执行。重新派发会从 7d03b18 新建第 2 次尝试，Codex 可能再次请求同一条命令，那时仍会先问你。第 1 次尝试的工作区保留。"
+  },
+  "variants": {
+    "lost_contact": {
+      "change": "keychain-ffi",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "branch": "change/keychain-ffi",
+      "attempt": "第 1 次尝试",
+      "reason": "task.outcome_unknown.lost_contact",
+      "sinceMin": 10,
+      "known": [
+        ["14:02", "派发给 Codex，第 1 次尝试，分支 change/keychain-ffi"],
+        ["14:19", "Codex 请求运行 gh issue comment 37 --body-file findings.md"],
+        ["14:20", "你允许一次，决定已发给 Codex"],
+        ["14:21", "Codex 进程退出，没有收到这条命令的结果"]
+      ],
+      "unknown": [
+        "gh issue comment 37 是否已经执行：issue #37 上可能已有这条评论",
+        "进程退出前是否还有没写进工作区的改动"
+      ],
+      "files": [
+        ["apps/core/src/secrets/keychain.ts", 61, 4],
+        ["apps/core/src/secrets/ffi.ts", 19, 0],
+        ["apps/core/src/secrets/keychain.test.ts", 8, 6],
+        ["findings.md", 0, 2]
+      ],
+      "record": [
+        "14:20:31  approval  allow_once  gh issue comment 37 --body-file findings.md",
+        "14:20:31  send      answer delivered to lane host",
+        "14:21:02  agent     exited (signal 9), no item/completed for item_31",
+        "14:21:02  core      no acknowledgement; result cannot be known"
+      ],
+      "check": { "label": "在 GitHub 上打开 issue #37", "url": "github.com/xkcoding/talktalk/issues/37" }
+    },
+    "archive_unconfirmed": {
+      "change": "credentials-keychain",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "branch": "change/credentials-keychain",
+      "attempt": "第 1 次尝试",
+      "reason": "task.outcome_unknown.archive_unconfirmed",
+      "sinceMin": 7,
+      "known": [
+        ["13:10", "你验收了，候选提交 c19e07b"],
+        ["13:10", "运行 openspec archive credentials-keychain"],
+        ["13:11", "归档目录少 1 个文件：specs/credentials/spec.md"],
+        ["13:11", "停止收尾：没有推送，没有创建 PR，没有清理工作区"]
+      ],
+      "unknown": [
+        "spec 增量是否已经合并进 openspec/specs/credentials/spec.md",
+        "归档提交是否完整"
+      ],
+      "files": [
+        ["openspec/changes/archive/2026-12-10-credentials-keychain/proposal.md", 42, 0],
+        ["openspec/changes/archive/2026-12-10-credentials-keychain/tasks.md", 31, 0],
+        ["openspec/specs/credentials/spec.md", 27, 3]
+      ],
+      "record": [
+        "13:10:58  finalize  lock acquired for talktalk/.git",
+        "13:11:04  finalize  openspec archive credentials-keychain  exit 0",
+        "13:11:05  probe     archive dir missing specs/credentials/spec.md",
+        "13:11:05  finalize  stopped; worktree kept"
+      ],
+      "check": { "label": "打开工作区核对归档", "url": "~/code/xkcoding/talktalk.worktrees/credentials-keychain-g1" }
+    }
+  }
+}

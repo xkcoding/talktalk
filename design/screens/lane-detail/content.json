@@ -1,0 +1,50 @@
+{
+  "$comment": "Lane detail (D1) for one task: its open decisions (approval card / question card) on top, then the timeline of agent events, trace steps and receipts. State words never live here: every item carries a status key. `moments` lists what differs per ?state=.",
+  "change": "owner-socket",
+  "repo": "talktalk",
+  "agent": "Codex",
+  "branch": "change/owner-socket",
+  "attempt": "第 1 次尝试",
+  "labels": {
+    "back": "任务",
+    "open": "待你决定",
+    "openNone": "没有待你决定的事。",
+    "timeline": "过程",
+    "openLane": "打开工作区",
+    "cancel": "取消任务",
+    "mandate": "权限范围",
+    "autoAllowed": "按模板允许"
+  },
+  "mandate": [["工作区", "读写 change/owner-socket 的工作区"], ["网络", "模型服务 · registry.npmjs.org"], ["凭据", "不注入"], ["自动修复上限", "2 轮"]],
+  "timeline": [
+    { "kind": "event", "at": "12:40", "text": "派发给 Codex，第 1 次尝试，从 main @ 7d03b18 创建工作区" },
+    { "kind": "trace", "at": "12:41", "title": "实现 1.1–2.2", "took": "17 分 40 秒", "steps": [
+      { "title": "读取 6 个文件", "result": "step.done", "took": "0.9 秒" },
+      { "title": "编辑 apps/core/src/transport/socket.ts", "result": "step.done", "took": "1.4 秒" },
+      { "title": "运行 bun test transport", "result": "step.fixed", "took": "4.2 秒" },
+      { "title": "按模板允许 · bun test transport（3 次）", "result": "step.done" }
+    ] },
+    { "kind": "approval", "at": "13:02", "result": "approval.allowed_once", "command": "rm apps/core/src/transport/ws-legacy.ts", "risk": "irreversible" },
+    { "kind": "approval", "at": "13:20", "result": "approval.denied", "command": "git push origin change/owner-socket", "risk": "external", "note": "推送由躬行在验收后完成" },
+    { "kind": "trace", "at": "13:21", "title": "实现 3.1", "took": "47 分 50 秒", "steps": [
+      { "title": "编辑 apps/shell/src-tauri/src/channel/mod.rs", "result": "step.done", "took": "2.0 秒" },
+      { "title": "运行 cargo test -p channel", "result": "step.done", "took": "38 秒" }
+    ] }
+  ],
+  "moments": {
+    "question": { "task": "task.blocked", "reason": "task.blocked.owner_input", "sinceMin": 22 },
+    "answered": { "task": "task.running", "sinceMin": 1, "live": { "title": "实现 3.2", "steps": [{ "title": "编辑 apps/core/src/transport/owner-socket.ts", "result": "step.running", "sinceMin": 1 }] } },
+    "approval": { "task": "task.waiting_approval", "sinceMin": 3, "request": {
+      "agent": "Codex", "mono": "Cx", "lane": "owner-socket", "time": "13:20",
+      "command": "git push origin change/owner-socket",
+      "impact": "5 个提交 → github.com/xkcoding/talktalk",
+      "reasons": [{ "type": "external", "text": "这台 Mac 之外可见" }, { "type": "scope", "text": "推送不在任务范围内：验收后由躬行推送" }],
+      "commits": [["b81c2d0", "feat(transport): owner socket with peer check"], ["c04e9a1", "test(transport): reject sandboxed peers"]],
+      "resolvedAt": "13:21"
+    } },
+    "running": { "task": "task.running", "sinceMin": 12, "live": { "title": "实现 3.2", "steps": [
+      { "title": "读取 4 个文件", "result": "step.done", "took": "0.6 秒" },
+      { "title": "编辑 apps/core/src/transport/owner-socket.ts", "result": "step.running", "sinceMin": 2 }
+    ] } }
+  }
+}

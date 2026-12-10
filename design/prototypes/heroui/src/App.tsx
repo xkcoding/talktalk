@@ -412,7 +412,11 @@ export function KeyHint({ keys, light }: { keys: ("command" | "option" | "enter"
   );
 }
 
-export function ApprovalCard({ state, setState }: { state: ApprovalState; setState: (s: ApprovalState) => void }) {
+/** The request an approval card shows; the conversation uses the shared fixture, D1 screens pass their own. */
+export type ApprovalRequest = Omit<typeof approval, "commits"> & { commits: readonly (readonly [string, string])[] };
+
+export function ApprovalCard({ state, setState, request = approval }: { state: ApprovalState; setState: (s: ApprovalState) => void; request?: ApprovalRequest }) {
+  const req = request;
   const expanded = state === "pending-expanded";
   const [note, setNote] = useState("");
 
@@ -421,33 +425,33 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
     return (
       <div className="flex items-center gap-2 py-1 text-ui" tabIndex={0} role="status">
         <StatusIndicator status={outcome} placement="label" />
-        <code className="font-mono text-caption">{approval.command}</code>
+        <code className="font-mono text-caption">{req.command}</code>
         <span className="tabular-nums text-muted">
-          {approval.agent} · {approval.resolvedAt}
+          {req.agent} · {req.resolvedAt}
         </span>
       </div>
     );
   }
 
   return (
-    <Card className="gap-3" role="article" aria-label={`${approval.agent} › ${approval.lane}`}>
+    <Card className="gap-3" role="article" aria-label={`${req.agent} › ${req.lane}`}>
       <Card.Header className="flex-row items-center gap-2">
         <Avatar size="sm">
-          <Avatar.Fallback>{approval.mono}</Avatar.Fallback>
+          <Avatar.Fallback>{req.mono}</Avatar.Fallback>
         </Avatar>
         <Card.Title>
-          {approval.agent} › {approval.lane}
+          {req.agent} › {req.lane}
         </Card.Title>
         <span className="ml-auto flex items-center gap-1.5">
-          {approval.reasons.map((r) => (
+          {req.reasons.map((r) => (
             <RiskChip key={r.type} risk={r.type} />
           ))}
-          <time className="text-caption text-muted">{approval.time}</time>
+          <time className="text-caption text-muted">{req.time}</time>
         </span>
       </Card.Header>
       <Card.Content className="gap-1">
-        <code className="rounded-lg bg-surface-secondary px-2.5 py-1.5 font-mono text-code [overflow-wrap:anywhere]">$ {approval.command}</code>
-        <Card.Description>{approval.impact}</Card.Description>
+        <code className="rounded-lg bg-surface-secondary px-2.5 py-1.5 font-mono text-code [overflow-wrap:anywhere]">$ {req.command}</code>
+        <Card.Description>{req.impact}</Card.Description>
       </Card.Content>
       <Card.Footer className="flex-col items-stretch gap-3">
         <div className="flex items-center gap-2">
@@ -480,7 +484,7 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
           <div id="approval-details" className="flex flex-col gap-3">
             <Separator />
             <ul className="flex flex-col gap-2 text-ui">
-              {approval.reasons.map((r) => (
+              {req.reasons.map((r) => (
                 <li key={r.type} className="flex items-center gap-2">
                   <span className="flex w-24 flex-none">
                     <RiskChip risk={r.type} />
@@ -490,7 +494,7 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
               ))}
             </ul>
             <ul className="flex flex-col gap-1 text-ui">
-              {approval.commits.map(([sha, msg]) => (
+              {req.commits.map(([sha, msg]) => (
                 <li key={sha} className="flex items-baseline gap-3">
                   <code className="font-mono text-caption text-muted">{sha}</code>
                   {msg}
@@ -498,8 +502,8 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
               ))}
             </ul>
             <Input
-              aria-label={`给 ${approval.agent} 的备注`}
-              placeholder={`给 ${approval.agent} 的备注，↩ 拒绝`}
+              aria-label={`给 ${req.agent} 的备注`}
+              placeholder={`给 ${req.agent} 的备注，↩ 拒绝`}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && setState("denied")}

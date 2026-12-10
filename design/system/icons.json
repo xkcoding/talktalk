@@ -30,7 +30,22 @@
     "terminal": "过程步骤：运行命令",
     "file-pen-line": "过程步骤：编辑文件",
     "list-checks": "过程步骤：核对任务",
-    "bot": "过程步骤：委托其他 Bot"
+    "bot": "过程步骤：委托其他 Bot",
+    "list-todo": "侧栏「任务」（D1）",
+    "settings": "侧栏「设置」（D1）",
+    "arrow-left": "任务详情：返回任务列表（D1）",
+    "git-branch": "任务：分支（D1）",
+    "git-pull-request": "任务：拉取请求 PR（D1）",
+    "external-link": "在 GitHub 上打开（D1）",
+    "file-clock": "结果未知：查看记录（D1）",
+    "undo-2": "验收：退回修改（D1）",
+    "git-merge": "提议状态 task.awaiting_merge 的图形（G-8；C0 写入 status.json 前由 prototypes/heroui/src/status/proposed.ts 引用）",
+    "package-x": "提议状态 agent.not_installed 的图形（G-5；同上）",
+    "log-in": "提议状态 agent.not_logged_in 的图形（G-5；同上）",
+    "flask-conical": "提议状态 agent.untested 的图形（G-5；同上）",
+    "message-circle-question-mark": "提议状态 question.pending 的图形（G-14；同上）",
+    "keyboard": "等你处理：键盘操作提示（D1）",
+    "inbox": "侧栏「等你处理」（D1）"
   },
   "morphs": [
     { "a": "arrow-up", "b": "square", "direction": "<->", "use": "输入框发送 ↔ 停止（生成开始 / 停止或结束）" },
