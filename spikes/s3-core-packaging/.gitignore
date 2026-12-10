@@ -1,0 +1,6 @@
+node_modules/
+build/
+shell/target/
+shell/gen/
+evidence/raw/
+.DS_Store

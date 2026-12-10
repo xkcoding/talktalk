@@ -1,0 +1,19 @@
+[package]
+name = "talktalk-s3-shell"
+version = "0.0.0"
+edition = "2024"
+publish = false
+rust-version = "1.91"
+
+[workspace]
+resolver = "3"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = "0.3"
+objc2-service-management = "0.3.2"
