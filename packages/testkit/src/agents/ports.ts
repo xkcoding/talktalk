@@ -21,6 +21,14 @@ import type {
   WriteReceipt,
 } from "./contract.ts";
 
+/** One write offered to the gate, its outcome, and how many events had been observed before it. */
+export interface WriteAttempt {
+  readonly line: string;
+  readonly ctx: EffectContext;
+  readonly outcome: "written" | "refused" | "unknown";
+  readonly afterEvents: number;
+}
+
 interface Timer {
   readonly at: number;
   readonly order: number;
@@ -79,8 +87,18 @@ export const virtualClock = (scheduler: VirtualScheduler): Clock => ({
 
 /** A write gate that records every line it admits and can be told to refuse or fail the next one. */
 export class RecordingWritePort implements WritePort {
+  /** Lines the gate admitted. */
   readonly writes: { readonly line: string; readonly ctx: EffectContext }[] = [];
+  /** Every attempt with its outcome, ordered against the events observed before it. */
+  readonly attempts: WriteAttempt[] = [];
   readonly #next: (WriteReceipt | "throw")[] = [];
+  #seen: () => number = () => 0;
+
+  /** Supplies the number of events observed so far (wired by startRun). */
+  observe(seen: () => number): this {
+    this.#seen = seen;
+    return this;
+  }
 
   /** Queue the outcome of the next write: a refusal receipt, or `throw` for an unknown outcome. */
   queue(outcome: WriteReceipt | "throw"): this {
@@ -90,6 +108,8 @@ export class RecordingWritePort implements WritePort {
 
   write(line: string, ctx: EffectContext): Promise<WriteReceipt> {
     const outcome = this.#next.shift() ?? { written: true };
+    const result = outcome === "throw" ? "unknown" : outcome.written ? "written" : "refused";
+    this.attempts.push({ line, ctx, outcome: result, afterEvents: this.#seen() });
     if (outcome === "throw") return Promise.reject(new Error("lane host connection lost mid-write"));
     if (outcome.written) this.writes.push({ line, ctx });
     return Promise.resolve(outcome);

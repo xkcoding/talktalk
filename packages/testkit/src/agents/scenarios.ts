@@ -69,6 +69,7 @@ export async function startRun(mode: FakeMode, agent: Script, options: StartOpti
   const writes = options.writes ?? new RecordingWritePort();
   const lane = new ScriptedLaneControl({ resolveAgentPath: () => "/opt/fake/libexec/fake-agent-1.0.0" });
   const log = new EventLog();
+  writes.observe(() => log.events.length);
   const driver = new FakeDriver({ ...options, mode, scheduler, script: options.script ?? agent });
   const started = await driver.start({
     instance: testInstance(identity),

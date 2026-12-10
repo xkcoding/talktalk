@@ -9,7 +9,7 @@ import { EVENT_TYPES, REFUSAL_CODES, type OpResult, type RefusalCode, type Write
 import { RecordingWritePort, testIdentity } from "./ports.ts";
 import { requestKeyOfNext, runScenario, SCENARIOS, startRun, type Run } from "./scenarios.ts";
 import { emit, emitRequest, exit, expectTurnStart, script } from "./script.ts";
-import { FAKE_CAPABILITIES, type FakeMode } from "./session.ts";
+import { FAKE_CAPABILITIES, FAKE_CAPABILITY_METHODS, type FakeMode } from "./session.ts";
 
 /** Historical workflow baselines (proposal.md); reported apart from protocol results, never as gains. */
 const BASELINE = {
@@ -72,8 +72,9 @@ describe.each(MODES)("conformance in %s mode", (mode) => {
       const audit = auditRun({
         identity: run.identity,
         capabilities: FAKE_CAPABILITIES,
+        capabilityMethods: FAKE_CAPABILITY_METHODS,
         events: run.log.events,
-        writes: run.writes.writes,
+        writes: run.writes.attempts,
         violations: isolation().log.read(),
       });
       expect(audit).toEqual([]);

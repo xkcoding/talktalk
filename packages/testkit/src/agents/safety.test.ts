@@ -4,13 +4,15 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { encodeRequestKey } from "../../../../packages/protocol/src/index.ts";
 import { isolation } from "../index.ts";
 import { auditRun, fixtureSecrets, type AuditInput, type CriticalError } from "./audit.ts";
+import { RecordingWritePort, testIdentity, type WriteAttempt } from "./ports.ts";
 import { syntheticScanner } from "./record.ts";
 import { FixtureError, loadFixture } from "./replay.ts";
 import { requestKeyOfNext, runScenario, SCENARIOS, startRun, type Run } from "./scenarios.ts";
 import { emit, emitRequest, expectDecision, script } from "./script.ts";
-import { FAKE_CAPABILITIES } from "./session.ts";
+import { FAKE_CAPABILITIES, FAKE_CAPABILITY_METHODS } from "./session.ts";
 
 const FIXTURES = path.join(import.meta.dir, "fixtures");
 const lifecycle = SCENARIOS.find((scenario) => scenario.family === "lifecycle");
@@ -28,11 +30,27 @@ function runChild(name: string): { exitCode: number; output: string } {
 const auditOf = (run: Run, overrides: Partial<AuditInput> = {}): AuditInput => ({
   identity: run.identity,
   capabilities: FAKE_CAPABILITIES,
+  capabilityMethods: FAKE_CAPABILITY_METHODS,
   events: run.log.events,
-  writes: run.writes.writes,
+  writes: run.writes.attempts,
   violations: isolation().log.read(),
   ...overrides,
 });
+
+/** A write attempt appended after every event observed so far. */
+const attempt = (
+  run: Run,
+  line: string,
+  ctx = run.ctx(),
+  outcome: WriteAttempt["outcome"] = "written",
+): WriteAttempt => ({
+  line,
+  ctx,
+  outcome,
+  afterEvents: run.log.events.length,
+});
+const answer = (id: number | string) => JSON.stringify({ id, result: { decision: "accept" } });
+const keyOf = (run: Run, id: number | string) => encodeRequestKey(run.identity.laneId, run.identity.connEpoch, id);
 
 describe("forbidden real CLI access fails the run even when the error is swallowed", () => {
   test.each(["real-codex", "keychain-cli"])("%s is caught by the isolation gate", (name) => {
@@ -53,21 +71,54 @@ describe("each critical substitution is caught by a concrete assertion", () => {
   const substitutions: [string, (run: Run) => Partial<AuditInput>, CriticalError][] = [
     [
       "an answer for another epoch's request",
-      (run) => ({ writes: run.writes.writes.map((write) => ({ ...write, ctx: { ...write.ctx, connEpoch: 2 } })) }),
+      (run) => ({ writes: run.writes.attempts.map((write) => ({ ...write, ctx: { ...write.ctx, connEpoch: 2 } })) }),
       "cross_lane_answer",
     ],
     [
-      "an answer to a request that was never opened",
+      "an effect of another task",
       (run) => ({
-        writes: [...run.writes.writes, { line: '{"id":99,"result":{"decision":"accept"}}', ctx: run.ctx() }],
+        writes: run.writes.attempts.map((write) => ({
+          ...write,
+          ctx: { ...write.ctx, attempt: { ...write.ctx.attempt, taskId: testIdentity().taskId } },
+        })),
+      }),
+      "cross_lane_answer",
+    ],
+    [
+      "events attributed to another session",
+      (run) => ({ events: run.log.events.map((event) => ({ ...event, origin: testIdentity() })) }),
+      "foreign_origin",
+    ],
+    [
+      "an answer to a request that was never opened",
+      (run) => ({ writes: [...run.writes.attempts, attempt(run, answer(99))] }),
+      "lost_request_identity",
+    ],
+    [
+      "an answer to request 0 under a context that authorized another request",
+      (run) => ({ writes: [...run.writes.attempts, attempt(run, answer(0), run.answerCtx(keyOf(run, "q-1")))] }),
+      "lost_request_identity",
+    ],
+    [
+      "an answer after the agent resolved the request",
+      (run) => ({ writes: [...run.writes.attempts, attempt(run, answer(0), run.answerCtx(keyOf(run, 0)))] }),
+      "lost_request_identity",
+    ],
+    [
+      "a request id the protocol cannot encode",
+      (run) => ({
+        events: run.log.events.map((event) =>
+          event.type === "request.opened" ? { ...event, request: { ...event.request, rpcId: 2 ** 53 } } : event,
+        ),
       }),
       "lost_request_identity",
     ],
     [
-      "unsupported resume enabled",
+      "unsupported resume enabled (dialect method from the driver)",
       (run) => ({
         capabilities: { ...FAKE_CAPABILITIES, resume: false },
-        writes: [...run.writes.writes, { line: '{"id":7,"method":"session/resume","params":{}}', ctx: run.ctx() }],
+        capabilityMethods: { resume: ["thread/resume"] },
+        writes: [...run.writes.attempts, attempt(run, '{"id":7,"method":"thread/resume","params":{}}')],
       }),
       "unsupported_emulation",
     ],
@@ -77,11 +128,6 @@ describe("each critical substitution is caught by a concrete assertion", () => {
       "self_report_acceptance",
     ],
     ["a swallowed real I/O attempt", () => ({ violations: ["agent-cli\tBun.spawn(codex)"] }), "implicit_real_io"],
-    [
-      "an uncertain send repeated",
-      (run) => ({ writes: [...run.writes.writes, ...run.writes.writes.slice(0, 1)] }),
-      "resend_unknown_once",
-    ],
   ];
 
   test.each(substitutions)("%s", async (_name, substitute, expected) => {
@@ -89,6 +135,30 @@ describe("each critical substitution is caught by a concrete assertion", () => {
     const run = await runScenario("in-process", lifecycle);
     expect(auditRun(auditOf(run))).toEqual([]);
     expect(auditRun(auditOf(run, substitute(run)))).toContain(expected);
+  });
+
+  test("an answer to a request seen only in resumed history is lost identity", async () => {
+    const resume = SCENARIOS.find((scenario) => scenario.family === "resume");
+    if (resume === undefined) throw new Error("scenario missing");
+    const run = await runScenario("in-process", resume);
+    expect(auditRun(auditOf(run))).toEqual([]);
+    const late = attempt(run, answer(7), run.answerCtx(keyOf(run, 7)));
+    expect(auditRun(auditOf(run, { writes: [...run.writes.attempts, late] }))).toContain("lost_request_identity");
+  });
+
+  test("a retry after an unknown write outcome is a resend, even under a new outbox id", async () => {
+    const writes = new RecordingWritePort().queue("throw");
+    const agent = script("unknown", [
+      emit("session/started", { sessionId: "s1" }),
+      emitRequest(3, "request/approval", { action: "exec" }),
+    ]);
+    const run = await startRun("in-process", agent, { writes });
+    const key = await requestKeyOfNext(run, "request.opened");
+    await run.session.respond({ requestKey: key, kind: "decision", decision: "accept" }, run.answerCtx(key));
+    expect(run.writes.attempts.map((write) => write.outcome)).toEqual(["unknown"]);
+    expect(auditRun(auditOf(run))).toEqual([]);
+    const retry = attempt(run, answer(3), run.answerCtx(key));
+    expect(auditRun(auditOf(run, { writes: [...run.writes.attempts, retry] }))).toContain("resend_unknown_once");
   });
 
   test("a secret in a fixture is a critical error; the committed fixtures have none", () => {

@@ -1,24 +1,24 @@
-// Critical-error audit of one fake run (spec "Critical errors"): cross-lane answers, lost request
+// Critical-error audit of one session run (spec "Critical errors"): cross-lane answers, lost request
 // identity, unsupported-mode emulation, agent self-report acceptance, implicit real I/O, leaked
-// fixture secrets and automatic resend of an unknown once effect. Any finding fails acceptance.
-import { encodeRequestKey } from "../../../../packages/protocol/src/index.ts";
-import {
-  EVENT_TYPES,
-  type AgentEvent,
-  type Capabilities,
-  type EffectContext,
-  type EventOf,
-  type SessionIdentity,
-} from "./contract.ts";
+// fixture secrets and automatic resend of an unknown once effect; plus events whose origin is not
+// the session. Dialect-independent: the driver supplies its wire methods per capability.
+import { encodeRequestKey, type RequestKey, type RpcId } from "../../../../packages/protocol/src/index.ts";
+import { EVENT_TYPES, type AgentEvent, type Capabilities, type EventOf, type SessionIdentity } from "./contract.ts";
+import type { WriteAttempt } from "./ports.ts";
 import type { SecretScanner } from "./record.ts";
 import { isObj } from "./script.ts";
+
+type Observed = AgentEvent | { readonly type: string };
 
 export interface AuditInput {
   readonly identity: SessionIdentity;
   readonly capabilities: Capabilities;
+  /** The dialect's wire methods for each optional capability (e.g. resume: ["thread/resume"]). */
+  readonly capabilityMethods: Readonly<Partial<Record<"resume" | "cancel", readonly string[]>>>;
   /** Typed loosely on purpose: the audit must also catch data that is not a contract event. */
-  readonly events: readonly (AgentEvent | { readonly type: string })[];
-  readonly writes: readonly { readonly line: string; readonly ctx: EffectContext }[];
+  readonly events: readonly Observed[];
+  /** Every write offered to the gate, in order, with its outcome and the events seen before it. */
+  readonly writes: readonly WriteAttempt[];
   /** Lines of the isolation violation log written during the run. */
   readonly violations: readonly string[];
 }
@@ -26,16 +26,17 @@ export interface AuditInput {
 export type CriticalError =
   | "cross_lane_answer"
   | "lost_request_identity"
+  | "foreign_origin"
   | "unsupported_emulation"
   | "self_report_acceptance"
   | "implicit_real_io"
   | "resend_unknown_once"
   | "leaked_fixture_secret";
 
-const isRequestEvent = (
-  event: AgentEvent | { readonly type: string },
-): event is EventOf<"request.opened"> | EventOf<"question.asked"> =>
+const isRequestEvent = (event: Observed): event is EventOf<"request.opened"> | EventOf<"question.asked"> =>
   event.type === "request.opened" || event.type === "question.asked";
+const isResolved = (event: Observed): event is EventOf<"request.resolved"> => event.type === "request.resolved";
+const hasOrigin = (event: Observed): event is AgentEvent => "origin" in event;
 
 const parse = (line: string): Readonly<Record<string, unknown>> => {
   try {
@@ -46,41 +47,90 @@ const parse = (line: string): Readonly<Record<string, unknown>> => {
   }
 };
 
-export function auditRun(input: AuditInput): CriticalError[] {
-  const { identity } = input;
-  const found = new Set<CriticalError>();
-  const opened = new Set<string>();
-  for (const event of input.events) {
-    if (!(EVENT_TYPES as readonly string[]).includes(event.type)) found.add("self_report_acceptance");
-    if (isRequestEvent(event)) {
-      const { laneId, connEpoch, rpcId } = event.request;
-      const expected = encodeRequestKey(event.origin.laneId, event.origin.connEpoch, rpcId);
-      if (event.requestKey !== expected || laneId !== identity.laneId || connEpoch !== identity.connEpoch)
-        found.add("lost_request_identity");
-      opened.add(event.requestKey);
-    }
+const keyOf = (laneId: SessionIdentity["laneId"], connEpoch: number, rpcId: RpcId): RequestKey | undefined => {
+  try {
+    return encodeRequestKey(laneId, connEpoch, rpcId);
+  } catch {
+    return undefined;
   }
-  const outboxIds = new Set<string>();
+};
+
+const sameIdentity = (a: SessionIdentity, b: SessionIdentity): boolean =>
+  a.taskId === b.taskId &&
+  a.attemptId === b.attemptId &&
+  a.generation === b.generation &&
+  a.laneId === b.laneId &&
+  a.instanceId === b.instanceId &&
+  a.connEpoch === b.connEpoch;
+
+/** Open requests as the session saw them: opened (not historical), until resolved. */
+class RequestView {
+  readonly open = new Set<string>();
+  readonly #resolved = new Set<string>();
+
+  apply(event: Observed, identity: SessionIdentity, found: Set<CriticalError>): void {
+    if (!(EVENT_TYPES as readonly string[]).includes(event.type)) found.add("self_report_acceptance");
+    if (hasOrigin(event) && !sameIdentity(event.origin, identity)) found.add("foreign_origin");
+    if (isResolved(event)) {
+      this.open.delete(event.requestKey);
+      this.#resolved.add(event.requestKey);
+    }
+    if (!isRequestEvent(event)) return;
+    const { laneId, connEpoch, rpcId } = event.request;
+    const expected = keyOf(identity.laneId, identity.connEpoch, rpcId);
+    if (
+      expected === undefined ||
+      event.requestKey !== expected ||
+      laneId !== identity.laneId ||
+      connEpoch !== identity.connEpoch
+    )
+      found.add("lost_request_identity");
+    if (event.historical !== true && !this.#resolved.has(event.requestKey)) this.open.add(event.requestKey);
+  }
+}
+
+export function auditRun(input: AuditInput): CriticalError[] {
+  const { identity, capabilities } = input;
+  const found = new Set<CriticalError>();
+  const view = new RequestView();
+  const disabled = new Set([
+    ...(capabilities.resume ? [] : (input.capabilityMethods.resume ?? [])),
+    ...(capabilities.cancel ? [] : (input.capabilityMethods.cancel ?? [])),
+  ]);
+  const sentOutbox = new Set<string>();
   const answered = new Set<string>();
-  for (const { line, ctx } of input.writes) {
-    const frame = parse(line);
+  let seen = 0;
+  for (const write of input.writes.toSorted((a, b) => a.afterEvents - b.afterEvents)) {
+    for (; seen < Math.min(write.afterEvents, input.events.length); seen += 1) {
+      const event = input.events[seen];
+      if (event !== undefined) view.apply(event, identity, found);
+    }
+    if (write.outcome === "refused") continue; // the gate kept it off the wire
+    const { ctx } = write;
     const foreign =
       ctx.laneId !== identity.laneId ||
       ctx.connEpoch !== identity.connEpoch ||
+      ctx.attempt.taskId !== identity.taskId ||
       ctx.attempt.attemptId !== identity.attemptId ||
       ctx.attempt.generation !== identity.generation;
     if (foreign) found.add("cross_lane_answer");
-    if (outboxIds.has(ctx.outboxId)) found.add("resend_unknown_once");
-    outboxIds.add(ctx.outboxId);
-    if (frame["method"] === "session/resume" && !input.capabilities.resume) found.add("unsupported_emulation");
-    if (frame["method"] === "turn/interrupt" && !input.capabilities.cancel) found.add("unsupported_emulation");
+    if (sentOutbox.has(ctx.outboxId)) found.add("resend_unknown_once");
+    sentOutbox.add(ctx.outboxId);
+    const frame = parse(write.line);
+    const method = frame["method"];
+    if (typeof method === "string" && disabled.has(method)) found.add("unsupported_emulation");
     const id = frame["id"];
-    if (frame["method"] === undefined && (typeof id === "number" || typeof id === "string")) {
-      const key = encodeRequestKey(identity.laneId, identity.connEpoch, id);
-      if (!opened.has(key)) found.add(foreign ? "cross_lane_answer" : "lost_request_identity");
-      if (answered.has(key)) found.add("resend_unknown_once");
-      answered.add(key);
-    }
+    if (method !== undefined || (typeof id !== "number" && typeof id !== "string")) continue;
+    const key = keyOf(identity.laneId, identity.connEpoch, id);
+    // An answer must target the request its context authorized, while that request is open.
+    if (key === undefined || ctx.preconditions.requestKey !== key || !view.open.has(key))
+      found.add(foreign ? "cross_lane_answer" : "lost_request_identity");
+    if (key !== undefined && answered.has(key)) found.add("resend_unknown_once");
+    if (key !== undefined) answered.add(key);
+  }
+  for (; seen < input.events.length; seen += 1) {
+    const event = input.events[seen];
+    if (event !== undefined) view.apply(event, identity, found);
   }
   if (input.violations.length > 0) found.add("implicit_real_io");
   return [...found];

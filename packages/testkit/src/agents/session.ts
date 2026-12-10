@@ -46,6 +46,9 @@ export const FAKE_CAPABILITIES: Capabilities = {
   toolDenialEndsTurn: "no",
 };
 
+/** The fake dialect's wire methods per capability (an audit flags them when the capability is off). */
+export const FAKE_CAPABILITY_METHODS = { resume: ["session/resume"], cancel: ["turn/interrupt"] } as const;
+
 export interface FakeDriverOptions {
   readonly mode: FakeMode;
   readonly scheduler: VirtualScheduler;
