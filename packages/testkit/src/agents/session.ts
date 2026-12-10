@@ -140,6 +140,7 @@ export class FakeSession implements AgentSession {
     op: EffectOp,
     once: boolean,
     onAccepted?: () => void,
+    settled?: () => boolean,
   ): Promise<OpResult<WriteAccepted>> {
     const line = JSON.stringify(frame);
     const effects = this.#state.effects;
@@ -149,15 +150,20 @@ export class FakeSession implements AgentSession {
     if (effects.has(ctx.outboxId)) return refuse("busy", "effect_already_sent");
     if (once && [...effects.values()].some((effect) => effect.target === target && effect.outcome === "unknown"))
       return refuse("busy", "outcome_unknown");
+    // The agent may settle the target (e.g. resolve the request) while the write is pending: then
+    // there is nothing left to confirm, and recording the effect would leak it forever.
+    const track = (outcome: "written" | "unknown") => {
+      if (once && settled?.() !== true) effects.set(ctx.outboxId, { op, outcome, target });
+    };
     try {
       const receipt = await this.#ports.write.write(line, ctx);
       if (!receipt.written)
         return refuse(receipt.reason === "lane_closed" ? "transport_lost" : "invalid_origin", receipt.reason);
     } catch {
-      if (once) effects.set(ctx.outboxId, { op, outcome: "unknown", target });
+      track("unknown");
       return refuse("transport_lost", "write_outcome_unknown");
     }
-    if (once) effects.set(ctx.outboxId, { op, outcome: "written", target });
+    track("written");
     onAccepted?.();
     if (frame.method !== undefined && typeof frame.id === "number" && op !== "respond")
       this.#state.clientRequests.set(frame.id, { op, outboxId: ctx.outboxId });
@@ -169,7 +175,8 @@ export class FakeSession implements AgentSession {
     const refused = this.#precheck(ctx);
     if (refused !== undefined) return refused;
     if (!this.#state.started) return refuse("not_ready", "session_not_started");
-    if (this.#state.activeTurnId !== undefined || this.#state.turnRequested || this.#state.effects.size > 0)
+    const sending = [...this.#state.effects.values()].some((effect) => effect.op === "send");
+    if (this.#state.activeTurnId !== undefined || this.#state.turnRequested || sending)
       return refuse("busy", "turn_active");
     this.#state.turnRequested = true;
     const result = await this.#write(
@@ -213,10 +220,17 @@ export class FakeSession implements AgentSession {
     // only once the gate accepted the line, before it reaches the agent.
     entry.state = "sending";
     entry.outboxId = ctx.outboxId;
-    const written = await this.#write({ id: entry.ref.rpcId, result }, ctx, "respond", true, () => {
-      entry.state = "answered";
-      entry.delivery = { outboxId: ctx.outboxId, claimEpoch: ctx.claimEpoch };
-    });
+    const written = await this.#write(
+      { id: entry.ref.rpcId, result },
+      ctx,
+      "respond",
+      true,
+      () => {
+        entry.state = "answered";
+        entry.delivery = { outboxId: ctx.outboxId, claimEpoch: ctx.claimEpoch };
+      },
+      () => this.#state.resolved.has(key),
+    );
     if (!written.ok) entry.state = written.refusal.reason === "write_outcome_unknown" ? "ambiguous" : "open";
     return written;
   }

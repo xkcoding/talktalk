@@ -123,14 +123,24 @@ export class RecordingWritePort implements WritePort {
 
 /** A write gate whose outcomes the test releases later, one per pending write, in order. */
 export class HeldWritePort implements WritePort {
-  readonly #pending: ((receipt: WriteReceipt) => void)[] = [];
+  readonly #pending: PromiseWithResolvers<WriteReceipt>[] = [];
+  /** When set, later writes are admitted at once. */
+  autoRelease = false;
 
   write(): Promise<WriteReceipt> {
-    return new Promise((resolve) => this.#pending.push(resolve));
+    if (this.autoRelease) return Promise.resolve({ written: true });
+    const held = Promise.withResolvers<WriteReceipt>();
+    this.#pending.push(held);
+    return held.promise;
   }
 
   release(receipt: WriteReceipt): void {
-    this.#pending.shift()?.(receipt);
+    this.#pending.shift()?.resolve(receipt);
+  }
+
+  /** The oldest pending write fails: its outcome is unknown. */
+  fail(): void {
+    this.#pending.shift()?.reject(new Error("lane host connection lost mid-write"));
   }
 }
 

@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { runScenario, SCENARIOS } from "./families.ts";
 import { HeldWritePort, RecordingWritePort, testIdentity } from "./ports.ts";
 import { requestKeyOfNext, startRun } from "./scenarios.ts";
-import { delay, emit, emitRequest, expectDecision, expectResume, script } from "./script.ts";
+import { delay, emit, emitRequest, expectDecision, expectResume, expectTurnStart, script } from "./script.ts";
 
 const scenario = (family: string) => {
   const found = SCENARIOS.find((entry) => entry.family === family);
@@ -206,6 +206,37 @@ describe("a resolution reflects the write's actual outcome", () => {
       const resolved = run.log.events.find((event) => event.type === "request.resolved");
       expect(resolved).toMatchObject({ resolution: "ambiguous" });
       expect(resolved).not.toHaveProperty("delivery");
+    },
+  );
+
+  test.each([
+    ["written", { written: true }],
+    ["unknown", "throw"],
+  ] as const)(
+    "resolved before the pending answer settles (%s): no effect leaks, the session stays usable",
+    async (_name, outcome) => {
+      const writes = new HeldWritePort();
+      const agent = script("settle-order", [
+        started,
+        offer(["accept"]),
+        delay(10),
+        emit("request/resolved", { requestId: 3 }),
+        ...(outcome === "throw" ? [] : [expectDecision(3, "accept")]),
+        expectTurnStart(1, "go"),
+      ]);
+      const run = await startRun("in-process", agent, { gate: writes });
+      const key = await requestKeyOfNext(run, "request.opened");
+      const pending = run.session.respond(
+        { requestKey: key, kind: "decision", decision: "accept" },
+        run.answerCtx(key),
+      );
+      run.scheduler.advance(10);
+      if (outcome === "throw") writes.fail();
+      else writes.release(outcome);
+      await pending;
+      expect(run.session.snapshot().inFlight).toEqual([]);
+      writes.autoRelease = true;
+      expect((await run.session.send({ text: "go" }, run.ctx())).ok).toBe(true);
     },
   );
 });
