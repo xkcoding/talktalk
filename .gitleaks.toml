@@ -15,6 +15,7 @@ paths = [
   '''(^|/)bun\.lock$''',
   '''(^|/)Cargo\.lock$''',
   '''^apps/shell/src-tauri/gen/''',
+  '''^\.claude/worktrees/''', # agent lanes' worktrees; each lane runs the gate on its own tree
 ]
 
 [[allowlists]]

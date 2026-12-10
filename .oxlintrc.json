@@ -47,7 +47,8 @@
     "**/dist/**",
     "**/node_modules/**",
     "target/**",
-    "apps/shell/src-tauri/gen/**"
+    "apps/shell/src-tauri/gen/**",
+    ".claude/worktrees/**"
   ],
   "overrides": [
     {
