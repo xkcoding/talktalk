@@ -7,6 +7,7 @@ import {
   coverageGaps,
   coverageOf,
   readinessFrom,
+  requestStateOk,
   versionStatus,
   type DiscoveryProbe,
   type InstanceConfig,
@@ -40,6 +41,18 @@ const inTurn = script("in-turn", [
 test("the testkit contract is byte-identical to apps/core/src/adapters/contract.ts", async () => {
   const canonical = await Bun.file(path.join(ROOT, "apps/core/src/adapters/contract.ts")).text();
   expect(await Bun.file(path.join(import.meta.dir, "contract.ts")).text()).toBe(canonical);
+});
+
+test.each<[string, "approval" | "question", object, boolean]>([
+  ["approval in sending", "approval", { approvalState: "sending" }, true],
+  ["approval pending", "approval", { approvalState: "pending" }, false],
+  ["approval state missing", "approval", {}, false],
+  ["question in sending", "question", { questionState: "sending" }, true],
+  ["question with only an approval state", "question", { approvalState: "sending" }, false],
+])("request state precondition: %s", (_name, kind, state, ok) => {
+  const identity = testIdentity();
+  const base = effectContext(identity);
+  expect(requestStateOk(kind, { ...base, preconditions: { ...base.preconditions, ...state } })).toBe(ok);
 });
 
 describe("readiness is a fact, never a decision", () => {

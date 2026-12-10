@@ -126,13 +126,8 @@ export const REFUSAL_CODES = [
 ] as const;
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
 
-export interface Refusal {
-  readonly code: RefusalCode;
-  /** Short slug, e.g. `generation_mismatch`, `request_cleared`, `resume_unsupported`. */
-  readonly reason: string;
-  /** Kept on refused answers so the caller can record a superseded audit result. */
-  readonly requestKey?: RequestKey;
-}
+/** `reason` is an open-ended slug (callers branch on `code`); refused answers keep their `requestKey`. */
+export type Refusal = Readonly<{ code: RefusalCode; reason: string; requestKey?: RequestKey }>;
 
 export type OpResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly refusal: Refusal };
 
@@ -144,7 +139,7 @@ export const refuse = (code: RefusalCode, reason: string, requestKey?: RequestKe
 /** The lane host took the bytes. This is not an acknowledgement by the agent. */
 export type WriteAccepted = { readonly delivery: "accepted_locally"; readonly outboxId: EffectId };
 
-/** The caller's current effect context; the adapter encodes a supplied decision only. */
+/** The caller's effect context; an answer also carries its requestKey and request state (`sending`). */
 export interface EffectContext {
   readonly outboxId: EffectId;
   readonly claimEpoch: number;
@@ -163,6 +158,11 @@ export function checkOrigin(identity: SessionIdentity, ctx: EffectContext): Refu
   if (ctx.laneId !== identity.laneId) return { code: "invalid_origin", reason: "lane_mismatch" };
   if (ctx.connEpoch !== identity.connEpoch) return { code: "invalid_origin", reason: "epoch_mismatch" };
   return undefined;
+}
+
+/** An answer is written only while the core holds its approval/question in `sending` (send gate). */
+export function requestStateOk(kind: "approval" | "question", ctx: EffectContext): boolean {
+  return (kind === "approval" ? ctx.preconditions.approvalState : ctx.preconditions.questionState) === "sending";
 }
 
 /** The request key of a wire request; an unsafe numeric id is refused, never rounded. */
@@ -314,9 +314,9 @@ export type ResumeInstruction = Readonly<{
 }>;
 
 /**
- * One session per lane attempt. `send` starts a new turn (no steering of an active turn);
- * `interrupt` resolves on submission, the outcome is a later `turn.completed`; `close` stops the
- * transport and is neither a task cancel nor evidence of success.
+ * One session per lane attempt. `send` starts a new turn (no steering); `respond` refuses unless
+ * requestStateOk; `interrupt` resolves on submission, the outcome is a later `turn.completed`;
+ * `close` stops the transport and is neither a task cancel nor evidence of success.
  */
 export interface AgentSession {
   readonly identity: SessionIdentity;

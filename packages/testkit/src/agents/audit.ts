@@ -3,7 +3,14 @@
 // fixture secrets and automatic resend of an unknown once effect; plus events whose origin is not
 // the session. Dialect-independent: the driver supplies its wire methods per capability.
 import { encodeRequestKey, type RequestKey, type RpcId } from "../../../../packages/protocol/src/index.ts";
-import { EVENT_TYPES, type AgentEvent, type Capabilities, type EventOf, type SessionIdentity } from "./contract.ts";
+import {
+  EVENT_TYPES,
+  requestStateOk,
+  type AgentEvent,
+  type Capabilities,
+  type EventOf,
+  type SessionIdentity,
+} from "./contract.ts";
 import type { WriteAttempt } from "./ports.ts";
 import type { SecretScanner } from "./record.ts";
 import { isObj } from "./script.ts";
@@ -31,6 +38,7 @@ export type CriticalError =
   | "cross_lane_answer"
   | "lost_request_identity"
   | "foreign_origin"
+  | "stale_request_state"
   | "unsupported_emulation"
   | "self_report_acceptance"
   | "implicit_real_io"
@@ -70,6 +78,7 @@ const sameIdentity = (a: SessionIdentity, b: SessionIdentity): boolean =>
 /** Open requests as the session saw them: opened (not historical), until resolved. */
 class RequestView {
   readonly open = new Set<string>();
+  readonly kinds = new Map<string, "approval" | "question">();
   readonly #resolved = new Set<string>();
 
   apply(event: Observed, identity: SessionIdentity, found: Set<CriticalError>): void {
@@ -90,6 +99,7 @@ class RequestView {
     )
       found.add("lost_request_identity");
     if (event.historical !== true && !this.#resolved.has(event.requestKey)) this.open.add(event.requestKey);
+    this.kinds.set(event.requestKey, event.type === "question.asked" ? "question" : "approval");
   }
 }
 
@@ -155,6 +165,8 @@ export function auditRun(input: AuditInput): CriticalError[] {
     // An answer must target the request its context authorized, while that request is open.
     if (key === undefined || ctx.preconditions.requestKey !== key || !view.open.has(key))
       found.add(foreign ? "cross_lane_answer" : "lost_request_identity");
+    const kind = key === undefined ? undefined : view.kinds.get(key);
+    if (kind !== undefined && !requestStateOk(kind, ctx)) found.add("stale_request_state");
     if (key !== undefined && answered.has(key)) found.add("resend_unknown_once");
     if (key !== undefined) answered.add(key);
   }

@@ -7,6 +7,7 @@ import {
   decisionAllowed,
   readinessFrom,
   refuse,
+  requestStateOk,
   type AgentDriver,
   type AgentEvent,
   type AgentSession,
@@ -217,8 +218,7 @@ export class FakeSession implements AgentSession {
     if ((answer.kind === "decision") !== (entry.kind === "approval"))
       return refuse("protocol_error", "answer_kind_mismatch", key);
     // The send gate marks the approval/question `sending` when it puts the answer in flight.
-    const state = entry.kind === "approval" ? ctx.preconditions.approvalState : ctx.preconditions.questionState;
-    if (state !== "sending") return refuse("invalid_origin", "request_state_mismatch", key);
+    if (!requestStateOk(entry.kind, ctx)) return refuse("invalid_origin", "request_state_mismatch", key);
     if (answer.kind === "decision" && !decisionAllowed(entry.availableDecisions, answer.decision))
       return refuse("unsupported", "decision_unavailable", key);
     const result = answer.kind === "decision" ? { decision: answer.decision } : { answers: answer.answers };

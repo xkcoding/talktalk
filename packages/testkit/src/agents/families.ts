@@ -344,6 +344,24 @@ export const REFUSAL_SCENARIOS: readonly Scenario[] = [
       written: 0,
     },
   ),
+  {
+    ...refusal(
+      "invalid_origin",
+      script("request-state", [started, emitRequest(4, "request/approval", { action: "exec" })]),
+      async (run) => {
+        const key = await requestKeyOfNext(run, "request.opened");
+        const ctx = run.answerCtx(key);
+        const stale = { ...ctx, preconditions: { ...ctx.preconditions, approvalState: "pending" as const } };
+        return run.session.respond({ requestKey: key, kind: "decision", decision: "accept" }, stale);
+      },
+      {
+        types: ["session.started", "request.opened", "process.exited"],
+        results: ["invalid_origin:request_state_mismatch"],
+        written: 0,
+      },
+    ),
+    family: "request-state-not-sending",
+  },
 ];
 
 /** Runs one scenario on the fake driver in `mode`. */

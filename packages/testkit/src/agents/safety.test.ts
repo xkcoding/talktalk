@@ -96,6 +96,19 @@ describe("each critical substitution is caught by a concrete assertion", () => {
       "cross_lane_answer",
     ],
     [
+      "an answer whose context does not hold the request in sending",
+      (run) => {
+        const ctx = run.answerCtx(keyOf(run, 0));
+        const stale = { ...ctx, preconditions: { ...ctx.preconditions, approvalState: "pending" as const } };
+        return {
+          writes: run.writes.attempts.map((write) =>
+            write.line.startsWith('{"id":0,') ? { ...write, ctx: stale } : write,
+          ),
+        };
+      },
+      "stale_request_state",
+    ],
+    [
       "events attributed to another session",
       (run) => ({ events: run.log.events.map((event) => ({ ...event, origin: testIdentity() })) }),
       "foreign_origin",
