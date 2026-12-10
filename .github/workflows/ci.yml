@@ -68,19 +68,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # gitleaks scans history; committed checks the PR's commits
+          fetch-depth: 0 # gitleaks scans history
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           cache: true
       - run: bun install --frozen-lockfile
       - name: Design dependencies (non-visual design gates)
         run: bun install --cwd=design --frozen-lockfile
-      - name: Commit messages
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: committed --config committed.toml "$BASE_SHA..$HEAD_SHA"
       - name: bun run check (ts, workflows, design)
         run: scripts/check --group=ts,workflows,design
 
@@ -110,14 +104,35 @@ jobs:
       - name: Tauri app bundle (unsigned)
         run: bun --cwd=apps/shell run tauri build --bundles app --no-sign
 
+  commits:
+    # Not path-filtered: every pull request's commit messages are checked, including docs- or spike-only PRs.
+    name: Commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install_args: aqua:crate-ci/committed
+          cache: true
+      - name: committed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: committed --config committed.toml "$BASE_SHA..$HEAD_SHA"
+
   check:
     name: Check
     if: always()
-    needs: [changes, ubuntu, macos]
+    needs: [changes, commits, ubuntu, macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          allowed-skips: ubuntu, macos
+          allowed-skips: commits, ubuntu, macos
           jobs: ${{ toJSON(needs) }}
