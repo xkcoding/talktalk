@@ -72,11 +72,11 @@ export class OutboxWorker {
 
   /** Schedule a drain on the next microtask (coalesced). */
   wake(): void {
-    if (this.#wakePending) return;
+    if (this.#wakePending || this.#stopped) return;
     this.#wakePending = true;
     queueMicrotask(() => {
       this.#wakePending = false;
-      this.#track(this.drain());
+      if (!this.#stopped) this.#track(this.drain());
     });
   }
 
@@ -91,7 +91,7 @@ export class OutboxWorker {
   /** Start every runnable row: claimable pending rows with an executor, and due probes. */
   async drain(): Promise<void> {
     const store = this.#store;
-    if (store.health === "read_only") return;
+    if (this.#stopped || store.health === "read_only") return;
     if (store.outbox.hasExpiredClaims()) {
       await store.outbox.expireLeases();
     }
@@ -146,7 +146,7 @@ export class OutboxWorker {
   async #run(row: OutboxRow): Promise<void> {
     const { outbox, registry, ports } = this.#store;
     const epoch = await outbox.claim(row.id, this.id, this.#leaseMs);
-    if (epoch === undefined) return;
+    if (epoch === undefined || this.#stopped) return; // a claim of a stopped worker lapses with its lease
     const gate = await outbox.markInFlight(row.id, epoch, this.id);
     if (!gate.ok) return;
     const executor = registry.executor(row.type);
@@ -196,6 +196,7 @@ export class OutboxWorker {
   }
 
   async #probe(row: OutboxRow): Promise<void> {
+    if (this.#stopped) return;
     const outcome = await this.#runProbe(row);
     await this.#settle(row.id, row.claimEpoch, (withheld) => {
       const recorded: ProbeOutcome = withheld ? { kind: outcome.kind } : outcome;
