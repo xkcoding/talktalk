@@ -55,4 +55,4 @@ plus the coordination file in 1.2.
 
 ## 9. Gates
 
-- [ ] 9.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check:fast` (paste the summary table)
+- [x] 9.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check:fast` (paste the summary table)
