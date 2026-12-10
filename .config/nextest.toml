@@ -1,0 +1,8 @@
+# cargo-nextest profiles (ADR 0003 §2.5).
+
+[profile.ci]
+# Determinism: a flaky test fails the run instead of being retried.
+retries = 0
+fail-fast = false
+# Report tests slower than 30 s and kill them after 4 periods (2 min).
+slow-timeout = { period = "30s", terminate-after = 4 }

@@ -9,3 +9,6 @@ node_modules/
 target/
 dist/
 *.log
+
+# Tauri generated schemas
+apps/shell/src-tauri/gen/

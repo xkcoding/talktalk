@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "jsPlugins": ["../plugin.ts"],
+  "categories": {},
+  "rules": {
+    "talktalk/no-foreign-data-paths": "error",
+    "talktalk/no-js-animation": "error",
+    "talktalk/suppression-reason": "error",
+    "talktalk/test-determinism": "error"
+  }
+}

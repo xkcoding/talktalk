@@ -1,0 +1,23 @@
+# Toolchain pins (ADR 0003 §2.1). `mise install` installs everything below.
+# Rust itself is pinned by rust-toolchain.toml (rustup); npm tools by package.json + bun.lock.
+# Versions were checked against GitHub releases on 2026-12-09 and respect the same 3-day
+# quarantine as bunfig.toml.
+
+[settings]
+minimum_release_age = "3d"
+
+[tools]
+bun = "1.4.5"
+# Node is needed by Vite, Playwright, the Tauri CLI and oxlint's JS-plugin host.
+node = "26.14.0"
+
+"aqua:crate-ci/typos" = "1.53.0"
+"aqua:crate-ci/committed" = "1.1.12"
+"aqua:gitleaks/gitleaks" = "8.30.1"
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:zizmorcore/zizmor" = "1.33.1"
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
+"aqua:EmbarkStudios/cargo-deny" = "0.22.3"
+"cargo:cargo-shear" = "1.14.1"
+# OpenSpec CLI (`openspec validate --all --strict`).
+"npm:@fission-ai/openspec" = "2.3.0"

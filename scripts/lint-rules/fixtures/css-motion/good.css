@@ -1,0 +1,14 @@
+.panel {
+  height: 200px;
+  transition: transform 200ms var(--ease-spring), opacity 200ms;
+}
+@keyframes enter {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}

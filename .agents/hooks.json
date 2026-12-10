@@ -1,0 +1,48 @@
+{
+  "talktalk-session-start": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "bun \"$(git rev-parse --show-toplevel)/scripts/hooks/session-start.ts\" --agent=agy",
+        "timeout": 30
+      }
+    ]
+  },
+  "talktalk-stop": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bun \"$(git rev-parse --show-toplevel)/scripts/hooks/stop.ts\" --agent=agy",
+        "timeout": 600
+      }
+    ]
+  },
+  "talktalk-format": {
+    "PostToolUse": [
+      {
+        "matcher": "^(write_file|edit_file)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"$(git rev-parse --show-toplevel)/scripts/hooks/format.ts\" --agent=agy",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  },
+  "talktalk-guard-shell": {
+    "PreToolUse": [
+      {
+        "matcher": "^run_command$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"$(git rev-parse --show-toplevel)/scripts/hooks/guard-shell.ts\" --agent=agy",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

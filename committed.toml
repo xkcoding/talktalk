@@ -1,0 +1,12 @@
+# committed configuration: Conventional Commits (AGENTS.md §6, ADR 0003 §2.3).
+style = "conventional"
+# `spike` is project-specific: throwaway experiments under spikes/ (AGENTS.md R1).
+allowed_types = ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "spike", "style", "test"]
+subject_length = 72
+subject_capitalized = false
+subject_not_punctuated = true
+imperative_subject = true
+line_length = 100
+no_fixup = true
+no_wip = true
+merge_commit = false

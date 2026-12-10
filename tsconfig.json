@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["scripts/**/*.ts", "*.config.ts"],
+  "exclude": ["**/fixtures/**", "node_modules"]
+}

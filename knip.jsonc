@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+  // Dead-code check (ADR 0003 §2.3). Findings are a ratchet (scripts/ratchet), baseline 0.
+  "ignore": ["design/**"],
+  // Tool binaries pinned in mise.toml, not npm packages.
+  "ignoreBinaries": ["typos"],
+  // @swc/core: dependency-cruiser's TypeScript parser (.dependency-cruiser.cjs `parser: "swc"`),
+  // loaded by name at runtime, so knip cannot see the import.
+  "ignoreDependencies": ["@swc/core"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/**/*.ts", "!scripts/**/fixtures/**"],
+      "project": ["scripts/**/*.ts", "!scripts/**/fixtures/**"],
+    },
+    "apps/core": {
+      "entry": ["src/main.ts"],
+      "project": ["src/**/*.ts"],
+    },
+    "apps/shell": {
+      "entry": ["src/main.tsx"],
+      "project": ["src/**/*.{ts,tsx,css}"],
+    },
+    "packages/protocol": {
+      "project": ["src/**/*.ts", "test/**/*.ts"],
+    },
+    "packages/testkit": {
+      "project": ["src/**/*.ts", "test/**/*.ts", "!test/fixtures/**"],
+    },
+  },
+}

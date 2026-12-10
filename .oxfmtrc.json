@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "sortImports": true,
+  "sortPackageJson": true,
+  "sortTailwindcss": {
+    "stylesheet": "./apps/shell/src/styles.css",
+    "functions": ["clsx", "cn", "cva", "tw"]
+  },
+  "ignorePatterns": [
+    "design/**",
+    "spikes/**",
+    "docs/**",
+    "openspec/**",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "bun.lock",
+    "Cargo.lock",
+    "apps/shell/src-tauri/gen/**",
+    "**/fixtures/**"
+  ]
+}

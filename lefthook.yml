@@ -1,0 +1,32 @@
+# Git hooks (ADR 0003 §2.7). Install once with `bun run hooks:install`.
+# Hooks are conveniences; CI (`bun run check`) is the gate. Never bypass with --no-verify:
+# the agent hooks block it (scripts/hooks/guard-shell.ts).
+"$schema": ./node_modules/lefthook/schema.json
+
+# Installing git hooks is the owner's opt-in (docs/security.md S5): `lefthook run` must not
+# install them implicitly.
+no_auto_install: true
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format
+      run: node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern {staged_files}
+      fail_text: "Run `bun run fmt` and stage the result."
+    - name: lint
+      glob: "*.{ts,tsx,js,jsx,mjs,cjs}"
+      run: node_modules/.bin/oxlint --no-error-on-unmatched-pattern {staged_files}
+    - name: typos
+      run: typos --force-exclude {staged_files}
+    - name: gitleaks
+      run: gitleaks git --pre-commit --staged --redact --no-banner -c .gitleaks.toml .
+
+commit-msg:
+  jobs:
+    - name: committed
+      run: committed --config committed.toml --commit-file {1}
+
+pre-push:
+  jobs:
+    - name: check:fast
+      run: scripts/gate

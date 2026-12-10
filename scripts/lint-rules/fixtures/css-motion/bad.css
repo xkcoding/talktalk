@@ -1,0 +1,18 @@
+.panel {
+  transition: height 200ms ease; /* bad */
+}
+.drawer {
+  transition-property: transform, max-height; /* bad */
+}
+.all {
+  transition: all 150ms; /* bad */
+}
+@keyframes grow {
+  from {
+    width: 0; /* bad */
+  }
+  to {
+    width: 100%; /* bad */
+    opacity: 1;
+  }
+}

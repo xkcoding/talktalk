@@ -1,0 +1,3 @@
+# Used only by guard self-tests (test/guards.test.ts), which run fixtures in a child process.
+[test]
+preload = ["../../src/preload.ts"]

@@ -1,0 +1,52 @@
+{
+  "name": "talktalk",
+  "private": true,
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "@tailwindcss/vite": "4.3.5",
+      "@tauri-apps/cli": "2.13.0",
+      "@types/bun": "1.4.5",
+      "@types/react": "19.3.3",
+      "@types/react-dom": "19.3.0",
+      "@vitejs/plugin-react": "6.3.1",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "tailwindcss": "4.3.5",
+      "typescript": "7.0.2",
+      "vite": "8.4.1"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "check": "scripts/check",
+    "check:fast": "scripts/gate",
+    "deps:check": "depcruise --config .dependency-cruiser.cjs apps packages",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "knip": "knip",
+    "lint": "oxlint",
+    "ratchet": "bun scripts/ratchet/run.ts",
+    "ratchet:update": "bun scripts/ratchet/run.ts --update",
+    "test": "bun test",
+    "typecheck": "bun scripts/lib/typecheck.ts",
+    "typos": "typos",
+    "hooks:install": "lefthook install"
+  },
+  "devDependencies": {
+    "@swc/core": "1.16.30",
+    "@types/bun": "catalog:",
+    "dependency-cruiser": "18.9.0",
+    "knip": "6.53.0",
+    "lefthook": "2.3.1",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "catalog:"
+  },
+  "packageManager": "bun@1.4.5",
+  "trustedDependencies": []
+}

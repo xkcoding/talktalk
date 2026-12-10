@@ -1,0 +1,51 @@
+{
+  "description": "talktalk quality hooks (ADR 0003 \u00a72.7): thin wrappers around scripts/hooks/*.ts. Codex runs project hooks only after a one-time review in /hooks.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"$(git rev-parse --show-toplevel)/scripts/hooks/session-start.ts\" --agent=codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "bun \"$(git rev-parse --show-toplevel)/scripts/hooks/format.ts\" --agent=codex",
+            "timeout": 60,
+            "type": "command"
+          }
+        ],
+        "matcher": "^apply_patch$"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "bun \"$(git rev-parse --show-toplevel)/scripts/hooks/guard-shell.ts\" --agent=codex",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "^Bash$"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "bun \"$(git rev-parse --show-toplevel)/scripts/hooks/stop.ts\" --agent=codex",
+            "timeout": 600,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+# gitleaks configuration (ADR 0003 §2.3, docs/security.md S1). Default rules plus
+# path allowlists for generated, vendored and dependency files.
+title = "talktalk"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Dependencies, build output and lockfiles (no hand-written content)"
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)target/''',
+  '''(^|/)dist/''',
+  '''(^|/)test-results/''',
+  '''(^|/)bun\.lock$''',
+  '''(^|/)Cargo\.lock$''',
+  '''^apps/shell/src-tauri/gen/''',
+]
+
+[[allowlists]]
+# False positive (checked 2026-12-09): generic-api-key matches the word "tokens" in the
+# "$comment" of design/system/motion.json, which documents `bun run tokens:build`.
+description = "Design-token docs mention `tokens:build`"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "line"
+regexes = ['''bun run tokens:build''']
+paths = ['''^design/system/motion\.json$''']

@@ -1,0 +1,4 @@
+{
+  "$comment": "Invariant registry (ADR 0003 §2.4). Each entry: { \"id\": \"INV-<AREA>-NNN\", \"statement\": \"...\" }. Every id must be referenced by at least one test (meta-test: packages/protocol/test/invariant-registry.test.ts).",
+  "invariants": []
+}
