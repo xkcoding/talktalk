@@ -1,0 +1,67 @@
+/* @extends blend
+ * talktalk/directions/blend-mono-red/palette.css — colour layer only.
+ *
+ * Mono and red: an almost colourless UI — neutral greys, no tint in glass or
+ * canvas — and one confident signal red for the action. The owner speaks in
+ * plain grey. Everything else is blend's.
+ *   - Signal red fill with a white label (deep enough that the keycap hint
+ *     keeps 4.5:1); the same red in both schemes, like a hardware record lamp.
+ *   - Irreversible / credential moves to magenta-crimson, so the destructive
+ *     tier is never the same red as the action; external = amber.
+ *   - Tinted text and syntax functions are the action red, a step darker
+ *     (light) or lifted to coral (dark).
+ */
+:root {
+  /* Private helpers */
+  --_ink:       light-dark(#161616, #f0f0f0);
+  --_signal:    #ab1610;
+  --_owner:     light-dark(#e1e1e1, #333333);
+  --_owner-ink: light-dark(#1d1d1d, #f0f0f0);
+  --_rim:       light-dark(rgb(0 0 0 / 0.10), rgb(255 255 255 / 0.10));
+  --_shadow-2:  light-dark(rgb(0 0 0 / 0.11), rgb(0 0 0 / 0.50));
+  --_glow-a:    light-dark(rgb(255 255 255 / 0.60), rgb(255 255 255 / 0.035));
+  --_glow-b:    light-dark(rgb(0 0 0 / 0.035), rgb(255 255 255 / 0.015));
+  --_hairline:  light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.11));
+
+  /* Neutrals: true grey */
+  --label-secondary:  light-dark(#595959, #a8a8a8);
+  --label-tertiary:   light-dark(#9c9c9c, #6a6a6a);
+  --label-quaternary: light-dark(#d6d6d6, #343434);
+  --separator:        light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08));
+  --separator-strong: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.14));
+  --fill-primary:     light-dark(rgb(0 0 0 / 0.10), rgb(255 255 255 / 0.13));
+  --fill-secondary:   light-dark(rgb(0 0 0 / 0.075), rgb(255 255 255 / 0.10));
+  --fill-tertiary:    light-dark(rgb(0 0 0 / 0.055), rgb(255 255 255 / 0.07));
+  --fill-quaternary:  light-dark(rgb(0 0 0 / 0.038), rgb(255 255 255 / 0.045));
+  --bg-grouped:       light-dark(#f2f2f2, #141414);
+  --bg-content:       light-dark(rgb(255 255 255 / 0.76), rgb(40 40 40 / 0.72));
+  --bg-window:        light-dark(#dddddd, #0b0b0b);
+  --shadow-color:     light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.35));
+  --material-bar:     light-dark(rgb(242 242 242 / 0.70), rgb(20 20 20 / 0.70));
+  --material-hud:     light-dark(rgb(255 255 255 / 0.72), rgb(40 40 40 / 0.72));
+  --inset-bg:         light-dark(rgb(0 0 0 / 0.045), rgb(0 0 0 / 0.24));
+  --control-bg-active: light-dark(#f4f4f4, rgb(255 255 255 / 0.15));
+
+  /* System hues (semantic fills) */
+  --system-blue:   light-dark(#4a63d6, #8ea0ff);
+  --system-green:  light-dark(#1f9a55, #5ed894);
+  --system-orange: light-dark(#d99a16, #f2bf55);
+  --system-yellow: light-dark(#e2b41c, #ffd666);
+  --system-red:    light-dark(#c2177a, #ff86c6);
+  --system-gray:   light-dark(#8c8c8c, #757575);
+
+  /* Accent: signal red */
+  --accent:      var(--_signal);
+  --accent-on:   #fffafa;
+  --accent-text: light-dark(#a8150f, #ff8a78);
+  --accent-glow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 0 0 0.5px var(--_rim), 0 2px 10px -2px color-mix(in oklab, var(--_signal), transparent 45%);
+
+  /* Semantic text: irreversible magenta-crimson, external amber */
+  --success-text: light-dark(#1b6a3b, #63d897);
+  --warn-text:    light-dark(#835800, #f2bf55);
+  --danger-text:  light-dark(#a3126b, #ff8fcb);
+
+  /* The owner's voice: plain grey */
+  --bubble-bg: var(--_owner);
+  --bubble-fg: var(--_owner-ink);
+}

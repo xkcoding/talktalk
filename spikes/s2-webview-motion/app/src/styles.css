@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@source "../node_modules/streamdown/dist/*.js";
+@source "../node_modules/@streamdown/code/dist/*.js";
+
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+body {
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  background: #f6f6f4; color: #1d1d1f;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Compositor-only animations (transform / opacity) used by the "css" scenario.
+   linear timing so every frame moves several pixels and is distinguishable on screen. */
+@keyframes s2-slide { from { transform: translateX(0); } to { transform: translateX(300px); } }
+@keyframes s2-expand { from { transform: scaleY(0.15); } to { transform: scaleY(1); } }
+@keyframes s2-fade { from { opacity: 0.25; } to { opacity: 1; } }
+@keyframes s2-spin { to { transform: rotate(360deg); } }
+.s2-css-slide { animation: s2-slide 1s linear infinite alternate; will-change: transform; }
+.s2-css-expand { animation: s2-expand 1.2s linear infinite alternate; transform-origin: top; will-change: transform; }
+.s2-css-fade { animation: s2-fade 0.9s linear infinite alternate; will-change: opacity; }
+.s2-css-spin { animation: s2-spin 1.5s linear infinite; will-change: transform; }

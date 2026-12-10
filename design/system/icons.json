@@ -1,0 +1,41 @@
+{
+  "$comment": "The only icon source for the product UI (ADR 0002 §2.4: morphicons + Lucide). Every UI icon by its CANONICAL Lucide name (pinned lucide in design/package.json; aliases are rejected), the size tokens, the stroke rule and the declared morph pairs. Status glyphs live in status.json and share the generated node table. Edit, then `bun run icons:build` → system/icons.ts. Rendered only by <Icon> (prototypes/heroui/src/icons/); lint rules icon-source and icon-morph.",
+  "sizes": [14, 16, 20],
+  "stroke": {
+    "$comment": "Rendered stroke in CSS px per size token, following the text it sits beside (caption / UI / title): strokeWidth on the 24 grid = px × 24 / size. Status glyphs (StatusIndicator, 12–16 px) use the token at or below their size (12 px → the 14 px value).",
+    "14": 1.25,
+    "16": 1.5,
+    "20": 1.75
+  },
+  "icons": {
+    "plus": "侧栏「新对话」",
+    "paperclip": "输入框：添加附件",
+    "file-text": "输入框：附件条",
+    "x": "输入框：移除附件",
+    "shield": "输入框：权限模式",
+    "chevron-down": "下拉菜单触发；折叠区收起时",
+    "chevron-up": "折叠区展开时（审批详情、过程、过程步骤）",
+    "chevron-left": "配色面板：上一套",
+    "chevron-right": "配色面板：下一套",
+    "arrow-up": "输入框：发送",
+    "square": "输入框：停止生成",
+    "copy": "复制代码、复制回复",
+    "check": "已复制；下拉菜单选中项",
+    "rotate-ccw": "回复操作：重试",
+    "reply": "回复操作：追问",
+    "sun": "切换到浅色",
+    "moon": "切换到深色",
+    "files": "过程步骤：读取文件",
+    "globe": "过程步骤：搜索网页",
+    "terminal": "过程步骤：运行命令",
+    "file-pen-line": "过程步骤：编辑文件",
+    "list-checks": "过程步骤：核对任务",
+    "bot": "过程步骤：委托其他 Bot"
+  },
+  "morphs": [
+    { "a": "arrow-up", "b": "square", "direction": "<->", "use": "输入框发送 ↔ 停止（生成开始 / 停止或结束）" },
+    { "a": "copy", "b": "check", "direction": "->", "revertMs": 1500, "use": "复制 → 已复制；1.5 秒后直接换回（states.md §4，回退不形变）" },
+    { "a": "chevron-down", "b": "chevron-up", "direction": "<->", "use": "展开 ↔ 收起：审批详情、过程、过程步骤" },
+    { "a": "sun", "b": "moon", "direction": "<->", "use": "浅色 / 深色切换" }
+  ]
+}

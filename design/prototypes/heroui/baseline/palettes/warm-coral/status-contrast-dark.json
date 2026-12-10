@@ -1,0 +1,985 @@
+{
+  "palette": "warm-coral",
+  "scheme": "dark",
+  "checked": 971,
+  "minTextRatioPerAlias": {
+    "--status-needs-owner-fg": 7.13,
+    "--status-unknown-fg": 8.54,
+    "--status-error-fg": 6.29,
+    "--status-warning-fg": 8.54,
+    "--status-active-fg": 11.69,
+    "--status-queued-fg": 5.6,
+    "--status-success-fg": 7.86,
+    "--status-ended-fg": 5.6,
+    "--status-idle-fg": 5.6
+  },
+  "worstToken": {
+    "kind": "text",
+    "ratio": 5.6,
+    "min": 4.5,
+    "label": "--status-queued-fg text · default (selected rail row)",
+    "state": "status tokens"
+  },
+  "worstRendered": {
+    "kind": "text",
+    "ratio": 6.63,
+    "min": 4.5,
+    "label": "\"queued\" <span.text-caption.text-muted>",
+    "state": "state catalogue"
+  },
+  "failing": [],
+  "tokens": [
+    {
+      "kind": "text",
+      "ratio": 9.35,
+      "min": 4.5,
+      "label": "--status-needs-owner-fg text · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 9.35,
+      "min": 3,
+      "label": "--status-needs-owner-fg glyph · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 8.72,
+      "min": 4.5,
+      "label": "--status-needs-owner-fg text · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 8.72,
+      "min": 3,
+      "label": "--status-needs-owner-fg glyph · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.13,
+      "min": 4.5,
+      "label": "--status-needs-owner-fg text · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.13,
+      "min": 3,
+      "label": "--status-needs-owner-fg glyph · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 8.34,
+      "min": 4.5,
+      "label": "--status-needs-owner-fg text · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 8.34,
+      "min": 3,
+      "label": "--status-needs-owner-fg glyph · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 8.44,
+      "min": 4.5,
+      "label": "--status-needs-owner-fg text · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 8.44,
+      "min": 3,
+      "label": "--status-needs-owner-fg glyph · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.72,
+      "min": 4.5,
+      "label": "--status-needs-owner-fg text · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.72,
+      "min": 3,
+      "label": "--status-needs-owner-fg glyph · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.72,
+      "min": 4.5,
+      "label": "--status-needs-owner-fg text · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.72,
+      "min": 3,
+      "label": "--status-needs-owner-fg glyph · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 8.44,
+      "min": 4.5,
+      "label": "--status-needs-owner-fg text · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 8.44,
+      "min": 3,
+      "label": "--status-needs-owner-fg glyph · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 11.2,
+      "min": 4.5,
+      "label": "--status-unknown-fg text · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 11.2,
+      "min": 3,
+      "label": "--status-unknown-fg glyph · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 10.45,
+      "min": 4.5,
+      "label": "--status-unknown-fg text · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 10.45,
+      "min": 3,
+      "label": "--status-unknown-fg glyph · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 8.54,
+      "min": 4.5,
+      "label": "--status-unknown-fg text · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 8.54,
+      "min": 3,
+      "label": "--status-unknown-fg glyph · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 10,
+      "min": 4.5,
+      "label": "--status-unknown-fg text · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 10,
+      "min": 3,
+      "label": "--status-unknown-fg glyph · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 10.11,
+      "min": 4.5,
+      "label": "--status-unknown-fg text · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 10.11,
+      "min": 3,
+      "label": "--status-unknown-fg glyph · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 9.25,
+      "min": 4.5,
+      "label": "--status-unknown-fg text · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 9.25,
+      "min": 3,
+      "label": "--status-unknown-fg glyph · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 9.25,
+      "min": 4.5,
+      "label": "--status-unknown-fg text · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 9.25,
+      "min": 3,
+      "label": "--status-unknown-fg glyph · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 10.11,
+      "min": 4.5,
+      "label": "--status-unknown-fg text · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 10.11,
+      "min": 3,
+      "label": "--status-unknown-fg glyph · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 8.25,
+      "min": 4.5,
+      "label": "--status-error-fg text · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 8.25,
+      "min": 3,
+      "label": "--status-error-fg glyph · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.7,
+      "min": 4.5,
+      "label": "--status-error-fg text · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.7,
+      "min": 3,
+      "label": "--status-error-fg glyph · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.29,
+      "min": 4.5,
+      "label": "--status-error-fg text · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.29,
+      "min": 3,
+      "label": "--status-error-fg glyph · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.36,
+      "min": 4.5,
+      "label": "--status-error-fg text · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.36,
+      "min": 3,
+      "label": "--status-error-fg glyph · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.45,
+      "min": 4.5,
+      "label": "--status-error-fg text · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.45,
+      "min": 3,
+      "label": "--status-error-fg glyph · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.82,
+      "min": 4.5,
+      "label": "--status-error-fg text · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.82,
+      "min": 3,
+      "label": "--status-error-fg glyph · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.82,
+      "min": 4.5,
+      "label": "--status-error-fg text · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.82,
+      "min": 3,
+      "label": "--status-error-fg glyph · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.45,
+      "min": 4.5,
+      "label": "--status-error-fg text · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.45,
+      "min": 3,
+      "label": "--status-error-fg glyph · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 11.2,
+      "min": 4.5,
+      "label": "--status-warning-fg text · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 11.2,
+      "min": 3,
+      "label": "--status-warning-fg glyph · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 10.45,
+      "min": 4.5,
+      "label": "--status-warning-fg text · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 10.45,
+      "min": 3,
+      "label": "--status-warning-fg glyph · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 8.54,
+      "min": 4.5,
+      "label": "--status-warning-fg text · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 8.54,
+      "min": 3,
+      "label": "--status-warning-fg glyph · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 10,
+      "min": 4.5,
+      "label": "--status-warning-fg text · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 10,
+      "min": 3,
+      "label": "--status-warning-fg glyph · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 10.11,
+      "min": 4.5,
+      "label": "--status-warning-fg text · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 10.11,
+      "min": 3,
+      "label": "--status-warning-fg glyph · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 9.25,
+      "min": 4.5,
+      "label": "--status-warning-fg text · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 9.25,
+      "min": 3,
+      "label": "--status-warning-fg glyph · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 9.25,
+      "min": 4.5,
+      "label": "--status-warning-fg text · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 9.25,
+      "min": 3,
+      "label": "--status-warning-fg glyph · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 10.11,
+      "min": 4.5,
+      "label": "--status-warning-fg text · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 10.11,
+      "min": 3,
+      "label": "--status-warning-fg glyph · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 15.32,
+      "min": 4.5,
+      "label": "--status-active-fg text · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 15.32,
+      "min": 3,
+      "label": "--status-active-fg glyph · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 14.29,
+      "min": 4.5,
+      "label": "--status-active-fg text · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 14.29,
+      "min": 3,
+      "label": "--status-active-fg glyph · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 11.69,
+      "min": 4.5,
+      "label": "--status-active-fg text · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 11.69,
+      "min": 3,
+      "label": "--status-active-fg glyph · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 13.67,
+      "min": 4.5,
+      "label": "--status-active-fg text · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 13.67,
+      "min": 3,
+      "label": "--status-active-fg glyph · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 13.83,
+      "min": 4.5,
+      "label": "--status-active-fg text · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 13.83,
+      "min": 3,
+      "label": "--status-active-fg glyph · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 12.66,
+      "min": 4.5,
+      "label": "--status-active-fg text · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 12.66,
+      "min": 3,
+      "label": "--status-active-fg glyph · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 12.66,
+      "min": 4.5,
+      "label": "--status-active-fg text · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 12.66,
+      "min": 3,
+      "label": "--status-active-fg glyph · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 13.83,
+      "min": 4.5,
+      "label": "--status-active-fg text · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 13.83,
+      "min": 3,
+      "label": "--status-active-fg glyph · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.34,
+      "min": 4.5,
+      "label": "--status-queued-fg text · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.34,
+      "min": 3,
+      "label": "--status-queued-fg glyph · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.85,
+      "min": 4.5,
+      "label": "--status-queued-fg text · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.85,
+      "min": 3,
+      "label": "--status-queued-fg glyph · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 5.6,
+      "min": 4.5,
+      "label": "--status-queued-fg text · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 5.6,
+      "min": 3,
+      "label": "--status-queued-fg glyph · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.55,
+      "min": 4.5,
+      "label": "--status-queued-fg text · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.55,
+      "min": 3,
+      "label": "--status-queued-fg glyph · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.63,
+      "min": 4.5,
+      "label": "--status-queued-fg text · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.63,
+      "min": 3,
+      "label": "--status-queued-fg glyph · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.07,
+      "min": 4.5,
+      "label": "--status-queued-fg text · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.07,
+      "min": 3,
+      "label": "--status-queued-fg glyph · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.07,
+      "min": 4.5,
+      "label": "--status-queued-fg text · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.07,
+      "min": 3,
+      "label": "--status-queued-fg glyph · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.63,
+      "min": 4.5,
+      "label": "--status-queued-fg text · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.63,
+      "min": 3,
+      "label": "--status-queued-fg glyph · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 10.3,
+      "min": 4.5,
+      "label": "--status-success-fg text · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 10.3,
+      "min": 3,
+      "label": "--status-success-fg glyph · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 9.61,
+      "min": 4.5,
+      "label": "--status-success-fg text · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 9.61,
+      "min": 3,
+      "label": "--status-success-fg glyph · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.86,
+      "min": 4.5,
+      "label": "--status-success-fg text · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.86,
+      "min": 3,
+      "label": "--status-success-fg glyph · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 9.19,
+      "min": 4.5,
+      "label": "--status-success-fg text · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 9.19,
+      "min": 3,
+      "label": "--status-success-fg glyph · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 9.3,
+      "min": 4.5,
+      "label": "--status-success-fg text · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 9.3,
+      "min": 3,
+      "label": "--status-success-fg glyph · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 8.51,
+      "min": 4.5,
+      "label": "--status-success-fg text · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 8.51,
+      "min": 3,
+      "label": "--status-success-fg glyph · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 8.51,
+      "min": 4.5,
+      "label": "--status-success-fg text · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 8.51,
+      "min": 3,
+      "label": "--status-success-fg glyph · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 9.3,
+      "min": 4.5,
+      "label": "--status-success-fg text · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 9.3,
+      "min": 3,
+      "label": "--status-success-fg glyph · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.34,
+      "min": 4.5,
+      "label": "--status-ended-fg text · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 7.34,
+      "min": 3,
+      "label": "--status-ended-fg glyph · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.85,
+      "min": 4.5,
+      "label": "--status-ended-fg text · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.85,
+      "min": 3,
+      "label": "--status-ended-fg glyph · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 5.6,
+      "min": 4.5,
+      "label": "--status-ended-fg text · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 5.6,
+      "min": 3,
+      "label": "--status-ended-fg glyph · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.55,
+      "min": 4.5,
+      "label": "--status-ended-fg text · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.55,
+      "min": 3,
+      "label": "--status-ended-fg glyph · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.63,
+      "min": 4.5,
+      "label": "--status-ended-fg text · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.63,
+      "min": 3,
+      "label": "--status-ended-fg glyph · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.07,
+      "min": 4.5,
+      "label": "--status-ended-fg text · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.07,
+      "min": 3,
+      "label": "--status-ended-fg glyph · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.07,
+      "min": 4.5,
+      "label": "--status-ended-fg text · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.07,
+      "min": 3,
+      "label": "--status-ended-fg glyph · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.63,
+      "min": 4.5,
+      "label": "--status-ended-fg text · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "non-text",
+      "ratio": 6.63,
+      "min": 3,
+      "label": "--status-ended-fg glyph · overlay (tooltip)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 7.34,
+      "min": 4.5,
+      "label": "--status-idle-fg text · background (thread, title bar, receipts)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.85,
+      "min": 4.5,
+      "label": "--status-idle-fg text · background-secondary (rail)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 5.6,
+      "min": 4.5,
+      "label": "--status-idle-fg text · default (selected rail row)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.55,
+      "min": 4.5,
+      "label": "--status-idle-fg text · default-soft (title capsule)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.63,
+      "min": 4.5,
+      "label": "--status-idle-fg text · surface (cards, composer, lists)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.07,
+      "min": 4.5,
+      "label": "--status-idle-fg text · surface-secondary (trace detail, banner)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.07,
+      "min": 4.5,
+      "label": "--status-idle-fg text · surface-secondary on surface (block inside a card)",
+      "state": "status tokens"
+    },
+    {
+      "kind": "text",
+      "ratio": 6.63,
+      "min": 4.5,
+      "label": "--status-idle-fg text · overlay (tooltip)",
+      "state": "status tokens"
+    }
+  ]
+}

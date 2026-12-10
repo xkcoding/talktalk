@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "od-design-system-project/v1",
+  "id": "talktalk",
+  "name": "talktalk",
+  "category": "Productivity & Developer Tools",
+  "description": "Native-feeling macOS design system for talktalk: system font, macOS semantic colour (light and dark), one restrained accent, 4/8 pt rhythm, calm physical motion (springs for position, curves for opacity).",
+  "source": {
+    "type": "local",
+    "path": "/Users/yangkai.shen/code/xkcoding/talktalk/design/system",
+    "importedAt": "2026-12-09T00:00:00Z"
+  },
+  "files": {
+    "design": "DESIGN.md",
+    "tokens": "tokens.css",
+    "tailwind": "tailwind-v4.css",
+    "components": "components.html"
+  },
+  "importMode": "normalized",
+  "craft": {
+    "applies": [
+      "animation-discipline",
+      "anti-ai-slop",
+      "state-coverage",
+      "accessibility-baseline",
+      "laws-of-ux",
+      "typography",
+      "color"
+    ],
+    "suggested": [],
+    "exemptions": []
+  }
+}

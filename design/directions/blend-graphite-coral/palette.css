@@ -1,0 +1,66 @@
+/* @extends blend
+ * talktalk/directions/blend-graphite-coral/palette.css — colour layer only.
+ *
+ * Graphite and coral: neutral graphite glass, one warm coral for the action,
+ * and the owner speaking in solid graphite. Everything else (type, radii,
+ * materials, keycaps, mono metadata, hairlines, motion) is blend's.
+ *   - Coral fill with a deep ink label (the keycap hint keeps 4.5:1).
+ *   - Tinted text, focus ring and syntax functions in a deep rust so they
+ *     never read as the raspberry irreversible tier.
+ *   - External = olive mustard, irreversible / credential = raspberry-magenta: both
+ *     stay warm-semantic yet sit apart from coral in hue and lightness.
+ */
+:root {
+  /* Private helpers */
+  --_ink:       light-dark(#1b1b1e, #f2f2f3);
+  --_coral:     light-dark(#ff7a5c, #ff8a6d);
+  --_owner:     light-dark(#303035, #3d3d44);
+  --_owner-ink: light-dark(#f4f4f5, #f2f2f3);
+  --_rim:       light-dark(rgb(20 20 28 / 0.10), rgb(255 255 255 / 0.10));
+  --_shadow-2:  light-dark(rgb(20 20 28 / 0.12), rgb(0 0 0 / 0.50));
+  --_glow-a:    light-dark(rgb(255 150 120 / 0.10), rgb(255 140 110 / 0.06));
+  --_glow-b:    light-dark(rgb(110 110 125 / 0.10), rgb(255 255 255 / 0.035));
+  --_hairline:  light-dark(rgb(20 20 28 / 0.12), rgb(255 255 255 / 0.11));
+
+  /* Neutrals: graphite, hue-neutral with a trace of warmth */
+  --label-secondary:  light-dark(#5a5a61, #a9a9b0);
+  --label-tertiary:   light-dark(#9d9da5, #6b6b73);
+  --label-quaternary: light-dark(#d5d5d9, #35353b);
+  --separator:        light-dark(rgb(20 20 28 / 0.08), rgb(255 255 255 / 0.08));
+  --separator-strong: light-dark(rgb(20 20 28 / 0.15), rgb(255 255 255 / 0.14));
+  --fill-primary:     light-dark(rgb(40 40 50 / 0.12), rgb(255 255 255 / 0.13));
+  --fill-secondary:   light-dark(rgb(40 40 50 / 0.09), rgb(255 255 255 / 0.10));
+  --fill-tertiary:    light-dark(rgb(40 40 50 / 0.065), rgb(255 255 255 / 0.07));
+  --fill-quaternary:  light-dark(rgb(40 40 50 / 0.045), rgb(255 255 255 / 0.045));
+  --bg-grouped:       light-dark(#f0f0f1, #161618);
+  --bg-content:       light-dark(rgb(255 255 255 / 0.74), rgb(42 42 46 / 0.72));
+  --bg-window:        light-dark(#dcdcdf, #0c0c0d);
+  --shadow-color:     light-dark(rgb(20 20 28 / 0.06), rgb(0 0 0 / 0.35));
+  --material-bar:     light-dark(rgb(240 240 241 / 0.70), rgb(22 22 24 / 0.70));
+  --material-hud:     light-dark(rgb(255 255 255 / 0.72), rgb(42 42 46 / 0.72));
+  --inset-bg:         light-dark(rgb(40 40 50 / 0.05), rgb(0 0 0 / 0.22));
+  --control-bg-active: light-dark(#f4f4f5, rgb(255 255 255 / 0.15));
+
+  /* System hues (semantic fills) */
+  --system-blue:   light-dark(#4a68e8, #8ea0ff);
+  --system-green:  light-dark(#22975a, #62d898);
+  --system-orange: light-dark(#c9a010, #f0c052);
+  --system-yellow: light-dark(#e2b41c, #ffd666);
+  --system-red:    light-dark(#cc1f6c, #ff78bb);
+  --system-gray:   light-dark(#8d8d95, #76767e);
+
+  /* Accent: coral fill, rust tinted text and focus */
+  --accent:      var(--_coral);
+  --accent-on:   #2a0b03;
+  --accent-text: light-dark(#a33d14, #ffa184);
+  --accent-glow: inset 0 1px 0 var(--_lit), 0 0 0 0.5px var(--_rim), 0 2px 8px -2px color-mix(in oklab, var(--_coral), transparent 50%);
+
+  /* Semantic text: success, external (mustard), irreversible (raspberry) */
+  --success-text: light-dark(#1b6a3a, #6ad99c);
+  --warn-text:    light-dark(#735f00, #f0c052);
+  --danger-text:  light-dark(#ab1457, #ff86c4);
+
+  /* The owner's voice: solid graphite */
+  --bubble-bg: var(--_owner);
+  --bubble-fg: var(--_owner-ink);
+}

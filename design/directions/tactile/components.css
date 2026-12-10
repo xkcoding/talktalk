@@ -1,0 +1,52 @@
+/* talktalk/directions/tactile/components.css — direction layer.
+ * Loaded after system/components.css and the screen stylesheet. Tokens only
+ * (lint.ts). What tokens cannot say: the frosted lane capsule, squircle
+ * glyphs, tier pills, the bubble's tail corner, a little give on press. */
+
+/* Title bar floats on the lit canvas; lanes sit in a frosted capsule. */
+.titlebar__mark { font-size: var(--text-lg); font-stretch: 92%; }
+.titlebar__lanes {
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  box-shadow: var(--control-shadow);
+  color: var(--fg);
+  font-weight: var(--weight-medium);
+}
+
+/* Card: frosted layer with a soft, stacked shadow. */
+.approval { padding: var(--space-3) var(--space-4) var(--space-4); border-radius: var(--radius-md); }
+.approval__who { font-size: var(--text-lg); letter-spacing: var(--tracking-display); font-stretch: 92%; gap: var(--space-1); }
+
+/* Status glyph: squircle with a lit top edge. */
+.glyph {
+  --glyph-size: 28px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 1px 0 var(--highlight), inset 0 0 0 0.5px color-mix(in oklab, currentColor, transparent 75%);
+}
+.glyph--sm { --glyph-size: 20px; border-radius: var(--radius-xs); }
+
+/* Tier as a soft pill. */
+.approval__tier {
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--risk-1-fill);
+}
+.approval__tier[data-tier="2"] { background: var(--risk-2-fill); }
+.approval__tier[data-tier="3"] { background: var(--risk-3-fill); }
+.approval[data-state="expired"] .approval__tier { background: var(--fill-tertiary); }
+
+/* Buttons: raised pills with a bit of give (spring with bounce). */
+.btn { border-radius: var(--radius-sm); }
+.btn:active { transform: scale(calc(1 - 0.05 * var(--motion-travel))); }
+.btn--icon { border-radius: var(--radius-pill); }
+.code, .facts, .field { border-radius: var(--radius-sm); }
+.chip { height: 22px; }
+
+/* The owner's voice in lilac, with a tail corner. */
+.msg--user { border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-lg); padding: var(--space-2) var(--space-4); }
+.avatar { border-radius: 50%; }
+.avatar--xs { border-radius: 50%; }
+
+.peek { transition: background-color var(--motion-instant) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard), transform var(--spring-snappy-duration) var(--spring-snappy); }
+.peek:hover { transform: translateY(calc(-1px * var(--motion-travel))); }

@@ -1,0 +1,19 @@
+  [46ms]  bundle  118 modules
+ [210ms] compile  build/s1-core
+build/TalkTalkS1.app: replacing existing signature
+build/TalkTalkS1.app: valid on disk
+build/TalkTalkS1.app: satisfies its Designated Requirement
+Identifier=dev.talktalk.spike.s1
+Format=app bundle with Mach-O thin (arm64)
+CodeDirectory v=20500 size=176374 flags=0x10002(adhoc,runtime) hashes=5501+7 location=embedded
+Signature=adhoc
+TeamIdentifier=not set
+{
+  "com.apple.security.cs.allow-dyld-environment-variables" => true
+  "com.apple.security.cs.allow-jit" => true
+  "com.apple.security.cs.allow-unsigned-executable-memory" => true
+  "com.apple.security.cs.disable-executable-page-protection" => true
+  "com.apple.security.cs.disable-library-validation" => true
+}
+-rwxr-xr-x 1 yangkai.shen staff 90827618 12月  9 06:31 build/s1-core
+-rwxr-xr-x 1 yangkai.shen staff 90318736 12月  9 06:31 build/TalkTalkS1.app/Contents/MacOS/s1-core

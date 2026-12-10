@@ -1,0 +1,273 @@
+/* ─────────────────────────────────────────────────────────────────────────
+ * talktalk/directions/editorial/tokens.css — direction "editorial"
+ *
+ * Identity in three sentences:
+ *   1. Warm and crafted: paper and ink neutrals (card stock on a linen desk;
+ *      warm charcoal at night), structure drawn with printed rules rather
+ *      than shadows.
+ *   2. Typographic first: Newsreader (optical-size serif) names people and
+ *      places, Source Sans 3 (humanist) runs the interface, Source Code Pro
+ *      sets commands; risk speaks as a tracked small-caps kicker.
+ *   3. Restrained colour — one ink-blue accent for the single primary action
+ *      — and an unhurried rhythm: generous spacing, calm springs, no bounce.
+ *
+ * Contract: declares exactly the public token names of system/tokens.css
+ * (checked by `bun run tokens:check`). `--_` names are private helpers.
+ * Fonts (SIL OFL 1.1, bundled in fonts/): Newsreader (Production Type),
+ * Source Sans 3 and Source Code Pro (Adobe).
+ * ─────────────────────────────────────────────────────────────────── */
+
+@font-face {
+  font-family: "Newsreader";
+  src: url("fonts/newsreader-latin-opsz-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("fonts/newsreader-latin-opsz-italic.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("fonts/source-sans-3-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Source Code Pro";
+  src: url("fonts/source-code-pro-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* ─── Private helpers ──────────────────────────────────────────── */
+  --_ink:      light-dark(#1f1b16, #eee7db);
+  --_shade:    light-dark(rgb(64 46 24 / 0.10), rgb(0 0 0 / 0.45));
+
+  /* ─── Semantic layer (C-extensions) ───────────────────────────── */
+  --label-primary:    var(--_ink);
+  --label-secondary:  light-dark(#665d52, #aba193);
+  --label-tertiary:   light-dark(#a99f92, #6f675c);
+  --label-quaternary: light-dark(#ddd4c6, #39342d);
+
+  --separator:        light-dark(rgb(31 27 22 / 0.12), rgb(238 231 219 / 0.11));
+  --separator-strong: light-dark(rgb(31 27 22 / 0.22), rgb(238 231 219 / 0.20));
+
+  --fill-primary:     light-dark(rgb(74 56 32 / 0.12), rgb(238 231 219 / 0.12));
+  --fill-secondary:   light-dark(rgb(74 56 32 / 0.09), rgb(238 231 219 / 0.09));
+  --fill-tertiary:    light-dark(rgb(74 56 32 / 0.065), rgb(238 231 219 / 0.065));
+  --fill-quaternary:  light-dark(rgb(74 56 32 / 0.04), rgb(238 231 219 / 0.04));
+
+  --bg-grouped:       light-dark(#f5f0e6, #1a1815);
+  --bg-content:       light-dark(#fffcf5, #221f1a);
+  --bg-window:        light-dark(#e6dfd1, #0f0e0c);
+
+  --system-blue:      light-dark(#2b4590, #9fb3ee);
+  --system-green:     light-dark(#3d7a48, #8cc79a);
+  --system-orange:    light-dark(#c2621c, #e9a86b);
+  --system-yellow:    light-dark(#b8901f, #e3c46a);
+  --system-red:       light-dark(#b0302a, #ef8f86);
+  --system-gray:      light-dark(#8f867a, #7f776c);
+
+  /* ─── Surface (schema) ─────────────────────────────────────────── */
+  --bg:           var(--bg-grouped);
+  --surface:      var(--bg-content);
+  --surface-warm: light-dark(#fbf6ec, #26221d);
+
+  /* ─── Foreground (schema) ──────────────────────────────────────── */
+  --fg:    var(--label-primary);
+  --fg-2:  var(--fg);
+  --muted: var(--label-secondary);
+  --meta:  var(--muted);
+
+  /* ─── Border (schema) ──────────────────────────────────────────── */
+  --border:      var(--separator);
+  --border-soft: var(--border);
+
+  /* ─── Accent: ink blue ─────────────────────────────────────────── */
+  --accent:        light-dark(#27428f, #a9bbf2);  /* fill */
+  --accent-on:     light-dark(#fffcf5, #16140f);
+  --accent-hover:  color-mix(in oklab, var(--accent), light-dark(black, white) 8%);
+  --accent-active: color-mix(in oklab, var(--accent), light-dark(black, white) 16%);
+  --accent-text:   light-dark(#27428f, #a9bbf2);
+
+  /* ─── Semantic ─────────────────────────────────────────────────── */
+  --success:      var(--system-green);
+  --warn:         var(--system-orange);
+  --danger:       var(--system-red);
+  --success-text: light-dark(#2f6a3a, #8cc79a);
+  --warn-text:    light-dark(#93460c, #eaa96c);
+  --danger-text:  light-dark(#a3241e, #f0928a);
+
+  /* Risk tiers: 1 outside scope (neutral) · 2 external · 3 irreversible/credential */
+  --risk-1:      var(--label-secondary);
+  --risk-1-fill: var(--fill-tertiary);
+  --risk-2:      var(--warn-text);
+  --risk-2-fill: color-mix(in oklab, var(--warn), transparent 86%);
+  --risk-3:      var(--danger-text);
+  --risk-3-fill: color-mix(in oklab, var(--danger), transparent 86%);
+
+  /* ─── Typography ───────────────────────────────────────────────── */
+  --font-display: "Newsreader", "New York", Georgia, serif;
+  --font-body:    "Source Sans 3", -apple-system, system-ui, sans-serif;
+  --font-mono:    "Source Code Pro", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Source Sans has a small x-height: one step up from the macOS scale. */
+  --text-xs:   12px;
+  --text-sm:   13px;
+  --text-base: 14px;
+  --text-lg:   17px;
+  --text-xl:   20px;
+  --text-2xl:  24px;
+  --text-3xl:  30px;
+  --text-4xl:  38px;
+
+  --leading-body:     1.5;
+  --leading-tight:    1.2;
+  --tracking-display: -0.005em;
+
+  --weight-regular:  400;
+  --weight-medium:   500;
+  --weight-semibold: 600;
+  --leading-mono:    1.55;
+
+  /* ─── Spacing: generous ────────────────────────────────────────── */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  18px;
+  --space-5:  22px;
+  --space-6:  28px;
+  --space-8:  36px;
+  --space-12: 56px;
+
+  --section-y-desktop: 36px;
+  --section-y-tablet:  28px;
+  --section-y-phone:   18px;
+
+  --control-h:    30px;
+  --control-h-sm: 24px;
+  --icon-sm:      13px;
+  --icon-md:      16px;
+  --avatar-sm:    22px;
+
+  /* ─── Radius: printed, nearly square ───────────────────────────── */
+  --radius-xs:   2px;
+  --radius-sm:   4px;
+  --radius-md:   6px;
+  --radius-lg:   10px;
+  --radius-pill: 9999px;
+
+  /* ─── Elevation: rules, not shadows ────────────────────────────── */
+  --shadow-color: light-dark(rgb(64 46 24 / 0.06), rgb(0 0 0 / 0.30));
+  --elev-flat:    none;
+  --elev-ring:    0 0 0 1px var(--separator-strong);
+  --elev-raised:  0 0 0 1px var(--separator-strong), 0 1px 0 var(--shadow-color);
+  --elev-overlay: 0 0 0 1px var(--separator-strong), 0 22px 44px -18px var(--_shade), 0 2px 4px var(--shadow-color);
+
+  --material-bar:         light-dark(rgb(245 240 230 / 0.86), rgb(26 24 21 / 0.86));
+  --material-bar-filter:  saturate(140%) blur(16px);
+  --material-hud:         light-dark(rgb(255 252 245 / 0.86), rgb(34 31 26 / 0.86));
+  --material-hud-filter:  saturate(140%) blur(22px);
+
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent-text);
+
+  --container-max:            640px;
+  --container-gutter-desktop: 28px;
+  --container-gutter-tablet:  18px;
+  --container-gutter-phone:   12px;
+
+  /* ─── Direction contract v2 ────────────────────────────────────── */
+  --titlebar-h:       48px;
+  --titlebar-bg:      var(--bg);
+  --titlebar-border:  var(--separator-strong);
+  --traffic-close:    #ff5f57;
+  --traffic-minimize: #febc2e;
+  --traffic-zoom:     #28c840;
+  --highlight:        light-dark(rgb(255 255 255 / 0), rgb(255 255 255 / 0));
+  --window-sheen:     none;
+  --surface-sheen:    none;
+  --surface-filter:   none;
+  --inset-bg:         light-dark(#f7f1e6, #1c1a16);
+  --inset-shadow:     0 0 0 0 transparent;
+  --control-bg:        transparent;
+  --control-bg-hover:  var(--fill-quaternary);
+  --control-bg-active: var(--fill-tertiary);
+  --control-fg:        var(--fg);
+  --control-shadow:    inset 0 0 0 1px var(--separator-strong);
+  --accent-glow:       0 0 0 0 transparent;
+  --bubble-bg:        light-dark(#ede5d6, #2b2721);
+  --bubble-fg:        var(--fg);
+  --avatar-bg:        transparent;
+  --avatar-fg:        var(--muted);
+  --icon-stroke:      1.75;
+  --tracking-ui:      0.005em;
+  --tracking-caps:    0.09em;
+  --weight-display:   var(--weight-medium);
+  --kbd-fade:         32%;
+
+  /* @generated motion:start — from motion.json by `bun run tokens:build`. Do not edit. */
+  /* Durations */
+  --motion-instant: 110ms;
+  --motion-fast: 170ms;
+  --motion-base: 220ms;
+  --motion-enter: 280ms;
+  --motion-spin: 1000ms;
+  /* Curves: opacity and colour */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-linear: cubic-bezier(0, 0, 1, 1);
+  /* Springs: position and scale (linear() approximation + run time) */
+  /* default: duration 0.46s, bounce 0 → runs 487ms */
+  --spring-default: linear(0, 0.0124, 0.0444, 0.0899, 0.1438, 0.2026, 0.2634, 0.3244, 0.3839, 0.4411, 0.4952, 0.5458, 0.5928, 0.636, 0.6756, 0.7116, 0.7441, 0.7735, 0.7999, 0.8235, 0.8445, 0.8633, 0.88, 0.8947, 0.9078, 0.9193, 0.9295, 0.9384, 0.9463, 0.9532, 0.9592, 0.9645, 0.9691, 0.9732, 0.9767, 0.9798, 0.9825, 0.9848, 0.9868, 0.9886, 1);
+  --spring-default-duration: 487ms;
+  /* enter: duration 0.42s, bounce 0 → runs 445ms */
+  --spring-enter: linear(0, 0.0124, 0.0445, 0.09, 0.144, 0.2028, 0.2637, 0.3247, 0.3843, 0.4415, 0.4956, 0.5462, 0.5932, 0.6365, 0.676, 0.712, 0.7445, 0.7739, 0.8002, 0.8238, 0.8448, 0.8636, 0.8802, 0.895, 0.908, 0.9195, 0.9297, 0.9386, 0.9464, 0.9533, 0.9593, 0.9646, 0.9692, 0.9733, 0.9768, 0.9798, 0.9825, 0.9848, 0.9869, 0.9886, 1);
+  --spring-enter-duration: 445ms;
+  /* snappy: duration 0.32s, bounce 0.05 → runs 301ms */
+  --spring-snappy: linear(0, 0.0099, 0.0363, 0.0745, 0.1209, 0.1726, 0.2275, 0.2835, 0.3395, 0.3943, 0.4472, 0.4977, 0.5453, 0.59, 0.6315, 0.6698, 0.705, 0.7372, 0.7666, 0.7931, 0.8171, 0.8387, 0.8581, 0.8754, 0.8909, 0.9046, 0.9168, 0.9276, 0.9372, 0.9455, 0.9529, 0.9594, 0.965, 0.9699, 0.9742, 0.978, 0.9812, 0.984, 0.9864, 0.9885, 1);
+  --spring-snappy-duration: 301ms;
+  /* Travel multiplier for translate/scale distances (0 under reduced motion) */
+  --motion-travel: 1;
+  /* Icon morph (morphicons, ADR 0001 M1 exception ≤ 400ms): duration 0.22s, bounce 0 → settles 384ms */
+  --morph-stiffness: 815.67;
+  --morph-damping: 57.12;
+  --morph-settle: 384ms;
+  /* @generated motion:end */
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"]  { color-scheme: dark; }
+
+/* @generated reduced-motion:start — from motion.json by `bun run tokens:build`. Do not edit. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --spring-default: var(--ease-standard);
+    --spring-default-duration: var(--motion-fast);
+    --spring-enter: var(--ease-standard);
+    --spring-enter-duration: var(--motion-fast);
+    --spring-snappy: var(--ease-standard);
+    --spring-snappy-duration: var(--motion-fast);
+    --motion-travel: 0;
+  }
+}
+:root[data-motion="reduced"] {
+  --spring-default: var(--ease-standard);
+  --spring-default-duration: var(--motion-fast);
+  --spring-enter: var(--ease-standard);
+  --spring-enter-duration: var(--motion-fast);
+  --spring-snappy: var(--ease-standard);
+  --spring-snappy-duration: var(--motion-fast);
+  --motion-travel: 0;
+}
+/* @generated reduced-motion:end */

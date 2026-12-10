@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Approval card — talktalk</title>
+    <meta name="description" content="Inline approval card for agent permission requests (U1/U2). ?direction=precise|editorial|tactile|blend|blend-&lt;palette&gt; (screens/directions.js), ?state=, ?controls=1." />
+    <script src="../directions.js"></script>
+    <script>
+      // Direction = token file + direction layer. Written synchronously so the
+      // cascade order is tokens → system components → screen → direction.
+      (() => {
+        const DIRECTIONS = globalThis.TALKTALK_DIRECTIONS;
+        const asked = new URLSearchParams(location.search).get('direction');
+        const id = DIRECTIONS.includes(asked) ? asked : 'precise';
+        document.documentElement.dataset.direction = id;
+        document.write(
+          `<link rel="stylesheet" id="css-tokens" href="../../directions/${id}/tokens.css" />` +
+          '<link rel="stylesheet" href="../../system/components.css" />' +
+          '<link rel="stylesheet" href="approval-card.css" />' +
+          `<link rel="stylesheet" id="css-direction" href="../../directions/${id}/components.css" />`
+        );
+      })();
+    </script>
+  </head>
+  <body>
+    <main class="stage" id="stage" data-od-id="stage">
+      <div class="window" id="window" data-od-id="window">
+        <header class="titlebar" data-od-id="titlebar">
+          <div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div>
+          <h1 class="titlebar__mark">talktalk</h1>
+          <div class="titlebar__lanes" aria-label="3 lanes running">
+            <span class="lanes__dots" aria-hidden="true"><i data-lane="build-cache"></i><i data-lane="ci-matrix"></i><i data-lane="approval-relay"></i></span>
+            <span>3 lanes</span>
+          </div>
+        </header>
+
+        <section class="timeline" id="timeline" aria-label="Conversation" data-od-id="timeline">
+          <div class="timeline__content">
+            <ol class="timeline__list" id="list">
+              <li class="event" data-key="e-cache">
+                <span class="avatar avatar--xs" aria-hidden="true">om</span>
+                <span class="event__lane">build-cache</span>
+                <span data-icon="circle-check" data-class="icon icon--sm event__ok"></span>
+                <span class="event__text"><code>bun test cache</code> · 9 passed</span>
+                <time class="event__time t-num" datetime="2026-12-09T13:48">13:48</time>
+              </li>
+
+              <li class="event" data-key="e-ci">
+                <span class="avatar avatar--xs" aria-hidden="true">CC</span>
+                <span class="event__lane">ci-matrix</span>
+                <span data-icon="file-text" data-class="icon icon--sm"></span>
+                <span class="event__text">Drafted arm64 runner change</span>
+                <time class="event__time t-num" datetime="2026-12-09T13:55">13:55</time>
+              </li>
+
+              <li class="msg msg--user" data-key="m-user">
+                <p>Ship approval-relay once its checks pass.</p>
+              </li>
+
+              <li class="event" data-key="e-tests">
+                <span class="avatar avatar--xs" aria-hidden="true">Cx</span>
+                <span class="event__lane">approval-relay</span>
+                <span data-icon="circle-check" data-class="icon icon--sm event__ok"></span>
+                <span class="event__text"><code>bun test</code> · 42 passed</span>
+                <time class="event__time t-num" datetime="2026-12-09T14:01">14:01</time>
+              </li>
+
+              <li class="event" data-key="e-commits">
+                <span class="avatar avatar--xs" aria-hidden="true">Cx</span>
+                <span class="event__lane">approval-relay</span>
+                <span data-icon="git-commit-horizontal" data-class="icon icon--sm"></span>
+                <span class="event__text">3 commits on <code>change/add-approval-relay</code></span>
+                <time class="event__time t-num" datetime="2026-12-09T14:01">14:01</time>
+              </li>
+
+              <li class="msg msg--agent" data-key="m-agent">
+                <header>
+                  <span class="avatar" aria-hidden="true">Cx</span>
+                  <span class="msg__name">Codex</span>
+                  <span class="msg__lane">approval-relay</span>
+                </header>
+                <p>All 6 tasks verified. Pushing the branch so the review request can open.</p>
+              </li>
+
+              <li class="slot" id="slot" aria-label="Approvals"></li>
+            </ol>
+            <div class="ghost-layer" id="ghosts" aria-hidden="true"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div class="sr-only" role="status" aria-live="polite" id="live"></div>
+
+    <script type="module" src="approval-card.js"></script>
+  </body>
+</html>

@@ -1,0 +1,1 @@
+{"check":"6-memory","pass":true,"steps":{"idleRssMB":49,"idleFootprintMB":27,"threeSessionsRssMB":56.3,"threeSessionsFootprintMB":30,"peakRssDuringTurnsMB":56.3,"childProcs":16,"childrenRssMB":1598.8},"notes":["children RSS by agent (MB, includes each agent's own helpers/MCP servers): {\"claude\":195,\"codex\":1111.7,\"agy\":292.1}"]}

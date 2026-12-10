@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>talktalk — system components</title>
+    <meta name="description" content="Fixture for the talktalk design system: semantic colour, controls, risk chips, code preview, card, receipt and motion, rendered from tokens.css in light and dark." />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="components.css" />
+    <style>
+      body { padding: var(--space-8); background: var(--bg-window); }
+      h1 { margin: 0 0 var(--space-1); font-size: var(--text-xl); font-weight: var(--weight-semibold); }
+      .lede { margin: 0 0 var(--space-6); color: var(--muted); }
+      .panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+      .panel { padding: var(--space-6); border-radius: var(--radius-lg); background: var(--bg); color: var(--fg); box-shadow: var(--elev-overlay); display: grid; gap: var(--space-6); align-content: start; }
+      .panel h2 { margin: 0 0 var(--space-3); font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+      .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+      .swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+      .sw { display: grid; gap: var(--space-1); font-size: var(--text-xs); color: var(--muted); }
+      .sw i { display: block; height: 36px; border-radius: var(--radius-sm); background: var(--c); box-shadow: var(--elev-ring); }
+      .type-ramp { display: grid; gap: var(--space-1); }
+      .stack { display: grid; gap: var(--space-3); }
+      .demo-card { padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); }
+      .receipt { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--muted); }
+      .receipt b { color: var(--fg); font-weight: var(--weight-medium); }
+      .receipt code { font-family: var(--font-mono); font-size: var(--text-xs); }
+      .ok { color: var(--success-text); }
+      .motion { margin-top: var(--space-6); padding: var(--space-6); border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--elev-overlay); }
+      .motion table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+      .motion th, .motion td { padding: var(--space-2) var(--space-3); text-align: left; border-bottom: 0.5px solid var(--separator); }
+      .motion th { font-weight: var(--weight-medium); color: var(--muted); }
+      .track { position: relative; width: 160px; height: var(--control-h-sm); border-radius: var(--radius-pill); background: var(--fill-quaternary); }
+      .dot { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <div id="sprite" hidden></div>
+    <h1>talktalk</h1>
+    <p class="lede">System primitives rendered from <code>tokens.css</code>. Left follows light, right follows dark.</p>
+
+    <div class="panels" data-od-id="panels">
+      <section class="panel scheme-light" aria-label="Light" data-od-id="light"></section>
+      <section class="panel scheme-dark" aria-label="Dark" data-od-id="dark"></section>
+    </div>
+
+    <section class="motion" aria-label="Motion" data-od-id="motion">
+      <h2 class="t-footnote">Motion — values read live from tokens. Click a row to play.</h2>
+      <table>
+        <thead><tr><th>Token</th><th>Kind</th><th>Value</th><th>Use</th><th>Play</th></tr></thead>
+        <tbody id="motion-rows"></tbody>
+      </table>
+    </section>
+
+    <template id="fixture">
+      <div>
+        <h2>Labels</h2>
+        <div class="swatches">
+          <div class="sw" style="--c: var(--label-primary)"><i></i>label-primary</div>
+          <div class="sw" style="--c: var(--label-secondary)"><i></i>label-secondary</div>
+          <div class="sw" style="--c: var(--label-tertiary)"><i></i>label-tertiary</div>
+          <div class="sw" style="--c: var(--label-quaternary)"><i></i>label-quaternary</div>
+        </div>
+      </div>
+      <div>
+        <h2>Fills and backgrounds</h2>
+        <div class="swatches">
+          <div class="sw" style="--c: var(--fill-primary)"><i></i>fill-primary</div>
+          <div class="sw" style="--c: var(--fill-tertiary)"><i></i>fill-tertiary</div>
+          <div class="sw" style="--c: var(--bg-grouped)"><i></i>bg-grouped</div>
+          <div class="sw" style="--c: var(--bg-content)"><i></i>bg-content</div>
+        </div>
+      </div>
+      <div>
+        <h2>Accent and semantic</h2>
+        <div class="swatches">
+          <div class="sw" style="--c: var(--accent)"><i></i>accent</div>
+          <div class="sw" style="--c: var(--success-text)"><i></i>success-text</div>
+          <div class="sw" style="--c: var(--warn-text)"><i></i>warn-text</div>
+          <div class="sw" style="--c: var(--danger-text)"><i></i>danger-text</div>
+        </div>
+      </div>
+      <div>
+        <h2>Type</h2>
+        <div class="type-ramp">
+          <span style="font-size: var(--text-2xl); font-weight: var(--weight-semibold)">Title 1 · 22</span>
+          <span style="font-size: var(--text-lg); font-weight: var(--weight-semibold)">Title 3 · 15</span>
+          <span>Body · 13 — Codex wants to push change/add-approval-relay.</span>
+          <span class="t-secondary" style="font-size: var(--text-sm)">Callout · 12 — 3 commits → github.com/xkcoding/talktalk</span>
+          <span class="t-mono">git push origin change/add-approval-relay</span>
+        </div>
+      </div>
+      <div>
+        <h2>Buttons</h2>
+        <div class="row">
+          <button class="btn btn--primary" type="button">Allow Once <span class="kbd">⌘↩</span></button>
+          <button class="btn" type="button">Allow for Task</button>
+          <button class="btn btn--destructive" type="button">Allow Once</button>
+          <button class="btn btn--plain" type="button">Details</button>
+          <button class="btn" type="button" disabled>Deny</button>
+          <button class="btn btn--plain btn--icon" type="button" aria-label="Details"><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+        </div>
+      </div>
+      <div>
+        <h2>Risk</h2>
+        <div class="row">
+          <span class="chip" data-tier="1"><svg class="icon" aria-hidden="true"><use href="#i-scope"/></svg>Outside scope</span>
+          <span class="chip" data-tier="2"><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg>External</span>
+          <span class="chip" data-tier="3"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Irreversible</span>
+          <span class="chip" data-tier="3"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Credential</span>
+        </div>
+      </div>
+      <div>
+        <h2>Keys, avatar, progress</h2>
+        <div class="row">
+          <span class="kbd kbd--key">⌘↩</span><span class="kbd kbd--key">⌥⌘↩</span><span class="kbd kbd--key">⌘⌫</span><span class="kbd kbd--key">Space</span>
+          <span class="avatar" aria-hidden="true">Cx</span><span class="avatar" aria-hidden="true">om</span><span class="avatar" aria-hidden="true">CC</span>
+          <svg class="spinner" aria-hidden="true"><use href="#i-spinner"/></svg>
+        </div>
+      </div>
+      <div class="stack">
+        <h2>Preview, diff, field</h2>
+        <div class="code"><span class="code__prompt" aria-hidden="true">$</span><code>rm -rf build/</code></div>
+        <ol class="code diff"><li data-op="-">-     runs-on: ubuntu-latest</li><li data-op="+">+     runs-on: macos-15</li></ol>
+        <input class="field" type="text" placeholder="Note for Codex — ↩ to deny" aria-label="Note" />
+      </div>
+      <div class="stack">
+        <h2>Card and receipt</h2>
+        <div class="card demo-card">
+          <div class="row"><span class="avatar" aria-hidden="true">Cx</span><b>Codex</b><span class="t-secondary">approval-relay</span></div>
+          <div class="code"><span class="code__prompt" aria-hidden="true">$</span><code>git push origin change/add-approval-relay</code></div>
+        </div>
+        <div class="receipt"><svg class="icon icon--sm ok" aria-hidden="true"><use href="#i-check"/></svg><b>Allowed once</b><code>git push origin change/add-approval-relay</code></div>
+        <div class="receipt"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-deny"/></svg><b>Denied</b><code>rm -rf build/</code></div>
+      </div>
+      <div>
+        <h2>Material</h2>
+        <div class="hud row" style="padding: var(--space-2) var(--space-3)">
+          <div class="segmented"><button type="button" aria-pressed="true">auto</button><button type="button" aria-pressed="false">light</button><button type="button" aria-pressed="false">dark</button></div>
+        </div>
+      </div>
+    </template>
+
+    <script>
+      (async () => {
+        document.getElementById('sprite').innerHTML = await fetch('icons.svg').then((r) => r.text());
+        const tpl = document.getElementById('fixture');
+        for (const panel of document.querySelectorAll('.panel')) panel.append(tpl.content.cloneNode(true));
+
+        const root = getComputedStyle(document.documentElement);
+        const v = (name) => root.getPropertyValue(name).trim();
+        const rows = [
+          ['--spring-default', 'spring', 'Layout change: expand, collapse, collapse into receipt'],
+          ['--spring-enter', 'spring', 'UI entering: card arrives, queue promotion'],
+          ['--spring-snappy', 'spring', 'Press release, chevron'],
+          ['--ease-standard', 'curve', 'Opacity and colour'],
+          ['--ease-out', 'curve', 'Content arriving'],
+          ['--ease-in', 'curve', 'Content leaving'],
+          ['--motion-fast', 'duration', 'State confirmation'],
+          ['--motion-enter', 'duration', 'Entering UI opacity'],
+        ];
+        const body = document.getElementById('motion-rows');
+        for (const [name, kind, use] of rows) {
+          const tr = document.createElement('tr');
+          const value = kind === 'spring' ? `run ${v(name + '-duration')}` : v(name);
+          tr.innerHTML = `<td><code>${name}</code></td><td>${kind}</td><td><code>${value}</code></td><td>${use}</td><td><div class="track"><span class="dot"></span></div></td>`;
+          tr.addEventListener('click', () => {
+            const dot = tr.querySelector('.dot');
+            const easing = kind === 'duration' ? v('--ease-standard') : v(name);
+            const ms = parseFloat(kind === 'spring' ? v(name + '-duration') : kind === 'duration' ? v(name) : v('--motion-base'));
+            const dist = 138 * parseFloat(v('--motion-travel'));
+            dot.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${dist}px)` }], { duration: ms, easing, fill: 'forwards' });
+          });
+          body.append(tr);
+        }
+        document.documentElement.dataset.ready = 'true';
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+# typos configuration (ADR 0003 §2.3).
+[files]
+extend-exclude = [
+  "design/",
+  "spikes/",
+  "bun.lock",
+  "Cargo.lock",
+  "*.svg",
+  "apps/shell/src-tauri/gen/",
+  "apps/shell/src-tauri/icons/",
+]
+
+[default.extend-words]
+# Proper nouns: the alls-green GitHub action, the sherif monorepo linter, Microsoft HAX toolkit.
+alls = "alls"
+sherif = "sherif"
+HAX = "HAX"

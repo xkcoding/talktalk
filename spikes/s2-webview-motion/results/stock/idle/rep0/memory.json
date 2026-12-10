@@ -1,0 +1,54 @@
+{
+  "appPid": 50827,
+  "webkitPids": [
+    50829,
+    50830,
+    50832
+  ],
+  "processes": [
+    {
+      "pid": 50832,
+      "name": "com.apple.WebKit.WebContent",
+      "footprintBytes": 132399848
+    },
+    {
+      "pid": 50827,
+      "name": "s2-webview-motion",
+      "footprintBytes": 32752552
+    },
+    {
+      "pid": 50829,
+      "name": "com.apple.WebKit.GPU",
+      "footprintBytes": 15762296
+    },
+    {
+      "pid": 50830,
+      "name": "com.apple.WebKit.Networking",
+      "footprintBytes": 6062608
+    }
+  ],
+  "totalFootprintMiB": 178.3154525756836,
+  "rss": [
+    {
+      "pid": 50827,
+      "rssKiB": 107008,
+      "comm": "/Users/yangkai.shen/code/xkcoding/talktalk/spikes/s2-webview-motion/app/src-tauri/target/release/bundle/macos/s2-webview-motion.app/Contents/MacOS/s2-webview-motion"
+    },
+    {
+      "pid": 50829,
+      "rssKiB": 36720,
+      "comm": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 50830,
+      "rssKiB": 15824,
+      "comm": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 50832,
+      "rssKiB": 169808,
+      "comm": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    }
+  ],
+  "totalRssMiB": 321.640625
+}

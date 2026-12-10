@@ -1,0 +1,3 @@
+# `bun test scripts/` runs the bun unit tests (*.test.ts). The *.spec.ts files are Playwright specs.
+[test]
+pathIgnorePatterns = ["**/*.spec.ts", "**/node_modules/**"]

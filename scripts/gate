@@ -1,0 +1,6 @@
+#!/bin/sh
+# Fast gate (bun run check:fast): changed files and affected packages (ADR 0003 §2.6).
+# Agents run this before claiming done and paste its output; lefthook runs it on pre-push.
+set -eu
+cd "$(dirname "$0")/.."
+exec bun scripts/lib/run-gate.ts fast "$@"

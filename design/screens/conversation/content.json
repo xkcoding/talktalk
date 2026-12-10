@@ -1,0 +1,177 @@
+{
+  "$comment": "Conversation content (data, not style): what the Bot and the owner say, trace steps, table rows. UI copy is Simplified Chinese (vision D-016, system/voice.md); code, commands, file names and terminal output stay as-is. Kept out of conversation.js so human-readable durations are not mistaken for motion literals by scripts/lint.ts.",
+  "owner": {
+    "text": "approval-relay 可以发布了吗？总结一下改了什么、还有什么没做完。",
+    "time": "14:01"
+  },
+  "bot": {
+    "name": "架构师",
+    "mono": "架",
+    "model": "opus",
+    "time": "14:02",
+    "finishedAt": "14:03"
+  },
+  "trace": {
+    "live": {
+      "summary": "已工作 27 秒"
+    },
+    "done": {
+      "summary": "用时 41 秒"
+    }
+  },
+  "steps": [
+    {
+      "id": "t-read",
+      "icon": "files",
+      "title": "读取 3 个文件",
+      "status": "done",
+      "time": "0.8 秒",
+      "detail": {
+        "kind": "paths",
+        "items": [
+          "openspec/changes/add-approval-relay/tasks.md",
+          "src/relay/decision.ts",
+          "src/relay/decision.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "t-web",
+      "icon": "globe",
+      "title": "搜索网页",
+      "note": "4 个来源",
+      "status": "done",
+      "time": "3.1 秒",
+      "detail": {
+        "kind": "sources",
+        "items": [
+          "developer.apple.com",
+          "webkit.org",
+          "bun.sh",
+          "github.com"
+        ]
+      }
+    },
+    {
+      "id": "t-test",
+      "icon": "terminal",
+      "title": "运行 bun test",
+      "status": "fixed",
+      "time": "6.4 秒",
+      "detail": {
+        "kind": "output",
+        "lines": [
+          [
+            "cmd",
+            "$ bun test src/relay"
+          ],
+          [
+            "fail",
+            "✗ relay › expired request is not delivered"
+          ],
+          [
+            "dim",
+            "  expected 0 deliveries, received 1"
+          ],
+          [
+            "cmd",
+            "$ bun test src/relay"
+          ],
+          [
+            "pass",
+            "✓ 42 passed · 0 failed  [1.84s]"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "t-edit",
+      "icon": "file-pen-line",
+      "title": "编辑 decision.ts",
+      "note": "+6 −2",
+      "status": "done",
+      "time": "1.2 秒",
+      "detail": {
+        "kind": "diff",
+        "lines": [
+          [
+            "+",
+            "  if (req.expiresAt < Date.now()) return expire(req);"
+          ],
+          [
+            "-",
+            "  return deliver(req, d);"
+          ],
+          [
+            "+",
+            "  return lanes.get(req.lane).deliver(d);"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "t-tasks",
+      "icon": "list-checks",
+      "title": "核对任务",
+      "note": "6/6 已验证",
+      "status": "done",
+      "time": "2.0 秒",
+      "detail": {
+        "kind": "text",
+        "text": "openspec validate add-approval-relay --strict",
+        "mono": true
+      }
+    },
+    {
+      "id": "t-delegate",
+      "icon": "bot",
+      "title": "委托研究员",
+      "note": "调研 U4 的评审 Bot",
+      "status": "done",
+      "time": "14.6 秒",
+      "live": {
+        "status": "running",
+        "time": "12 秒"
+      },
+      "detail": {
+        "kind": "text",
+        "text": "正在比较两个 PR 评审 Bot，候选名单会写进评审请求。"
+      }
+    }
+  ],
+  "checks": [
+    [
+      "bun test",
+      "42 项通过",
+      "1.84 秒"
+    ],
+    [
+      "openspec validate --strict",
+      "有效",
+      "0.41 秒"
+    ],
+    [
+      "bun run lint",
+      "无问题",
+      "0.92 秒"
+    ]
+  ],
+  "suggestions": {
+    "idle": [
+      "起草 PR 描述",
+      "请评审给第二意见",
+      "U2 还剩什么？"
+    ],
+    "empty": [
+      "提一个变更",
+      "评审一份规格",
+      "比较两个方案"
+    ]
+  },
+  "draft": "开 PR 之前，先在 arm64 runner 上跑一遍。\n描述写短一点。",
+  "attachment": {
+    "name": "review-notes.md",
+    "size": "2.1 KB"
+  },
+  "welcome": "把设计讨论收敛成一个 OpenSpec 变更。"
+}

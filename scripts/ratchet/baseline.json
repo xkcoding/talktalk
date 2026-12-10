@@ -1,0 +1,9 @@
+{
+  "$comment": "Ratchet baselines (ADR 0003 §2.3). Values may only shrink: `bun run ratchet:update` lowers them and refuses to raise them. Raising a value needs an explicit, reviewed edit of this file with a reason in the PR.",
+  "suppressions": 0,
+  "knipFindings": 0,
+  "maxFileLines": {
+    "limit": 400,
+    "oversized": {}
+  }
+}

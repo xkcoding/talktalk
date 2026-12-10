@@ -1,0 +1,197 @@
+{
+  "$comment": "Canonical status registry (states.md §6, §8). Edit this file, then run `bun run status:build`; `bun run status:check` validates it and fails if system/status.ts is stale. A state is rendered only by StatusIndicator (prototypes/heroui/src/status/). Glyphs are canonical Lucide names in the pinned lucide (design/package.json); `@typing` is the rail typing indicator, not a Lucide glyph. Labels are at most 6 characters; longer copy goes into reasons. `where`: R rail/list badge · H header/title capsule · W row (lists, trace, inbox) · I inline in transcript · B banner. macOS notifications are `notify`.",
+  "placements": {
+    "R": "rail / list badge",
+    "H": "header / title capsule",
+    "W": "row (lists, trace, inbox)",
+    "I": "inline in transcript",
+    "B": "banner"
+  },
+  "motions": {
+    "into-active": {
+      "motion": "spinner fades in (--ease-standard · --motion-fast); rotates (--motion-spin, --ease-linear) only while visible and under 60 s since `since`, then freezes upright and shows elapsed time",
+      "reduced": "spinner breathes (opacity), same 60 s limit"
+    },
+    "morph-settle": {
+      "motion": "morphicons loader-circle → outcome glyph (iconMorph spring, ≤ 400 ms); rotation settles upright on --spring-enter",
+      "reduced": "jump"
+    },
+    "enter-needs-owner": {
+      "motion": "one-shot scale .9 → 1 on --spring-enter + opacity; no looping pulse",
+      "reduced": "fade (--ease-standard · --motion-fast)"
+    },
+    "crossfade": {
+      "motion": "crossfade (--ease-standard · --motion-fast); no shake, no flash",
+      "reduced": "same"
+    },
+    "none": {
+      "motion": "no indicator",
+      "reduced": "same"
+    }
+  },
+  "kinds": {
+    "needs_owner": { "role": "强调色文字（珊瑚色，不用作填充）", "token": "--accent-soft-foreground", "glyph": "hand", "motion": "enter-needs-owner", "priority": 1 },
+    "unknown": { "role": "警示色文字", "token": "--warning-soft-foreground", "glyph": "circle-question-mark", "motion": "crossfade", "priority": 2 },
+    "error": { "role": "危险色文字（酒红）", "token": "--danger-soft-foreground", "glyph": "circle-x", "motion": "crossfade", "priority": 3 },
+    "warning": { "role": "警示色文字（橄榄）", "token": "--warning-soft-foreground", "glyph": "triangle-exclamation-point", "motion": "crossfade", "priority": 4 },
+    "active": { "role": "前景墨色", "token": "--foreground", "glyph": "loader-circle", "motion": "into-active", "priority": 5 },
+    "queued": { "role": "次要文字", "token": "--muted", "glyph": "circle-dashed", "motion": "crossfade", "priority": 6 },
+    "success": { "role": "成功色文字（叶绿）", "token": "--success-soft-foreground", "glyph": "circle-check", "motion": "morph-settle", "priority": 7 },
+    "ended": { "role": "次要文字", "token": "--muted", "glyph": "circle-slash", "motion": "morph-settle", "priority": 8 },
+    "idle": { "role": "次要文字", "token": "--muted", "glyph": null, "motion": "none", "priority": 9 }
+  },
+  "entities": {
+    "bot": {
+      "label": "Bot",
+      "owner": "core",
+      "$comment": "Projection of the Bot's sessions and tasks (core computes it). Typing dots mean only that a reply is being written in a conversation; the spinner means the Bot is working.",
+      "states": {
+        "idle": { "label": "空闲", "kind": "idle", "where": ["H"], "notify": false, "to": ["working", "needs_owner", "error", "model_unavailable"] },
+        "working": { "label": "工作中", "kind": "active", "where": ["R", "H", "W"], "notify": false, "to": ["idle", "needs_owner", "error", "model_unavailable"] },
+        "needs_owner": { "label": "等你处理", "kind": "needs_owner", "where": ["R", "H", "W"], "notify": true, "to": ["working", "idle", "error"] },
+        "error": { "label": "出错", "kind": "error", "where": ["R", "H", "W"], "notify": true, "to": ["working", "idle"] },
+        "model_unavailable": { "label": "模型不可用", "glyph": "cloud-off", "kind": "warning", "where": ["R", "H", "W", "B"], "notify": false, "to": ["idle", "working"], "reasons": ["quota", "provider"] }
+      }
+    },
+    "conversation": {
+      "label": "对话",
+      "owner": "core",
+      "states": {
+        "idle": { "label": null, "kind": "idle", "where": [], "notify": false, "to": ["streaming"] },
+        "streaming": { "label": "正在回复", "glyph": "@typing", "kind": "active", "where": ["I", "R"], "notify": false, "to": ["idle", "stopped", "failed", "reconnecting"], "$comment": "In the transcript (I) the prose caret carries it; in the rail (R) the typing dots." },
+        "stopped": { "label": "已停止", "glyph": "square", "kind": "ended", "where": ["I"], "notify": false, "to": ["streaming"], "reasons": ["kept"], "defaultReason": "kept" },
+        "failed": { "label": "回复中断", "kind": "error", "where": ["I", "R"], "notify": false, "to": ["streaming"], "reasons": ["network", "provider"], "$comment": "Retry is manual (重试)." },
+        "reconnecting": { "label": "正在重新连接", "kind": "active", "where": ["B"], "notify": false, "to": ["streaming", "failed"], "showAfterMs": 1000 }
+      }
+    },
+    "task": {
+      "label": "任务",
+      "owner": "core",
+      "$comment": "done only after verification (P2). failed → queued only by an explicit owner 重试 (new attempt). outcome_unknown offers 查看记录 · 标记结果 · 重新派发, never automatic (P5).",
+      "states": {
+        "queued": { "label": "排队中", "kind": "queued", "where": ["W", "H"], "notify": false, "to": ["running", "cancelled"] },
+        "running": { "label": "运行中", "kind": "active", "where": ["W", "H", "R"], "notify": false, "to": ["waiting_approval", "blocked", "verifying", "failed", "cancelled", "outcome_unknown"] },
+        "waiting_approval": { "label": "等你审批", "kind": "needs_owner", "where": ["W", "H", "R"], "notify": true, "to": ["running", "failed", "cancelled", "outcome_unknown"] },
+        "blocked": { "label": "受阻", "glyph": "octagon-pause", "kind": "warning", "where": ["W", "H"], "notify": true, "notifyWhen": "only the owner can unblock", "to": ["running", "failed", "cancelled"], "reasons": ["dependency", "owner_input"] },
+        "verifying": { "label": "验证中", "kind": "active", "where": ["W", "H"], "notify": false, "to": ["awaiting_review", "done", "failed", "outcome_unknown"] },
+        "awaiting_review": { "label": "待你验收", "glyph": "scan-eye", "kind": "needs_owner", "where": ["W", "H", "R"], "notify": true, "to": ["done", "running", "failed"] },
+        "done": { "label": "已完成", "kind": "success", "where": ["W", "H"], "notify": true, "to": [] },
+        "failed": { "label": "失败", "kind": "error", "where": ["W", "H"], "notify": true, "to": ["queued"], "reasons": ["tests", "agent_exit"] },
+        "cancelled": { "label": "已取消", "kind": "ended", "where": ["W"], "notify": false, "to": [] },
+        "outcome_unknown": { "label": "结果未知", "kind": "unknown", "where": ["W", "H", "R"], "notify": true, "to": ["done", "failed", "queued"], "reasons": ["lost_contact"] }
+      }
+    },
+    "step": {
+      "label": "步骤",
+      "owner": "core",
+      "$comment": "A trace line (one tool call or step of a reply) and the trace summary (the whole reply's run). Not in states.md §6.2 yet; added so the trace's 失败 → 已修复 comes from the registry (circular family, decision 6).",
+      "states": {
+        "running": { "label": "运行中", "kind": "active", "where": ["W", "I"], "notify": false, "to": ["done", "failed"] },
+        "done": { "label": "已完成", "kind": "success", "where": ["W", "I"], "notify": false, "to": [] },
+        "failed": { "label": "失败", "kind": "error", "where": ["W", "I"], "notify": false, "to": ["running", "fixed"] },
+        "fixed": { "label": "已修复", "kind": "success", "where": ["W", "I"], "notify": false, "to": [] }
+      }
+    },
+    "approval": {
+      "label": "审批",
+      "owner": "core",
+      "$comment": "The risk tier stays a separate chip (RiskChip: word + glyph + colour). Pending shows the tier glyph on the card and `hand` in rows. expired / superseded / delivery_failed come from the core (ack timers live there).",
+      "states": {
+        "pending": { "label": "待审批", "kind": "needs_owner", "where": ["I", "W", "R"], "notify": true, "to": ["sending", "expired", "superseded"] },
+        "sending": { "label": "正在发送", "kind": "active", "where": ["I"], "notify": false, "to": ["allowed_once", "allowed_for_task", "denied", "delivery_failed"], "after": { "ms": 15000, "label": "等待对方确认" } },
+        "allowed_once": { "label": "已允许一次", "kind": "success", "where": ["I", "W"], "notify": false, "to": [] },
+        "allowed_for_task": { "label": "本任务已允许", "glyph": "shield-check", "kind": "success", "where": ["I", "W"], "notify": false, "to": [] },
+        "denied": { "label": "已拒绝", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "$comment": "Neutral, not an error (decision 7)." },
+        "expired": { "label": "已过期", "glyph": "clock", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "reasons": ["timeout"] },
+        "superseded": { "label": "已失效", "glyph": "replace", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "reasons": ["newer", "task_ended"] },
+        "delivery_failed": { "label": "未送达", "glyph": "triangle-exclamation-point", "kind": "error", "where": ["I", "W"], "notify": true, "to": ["sending"], "reasons": ["agent_disconnected"] }
+      }
+    },
+    "job": {
+      "label": "定时任务",
+      "owner": "core",
+      "states": {
+        "scheduled": { "label": "已排期", "glyph": "calendar-clock", "kind": "queued", "where": ["W"], "notify": false, "to": ["running", "paused"], "$comment": "The next run (下次 周一 09:00) is shown by the row, not the indicator." },
+        "running": { "label": "运行中", "kind": "active", "where": ["W", "H"], "notify": false, "to": ["delivered", "late", "failed", "needs_owner"] },
+        "delivered": { "label": "已送达", "kind": "success", "where": ["W"], "notify": true, "to": ["scheduled"], "$comment": "The delivery time (14:02) is shown by the row." },
+        "late": { "label": "已延迟", "glyph": "clock-exclamation-point", "kind": "warning", "where": ["W"], "notify": true, "to": ["delivered", "failed"], "reasons": ["asleep"] },
+        "failed": { "label": "失败", "kind": "error", "where": ["W"], "notify": true, "to": ["scheduled", "running"], "reasons": ["source"] },
+        "paused": { "label": "已暂停", "glyph": "circle-pause", "kind": "ended", "where": ["W"], "notify": false, "to": ["scheduled"] },
+        "needs_owner": { "label": "等你处理", "kind": "needs_owner", "where": ["W", "R"], "notify": true, "to": ["running", "failed"], "reasons": ["captcha"] }
+      }
+    },
+    "source": {
+      "label": "信息来源",
+      "owner": "core",
+      "states": {
+        "ready": { "label": null, "kind": "idle", "where": [], "notify": false, "to": ["auth_expired", "unreachable"], "$comment": "Not in states.md §6.2: the no-indicator state the two below return to." },
+        "auth_expired": { "label": "授权已失效", "glyph": "hand", "kind": "needs_owner", "where": ["W"], "notify": true, "to": ["ready"] },
+        "unreachable": { "label": "无法访问", "glyph": "cloud-off", "kind": "warning", "where": ["W"], "notify": false, "to": ["ready", "auth_expired"] }
+      }
+    },
+    "file": {
+      "label": "文件",
+      "owner": "core",
+      "states": {
+        "reading": { "label": "读取中", "kind": "active", "where": ["W", "I"], "notify": false, "to": ["ready", "too_large", "unsupported", "missing"] },
+        "ready": { "label": null, "kind": "idle", "where": [], "notify": false, "to": ["missing", "reading"] },
+        "too_large": { "label": "文件过大", "kind": "error", "where": ["W", "I"], "notify": false, "to": [] },
+        "unsupported": { "label": "格式不支持", "kind": "error", "where": ["W", "I"], "notify": false, "to": [] },
+        "missing": { "label": "已移动或删除", "glyph": "file-question-mark", "kind": "warning", "where": ["W", "I"], "notify": false, "to": ["reading"] }
+      }
+    },
+    "credential": {
+      "label": "凭据",
+      "owner": "core",
+      "$comment": "The value is never rendered.",
+      "states": {
+        "not_set": { "label": "未设置", "kind": "queued", "where": ["W"], "notify": false, "to": ["checking"] },
+        "checking": { "label": "检查中", "kind": "active", "where": ["W"], "notify": false, "to": ["valid", "invalid", "keychain_denied"] },
+        "valid": { "label": "可用", "kind": "success", "where": ["W"], "notify": false, "to": ["checking", "invalid"], "$comment": "Settings only." },
+        "invalid": { "label": "已失效", "kind": "error", "where": ["W"], "notify": true, "to": ["checking"], "$comment": "Raises a needs-you item." },
+        "keychain_denied": { "label": "钥匙串已拒绝", "glyph": "lock", "kind": "warning", "where": ["W"], "notify": false, "to": ["checking"] }
+      }
+    },
+    "core": {
+      "label": "核心连接",
+      "owner": "shell",
+      "$comment": "Owned by the shell transport. While disconnected, data goes stale.",
+      "states": {
+        "connected": { "label": null, "kind": "idle", "where": [], "notify": false, "to": ["reconnecting"] },
+        "reconnecting": { "label": "正在重新连接", "kind": "active", "where": ["B"], "notify": false, "to": ["connected", "disconnected"], "showAfterMs": 1000 },
+        "disconnected": { "label": "核心未运行", "glyph": "unplug", "kind": "warning", "where": ["B"], "notify": false, "to": ["reconnecting", "connected"] }
+      }
+    }
+  },
+  "reasons": {
+    "bot.model_unavailable.quota": "模型额度已用完",
+    "bot.model_unavailable.provider": "模型服务无法访问",
+    "conversation.stopped.kept": "回复已保留",
+    "conversation.failed.network": "网络已断开",
+    "conversation.failed.provider": "模型服务没有响应",
+    "task.blocked.dependency": "在等前置任务完成",
+    "task.blocked.owner_input": "需要你补充信息",
+    "task.failed.tests": "测试未通过",
+    "task.failed.agent_exit": "编码代理意外退出",
+    "task.outcome_unknown.lost_contact": "与编码代理失去联系，无法确认是否已执行",
+    "approval.expired.timeout": "对方已停止等待",
+    "approval.superseded.newer": "已被新请求取代",
+    "approval.superseded.task_ended": "任务已结束",
+    "approval.delivery_failed.agent_disconnected": "编码代理已断开，决定没有送到",
+    "job.late.asleep": "Mac 在计划时间处于睡眠",
+    "job.failed.source": "信息来源无法访问",
+    "job.needs_owner.captcha": "需要验证码"
+  },
+  "counters": {
+    "$comment": "Counts, not states (states.md §3 Badge, §5 Counts): number + space + measure word; badges cap at `cap`+; ≥ 10 000 → 1.2 万.",
+    "unread": { "template": "{n} 条未读", "cap": 99 },
+    "tasks": { "template": "{n} 个任务" }
+  },
+  "risks": {
+    "$comment": "Approval risk tiers (approval-card spec, states.md §6.1 decision 2): word + glyph + colour. Hues are shared with status kinds and told apart by glyph and word. `tone` is a HeroUI colour.",
+    "scope": { "label": "超出范围", "glyph": "square-dashed", "tone": "default", "tier": 1 },
+    "external": { "label": "外部", "glyph": "arrow-up-right", "tone": "warning", "tier": 2 },
+    "irreversible": { "label": "不可逆", "glyph": "trash", "tone": "danger", "tier": 3 },
+    "credential": { "label": "凭据", "glyph": "key-round", "tone": "danger", "tier": 3 }
+  }
+}

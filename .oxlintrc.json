@@ -1,0 +1,72 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // ADR 0003 §2.3. Type-aware rules come from oxlint-tsgolint; project rules from the
+  // talktalk JS plugin (scripts/lint-rules). Warnings fail the run.
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "promise"],
+  "jsPlugins": ["./scripts/lint-rules/plugin.ts"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": "allow-with-description",
+        "ts-ignore": true,
+        "ts-nocheck": true,
+        "minimumDescriptionLength": 10
+      }
+    ],
+    "import/no-cycle": "error",
+    // CSS side-effect imports are how Vite/Tailwind load styles.
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    // React 19 automatic JSX runtime: React need not be in scope.
+    "react/react-in-jsx-scope": "off",
+    // Sequential awaits are deliberate where they occur (worker pools, ordered tool runs that
+    // share target/, async iterators); parallelism is designed explicitly, not by lint.
+    "no-await-in-loop": "off",
+    "talktalk/no-foreign-data-paths": "error",
+    "talktalk/no-js-animation": "error",
+    "talktalk/suppression-reason": "error"
+  },
+  "ignorePatterns": [
+    "design/**",
+    "spikes/**",
+    "**/fixtures/**",
+    "**/dist/**",
+    "**/node_modules/**",
+    "target/**",
+    "apps/shell/src-tauri/gen/**"
+  ],
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": { "talktalk/test-determinism": "error" }
+    },
+    {
+      // Allowlist for talktalk/no-foreign-data-paths (AGENTS.md N1). Reason per entry:
+      // - apps/core/src/adapters: the agent adapters are the one place that may name agent homes.
+      // - packages/testkit/src/isolation, packages/testkit/test: the isolation guard and its
+      //   self-tests must name the paths they protect.
+      // - scripts/lint-rules: the rule's own patterns and messages.
+      "files": [
+        "apps/core/src/adapters/**",
+        "packages/testkit/src/isolation/**",
+        "packages/testkit/test/**",
+        "scripts/lint-rules/**"
+      ],
+      "rules": { "talktalk/no-foreign-data-paths": "off" }
+    }
+  ]
+}

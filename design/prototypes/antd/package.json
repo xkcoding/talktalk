@@ -1,0 +1,29 @@
+{
+  "name": "talktalk-prototype-antd",
+  "private": true,
+  "type": "module",
+  "description": "Conversation screen in antd 6 + @ant-design/x 2 default look (owner comparison).",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5181 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5191 --strictPort",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^6.3.4",
+    "@ant-design/x": "^2.10.0",
+    "@ant-design/x-markdown": "^2.10.0",
+    "antd": "^6.7.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-syntax-highlighter": "^16.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "@types/react-syntax-highlighter": "^15.5.13"
+  }
+}

@@ -1,0 +1,54 @@
+/* talktalk/directions/editorial/components.css — direction layer.
+ * Loaded after system/components.css and the screen stylesheet. Tokens only
+ * (lint.ts). What tokens cannot say: the centred italic masthead, small-caps
+ * kickers, the ruled card header, the seal-shaped status glyph. */
+
+html { font-optical-sizing: auto; }
+
+/* Masthead: centred italic serif; lane status set in small caps. */
+.titlebar__mark {
+  position: absolute; left: 50%;
+  transform: translateX(-50%);
+  font-style: italic;
+  font-size: var(--text-lg);
+  letter-spacing: 0;
+}
+.titlebar__lanes { font-variant-caps: all-small-caps; letter-spacing: var(--tracking-caps); font-size: var(--text-sm); }
+
+/* Card: card stock with a printed rule under the header. */
+.approval { gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-4); }
+.approval__head { padding-bottom: var(--space-3); border-bottom: 1px solid var(--separator); }
+.approval__who { font-size: var(--text-lg); letter-spacing: var(--tracking-display); gap: var(--space-1); }
+.approval__lane { font-size: var(--text-sm); font-weight: var(--weight-regular); }
+.approval__impact { font-family: var(--font-display); font-style: italic; font-size: var(--text-sm); }
+
+/* Status glyph: a ruled seal, not a tile. */
+.glyph {
+  --glyph-size: 26px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.glyph[data-tone] { background: transparent; }
+.glyph--sm { --glyph-size: 20px; }
+
+/* Kickers: tier word and details chips in tracked small caps. */
+.approval__tier, .chip {
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps);
+}
+.chip { height: auto; padding: 0; gap: 6px; background: transparent; }
+.chip[data-tier] { background: transparent; }
+.reasons li { grid-template-columns: 136px 1fr; }
+
+/* Receipts read like a ledger line. */
+.receipt__verb { font-family: var(--font-display); font-style: italic; font-weight: var(--weight-regular); font-size: var(--text-base); }
+.receipt__note { font-family: var(--font-display); font-style: italic; }
+
+.msg--user { border-radius: var(--radius-md); }
+.msg__name { font-size: var(--text-base); }
+.avatar { box-shadow: inset 0 0 0 1px var(--separator-strong); font-family: var(--font-display); font-style: italic; }
+.peek { border-radius: 0 0 var(--radius-md) var(--radius-md); }

@@ -1,0 +1,16 @@
+# Bun configuration (ADR 0003 §2.1, §2.4).
+
+[install]
+# Exact pins only; never write ^ or ~ ranges.
+exact = true
+# 3-day quarantine: never install a version published less than 259200 s ago.
+minimumReleaseAge = 259200
+
+[test]
+# Test-root guard: every bun test run loads the isolation preload (temp HOME,
+# write guard on agent homes, failing agent stand-ins, credential scrub,
+# loopback-only network). design/ and spikes/ are not part of the workspace.
+root = "."
+preload = ["./packages/testkit/src/preload.ts"]
+pathIgnorePatterns = ["design/**", "spikes/**", "**/node_modules/**", "**/fixtures/**"]
+randomize = true

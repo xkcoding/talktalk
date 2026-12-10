@@ -1,0 +1,57 @@
+/* talktalk/directions/precise/components.css — direction layer.
+ * Loaded after system/components.css and the screen stylesheet. Tokens only
+ * (lint.ts). What tokens cannot say: the tier signal line, mono labels,
+ * keycap hints. */
+
+html { font-feature-settings: "ss01", "cv11"; }
+
+/* Title bar: wordmark in tight Geist, lane status in mono. */
+.titlebar__mark { font-size: var(--text-lg); }
+.titlebar__lanes { font-family: var(--font-mono); font-size: var(--text-xs); }
+
+/* Card: hairline frame + a 1 px tier signal across the top edge. */
+.approval { --tier: var(--label-tertiary); }
+.approval[data-tier="2"] { --tier: var(--risk-2); }
+.approval[data-tier="3"] { --tier: var(--risk-3); }
+.approval::before {
+  content: "";
+  position: absolute; top: 0; left: var(--space-4); right: var(--space-4);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--tier) 30%, var(--tier) 70%, transparent);
+  opacity: 0.9;
+  pointer-events: none;
+}
+.approval[data-state="expired"]::before { opacity: 0; }
+
+/* Status glyph: square tile with a tinted rim. */
+.glyph { border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor, transparent 78%); }
+
+/* Tier word and time as mono labels. */
+.approval__tier {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps);
+}
+.approval__time, .receipt__meta, .event__time { font-family: var(--font-mono); font-size: var(--text-xs); }
+.approval__who { letter-spacing: var(--tracking-display); }
+
+/* Keycap hints inside the buttons of the active card. */
+.btn .kbd {
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor, transparent 78%);
+  letter-spacing: 0.04em;
+}
+
+/* Details chips: squared, ringed. */
+.chip { border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor, transparent 80%); }
+
+.msg--user { border-radius: var(--radius-md); }
+
+/* Conversation: mono metadata, ringed keycaps, hairline rows. */
+.meta { font-family: var(--font-mono); font-size: var(--text-xs); }
+.kbd--cap { font-family: var(--font-mono); }
+.trace__line + .trace__line { box-shadow: inset 0 1px 0 var(--separator); }
+.md table { box-shadow: inset 0 0 0 1px var(--separator-strong); }

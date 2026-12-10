@@ -1,0 +1,138 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+/* Palette themes (generated from palettes.ts). Unlayered, so they override HeroUI's layered base tokens. */
+@import "./themes.css";
+
+/* App tokens exposed to Tailwind (HeroUI pattern: define per theme, then @theme inline). */
+@theme inline {
+  --color-bubble: var(--bubble);
+  --color-bubble-foreground: var(--bubble-foreground);
+  /* Code colours for diffs and terminal output (text-code-inserted / text-code-deleted); not status colours. */
+  --color-code-inserted: var(--code-inserted);
+  --color-code-deleted: var(--code-deleted);
+}
+
+/* Type scale (design/system/typography.md). px, size/line-height; weights only 400/500/600.
+ * `text-<name>` utilities; the component overrides below read the same variables. */
+@theme {
+  --text-caption: 12px;     --text-caption--line-height: 18px;   /* meta, times; 12 is the floor for Chinese */
+  --text-badge: 11px;       --text-badge--line-height: 14px;     --text-badge--font-weight: 500; /* digits / Latin only */
+  --text-ui: 13px;          --text-ui--line-height: 20px;        /* labels, controls, lists */
+  /* Message sizes carry unitless line-heights (= 26/28 px): inline code at .875em inherits the ratio, not 26 px,
+   * so a line holding code stays 26 px tall (with px it grew to 26.7 px in WebKit 27.2). */
+  --text-msg: 15px;         --text-msg--line-height: calc(26 / 15); /* owner bubble and Bot prose: one size */
+  --text-msg-h1: 18px;      --text-msg-h1--line-height: calc(28 / 18);    --text-msg-h1--font-weight: 600;
+  --text-msg-h2: 16px;      --text-msg-h2--line-height: calc(26 / 16);    --text-msg-h2--font-weight: 600;
+  --text-msg-h3: 15px;      --text-msg-h3--line-height: calc(26 / 15);    --text-msg-h3--font-weight: 600;
+  --text-title: 17px;       --text-title--line-height: 24px;     --text-title--font-weight: 600;
+  --text-large-title: 22px; --text-large-title--line-height: 30px; --text-large-title--font-weight: 600;
+  --text-code: 13px;        --text-code--line-height: 20px;      /* code blocks, terminal output */
+}
+
+/* Radius scales; product scale: balanced (owner decision 2026-12-09). HeroUI derives every radius from --radius (default 8px: buttons 3x = pill, cards 3x, chips 2x).
+ * The candidate scales lower the base and flatten the multipliers: controls 2x, chips 1.5x, cards / popovers 3x.
+ * Unlayered, so they win over HeroUI's layered component rules. Avatars stay circular. */
+html[data-radius="gentle"] { --radius: 5px; }
+html[data-radius="balanced"] { --radius: 4px; }
+html[data-radius="crisp"] { --radius: 3px; }
+html:not([data-radius="heroui"]) { --field-radius: calc(var(--radius) * 2); }
+html:not([data-radius="heroui"]) .button:not(.button-group .button) { border-radius: calc(var(--radius) * 2); }
+html:not([data-radius="heroui"]) .avatar { --avatar-radius: 9999px; }
+html:not([data-radius="heroui"]) .chip { border-radius: calc(var(--radius) * 1.5); }
+html:not([data-radius="heroui"]) .bubble { border-radius: calc(var(--radius) * 3); }
+
+/* Layout. */
+html, body, #root { height: 100%; margin: 0; }
+
+/* UI is Simplified Chinese only (vision D-016); system fonts only, no downloads (typography.md §1).
+ * -apple-system MUST stay first: Chinese then renders in the system PingFang UI face with SF metrics and a real Bold.
+ * Naming "PingFang SC" first enlarges line boxes and has no Bold. Unlayered, so it wins over Tailwind's @layer theme value.
+ * --tracking-tight: HeroUI's 12 heading rules apply it (-0.025em); letter-spacing stays 0 wherever Chinese may appear. */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-poem: "Songti SC", "STSong", serif;
+  --tracking-tight: 0em;
+}
+
+/* Empty state: one line of classical poetry (system/voice.md §2). Quiet: system Song face, foreground ink,
+ * muted attribution. A short fade in on entry; static under reduced motion (ADR 0001 M5). */
+/* The display line is the one place with tracking (.08em); it also trails the last glyph, so the matching
+ * negative margin keeps the line optically centred. The attribution is ordinary text: no tracking. */
+.empty-line__text { font-family: var(--font-poem); font-size: 18px; line-height: 1.6; letter-spacing: .06em; margin-right: -.06em; font-weight: 400; }
+@keyframes empty-line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) { .empty-line { animation: empty-line-in .6s ease-out both; } }
+
+/* Shiki: the "talktalk" theme paints tokens with var(--code-*), so code follows the palette. */
+.shiki { background: transparent !important; margin: 0; }
+
+/* Streaming caret: CSS only, stops under reduced motion. */
+@keyframes caret-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.caret { display: inline-block; width: .5em; height: .5em; margin-left: .2em; border-radius: 9999px; background: currentColor; vertical-align: middle; animation: caret-breathe 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+
+/* Chinese text features (typography.md §4). Message text only: Bot prose and the owner bubble. */
+.typography-prose, .bubble {
+  text-autospace: normal;            /* ideograph ↔ Latin/digit gap where the author left none */
+  text-wrap: pretty;
+  font-synthesis-style: none;        /* no fake oblique for CJK */
+  hanging-punctuation: allow-end;
+  overflow-wrap: anywhere;
+}
+:is(pre, code, kbd, samp, textarea, input) { text-autospace: no-autospace; }
+.num, time, [data-numeric] { font-variant-numeric: tabular-nums; }
+
+/* Typography.Prose styles every `code`/`pre`; the highlighted block brings its own. */
+.typography-prose .codeblock pre,
+.typography-prose .codeblock code { background: none; padding: 0; margin: 0; border-radius: 0; font-size: inherit; line-height: inherit; color: inherit; }
+
+/* Optional per-theme fixes (palettes.ts: avatar, avatarRing, keycap). Layered as components, so utilities such as
+ * the owner avatar's `bg-bubble` still win; themes that leave the variables unset keep HeroUI's look. */
+@layer components {
+  .avatar__fallback--default { background-color: var(--avatar, var(--default)); }
+  .avatar { box-shadow: var(--avatar-ring, none); }
+  .kbd-on-accent { box-shadow: var(--keycap-on-accent, none); }
+  /* The selected rail row is --default, the same fill as the avatar (dark: identical). A hairline in the
+   * muted text colour keeps the avatar edge at >= 3:1 against the selected row in every palette. */
+  .list-box-item[data-selected="true"] .avatar { box-shadow: 0 0 0 1px var(--muted); }
+}
+
+/* Type scale applied to HeroUI (typography.md §3). Layered as components after HeroUI's own rules, so they
+ * replace HeroUI's 14/16 px defaults while Tailwind utilities on an element still win. */
+@layer components {
+  .button, .label, .list-box-item, .menu-item, .dropdown__menu, .card__title, .card__description,
+  .accordion__trigger, .accordion__body, .input, .table__content, .table__cell, .chip.chip--lg {
+    font-size: var(--text-ui); line-height: var(--text-ui--line-height);
+  }
+  .chip, .chip.chip--sm, .header, .tooltip, .description, .table__column, .avatar.avatar--sm .avatar__fallback {
+    font-size: var(--text-caption); line-height: var(--text-caption--line-height);
+  }
+  .chip, .chip.chip--sm { line-height: 20px; } /* chip box keeps HeroUI's 20 px height; glyphs centre in it */
+  /* Badge and keycap: digits, Latin and key glyphs only, never Chinese. */
+  .badge.badge--sm, .kbd { font-size: var(--text-badge); line-height: var(--text-badge--line-height); font-weight: var(--text-badge--font-weight); }
+  /* Lists: 400, 500 when selected. */
+  .list-box-item .label, .menu-item .label { font-weight: 400; }
+  .list-box-item[data-selected="true"] .label { font-weight: 500; }
+  /* The composer holds message text: the same size as the bubble it becomes (typography.md §3). */
+  .textarea { font-size: var(--text-msg); line-height: var(--text-msg--line-height); }
+
+  /* Message prose: one size with the owner bubble, Chinese rhythm (clreq §6.3), measure 40em. */
+  .typography-prose { font-size: var(--text-msg); line-height: var(--text-msg--line-height); }
+  .typography-prose :is(p, li) { font-size: inherit; line-height: inherit; }
+  .typography-prose :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) { max-width: 40em; text-indent: 0; }
+  .typography-prose :is(p, ul, ol, blockquote) { margin-block: 0; }
+  /* Paragraph gap .75em; the second selector out-ranks HeroUI's `ul { my-4 }`. Code blocks and tables use the full column. */
+  .typography-prose > * + *, .typography-prose > * + :is(p, ul, ol, blockquote) { margin-block-start: .75em; }
+  .typography-prose li { margin-block: 0; }
+  .typography-prose li + li { margin-block-start: .25em; }
+  .typography-prose :is(h1, h2, h3, h4, h5, h6) { margin-block: 1.2em .4em; text-wrap: balance; }
+  .typography-prose > :is(h1, h2, h3, h4, h5, h6):first-child { margin-block-start: 0; }
+  .typography-prose > :is(h1, h2, h3, h4, h5, h6) + * { margin-block-start: 0; }
+  .typography-prose h1 { font-size: var(--text-msg-h1); line-height: var(--text-msg-h1--line-height); font-weight: 600; }
+  .typography-prose h2 { font-size: var(--text-msg-h2); line-height: var(--text-msg-h2--line-height); font-weight: 600; }
+  .typography-prose :is(h3, h4, h5, h6) { font-size: var(--text-msg-h3); line-height: var(--text-msg-h3--line-height); font-weight: 600; }
+  .typography-prose code { font-size: .875em; line-height: inherit; padding: .1em .35em; margin-inline: .2em; }
+  .typography-prose em { font-style: normal; font-weight: 500; }
+  .typography-prose blockquote { font-style: normal; }
+  .typography-prose strong { font-weight: 600; }
+}

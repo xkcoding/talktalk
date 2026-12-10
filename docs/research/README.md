@@ -49,3 +49,22 @@ All entries researched on 2026-12-09 from source code (shallow clone, read-only)
 
 - Sources: 34 Claude Code sessions, ~70 hand-written requests to other agents, ~1,900 commits in 12 repos, 133 OpenSpec changes.
 - Produced the use-case table behind `docs/product/vision.md` §5 and the evidence in §1.
+
+## Tech stack (2026-12-09)
+
+- **Agent integration:** TypeScript is the only core language with first-party libraries for all four agents (ACP SDK, `codex app-server generate-ts`, Claude Agent SDK). Rust has the official ACP crate (frequent breaking majors), Codex via generated schema types, Claude only via `--permission-prompt-tool` MCP, the undocumented control protocol, or a Node sidecar. All serious clients keep per-agent dialect code.
+- **Shell:** Tauri ≈5 MB bundle; a compiled Bun core adds ≈89 MB disk, ≈11 MB idle RSS (measured). Tauri kills sidecar children on quit → run the core as a LaunchAgent via SMAppService.
+- **Motion:** WKWebView caps `requestAnimationFrame` near 60 fps with no public opt-out (WebKit bug 294338); native scroll and compositor-only animations may reach 120 Hz (unverified). Reference apps that feel smooth are Electron/Chromium.
+- **UI components:** reference apps converge on React + Tailwind + shadcn on Base UI/Radix, Shiki, cmdk, sonner, TanStack Virtual, @pierre/diffs or CodeMirror/Monaco; none uses an agent chat kit. assistant-ui (ACP adapter, approval gates) and Vercel AI Elements are the best kits to borrow from. Native SwiftUI lacks a mature diff viewer and proven streaming Markdown.
+- Decision record: `docs/architecture/adr/0001-tech-stack.md`.
+
+## Design tooling and UI component sources (2026-12-09)
+
+- **Design tools:** Open Design (local-first, HTML/CSS artifacts, `design/` registered in place) chosen as workbench; Pencil rejected (no motion model, unclear format); Figma kept as a motion-choreography fallback only.
+- **Ant Design X 2.10 (MIT):** strong AI component taxonomy (RICH paradigm: Bubble, Conversations, Sender, Attachments, Think, ThoughtChain, Actions, Sources) but requires antd 6, runtime CSS-in-JS, and an enterprise look → interaction reference only.
+- **Consumer AI UI kits:** Vercel AI Elements deprecated (Nov 2026) in favor of shadcn/ui first-party AI primitives (Base UI, no motion dependency). assistant-ui has the widest agent component set (approval, permission, plan, subagents). coss ui chat (Base UI) covers human-chat patterns. Kokonut UI has the most consumer polish but is motion-heavy. Lobe UI uses runtime CSS-in-JS. Visual character must come from our own tokens, not from a kit.
+- **morphicons 2.0.2 (MIT):** universal SVG icon morphing with springs; animates via requestAnimationFrame (JS-driven) → bounded exception proposed in ADR 0002.
+- Screenshots: `design/references/ui-kits/`. Decision record: `docs/architecture/adr/0002-design-workflow.md`.
+- **Library prototypes (same conversation screen, `design/prototypes/`):** Ant Design 6 + X — 1.7 MB JS (571 kB gzip), ~232 kB runtime CSS-in-JS, trace/list not keyboard-operable; HeroUI 3.2.8 — 980 kB JS (304 kB gzip), static CSS, React Aria semantics, no chat components (built from general parts). Owner chose HeroUI (vision D-014).
+- **Dev tooling, CI, and testing (2026-12-09):** `dev-tooling-and-testing.md` — 20+ repos (TS/Bun agent apps, Tauri 2 apps, codex/zed/ACP/Temporal tests, neutree-ai/ui); oxlint/oxfmt, TS 7, Bun workspaces, lefthook, changed-scope gates, ratchets, fake agents and replay transcripts, isolation guards; Tauri sidecar signing finding. Input for ADR 0003.
+- **Typography and states (2026-12-09):** specs live in `design/system/typography.md` (measured in WebKit 27.2) and `design/system/states.md` (Apple HIG, NN/g, Carbon, Primer, Fluent, Atlassian, Polaris, HAX, PAIR, AI SDK, assistant-ui).

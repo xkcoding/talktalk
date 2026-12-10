@@ -1,0 +1,123 @@
+# CI (ADR 0003 §2.8). `Check` is the one required status; the other jobs are path-filtered.
+# Every action is pinned by full commit SHA (tag in the trailing comment).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # paths-filter lists a pull request's changed files through the API.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ts: ${{ steps.filter.outputs.ts }}
+      mac: ${{ steps.filter.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            ts:
+              - 'apps/**'
+              - 'packages/**'
+              - 'scripts/**'
+              - 'design/**'
+              - 'openspec/**'
+              - '.github/**'
+              - '*.{json,jsonc,toml,yml,yaml,cjs,ts,lock}'
+              - '.*rc.json'
+            mac:
+              - 'apps/shell/**'
+              - 'apps/core/**'
+              - 'packages/protocol/**'
+              - 'design/**'
+              - 'Cargo.*'
+              - 'rust-toolchain.toml'
+              - 'deny.toml'
+              - '.config/nextest.toml'
+              - 'package.json'
+              - 'bun.lock'
+              - 'mise.toml'
+              - '.github/workflows/ci.yml'
+
+  ubuntu:
+    name: Lint, types, tests (ubuntu)
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # gitleaks scans history; committed checks the PR's commits
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          cache: true
+      - run: bun install --frozen-lockfile
+      - name: Design dependencies (non-visual design gates)
+        run: bun install --cwd=design --frozen-lockfile
+      - name: Commit messages
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: committed --config committed.toml "$BASE_SHA..$HEAD_SHA"
+      - name: bun run check (ts, workflows, design)
+        run: scripts/check --group=ts,workflows,design
+
+  macos:
+    name: Rust, shell build, visual design (macos-15)
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          cache: true
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: bun install --frozen-lockfile
+      - name: Design dependencies and WebKit
+        run: |
+          bun install --cwd=design --frozen-lockfile
+          cd design && bunx playwright install webkit
+      - name: bun run check (rust, shell, visual design)
+        run: scripts/check --group=rust,shell,design --visual
+      - name: Tauri app bundle (unsigned)
+        run: bun --cwd=apps/shell run tauri build --bundles app --no-sign
+
+  check:
+    name: Check
+    if: always()
+    needs: [changes, ubuntu, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          allowed-skips: ubuntu, macos
+          jobs: ${{ toJSON(needs) }}

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Conversation — talktalk</title>
+    <meta name="description" content="A private conversation with one Bot: trace, streaming Markdown, inline approval, composer (U2, U3, P1, P9). ?direction=precise|editorial|tactile|blend|blend-&lt;palette&gt; (screens/directions.js), ?state=streaming|idle|trace-expanded|empty, ?controls=1." />
+    <script src="../directions.js"></script>
+    <script>
+      // Direction = token file + direction layer. Cascade order:
+      // tokens → system components → approval card (window chrome + card) → screen → direction.
+      (() => {
+        const DIRECTIONS = globalThis.TALKTALK_DIRECTIONS;
+        const asked = new URLSearchParams(location.search).get('direction');
+        const id = DIRECTIONS.includes(asked) ? asked : 'blend';
+        document.documentElement.dataset.direction = id;
+        document.write(
+          `<link rel="stylesheet" id="css-tokens" href="../../directions/${id}/tokens.css" />` +
+          '<link rel="stylesheet" href="../../system/components.css" />' +
+          '<link rel="stylesheet" href="../approval-card/approval-card.css" />' +
+          '<link rel="stylesheet" href="conversation.css" />' +
+          `<link rel="stylesheet" id="css-direction" href="../../directions/${id}/components.css" />`
+        );
+      })();
+    </script>
+  </head>
+  <body>
+    <main class="stage" id="stage" data-od-id="stage">
+      <div class="window conv-window" id="window" data-od-id="window">
+        <header class="titlebar" data-od-id="titlebar">
+          <div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div class="titlebar__who">
+            <span class="avatar avatar--bot" aria-hidden="true">Ar</span>
+            <h1 class="titlebar__mark">Architect</h1>
+            <span class="meta titlebar__sub" id="title-sub">private · opus</span>
+          </div>
+          <div class="titlebar__lanes" aria-label="2 lanes running">
+            <span class="lanes__dots" aria-hidden="true"><i data-lane="approval-relay"></i><i data-lane="ci-matrix"></i></span>
+            <span>2 lanes</span>
+          </div>
+        </header>
+
+        <div class="conv">
+          <!-- Rail: Bots and group chats. Icons and badges only; names live in labels and tooltips. -->
+          <nav class="rail" aria-label="Chats" data-od-id="rail">
+            <button class="rail__item rail__new" type="button" aria-label="New conversation" title="New conversation (⌘N)">
+              <span data-icon="square-pen" data-class="icon"></span>
+            </button>
+            <ul class="rail__list" role="list">
+              <li><button class="rail__item" type="button" aria-current="page" aria-label="Architect" title="Architect">
+                <span class="avatar avatar--bot avatar--rail" aria-hidden="true">Ar</span>
+              </button></li>
+              <li><button class="rail__item" type="button" aria-label="Researcher, working" title="Researcher · working">
+                <span class="avatar avatar--bot avatar--rail" aria-hidden="true">Re</span>
+                <span class="rail__typing typing" aria-hidden="true"><i></i><i></i><i></i></span>
+              </button></li>
+              <li><button class="rail__item" type="button" aria-label="Reviewer, 2 unread" title="Reviewer · 2 unread">
+                <span class="avatar avatar--bot avatar--rail" aria-hidden="true">Rv</span>
+                <span class="rail__badge meta" aria-hidden="true">2</span>
+              </button></li>
+              <li><button class="rail__item" type="button" aria-label="Digest" title="Digest · next at 08:00">
+                <span class="avatar avatar--bot avatar--rail" aria-hidden="true">Dg</span>
+              </button></li>
+              <li class="rail__sep" role="separator"></li>
+              <li><button class="rail__item" type="button" aria-label="Group: design review, 5 unread, Bots working" title="design review · 5 unread">
+                <span class="avatar avatar--group avatar--rail" aria-hidden="true"><span data-icon="users" data-class="icon"></span></span>
+                <span class="rail__badge meta" aria-hidden="true">5</span>
+                <span class="rail__typing typing" aria-hidden="true"><i></i><i></i><i></i></span>
+              </button></li>
+            </ul>
+            <span class="avatar avatar--owner avatar--rail rail__me" aria-label="You" role="img">me</span>
+          </nav>
+
+          <section class="chat" aria-label="Conversation with Architect" data-od-id="chat">
+            <div class="scroller" id="scroller" tabindex="-1">
+              <ol class="thread" id="thread"></ol>
+            </div>
+            <button class="btn btn--icon scroll-latest" id="scroll-latest" type="button" aria-label="Scroll to latest" title="Scroll to latest" hidden>
+              <span data-icon="arrow-down" data-class="icon"></span>
+            </button>
+            <div class="dock" id="dock"></div>
+            <div class="ghost-layer" id="ghosts" aria-hidden="true"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <div class="sr-only" role="status" aria-live="polite" id="live"></div>
+
+    <script type="module" src="conversation.js"></script>
+  </body>
+</html>

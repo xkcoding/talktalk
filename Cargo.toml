@@ -1,0 +1,18 @@
+# Root Cargo workspace (ADR 0003 §2.5). The only member is the thin Tauri shell.
+[workspace]
+resolver = "3"
+members = ["apps/shell/src-tauri"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+panic = "deny"
+unwrap_used = "deny"

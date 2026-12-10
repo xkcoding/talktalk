@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Palette board — talktalk blend</title>
+    <meta name="description" content="Owner review: blend and its palette variants side by side. Each tile embeds the conversation screen (state streaming) cropped to its key area — code, approval card, composer — in light and dark." />
+    <script src="../directions.js"></script>
+    <link rel="stylesheet" href="../../system/tokens.css" />
+    <link rel="stylesheet" href="palette-board.css" />
+  </head>
+  <body>
+    <main class="board" id="board" data-od-id="board">
+      <header class="board__head">
+        <h1 class="board__title">blend · palettes</h1>
+        <p class="board__note">Same structure, type, radii, materials, keycaps, mono metadata, hairlines and motion as blend — only the colour layer differs. Each tile is the live conversation screen (<code>?state=streaming</code>) cropped to its key area: an assistant reply with code, the pending approval card, the composer. One accent fill per view: the pending approval owns it, so the send button stays neutral.</p>
+      </header>
+      <div class="board__grid" id="grid"></div>
+    </main>
+    <script type="module" src="palette-board.js"></script>
+  </body>
+</html>

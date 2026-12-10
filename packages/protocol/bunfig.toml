@@ -1,0 +1,6 @@
+# Running `bun test` from this directory must still load the isolation preload
+# (bunfig.toml is read from the current directory only).
+[test]
+preload = ["../testkit/src/preload.ts"]
+pathIgnorePatterns = ["**/fixtures/**"]
+randomize = true

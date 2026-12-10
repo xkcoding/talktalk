@@ -22,3 +22,34 @@ _None yet._
   **Why:** A different shell PATH may pick an old version.
   **Evidence:** 2026-12-09, agent-spec research.
   **Seen:** 1
+- **Rule:** Before relying on ACP `session/request_permission`, check which tools the agent's permission gate covers.
+  **Why:** omp 18.16 does not gate new-file writes; only bash, edit, delete, move.
+  **Evidence:** 2026-12-09, spike S1 (`spikes/s1-core-runtime/REPORT.md` §4).
+  **Seen:** 1
+- **Rule:** Sign Bun-compiled binaries with hardened runtime plus at least `com.apple.security.cs.allow-jit`.
+  **Why:** Without it, startup crashes with `SharedArrayBuffer is not defined`.
+  **Evidence:** 2026-12-09, spike S1 negative control.
+  **Seen:** 1
+- **Rule:** Check `xcode-select -p` before planning Instruments / `xctrace` measurements.
+  **Why:** This machine has only the Command Line Tools; `xctrace` requires Xcode.
+  **Evidence:** 2026-12-09, spike S2.
+  **Seen:** 1
+- **Rule:** Judge performance criteria relative to a native baseline measured the same way, not against absolute thresholds.
+  **Why:** Native Core Animation also shows 0–3 frames over 16.7 ms per run under the same probe.
+  **Evidence:** 2026-12-09, spike S2 calibration.
+  **Seen:** 1
+- **Rule:** Pass `env` explicitly to `Bun.spawn` / `Bun.spawnSync` when the child must see changes to `process.env`.
+  **Why:** Without `env`, Bun 1.4 children inherit the environment the process started with (real HOME, scrubbed credentials come back); `child_process` and `Bun.$` do use `process.env`.
+  **Evidence:** 2026-12-09, test isolation preload (`packages/testkit/src/isolation/spawn-guard.ts`).
+  **Seen:** 1
+- **Rule:** Write `bun --cwd=<dir> run <script>` (with `=`) or set the process cwd; never `bun --cwd <dir> run …`.
+  **Why:** With a space, Bun 1.4 prints its usage and exits 0, so a gate step passes without running anything.
+  **Evidence:** 2026-12-09, `bun run check` reported the shell build green in 0.1 s.
+  **Seen:** 1
+- **Rule:** Run Rust commands through rustup's proxies (`~/.cargo/bin` first on PATH).
+  **Why:** Homebrew's `cargo`/`rustc` come earlier on this machine's PATH and ignore `rust-toolchain.toml` (Tauri 2.13 needs rustc ≥ 1.92; Homebrew has 1.91).
+  **Evidence:** 2026-12-09, dev skeleton (`cargo build`, `cargo install`).
+  **Seen:** 1
+
+- **Candidate (2026-12-09, spike S3b):** Filter `sfltool dumpbtm` output and BTM/launchd log queries to talktalk's own labels before printing or saving them. Why: they list every app's background items, which is other apps' data (N1). Evidence: S3b briefly printed other apps' item names from a broad log query. Seen: 1.
+- **Candidate (2026-12-09, spike S3b):** Do not rewrite the LaunchAgent plist on every launch or update; write it only when its bytes change. Why: a new or touched plist makes macOS recheck and post a "can run in the background" notification for every changed binary. Evidence: spikes/s3-core-packaging/REPORT.md §10. Seen: 1.

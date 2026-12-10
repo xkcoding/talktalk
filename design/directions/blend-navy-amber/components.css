@@ -1,0 +1,4 @@
+/* talktalk/directions/blend-navy-amber/components.css — direction layer: blend's, unchanged.
+ * A palette variant changes colour tokens only (palette.css); shape, materials,
+ * keycaps, mono metadata and hairlines come from ../blend/components.css. */
+@import url("../blend/components.css");

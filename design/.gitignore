@@ -1,0 +1,15 @@
+node_modules/
+test-results/
+playwright-report/
+
+# Exploration baselines are regenerable (`bun run screens:baseline`); a screen's
+# baselines are committed once it is approved (ADR 0002 G3).
+screens/*/baseline/
+prototypes/*/dist/
+# Palette comparison captures are regenerable; only the product theme's are kept.
+prototypes/heroui/baseline/palettes/*
+!prototypes/heroui/baseline/palettes/warm-coral/
+!prototypes/heroui/baseline/palettes/warm-board.png
+prototypes/heroui/baseline/palette-board*.png
+prototypes/heroui/baseline/radius/*
+!prototypes/heroui/baseline/radius/balanced-*.png

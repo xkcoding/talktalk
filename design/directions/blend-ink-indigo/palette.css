@@ -1,0 +1,67 @@
+/* @extends blend
+ * talktalk/directions/blend-ink-indigo/palette.css — colour layer only.
+ *
+ * Ink and indigo: cool near-neutral paper, one deep electric indigo for the
+ * action, the owner in quiet steel. No lilac wash anywhere: the canvas and
+ * glass carry only a trace of blue, so the indigo button is the one saturated
+ * thing on screen. Everything else is blend's.
+ *   - One indigo fill with a white label in both schemes (keycap hint ≥ 4.5:1);
+ *     dark-mode tinted text lifts to a clear periwinkle-blue.
+ *   - External = orange, irreversible / credential = red: the warm pair sits
+ *     opposite indigo on the wheel, so tiers can never be mistaken for the action.
+ *   - Code: functions indigo, types orange — complementary, not decorative.
+ */
+:root {
+  /* Private helpers */
+  --_ink:       light-dark(#15161c, #eef0f6);
+  --_indigo:    #3a33ec;
+  --_owner:     light-dark(#e0e5ee, #2a3142);
+  --_owner-ink: light-dark(#1f2a44, #dfe5f5);
+  --_rim:       light-dark(rgb(20 25 55 / 0.10), rgb(255 255 255 / 0.10));
+  --_shadow-2:  light-dark(rgb(20 25 55 / 0.12), rgb(0 0 0 / 0.50));
+  --_glow-a:    light-dark(rgb(90 100 255 / 0.07), rgb(80 80 255 / 0.045));
+  --_glow-b:    light-dark(rgb(255 255 255 / 0.50), rgb(255 255 255 / 0.03));
+  --_hairline:  light-dark(rgb(20 25 55 / 0.12), rgb(255 255 255 / 0.11));
+
+  /* Neutrals: cool paper, near-neutral */
+  --label-secondary:  light-dark(#555a68, #a6aabb);
+  --label-tertiary:   light-dark(#999dab, #686c7c);
+  --label-quaternary: light-dark(#d4d7df, #333643);
+  --separator:        light-dark(rgb(20 25 55 / 0.08), rgb(255 255 255 / 0.08));
+  --separator-strong: light-dark(rgb(20 25 55 / 0.15), rgb(255 255 255 / 0.14));
+  --fill-primary:     light-dark(rgb(30 40 80 / 0.12), rgb(255 255 255 / 0.13));
+  --fill-secondary:   light-dark(rgb(30 40 80 / 0.09), rgb(255 255 255 / 0.10));
+  --fill-tertiary:    light-dark(rgb(30 40 80 / 0.065), rgb(255 255 255 / 0.07));
+  --fill-quaternary:  light-dark(rgb(30 40 80 / 0.045), rgb(255 255 255 / 0.045));
+  --bg-grouped:       light-dark(#f1f2f5, #13141a);
+  --bg-content:       light-dark(rgb(255 255 255 / 0.76), rgb(36 38 48 / 0.72));
+  --bg-window:        light-dark(#dcdee5, #0a0b0f);
+  --shadow-color:     light-dark(rgb(20 25 55 / 0.06), rgb(0 0 0 / 0.35));
+  --material-bar:     light-dark(rgb(241 242 245 / 0.70), rgb(19 20 26 / 0.70));
+  --material-hud:     light-dark(rgb(255 255 255 / 0.72), rgb(36 38 48 / 0.72));
+  --inset-bg:         light-dark(rgb(30 40 80 / 0.05), rgb(0 0 0 / 0.24));
+  --control-bg-active: light-dark(#f3f4f8, rgb(255 255 255 / 0.15));
+
+  /* System hues (semantic fills) */
+  --system-blue:   light-dark(#3a33ec, #9fa8ff);
+  --system-green:  light-dark(#1f9d55, #5edb94);
+  --system-orange: light-dark(#f08a24, #ffb066);
+  --system-yellow: light-dark(#e8b41c, #ffd666);
+  --system-red:    light-dark(#e5394a, #ff8590);
+  --system-gray:   light-dark(#8b8fa0, #74788a);
+
+  /* Accent: deep electric indigo */
+  --accent:      var(--_indigo);
+  --accent-on:   #fbfbff;
+  --accent-text: light-dark(#3a32d6, #a3acff);
+  --accent-glow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 0 0 0.5px var(--_rim), 0 2px 10px -2px color-mix(in oklab, var(--_indigo), transparent 45%);
+
+  /* Semantic text */
+  --success-text: light-dark(#136c3f, #5edb94);
+  --warn-text:    light-dark(#9a4c08, #ffb46b);
+  --danger-text:  light-dark(#b3192d, #ff8b94);
+
+  /* The owner's voice: quiet steel */
+  --bubble-bg: var(--_owner);
+  --bubble-fg: var(--_owner-ink);
+}

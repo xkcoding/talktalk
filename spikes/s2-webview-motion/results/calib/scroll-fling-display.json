@@ -1,0 +1,69 @@
+{
+  "clock" : "pts",
+  "clocks" : {
+    "arr" : {
+      "max" : 0,
+      "median" : 0,
+      "over12_5ms" : 0,
+      "over16_7ms" : 0,
+      "p99" : 0
+    },
+    "disp" : {
+      "max" : 0,
+      "median" : 0,
+      "over12_5ms" : 0,
+      "over16_7ms" : 0,
+      "p99" : 0
+    },
+    "pts" : {
+      "max" : 0,
+      "median" : 0,
+      "over12_5ms" : 0,
+      "over16_7ms" : 0,
+      "p99" : 0
+    }
+  },
+  "deliveredComplete" : 0,
+  "deliveredIdle" : 262,
+  "distinctFps" : 0,
+  "distinctFrames" : 0,
+  "durationMs" : 4254.2654583333333,
+  "intervalMs" : {
+    "max" : 0,
+    "mean" : 0,
+    "median" : 0,
+    "p95" : 0,
+    "p99" : 0
+  },
+  "intervals" : [
+
+  ],
+  "label" : "calib-scroll-fling",
+  "over12_5ms" : 0,
+  "over16_7ms" : 0,
+  "over25ms" : 0,
+  "periodsHistogram" : {
+
+  },
+  "pid" : 98835,
+  "pointPixelScale" : 2,
+  "roi" : [
+    0,
+    40,
+    560,
+    270
+  ],
+  "screen" : "Built-in Retina Display",
+  "screenMaxFPS" : 120,
+  "source" : "display",
+  "streamError" : null,
+  "window" : {
+    "frame" : [
+      80,
+      48,
+      600,
+      352
+    ],
+    "title" : "s2-calib"
+  }
+}

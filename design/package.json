@@ -1,0 +1,26 @@
+{
+  "name": "talktalk-design",
+  "private": true,
+  "type": "module",
+  "description": "talktalk design system and screen prototypes (Open Design package format).",
+  "scripts": {
+    "dev": "bun scripts/serve.ts",
+    "tokens:build": "bun scripts/tokens.ts build",
+    "tokens:check": "bun scripts/tokens.ts check",
+    "vendor:build": "bun scripts/vendor.ts build",
+    "vendor:check": "bun scripts/vendor.ts check",
+    "status:build": "bun scripts/status.ts build && bun scripts/icons.ts build",
+    "status:check": "bun scripts/status.ts check",
+    "icons:build": "bun scripts/icons.ts build",
+    "icons:check": "bun scripts/icons.ts check",
+    "lint": "bun scripts/lint.ts",
+    "contrast": "playwright test contrast",
+    "screens:baseline": "playwright test baseline",
+    "verify": "bun run tokens:check && bun run vendor:check && bun run status:check && bun run icons:check && bun run lint"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "lucide": "1.89.0",
+    "morphicons": "2.0.2"
+  }
+}

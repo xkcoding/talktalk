@@ -1,0 +1,6 @@
+#!/bin/sh
+# Full gate (bun run check): everything CI checks (ADR 0003 §2.6).
+# Pass --visual to include the Playwright design gates (contrast, screen baselines).
+set -eu
+cd "$(dirname "$0")/.."
+exec bun scripts/lib/run-gate.ts full "$@"

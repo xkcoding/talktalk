@@ -42,4 +42,5 @@ This governs **how the talktalk project is run**. It is not a mechanism inside t
 | Step | Status | Signed | Notes |
 |---|---|---|---|
 | 01 | Done | 2026-12-09 | v1 = U1–U5; Grok Build excluded |
-| 02 | In progress | | |
+| 02 | In progress | | Runs in parallel with 03–04 (D-009) |
+| 04 | Tech-stack, design and dev-conventions ADRs signed | 2026-12-09 | ADR 0001 accepted (option A). ADR 0002 accepted (HeroUI, warm-coral, balanced radius; G5 added). ADR 0003 accepted (dev conventions, gates, CI). Remaining: repo skeleton and gates in place, spike S3 (core packaging), CI live once the repo has a remote |

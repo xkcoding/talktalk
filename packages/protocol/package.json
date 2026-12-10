@@ -1,0 +1,16 @@
+{
+  "name": "@talktalk/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@talktalk/testkit": "workspace:*",
+    "@types/bun": "catalog:"
+  }
+}
