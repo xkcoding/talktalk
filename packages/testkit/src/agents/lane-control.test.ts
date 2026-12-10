@@ -79,4 +79,35 @@ describe("cancel fallback through the lane control port", () => {
     expect(report.clean).toEqual({ ok: false, refusal: { code: "transport_lost", reason: "step_timeout" } });
     expect(report.killed).toEqual({ killed: 1, pids: [9] });
   });
+
+  test("a rejecting step counts as failed and the process check and kill still run", async () => {
+    const lane = new ScriptedLaneControl({ resolveAgentPath: () => "/opt/fake", commandPids: [5] });
+    const report = await cancelWithFallback(
+      {
+        interrupt: () => Promise.reject(new Error("transport gone")),
+        clean: () => Promise.reject(new Error("transport gone")),
+        commandsRunning: () => false,
+      },
+      lane,
+      { scheduler: new VirtualScheduler(), stepTimeoutMs: 100 },
+    );
+    expect(report.interrupt).toEqual({ ok: false, refusal: { code: "transport_lost", reason: "step_failed" } });
+    expect(report.clean).toEqual({ ok: false, refusal: { code: "transport_lost", reason: "step_failed" } });
+    expect(report.killed).toEqual({ killed: 1, pids: [5] });
+  });
+
+  test("a step that rejects after its timeout is handled, not left unhandled", async () => {
+    const lane = new ScriptedLaneControl({ resolveAgentPath: () => "/opt/fake" });
+    const scheduler = new VirtualScheduler();
+    const late = Promise.withResolvers<OpResult<WriteAccepted>>();
+    const cancel = cancelWithFallback({ interrupt: () => late.promise, commandsRunning: () => false }, lane, {
+      scheduler,
+      stepTimeoutMs: 100,
+    });
+    await scheduler.whenPending();
+    scheduler.advance(100);
+    const report = await cancel;
+    late.reject(new Error("rejected after the deadline"));
+    expect(report.interrupt).toMatchObject({ refusal: { reason: "step_timeout" } });
+  });
 });

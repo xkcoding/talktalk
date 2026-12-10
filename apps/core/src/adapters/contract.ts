@@ -361,8 +361,11 @@ export interface CancelReport {
 
 type Bound = { readonly scheduler: Scheduler; readonly stepTimeoutMs: number };
 
-/** `step`, or a `step_timeout` refusal once `stepTimeoutMs` passed on the injected scheduler. */
-async function within(step: Promise<OpResult<WriteAccepted>>, bound: Bound): Promise<OpResult<WriteAccepted>> {
+/** The step's result; `step_failed` if it throws or rejects; `step_timeout` once the bound passed. */
+async function within(run: () => Promise<OpResult<WriteAccepted>>, bound: Bound): Promise<OpResult<WriteAccepted>> {
+  const step = Promise.resolve()
+    .then(run)
+    .catch(() => refuse("transport_lost", "step_failed"));
   const timers: Cancel[] = [];
   const timeout = new Promise<OpResult<WriteAccepted>>((resolve) =>
     timers.push(bound.scheduler.after(bound.stepTimeoutMs, () => resolve(refuse("transport_lost", "step_timeout")))),
@@ -380,8 +383,9 @@ export async function cancelWithFallback(
   lane: LaneControlPort,
   bound: Bound,
 ): Promise<CancelReport> {
-  const interrupt = await within(steps.interrupt(), bound);
-  const clean = steps.clean === undefined ? undefined : await within(steps.clean(), bound);
+  const interrupt = await within(() => steps.interrupt(), bound);
+  const clean =
+    steps.clean === undefined ? undefined : await within(() => steps.clean?.() ?? Promise.resolve(interrupt), bound);
   const report = clean === undefined ? { interrupt } : { interrupt, clean };
   const running = steps.commandsRunning() || (await lane.commandProcesses()).length > 0;
   return running ? { ...report, killed: await lane.killCommandTree() } : report;
