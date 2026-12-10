@@ -15,7 +15,7 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 - [x] 2.1 Add to `design/system/status.json` exactly the keys of design.md D3 (states, G-13 and G-14 transitions incl. `queued → outcome_unknown`, reasons of G-14 (`setup_unconfirmed`) and G-15…G-17, entities `agent` and `question` (G-18), risk `trust_config`, reason copy), removing nothing; run `bun --cwd=design run status:build` and verify `git diff --stat design/system` lists only `status.json`, `status.ts`, `icons.ts` and `bun --cwd=design run status:check` passes the existing validations
 - [x] 2.2 Write `src/parity.ts` (`checkStatusParity`, `formatParityProblem`) and `test/status-parity.test.ts` with "INV-PROTOCOL-001 status.json and protocol key sets are equal" plus one in-memory mutation per problem kind (extra/missing entity, owner, state, transition, reason, notify, notifyWhen, risk, tier) and one visual-only change that must pass; verify `bun test packages/protocol/test/status-parity.test.ts` passes
 - [x] 2.3 Replace the "not checked yet" branch of `design/scripts/status.ts` check mode with a call to `checkStatusParity` (missing module = error); verify `bun --cwd=design run status:check` exits 0 and prints the compared entity, state, transition, reason and risk counts — manual (once): the lead adds `task.paused` to `status.json` locally, sees `status:check` exit non-zero with `parity: task.paused missing in protocol`, and reverts
-- [ ] 2.4 Add the mirror rows for `task.finalizing`, `task.awaiting_merge`, entities `agent` and `question` and risk `trust_config` to `design/system/states.md` §6.2 — manual: the owner (or lead) checks that every added row matches `status.json` label, glyph, kind and placements
+- [x] 2.4 Add the mirror rows for `task.finalizing`, `task.awaiting_merge`, entities `agent` and `question` and risk `trust_config` to `design/system/states.md` §6.2 — manual: the owner (or lead) checks that every added row matches `status.json` label, glyph, kind and placements
 
 ## 3. Projection fields, ids, times, keys, errors
 
@@ -60,7 +60,7 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 ## 10. Package entry and documentation
 
 - [x] 10.1 Re-export every public symbol from `src/index.ts`; verify `bun scripts/ratchet/run.ts --metric knip` passes at baseline 0, `bun run deps:check` passes, and `bun scripts/ratchet/run.ts --metric lines` passes (no file over 400 lines)
-- [ ] 10.2 Rewrite `packages/protocol/README.md`: state table and parity rule, channels and framing, client library usage, secret-field rule, registry entry format, pending rule and strict mode, change-control rule; manual: the lead checks every rule in the spec is described and every example command in the README runs as written
+- [x] 10.2 Rewrite `packages/protocol/README.md`: state table and parity rule, channels and framing, client library usage, secret-field rule, registry entry format, pending rule and strict mode, change-control rule; manual: the lead checks every rule in the spec is described and every example command in the README runs as written
 
 ## 11. Integration
 
