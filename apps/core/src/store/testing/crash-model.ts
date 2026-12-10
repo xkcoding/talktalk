@@ -36,7 +36,8 @@ export interface CrashModelReport extends CrashRun {
 const TERMINAL = new Set(["done", "failed", "unknown", "superseded"]);
 const TYPES = [FX.once, FX.idempotent, FX.probeable];
 
-const rowsOf = (store: Store, ids: ReadonlySet<string>): OutboxRow[] => [...ids].flatMap((id) => store.outbox.row(id) ?? []);
+const rowsOf = (store: Store, ids: ReadonlySet<string>): OutboxRow[] =>
+  [...ids].flatMap((id) => store.outbox.row(id) ?? []);
 
 async function quiesce(store: Store, worker: OutboxWorker, mine: ReadonlySet<string>, advance: (ms: number) => void) {
   for (let round = 0; round < 12; round += 1) {
@@ -168,10 +169,23 @@ export async function runCrashSeed(seed: number, path = tempDb()): Promise<Crash
  * closing a store is never the file's last close (which costs a checkpoint and a file-lock round trip).
  */
 export async function crashModel(seeds: readonly number[], batch = 10): Promise<CrashModelReport> {
-  const total = { runs: 0, effects: 0, executions: 0, crashedInFlightOnce: 0, onceReexecutions: 0, lostPending: 0, unresolvedCrashedOnce: 0 };
+  const total = {
+    runs: 0,
+    effects: 0,
+    executions: 0,
+    crashedInFlightOnce: 0,
+    onceReexecutions: 0,
+    lostPending: 0,
+    unresolvedCrashedOnce: 0,
+  };
   for (let start = 0; start < seeds.length; start += batch) {
     const path = tempDb();
-    Store.open({ path, registry: fixtureRegistry().registry, ports: fakePorts(), hooks: { volatileForTests: true } }).close();
+    Store.open({
+      path,
+      registry: fixtureRegistry().registry,
+      ports: fakePorts(),
+      hooks: { volatileForTests: true },
+    }).close();
     const keeper = new Database(path, { create: false });
     keeper.query("SELECT 1").get();
     try {

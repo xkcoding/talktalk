@@ -182,14 +182,12 @@ export class Store {
     try {
       const seq = new Rec(reader.query("SELECT COALESCE(MAX(seq), 0) AS seq FROM audit").get()).num("seq");
       const rows = topics.flatMap((topic) =>
-        this.registry
-          .entitiesForTopic(topic)
-          .flatMap((descriptor) =>
-            reader
-              .query(`SELECT * FROM ${descriptor.table} ORDER BY id`)
-              .all()
-              .map((row) => decodeState(descriptor.entity, new Rec(row))),
-          ),
+        this.registry.entitiesForTopic(topic).flatMap((descriptor) =>
+          reader
+            .query(`SELECT * FROM ${descriptor.table} ORDER BY id`)
+            .all()
+            .map((row) => decodeState(descriptor.entity, new Rec(row))),
+        ),
       );
       return { asOf: this.ports.clock.now(), seq, rows };
     } finally {

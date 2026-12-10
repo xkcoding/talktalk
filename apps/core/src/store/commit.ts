@@ -87,14 +87,12 @@ export function runCommand<R extends JsonValue>(
 ): CommandRun<R> {
   const scope: WriteScope = { ...env, commandId: command.commandId, actor: command.actor };
   const digest = commandDigest(command);
-  const existing = env.sql.get(
-    "SELECT digest, ok, result FROM receipts WHERE command_id = ?",
-    command.commandId,
-  );
+  const existing = env.sql.get("SELECT digest, ok, result FROM receipts WHERE command_id = ?", command.commandId);
   if (existing !== undefined) {
     if (existing.str("digest") === digest) {
       const recorded = parseJson(existing.str("result"));
-      if (existing.num("ok") === 1 && isResultOf(handler, recorded)) return { outcome: { ok: true, value: recorded, duplicate: true } };
+      if (existing.num("ok") === 1 && isResultOf(handler, recorded))
+        return { outcome: { ok: true, value: recorded, duplicate: true } };
       if (isFailure(recorded)) return { outcome: { ok: false, error: recorded, duplicate: true } };
       throw new StoreError("handler_failed", `receipt ${command.commandId} holds an unreadable result`);
     }

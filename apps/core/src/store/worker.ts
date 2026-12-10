@@ -116,7 +116,10 @@ export class OutboxWorker {
   #scheduleNext(): void {
     const due = this.#store.outbox.nextDueAt();
     this.#nextWake?.();
-    this.#nextWake = due === undefined ? undefined : this.#store.ports.scheduler.after(due - this.#store.ports.clock.wallMs(), () => this.wake());
+    this.#nextWake =
+      due === undefined
+        ? undefined
+        : this.#store.ports.scheduler.after(due - this.#store.ports.clock.wallMs(), () => this.wake());
   }
 
   async #run(row: OutboxRow): Promise<void> {

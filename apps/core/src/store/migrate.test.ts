@@ -32,10 +32,7 @@ function openError(file: string, migrations: readonly Migration[]): unknown {
 }
 
 const recorded = (file: string) =>
-  query(
-    file,
-    "SELECT version, checksum FROM schema_migrations WHERE namespace = 'dispatch' ORDER BY version",
-  );
+  query(file, "SELECT version, checksum FROM schema_migrations WHERE namespace = 'dispatch' ORDER BY version");
 const tables = (file: string) =>
   query(file, "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'dispatch_%' ORDER BY name").map(
     (row) => row["name"],

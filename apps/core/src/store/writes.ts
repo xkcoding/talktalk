@@ -132,7 +132,10 @@ function applyChanges(scope: WriteScope, writes: InternalWrites): ChangeEvent[] 
 function applySupersede(scope: WriteScope, writes: InternalWrites): void {
   for (const op of writes.supersede ?? []) {
     const rows = scope.sql
-      .all("SELECT id, status FROM outbox WHERE serial_key = ? AND status IN ('pending', 'claimed') ORDER BY created_seq", op.serialKey)
+      .all(
+        "SELECT id, status FROM outbox WHERE serial_key = ? AND status IN ('pending', 'claimed') ORDER BY created_seq",
+        op.serialKey,
+      )
       .map((rec) => ({ id: rec.str("id"), status: rec.str("status") }));
     for (const row of rows) {
       scope.sql.write(
@@ -198,7 +201,12 @@ function applyTimersAndLeases(scope: WriteScope, writes: InternalWrites): void {
     }
   }
   for (const id of writes.firedTimers ?? []) {
-    scope.sql.write("timer.fire", "UPDATE timers SET armed = 0, fired = 1, updated_at = ? WHERE id = ? AND armed = 1", scope.at, id);
+    scope.sql.write(
+      "timer.fire",
+      "UPDATE timers SET armed = 0, fired = 1, updated_at = ? WHERE id = ? AND armed = 1",
+      scope.at,
+      id,
+    );
   }
   for (const op of writes.leases ?? []) {
     if (op.op === "acquire") {

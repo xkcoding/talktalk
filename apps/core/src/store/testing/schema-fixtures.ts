@@ -33,11 +33,15 @@ export function dumpDatabase(file: string): string {
       .query(
         "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type = 'table' DESC, name",
       )
-      .all().map((row) => new Rec(row));
+      .all()
+      .map((row) => new Rec(row));
     const out: string[] = [];
     for (const object of objects.filter((o) => o.str("type") === "table")) {
       out.push(`${object.str("sql")};`);
-      for (const row of db.query(`SELECT * FROM ${object.str("name")} ORDER BY rowid`).all().filter(isRecord)) {
+      for (const row of db
+        .query(`SELECT * FROM ${object.str("name")} ORDER BY rowid`)
+        .all()
+        .filter(isRecord)) {
         out.push(
           `INSERT INTO ${object.str("name")} (${Object.keys(row).join(", ")}) VALUES (${Object.values(row).map(literal).join(", ")});`,
         );
@@ -55,8 +59,11 @@ function tableRows(file: string): Map<string, Row[]> {
   try {
     const names = db
       .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-      .all().map((row) => new Rec(row).str("name"));
-    return new Map(names.map((name) => [name, db.query(`SELECT * FROM ${name} ORDER BY rowid`).all().filter(isRecord)]));
+      .all()
+      .map((row) => new Rec(row).str("name"));
+    return new Map(
+      names.map((name) => [name, db.query(`SELECT * FROM ${name} ORDER BY rowid`).all().filter(isRecord)]),
+    );
   } finally {
     db.close();
   }

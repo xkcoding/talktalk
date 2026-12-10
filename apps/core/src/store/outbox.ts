@@ -81,7 +81,12 @@ export class Outbox {
   /** Whether some claim's lease has run out. */
   hasExpiredClaims(): boolean {
     const now = this.#deps.clock.wallMs();
-    return this.#deps.writer.sql.get("SELECT 1 AS hit FROM outbox WHERE status = 'claimed' AND lease_until < ? LIMIT 1", now) !== undefined;
+    return (
+      this.#deps.writer.sql.get(
+        "SELECT 1 AS hit FROM outbox WHERE status = 'claimed' AND lease_until < ? LIMIT 1",
+        now,
+      ) !== undefined
+    );
   }
 
   /** Earliest future time a pending retry or a probe becomes due, if any. */

@@ -192,7 +192,6 @@ async function seededRun(): Promise<unknown[]> {
   ];
 }
 
-
 describe("publish and execute only after commit", () => {
   test("INV-STORE-005 INV-OUTBOX-001: a command failing before COMMIT is never published or executed", async () => {
     let failBeforeCommit = false;
