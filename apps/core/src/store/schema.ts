@@ -1,0 +1,131 @@
+// Namespace `store`, version 1 (design.md "Migration Plan"): receipts, audit, outbox, timers,
+// leases, meta and the migration ledger. Audit rows are append-only and gapless in the database
+// itself (INV-STORE-008), not only by convention.
+import type { Migration } from "./migrate.ts";
+import { OUTBOX_STATUSES } from "./types.ts";
+
+const statuses = OUTBOX_STATUSES.map((status) => `'${status}'`).join(", ");
+
+export const STORE_NAMESPACE = "store";
+
+export const STORE_MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    sql: `
+CREATE TABLE schema_migrations (
+  namespace TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  checksum TEXT NOT NULL,
+  applied_at TEXT NOT NULL,
+  PRIMARY KEY (namespace, version)
+) STRICT;
+
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+
+CREATE TABLE receipts (
+  command_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  ok INTEGER NOT NULL CHECK (ok IN (0, 1)),
+  result TEXT NOT NULL,
+  at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE audit (
+  seq INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,
+  command_id TEXT,
+  actor TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  from_state TEXT,
+  to_state TEXT,
+  reason TEXT,
+  decider TEXT NOT NULL CHECK (length(decider) > 0),
+  refs TEXT NOT NULL DEFAULT '{}'
+) STRICT;
+
+CREATE TRIGGER audit_gapless BEFORE INSERT ON audit
+WHEN NEW.seq IS NOT (SELECT COALESCE(MAX(seq), 0) + 1 FROM audit)
+BEGIN SELECT RAISE(ABORT, 'audit sequence must be gapless'); END;
+
+CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit
+BEGIN SELECT RAISE(ABORT, 'audit rows are append-only'); END;
+
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
+BEGIN SELECT RAISE(ABORT, 'audit rows are append-only'); END;
+
+CREATE TABLE outbox (
+  id TEXT PRIMARY KEY,
+  effect_type TEXT NOT NULL,
+  class TEXT NOT NULL CHECK (class IN ('idempotent', 'probeable', 'once')),
+  payload TEXT NOT NULL,
+  dedupe_key TEXT NOT NULL,
+  serial_key TEXT,
+  preconditions TEXT NOT NULL,
+  subject TEXT,
+  status TEXT NOT NULL CHECK (status IN (${statuses})),
+  phase TEXT NOT NULL DEFAULT 'run' CHECK (phase IN ('run', 'probe')),
+  claim_epoch INTEGER NOT NULL DEFAULT 0,
+  lease_until INTEGER,
+  claimed_by TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  probe_errors INTEGER NOT NULL DEFAULT 0,
+  next_at INTEGER NOT NULL DEFAULT 0,
+  created_seq INTEGER NOT NULL UNIQUE,
+  reason TEXT,
+  result TEXT,
+  evidence TEXT NOT NULL DEFAULT '[]',
+  command_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX outbox_by_status ON outbox (status, next_at, created_seq);
+CREATE INDEX outbox_by_serial_key ON outbox (serial_key, created_seq);
+
+CREATE TABLE timers (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  due_at INTEGER NOT NULL,
+  armed INTEGER NOT NULL CHECK (armed IN (0, 1)),
+  fired INTEGER NOT NULL DEFAULT 0 CHECK (fired IN (0, 1)),
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE leases (
+  name TEXT PRIMARY KEY,
+  holder TEXT,
+  epoch INTEGER NOT NULL,
+  until_ms INTEGER NOT NULL,
+  boot_id TEXT
+) STRICT;
+`,
+  },
+];
+
+const TABLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;
+
+export function assertTableName(table: string): string {
+  if (!TABLE_NAME.test(table)) throw new TypeError(`invalid table name "${table}" (lowercase, digits, underscore)`);
+  return table;
+}
+
+/**
+ * DDL for a module's state-table entity: the projection columns every state row carries
+ * (`state, since, reason, as_of, version`) plus the module's fields as JSON. Use it in the
+ * module's own migration; add indexes on `json_extract(fields, ...)` there as needed.
+ */
+export function entityTableSql(table: string): string {
+  return `CREATE TABLE ${assertTableName(table)} (
+  id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  state TEXT NOT NULL,
+  since TEXT NOT NULL,
+  reason TEXT,
+  as_of TEXT NOT NULL,
+  fields TEXT NOT NULL DEFAULT '{}'
+) STRICT;`;
+}

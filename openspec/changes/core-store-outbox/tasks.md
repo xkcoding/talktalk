@@ -17,8 +17,8 @@ plus the coordination file in 1.2.
 
 ## 3. Opening the store
 
-- [ ] 3.1 Implement open: single writer lock, WAL, `synchronous=FULL`, `fullfsync`, `checkpoint_fullfsync`, pragma read-back, integrity check that never modifies the file, typed errors `store_locked` / `store_corrupt`. Verify: `bun test apps/core/src/store/open.test.ts`
-- [ ] 3.2 Implement namespaced migrations with checksums, pre-migration backup, per-migration transaction, refusal on checksum mismatch / newer schema / failure (INV-STORE-007, INV-STORE-009), and the released-schema fixture runner (fixtures under `apps/core/src/store/fixtures/`). Verify: `bun test apps/core/src/store/migrate.test.ts`
+- [x] 3.1 Implement open: single writer lock, WAL, `synchronous=FULL`, `fullfsync`, `checkpoint_fullfsync`, pragma read-back, integrity check that never modifies the file, typed errors `store_locked` / `store_corrupt`. Verify: `bun test apps/core/src/store/open.test.ts`
+- [x] 3.2 Implement namespaced migrations with checksums, pre-migration backup, per-migration transaction, refusal on checksum mismatch / newer schema / failure (INV-STORE-007, INV-STORE-009), and the released-schema fixture runner (fixtures under `apps/core/src/store/fixtures/`). Verify: `bun test apps/core/src/store/migrate.test.ts`
 
 ## 4. Commit pipeline
 

@@ -1,0 +1,204 @@
+// Public types of the store contract (change core-store-outbox, design.md D1, D4–D9). Consuming
+// modules (C5, C7, C9–C13) import these; the store never knows their domain tables.
+import type { BootId, CommandId, EffectId, EntityId, Id, IdPrefix, Timestamp } from "@talktalk/protocol";
+
+import type { Failure } from "./errors.ts";
+
+export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+export type JsonObject = { readonly [key: string]: JsonValue };
+
+/** The owner's actor id; every other actor is a code path (`code:<path>`) or a module (`module:<id>`). */
+export const OWNER = "owner";
+
+export interface Command {
+  readonly commandId: CommandId;
+  readonly name: string;
+  readonly args: JsonValue;
+  readonly actor: string;
+}
+
+/** A row of a registered state-table entity (`{state, since, reason?, asOf, version}` + fields). */
+export interface StateRow {
+  readonly entity: EntityId;
+  readonly id: string;
+  readonly version: number;
+  readonly state: string;
+  readonly since: Timestamp;
+  readonly reason?: string;
+  readonly asOf: Timestamp;
+  readonly fields: JsonObject;
+}
+
+export const EFFECT_CLASSES = ["idempotent", "probeable", "once"] as const;
+export type EffectClass = (typeof EFFECT_CLASSES)[number];
+
+export const OUTBOX_STATUSES = ["pending", "claimed", "in_flight", "done", "failed", "unknown", "superseded"] as const;
+export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
+
+/** A send-gate entry: `kind` is registered by its owning module (design.md D5). */
+export interface Precondition {
+  readonly kind: string;
+  readonly ref: string;
+  readonly expected: JsonValue;
+}
+
+export interface OutboxRow {
+  readonly id: EffectId;
+  readonly type: string;
+  readonly class: EffectClass;
+  readonly payload: JsonValue;
+  readonly dedupeKey: string;
+  readonly serialKey: string | null;
+  readonly preconditions: readonly Precondition[];
+  readonly subject: string | null;
+  readonly status: OutboxStatus;
+  /** `probe`: the effect may have happened; only its read-only probe runs (never the executor). */
+  readonly phase: "run" | "probe";
+  readonly claimEpoch: number;
+  readonly leaseUntil: number | null;
+  readonly attempts: number;
+  readonly probeErrors: number;
+  readonly nextAt: number;
+  readonly createdSeq: number;
+  readonly reason: string | null;
+  readonly result: JsonValue;
+  readonly evidence: readonly JsonValue[];
+}
+
+export interface TimerRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly subject: string;
+  readonly dueAt: number;
+  readonly armed: boolean;
+  readonly fired: boolean;
+}
+
+export interface LeaseRow {
+  readonly name: string;
+  readonly holder: string | null;
+  readonly epoch: number;
+  readonly until: number;
+}
+
+/** Read access inside the current transaction. Handlers and hooks never write; they return writes. */
+export interface ReadContext {
+  /** Transaction time (fake or wall clock). */
+  readonly nowMs: number;
+  readonly at: Timestamp;
+  get(entity: EntityId, id: string): StateRow | undefined;
+  list(entity: EntityId): readonly StateRow[];
+  outbox(id: string): OutboxRow | undefined;
+  timer(id: string): TimerRow | undefined;
+  lease(name: string): LeaseRow | undefined;
+  newId<P extends IdPrefix>(prefix: P): Id<P>;
+}
+
+/** A command handler's context: the reads plus the command being decided. */
+export interface HandlerContext extends ReadContext {
+  readonly command: Command;
+}
+
+/** `decider`: a rule id, `owner`, or a code path; mandatory on every transition (INV-STORE-008). */
+export type Change =
+  | {
+      readonly op: "insert";
+      readonly entity: EntityId;
+      readonly id: string;
+      readonly state: string;
+      readonly reason?: string;
+      readonly fields?: JsonObject;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    }
+  | {
+      readonly op: "update";
+      readonly entity: EntityId;
+      readonly id: string;
+      readonly expectedVersion: number;
+      readonly state?: string;
+      /** `null` clears the reason. */
+      readonly reason?: string | null;
+      /** Shallow merge into the row's fields. */
+      readonly fields?: JsonObject;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    };
+
+export interface AuditEntry {
+  readonly entity: string;
+  readonly id: string;
+  readonly from?: string | null;
+  readonly to?: string | null;
+  readonly reason?: string | null;
+  readonly decider: string;
+  readonly refs?: JsonObject;
+}
+
+export interface EffectSpec {
+  readonly id?: EffectId;
+  readonly type: string;
+  /** Refs only, never secrets (persist filters refuse them). */
+  readonly payload: JsonValue;
+  readonly dedupeKey: string;
+  readonly serialKey?: string;
+  readonly preconditions?: readonly Precondition[];
+  readonly subject?: string;
+}
+
+export type TimerOp =
+  | { readonly op: "arm"; readonly id: string; readonly kind: string; readonly subject: string; readonly dueAt: number }
+  | { readonly op: "disarm"; readonly id: string };
+
+export type LeaseOp =
+  | { readonly op: "acquire"; readonly name: string; readonly holder: string; readonly ttlMs: number }
+  | { readonly op: "release"; readonly name: string; readonly epoch: number };
+
+/** What a handler may write besides its result; also what module hooks return. */
+export interface Writes {
+  readonly changes?: readonly Change[];
+  readonly audit?: readonly AuditEntry[];
+  readonly effects?: readonly EffectSpec[];
+  /** Applied before this decision's own effects are inserted (design.md D6). */
+  readonly supersede?: readonly { readonly serialKey: string; readonly reason: string; readonly decider: string }[];
+  readonly timers?: readonly TimerOp[];
+  readonly leases?: readonly LeaseOp[];
+}
+
+export interface Accepted<R extends JsonValue> extends Writes {
+  readonly result: R;
+}
+
+/** A rejection is receipted: resubmitting the command returns it again. */
+export interface Rejected {
+  readonly reject: Failure;
+}
+
+export type Decision<R extends JsonValue> = Accepted<R> | Rejected;
+export type Handler<R extends JsonValue> = (ctx: HandlerContext) => Decision<R>;
+
+export type CommitOutcome<R extends JsonValue> =
+  | { readonly ok: true; readonly value: R; readonly duplicate: boolean }
+  | { readonly ok: false; readonly error: Failure; readonly duplicate: boolean };
+
+/** A changed row on the change stream, tagged with the audit sequence of its transition. */
+export interface ChangeEvent {
+  readonly seq: number;
+  readonly topic: string;
+  readonly row: StateRow;
+}
+
+export interface Snapshot {
+  readonly asOf: Timestamp;
+  /** Highest committed audit sequence the rows reflect. */
+  readonly seq: number;
+  readonly rows: readonly StateRow[];
+}
+
+export type StoreHealth = "ok" | "read_only";
+
+/** What a module recovery hook gets: the boot id and the commit pipeline. */
+export interface RecoveryContext {
+  readonly bootId: BootId;
+  commit<R extends JsonValue>(command: Command, handler: Handler<R>): Promise<CommitOutcome<R>>;
+}
