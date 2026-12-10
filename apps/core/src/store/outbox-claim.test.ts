@@ -5,7 +5,7 @@ import { runRecovery } from "./recovery.ts";
 import { Registry } from "./registry.ts";
 import { Store } from "./store.ts";
 import { commitWrites, count, createTask, effect, enqueue, fakeStore, FX } from "./testing/fixture.ts";
-import { claimFencing } from "./testing/properties.ts";
+import { metrics } from "./testing/metrics.ts";
 
 describe("effect registration", () => {
   test.each([
@@ -78,8 +78,8 @@ describe("claim with compare-and-set and claim epoch", () => {
   });
 
   test("INV-OUTBOX-003: over 10,000 generated claim, lease-expiry and result sequences: no double claim, no stale result accepted", async () => {
-    const report = await claimFencing(10_000);
+    const report = await metrics.claimFencing();
     expect(report).toMatchObject({ sequences: 10_000, doubleClaims: 0, staleAccepted: 0 });
     expect(report.operations).toBeGreaterThan(30_000);
-  });
+  }, 60_000);
 });

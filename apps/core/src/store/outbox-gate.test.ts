@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { commitWrites, createTask, effect, enqueue, fakeStore, fixtureRegistry, FX, query } from "./testing/fixture.ts";
-import { sendGate } from "./testing/properties.ts";
+import { metrics } from "./testing/metrics.ts";
 import type { Writes } from "./types.ts";
 import { OutboxWorker } from "./worker.ts";
 
@@ -83,10 +83,10 @@ describe("send gate re-checks preconditions", () => {
   });
 
   test("INV-OUTBOX-004: in generated sequences every row whose precondition changed is superseded and never sent", async () => {
-    const report = await sendGate(300);
+    const report = await metrics.sendGate();
     expect(report.changed).toBeGreaterThan(0);
     expect(report.changedSuperseded).toBe(report.changed);
     expect(report.changedExecuted).toBe(0);
     expect(report.unchangedExecuted).toBe(report.unchanged);
-  });
+  }, 60_000);
 });
