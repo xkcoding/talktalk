@@ -13,7 +13,9 @@
       "project": ["scripts/**/*.ts", "!scripts/**/fixtures/**"],
     },
     "apps/core": {
-      "entry": ["src/main.ts"],
+      // src/adapters/contract.ts: the agent adapter contract has no importer until adapter-codex
+      // (C8) uses it; C8 removes this entry in the change that imports the contract.
+      "entry": ["src/main.ts", "src/adapters/contract.ts"],
       "project": ["src/**/*.ts"],
     },
     "apps/shell": {
