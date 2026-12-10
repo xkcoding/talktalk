@@ -59,6 +59,8 @@ export class Normalizer {
   readonly requests = new Map<RequestKey, OpenRequest>();
   readonly resolved = new Set<RequestKey>();
   readonly items = new Map<string, string>();
+  /** Client requests written to the agent and not yet answered, by JSON-RPC id. */
+  readonly clientRequests = new Map<number, "send" | "interrupt" | "resume">();
   started = false;
   closed = false;
   closing = false;
@@ -137,12 +139,24 @@ export class Normalizer {
     const method = str(frame["method"]);
     const params: Obj = isObj(frame["params"]) ? frame["params"] : {};
     const id = frame["id"];
-    if (method === undefined) {
-      if (typeof id === "number" && this.turnRequested && isObj(frame["result"])) this.inFlight = undefined;
-      return; // response to a client request: not an event
+    if (method === undefined) this.#response(frame, id, source);
+    else if (!Object.hasOwn(frame, "id")) this.#notification(frame, method, params, source);
+    else if (typeof id === "number" || typeof id === "string") this.#request(frame, method, params, id, source);
+    else this.#error(source, "protocol_error", "request id is not a safe integer or a string");
+  }
+
+  /** A response to one of our requests: not an event, unless the agent rejected the request. */
+  #response(frame: Obj, id: unknown, source: SourceRef): void {
+    const op = typeof id === "number" ? this.clientRequests.get(id) : undefined;
+    if (typeof id !== "number" || op === undefined) {
+      this.#error(source, "protocol_error", "response to no pending client request");
+      return;
     }
-    if (typeof id === "number" || typeof id === "string") this.#request(frame, method, params, id, source);
-    else this.#notification(frame, method, params, source);
+    this.clientRequests.delete(id);
+    const error = frame["error"];
+    if (op === "send") this.turnRequested = this.turnRequested && !isObj(error);
+    if (this.inFlight?.op === op) this.inFlight = undefined;
+    if (isObj(error)) this.#error(source, "agent_error", str(error["message"]) ?? "agent rejected the request");
   }
 
   #request(frame: Obj, method: string, params: Obj, rpcId: number | string, source: SourceRef): void {
@@ -309,9 +323,14 @@ export class Normalizer {
 
   #resolved(params: Obj, source: SourceRef, frame: Obj): void {
     const rpcId = params["requestId"];
-    if (typeof rpcId !== "number" && typeof rpcId !== "string") return;
-    const keyed = requestKeyOf({ laneId: this.#identity.laneId, connEpoch: this.#identity.connEpoch, rpcId });
-    if (!keyed.ok) return;
+    const keyed =
+      typeof rpcId === "number" || typeof rpcId === "string"
+        ? requestKeyOf({ laneId: this.#identity.laneId, connEpoch: this.#identity.connEpoch, rpcId })
+        : undefined;
+    if (keyed === undefined || !keyed.ok) {
+      this.#error(source, "protocol_error", "resolution names no valid request id");
+      return;
+    }
     const entry = this.requests.get(keyed.value);
     this.requests.delete(keyed.value);
     this.resolved.add(keyed.value);

@@ -43,3 +43,34 @@ describe("turn and item lifecycle", () => {
     expect(run.log.events.at(-1)).toMatchObject({ type: "item.completed", historical: true });
   });
 });
+
+describe("nothing is dropped silently", () => {
+  test("an error response to turn/start is reported and releases the turn", async () => {
+    const agent = script("rpc-error", [
+      started,
+      expectTurnStart(1, "go"),
+      { op: "emit", frame: { id: 1, error: { code: -32000, message: "model unavailable" } } },
+      expectTurnStart(2, "again"),
+    ]);
+    const run = await startRun("in-process", agent);
+    await run.log.until("session.started");
+    await run.session.send({ text: "go" }, run.ctx());
+    expect(run.log.events.at(-1)).toMatchObject({
+      type: "session.error",
+      code: "agent_error",
+      detail: "model unavailable",
+    });
+    expect(run.session.snapshot()).toMatchObject({ state: "idle" });
+    expect((await run.session.send({ text: "again" }, run.ctx())).ok).toBe(true);
+  });
+
+  test.each([
+    ["a request with id null", { id: null, method: "request/approval", params: { action: "exec" } }],
+    ["a resolution with id null", { method: "request/resolved", params: { requestId: null } }],
+    ["a resolution with an unsafe id", { method: "request/resolved", params: { requestId: 2 ** 53 } }],
+    ["a response to no request", { id: 41, result: {} }],
+  ])("%s is a protocol error", async (_name, frame) => {
+    const run = await startRun("in-process", script("bad-id", [started, { op: "emit", frame }]));
+    expect(run.log.events.at(-1)).toMatchObject({ type: "session.error", code: "protocol_error" });
+  });
+});

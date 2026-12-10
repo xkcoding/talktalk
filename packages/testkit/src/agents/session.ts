@@ -131,7 +131,7 @@ export class FakeSession implements AgentSession {
 
   /** Writes through the caller's gate; an unknown outcome is recorded and never resent. */
   async #write(
-    frame: object,
+    frame: { readonly id: number | string; readonly method?: string; readonly [field: string]: unknown },
     ctx: EffectContext,
     op: Op,
     once: boolean,
@@ -148,6 +148,8 @@ export class FakeSession implements AgentSession {
     }
     if (once) this.#state.inFlight = { outboxId: ctx.outboxId, op };
     onAccepted?.();
+    if (frame.method !== undefined && typeof frame.id === "number" && op !== "respond")
+      this.#state.clientRequests.set(frame.id, op);
     this.transport.deliver(line);
     return accepted(ctx.outboxId);
   }
