@@ -1,0 +1,207 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+/* Generated design outputs imported directly, never copied (ADR 0002 G2).
+ * tokens.css provides motion tokens and reduced-motion overrides; theme.css provides
+ * the warm-coral palette and status aliases and wins over layered HeroUI defaults. */
+@import "../../../../design/system/tokens.css";
+@import "../../../../design/system/theme.css";
+
+@theme inline {
+  --color-bubble: var(--bubble);
+  --color-bubble-foreground: var(--bubble-foreground);
+  --color-code-inserted: var(--code-inserted);
+  --color-code-deleted: var(--code-deleted);
+}
+
+/* Type scale (design/system/typography.md). px, size/line-height; weights only 400/500/600. */
+@theme {
+  --text-caption: 12px;
+  --text-caption--line-height: 18px;
+  --text-badge: 11px;
+  --text-badge--line-height: 14px;
+  --text-badge--font-weight: 500;
+  --text-ui: 13px;
+  --text-ui--line-height: 20px;
+  --text-msg: 15px;
+  --text-msg--line-height: calc(26 / 15);
+  --text-msg-h1: 18px;
+  --text-msg-h1--line-height: calc(28 / 18);
+  --text-msg-h1--font-weight: 600;
+  --text-msg-h2: 16px;
+  --text-msg-h2--line-height: calc(26 / 16);
+  --text-msg-h2--font-weight: 600;
+  --text-msg-h3: 15px;
+  --text-msg-h3--line-height: calc(26 / 15);
+  --text-msg-h3--font-weight: 600;
+  --text-title: 17px;
+  --text-title--line-height: 24px;
+  --text-title--font-weight: 600;
+  --text-large-title: 22px;
+  --text-large-title--line-height: 30px;
+  --text-large-title--font-weight: 600;
+  --text-code: 13px;
+  --text-code--line-height: 20px;
+}
+
+/* Radius scale: balanced (owner decision 2026-12-09). Unlayered to win over HeroUI defaults. */
+html[data-radius="balanced"] {
+  --radius: 4px;
+}
+html[data-radius="balanced"] {
+  --field-radius: calc(var(--radius) * 2);
+}
+html[data-radius="balanced"] .button:not(.button-group .button) {
+  border-radius: calc(var(--radius) * 2);
+}
+html[data-radius="balanced"] .avatar {
+  --avatar-radius: 9999px;
+}
+html[data-radius="balanced"] .chip {
+  border-radius: calc(var(--radius) * 1.5);
+}
+html[data-radius="balanced"] .bubble {
+  border-radius: calc(var(--radius) * 3);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* UI is Simplified Chinese only (vision D-016); -apple-system stays first (typography.md §1). */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-poem: "Songti SC", "STSong", serif;
+  --tracking-tight: 0em;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  color: var(--foreground);
+  background-color: var(--background);
+  letter-spacing: 0em;
+}
+
+/* Neutral focus ring (≥ 3:1 against surfaces, never accent). */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Empty state poem (design/system/voice.md §2). */
+.empty-line__text {
+  font-family: var(--font-poem);
+  font-size: 18px;
+  line-height: 1.6;
+  letter-spacing: 0.06em;
+  margin-right: -0.06em;
+  font-weight: 400;
+}
+
+@keyframes empty-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(4px * var(--motion-travel)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .empty-line {
+    animation: empty-line-in var(--motion-enter) var(--ease-out) both;
+  }
+}
+
+/* Chinese text features (typography.md §4). */
+.typography-prose,
+.bubble {
+  text-autospace: normal;
+  text-wrap: pretty;
+  font-synthesis-style: none;
+  hanging-punctuation: allow-end;
+  overflow-wrap: anywhere;
+}
+
+:is(pre, code, kbd, samp, textarea, input) {
+  text-autospace: no-autospace;
+}
+
+.num,
+time,
+[data-numeric] {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .avatar__fallback--default {
+    background-color: var(--avatar, var(--default));
+  }
+  .avatar {
+    box-shadow: var(--avatar-ring, none);
+  }
+  .kbd-on-accent {
+    box-shadow: var(--keycap-on-accent, none);
+  }
+  .list-box-item[data-selected="true"] .avatar {
+    box-shadow: 0 0 0 1px var(--muted);
+  }
+}
+
+/* Type scale applied to HeroUI components (typography.md §3). */
+@layer components {
+  .button,
+  .label,
+  .list-box-item,
+  .menu-item,
+  .dropdown__menu,
+  .card__title,
+  .card__description,
+  .accordion__trigger,
+  .accordion__body,
+  .input,
+  .table__content,
+  .table__cell,
+  .chip.chip--lg {
+    font-size: var(--text-ui);
+    line-height: var(--text-ui--line-height);
+  }
+  .chip,
+  .chip.chip--sm,
+  .header,
+  .tooltip,
+  .description,
+  .table__column,
+  .avatar.avatar--sm .avatar__fallback {
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+  }
+  .chip,
+  .chip.chip--sm {
+    line-height: 20px;
+  }
+  .badge.badge--sm,
+  .kbd {
+    font-size: var(--text-badge);
+    line-height: var(--text-badge--line-height);
+    font-weight: var(--text-badge--font-weight);
+  }
+  .list-box-item .label,
+  .menu-item .label {
+    font-weight: 400;
+  }
+  .list-box-item[data-selected="true"] .label {
+    font-weight: 500;
+  }
+  .textarea {
+    font-size: var(--text-msg);
+    line-height: var(--text-msg--line-height);
+  }
+}

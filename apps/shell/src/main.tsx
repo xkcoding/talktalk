@@ -2,8 +2,14 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
+import { applyMotion, applyTheme, resolveInitialMotion, resolveInitialScheme } from "./theme/motion.ts";
 
-import "./styles.css";
+import "./theme/index.css";
+
+const prefersDark =
+  typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+applyTheme(document.documentElement, resolveInitialScheme(window.location.search, prefersDark));
+applyMotion(document.documentElement, resolveInitialMotion(window.location.search));
 
 const container = document.getElementById("root");
 if (container === null) {

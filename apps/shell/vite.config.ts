@@ -11,6 +11,7 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
+    fs: { allow: [".", "../../design/system"] },
   },
   build: {
     target: "safari18",
