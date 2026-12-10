@@ -22,3 +22,7 @@ export * from "./owner/messages.ts";
 export * from "./owner/commands.ts";
 export * from "./lane/messages.ts";
 export * from "./tt/messages.ts";
+export * from "./client/ports.ts";
+export * from "./client/backoff.ts";
+export * from "./client/store.ts";
+export * from "./client/client.ts";

@@ -35,6 +35,13 @@
       "layer": "property",
       "owner": "protocol-states-and-wire",
       "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-007",
+      "statement": "One client send() maps to exactly one commandId across any number of reconnects; resends reuse it.",
+      "layer": "property",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
     }
   ]
 }

@@ -46,10 +46,10 @@ Paths: `packages/protocol/**` and `design/system/status.json` (overview §11.2),
 
 ## 8. Client transport library
 
-- [ ] 8.1 Write `src/client/ports.ts`, `backoff.ts`, `store.ts`, `client.ts` (D10) with a fake frame port and fake scheduler in `test/support/`; verify `bun test packages/protocol/test/client-connection.test.ts` covers `connected → reconnecting` on close, backoff 250→5000 ms, `disconnected` on `no_listener` and after 3 failures, no attempts after `protocol_mismatch`, heartbeat timeout, and bridged `hello` with `token: null`
-- [ ] 8.2 Verify snapshot and change handling: `bun test packages/protocol/test/client-store.test.ts` covers chunk buffering, replacement on reconnect (rows absent from the new snapshot are dropped), duplicate `seq` dropped, `seq` gaps accepted, malformed frame → close and reconnect
-- [ ] 8.3 Verify "INV-PROTOCOL-007 one send maps to one commandId": `bun test packages/protocol/test/client-commands.test.ts` runs a fast-check model of sends interleaved with drops and reconnects and asserts every resend reuses its `commandId`, and that an idle connected client sends only `ping` over 100 ticks of 10 s
-- [ ] 8.4 Verify the client is platform-free: `bun test packages/protocol/test/imports.test.ts` also fails if any file under `src/client/` imports `bun`, `bun:*`, `node:*` or `@tauri-apps/*`
+- [x] 8.1 Write `src/client/ports.ts`, `backoff.ts`, `store.ts`, `client.ts` (D10) with a fake frame port and fake scheduler in `test/support/`; verify `bun test packages/protocol/test/client-connection.test.ts` covers `connected → reconnecting` on close, backoff 250→5000 ms, `disconnected` on `no_listener` and after 3 failures, no attempts after `protocol_mismatch`, heartbeat timeout, and bridged `hello` with `token: null`
+- [x] 8.2 Verify snapshot and change handling: `bun test packages/protocol/test/client-store.test.ts` covers chunk buffering, replacement on reconnect (rows absent from the new snapshot are dropped), duplicate `seq` dropped, `seq` gaps accepted, malformed frame → close and reconnect
+- [x] 8.3 Verify "INV-PROTOCOL-007 one send maps to one commandId": `bun test packages/protocol/test/client-commands.test.ts` runs a fast-check model of sends interleaved with drops and reconnects and asserts every resend reuses its `commandId`, and that an idle connected client sends only `ping` over 100 ticks of 10 s
+- [x] 8.4 Verify the client is platform-free: `bun test packages/protocol/test/imports.test.ts` also fails if any file under `src/client/` imports `bun`, `bun:*`, `node:*` or `@tauri-apps/*`
 
 ## 9. Invariant registry
 
