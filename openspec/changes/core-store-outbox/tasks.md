@@ -29,11 +29,11 @@ plus the coordination file in 1.2.
 
 ## 5. Outbox
 
-- [ ] 5.1 Implement effect registration (class, deadline, retry, probe, onUnknown; undeclared class = `once`), claim CAS with epoch and lease, `in_flight` CAS on epoch, stale-result rejection with audit (INV-OUTBOX-003, -007). Verify: `bun test apps/core/src/store/outbox-claim.test.ts` (includes a fast-check property over ≥ 10,000 generated claim/lease/result sequences)
-- [ ] 5.2 Implement the send gate: precondition kind registry, evaluation inside the `in_flight` transaction, `superseded(precondition_failed | precondition_unknown_kind)` with executor never invoked (INV-OUTBOX-004). Verify: `bun test apps/core/src/store/outbox-gate.test.ts`
-- [ ] 5.3 Implement serial-key claimability and `supersede(serialKey, reason)` within a handler transaction, with new effects of that transaction left `pending` (INV-OUTBOX-005). Verify: `bun test apps/core/src/store/outbox-serial.test.ts` (cancel scenario: R2/R3 superseded, R1 untouched, R4 claimable only after R1 is terminal)
-- [ ] 5.4 Implement result kinds `completed | failed | ambiguous`, deadline expiry with epoch raise and late-result evidence, idempotent retry policy, bounded probe retries (INV-OUTBOX-006). Verify: `bun test apps/core/src/store/outbox-results.test.ts`
-- [ ] 5.5 Implement `unknown` handling: module `onUnknown` hook in the same transaction, `effect.resolve` (owner actor only), confirmed-fact resolvers, no transition back to `pending` (INV-OUTBOX-002). Verify: `bun test apps/core/src/store/outbox-unknown.test.ts`
+- [x] 5.1 Implement effect registration (class, deadline, retry, probe, onUnknown; undeclared class = `once`), claim CAS with epoch and lease, `in_flight` CAS on epoch, stale-result rejection with audit (INV-OUTBOX-003, -007). Verify: `bun test apps/core/src/store/outbox-claim.test.ts` (includes a fast-check property over ≥ 10,000 generated claim/lease/result sequences)
+- [x] 5.2 Implement the send gate: precondition kind registry, evaluation inside the `in_flight` transaction, `superseded(precondition_failed | precondition_unknown_kind)` with executor never invoked (INV-OUTBOX-004). Verify: `bun test apps/core/src/store/outbox-gate.test.ts`
+- [x] 5.3 Implement serial-key claimability and `supersede(serialKey, reason)` within a handler transaction, with new effects of that transaction left `pending` (INV-OUTBOX-005). Verify: `bun test apps/core/src/store/outbox-serial.test.ts` (cancel scenario: R2/R3 superseded, R1 untouched, R4 claimable only after R1 is terminal)
+- [x] 5.4 Implement result kinds `completed | failed | ambiguous`, deadline expiry with epoch raise and late-result evidence, idempotent retry policy, bounded probe retries (INV-OUTBOX-006). Verify: `bun test apps/core/src/store/outbox-results.test.ts`
+- [x] 5.5 Implement `unknown` handling: module `onUnknown` hook in the same transaction, `effect.resolve` (owner actor only), confirmed-fact resolvers, no transition back to `pending` (INV-OUTBOX-002). Verify: `bun test apps/core/src/store/outbox-unknown.test.ts`
 
 ## 6. Timers, leases, snapshots
 

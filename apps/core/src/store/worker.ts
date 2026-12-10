@@ -110,6 +110,7 @@ export class OutboxWorker {
       await fn();
     } finally {
       this.#busy.delete(id);
+      this.wake();
     }
   }
 

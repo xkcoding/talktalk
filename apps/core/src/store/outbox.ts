@@ -168,7 +168,7 @@ export class Outbox {
     return updated === undefined ? { ok: false, reason: "not_found" } : { ok: true, row: updated };
   }
 
-  /** Claims whose lease ran out go back to `pending` with the epoch raised (overview §8.1). */
+  /** Claims whose lease ran out go back to `pending`; the next claim raises the epoch, so the old claim is fenced (overview §8.1). */
   async expireLeases(): Promise<number> {
     return this.#deps.writer.run("outbox.expire_leases", () => {
       const scope = this.#scope("code:store.outbox");
@@ -180,7 +180,6 @@ export class Outbox {
               id: row.id,
               expect: { status: "claimed", epoch: row.claimEpoch },
               status: "pending",
-              raiseEpoch: true,
               audit: {
                 entity: "outbox",
                 id: row.id,

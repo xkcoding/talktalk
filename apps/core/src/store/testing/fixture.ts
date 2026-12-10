@@ -192,6 +192,16 @@ export function query(file: string, sql: string, ...params: (string | number)[])
   }
 }
 
+/** Write directly to the file through a separate connection (to set up states the API cannot reach). */
+export function exec(file: string, sql: string, ...params: (string | number)[]): void {
+  const db = new Database(file, { create: false, strict: true });
+  try {
+    db.query(sql).run(...params);
+  } finally {
+    db.close();
+  }
+}
+
 export function count(file: string, table: string, where = "1 = 1", ...params: (string | number)[]): number {
   return Number(query(file, `SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`, ...params)[0]?.["n"] ?? 0);
 }
