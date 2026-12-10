@@ -126,3 +126,19 @@ reference reconciliation, never replay. A new instance cannot recover an old off
 Local false-positive inspection uses a bounded callback and never updates history.
 There are at most 32 pending values, each at most 64 KiB. No durable offer storage,
 general-wire serialization or background external validation is provided.
+
+## Entitlement resolution
+
+`resolveLaneSecrets` requires a fresh authorization snapshot supplied by C11/C2,
+not a grant object supplied by a lane. It checks owner-template origin, active
+status, the exact ref/env set, destination, task/attempt/generation and immutable
+mandate/template versions before any read, between reads and after resolution.
+Changed scope/version, agent grants, uncertainty and verification purpose all deny.
+The port's independent read gate must enforce this same owner authority. Consumers
+surface `not_permitted` to the owner; they do not interpret it as an auto-retry.
+
+Names use uppercase env grammar, must be unique and cannot repurpose home/path,
+proxy, TT, XDG, dynamic-loader, language-runtime, git, SSH or TLS controls. No parent
+environment is merged. A partial resolution disposes all acquired values and yields
+no bundle. `ResolvedSecrets` is opaque and caller-owned until handed off/disposed;
+its safe request metadata may be audited, its values may not.
