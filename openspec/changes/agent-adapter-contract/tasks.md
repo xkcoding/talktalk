@@ -20,5 +20,5 @@ Tests use the existing isolation preload, injected clocks/schedulers/IDs, explic
 
 ## 3. Integration and delivery gates
 
-- [ ] 3.1 Run the shared conformance suite against both fake modes and verify all fifteen event variants and all scenario families have assertions; verify invariant registration read-only. Verify: `bun test packages/testkit/src/agents packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`.
+- [x] 3.1 Run the shared conformance suite against both fake modes and verify all fifteen event variants and all scenario families have assertions; verify invariant registration read-only. Verify: `bun test packages/testkit/src/agents packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`.
 - [ ] 3.2 Run final repository gates and attach their actual summary, keeping any unrelated failure visible; verify: `openspec validate --all --strict` and `bun run check:fast`. Do not report implementation done with a red gate, and do not edit another change's owned files to make it green.
