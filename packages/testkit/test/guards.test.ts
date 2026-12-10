@@ -100,7 +100,7 @@ describe("protected roots", () => {
   test.each([
     ["/h/.claude/settings.json", true],
     ["/h/.claude", true],
-    ["/h/.Codex/x", process.platform === "darwin"],
+    ["/h/.Codex/x", true], // case-insensitive on every platform (fails closed)
     ["/h/Library/Application Support/Foo/db", true],
     ["/h/.claude-other/x", false],
     ["/h/projects/.claude/settings.json", false],
