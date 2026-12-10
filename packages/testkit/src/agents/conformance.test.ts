@@ -5,7 +5,7 @@ import { afterAll, expect, test } from "bun:test";
 
 import { isolation } from "../index.ts";
 import { defineConformanceSuite, fakeTarget, runConformanceCase, type ConformanceTarget } from "./conformance.ts";
-import type { AgentDriver, InstanceConfig, StartRequest } from "./contract.ts";
+import type { AgentDriver, AgentSession, InstanceConfig, OpResult, StartRequest, WriteAccepted } from "./contract.ts";
 import { SCENARIOS } from "./families.ts";
 import { testIdentity, VirtualScheduler } from "./ports.ts";
 import { startRun } from "./scenarios.ts";
@@ -66,6 +66,48 @@ test("event origins are compared by value, not by reference", async () => {
     }),
   });
   expect((await runConformanceCase(copying, family("lifecycle"))).problems).toEqual([]);
+});
+
+/** A vendor driver words its refusals differently. */
+async function relabel(result: Promise<OpResult<WriteAccepted>>): Promise<OpResult<WriteAccepted>> {
+  const settled = await result;
+  return settled.ok ? settled : { ok: false, refusal: { ...settled.refusal, reason: "vendor_specific_slug" } };
+}
+
+test("a real driver's refusal reasons are open-ended: only codes are compared", async () => {
+  const vendor: ConformanceTarget = {
+    ...fakeTarget("in-process"),
+    exactReasons: false,
+    agentFailures: () => [],
+    driverFor: (scenario, scheduler) => {
+      const inner = fakeTarget("in-process").driverFor(scenario, scheduler);
+      return {
+        kind: inner.kind,
+        capabilities: () => inner.capabilities(),
+        discover: (instance) => inner.discover(instance),
+        start: async (request) => {
+          const started = await inner.start(request);
+          if (!started.ok) return started;
+          const session = started.value;
+          const value: AgentSession = {
+            identity: session.identity,
+            send: (input, ctx) => relabel(session.send(input, ctx)),
+            respond: (answer, ctx) => session.respond(answer, ctx),
+            interrupt: (ctx) => session.interrupt(ctx),
+            resume: (instruction, ctx) => session.resume(instruction, ctx),
+            close: () => session.close(),
+            snapshot: () => session.snapshot(),
+          };
+          return { ok: true, value };
+        },
+      };
+    },
+  };
+  expect((await runConformanceCase(vendor, family("disconnect-after-send"))).problems).toEqual([]);
+  const strict = { ...vendor, exactReasons: true };
+  expect((await runConformanceCase(strict, family("disconnect-after-send"))).problems).toEqual([
+    'results: ["ok","transport_lost:vendor_specific_slug"]',
+  ]);
 });
 
 test("a target supplies its driver's instance configuration", async () => {

@@ -26,6 +26,8 @@ export interface ConformanceTarget {
   readonly capabilityMethods: AuditInput["capabilityMethods"];
   /** Agent-side failures the target's harness observed (unexpected client lines, unfinished script). */
   agentFailures(run: Run<AgentSession>): readonly unknown[];
+  /** Compare refusal reason slugs too (default false: reasons are open-ended, only codes count). */
+  readonly exactReasons?: boolean;
   /** The driver's instance configuration for a session (default: the fake test instance). */
   instanceFor?(identity: SessionIdentity): InstanceConfig;
 }
@@ -41,6 +43,7 @@ export function fakeTarget(mode: FakeMode): ConformanceTarget {
         capabilities: scenario.capabilities ?? FAKE_CAPABILITIES,
       }),
     capabilityMethods: FAKE_CAPABILITY_METHODS,
+    exactReasons: true,
     agentFailures: (run) => (run.session instanceof FakeSession ? run.session.failures : ["not a fake session"]),
   };
 }
@@ -68,7 +71,8 @@ export async function runConformanceCase(
     if (!Bun.deepEquals(actual, expected, true)) problems.push(`${what}: ${JSON.stringify(actual)}`);
   };
   differs("event types", run.log.types(), [...scenario.expect.types]);
-  differs("results", run.results.map(outcome), [...scenario.expect.results]);
+  const shown = (result: string) => (target.exactReasons === true ? result : (result.split(":")[0] ?? result));
+  differs("results", run.results.map(outcome).map(shown), scenario.expect.results.map(shown));
   differs("written", run.writes.writes.length, scenario.expect.written);
   differs("agent failures", target.agentFailures(run), []);
   if (!run.log.events.every((event) => Bun.deepEquals(event.origin, identity, true)))
