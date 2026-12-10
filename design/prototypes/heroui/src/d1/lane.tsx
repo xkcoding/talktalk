@@ -7,7 +7,7 @@ import ld from "../../../../screens/lane-detail/content.json";
 import ny from "../../../../screens/needs-you/content.json";
 import { ApprovalCard, type ApprovalRequest } from "../App";
 import type { ApprovalState } from "../../../shared/fixture";
-import { RiskChip, StatusIndicator, type AnyStatusKey, type RiskId, type StatusKey } from "../status";
+import { RiskChip, StatusIndicator, type RiskId, type StatusKey } from "../status";
 import { Icon } from "../icons";
 import { Frame, KV, Rows, Section, minutesAgo, mount, pickState } from "./common";
 import { QuestionCard, type Question, type QuestionState } from "./QuestionCard";
@@ -67,7 +67,7 @@ function TimelineItem({ it, question }: { it: Item; question: Question }) {
         {it.kind === "approval" && (
           <div className="flex flex-col gap-1">
             <span className="flex min-w-0 flex-wrap items-center gap-2 text-ui">
-              <StatusIndicator status={it.result as AnyStatusKey} placement="label" />
+              <StatusIndicator status={it.result as StatusKey} placement="label" />
               <code className="min-w-0 truncate font-mono text-caption">{it.command}</code>
               <RiskChip risk={it.risk as RiskId} />
             </span>
@@ -108,7 +108,7 @@ function Lane() {
       title={ld.change}
       trailing={
         <>
-          <StatusIndicator status={m.task as AnyStatusKey} placement="label" since={minutesAgo(m.sinceMin)} reason={m.reason as never} />
+          <StatusIndicator status={m.task as StatusKey} placement="label" since={minutesAgo(m.sinceMin)} reason={m.reason as never} />
           <Button size="sm" variant="tertiary">
             <Icon name="terminal" />
             {L.openLane}

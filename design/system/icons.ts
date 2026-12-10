@@ -19,19 +19,14 @@ export type IconName =
   | "file-pen-line"
   | "file-text"
   | "files"
-  | "flask-conical"
   | "git-branch"
-  | "git-merge"
   | "git-pull-request"
   | "globe"
   | "inbox"
   | "keyboard"
   | "list-checks"
   | "list-todo"
-  | "log-in"
-  | "message-circle-question-mark"
   | "moon"
-  | "package-x"
   | "paperclip"
   | "plus"
   | "reply"
@@ -98,6 +93,7 @@ export type NodeName =
   | "settings"
   | "shield"
   | "shield-check"
+  | "shield-cog"
   | "square"
   | "square-dashed"
   | "sun"
@@ -131,19 +127,14 @@ export const ICONS = {
   "file-pen-line": "过程步骤：编辑文件",
   "file-text": "输入框：附件条",
   "files": "过程步骤：读取文件",
-  "flask-conical": "提议状态 agent.untested 的图形（G-5；同上）",
   "git-branch": "任务：分支（D1）",
-  "git-merge": "提议状态 task.awaiting_merge 的图形（G-8；C0 写入 status.json 前由 prototypes/heroui/src/status/proposed.ts 引用）",
   "git-pull-request": "任务：拉取请求 PR（D1）",
   "globe": "过程步骤：搜索网页",
   "inbox": "侧栏「等你处理」（D1）",
   "keyboard": "等你处理：键盘操作提示（D1）",
   "list-checks": "过程步骤：核对任务",
   "list-todo": "侧栏「任务」（D1）",
-  "log-in": "提议状态 agent.not_logged_in 的图形（G-5；同上）",
-  "message-circle-question-mark": "提议状态 question.pending 的图形（G-14；同上）",
   "moon": "切换到深色",
-  "package-x": "提议状态 agent.not_installed 的图形（G-5；同上）",
   "paperclip": "输入框：添加附件",
   "plus": "侧栏「新对话」",
   "reply": "回复操作：追问",
@@ -219,6 +210,7 @@ export const NODES = {
   "settings": [["path",{"d":"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"}],["circle",{"cx":"12","cy":"12","r":"3"}]],
   "shield": [["path",{"d":"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"}]],
   "shield-check": [["path",{"d":"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"}],["path",{"d":"m9 12 2 2 4-4"}]],
+  "shield-cog": [["path",{"d":"m10.929 14.467-.383.924"}],["path",{"d":"M10.929 8.923 10.546 8"}],["path",{"d":"M13.225 8.923 13.608 8"}],["path",{"d":"m13.607 15.391-.382-.924"}],["path",{"d":"m14.849 10.547.923-.383"}],["path",{"d":"m14.849 12.843.923.383"}],["path",{"d":"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"}],["path",{"d":"m9.305 10.547-.923-.383"}],["path",{"d":"m9.305 12.843-.923.383"}],["circle",{"cx":"12.077","cy":"11.695","r":"3"}]],
   "square": [["rect",{"width":"18","height":"18","x":"3","y":"3","rx":"2"}]],
   "square-dashed": [["path",{"d":"M5 3a2 2 0 0 0-2 2"}],["path",{"d":"M19 3a2 2 0 0 1 2 2"}],["path",{"d":"M21 19a2 2 0 0 1-2 2"}],["path",{"d":"M5 21a2 2 0 0 1-2-2"}],["path",{"d":"M9 3h1"}],["path",{"d":"M9 21h1"}],["path",{"d":"M14 3h1"}],["path",{"d":"M14 21h1"}],["path",{"d":"M3 9v1"}],["path",{"d":"M21 9v1"}],["path",{"d":"M3 14v1"}],["path",{"d":"M21 14v1"}]],
   "sun": [["circle",{"cx":"12","cy":"12","r":"4"}],["path",{"d":"M12 2v2"}],["path",{"d":"M12 20v2"}],["path",{"d":"m4.93 4.93 1.41 1.41"}],["path",{"d":"m17.66 17.66 1.41 1.41"}],["path",{"d":"M2 12h2"}],["path",{"d":"M20 12h2"}],["path",{"d":"m6.34 17.66-1.41 1.41"}],["path",{"d":"m19.07 4.93-1.41 1.41"}]],

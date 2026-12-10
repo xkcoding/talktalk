@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { AlertDialog, Button, Checkbox, TextArea, Tooltip } from "@heroui/react";
 import rv from "../../../../screens/review/content.json";
 import board from "../../../../screens/lanes-board/content.json";
-import { StatusIndicator, type AnyStatusKey, type StatusKey } from "../status";
+import { StatusIndicator, type StatusKey } from "../status";
 import { Icon } from "../icons";
 import { CoreBanner, DiffStat, Frame, Path, Rows, Section, minutesAgo, mount, pickState, secondsAgo } from "./common";
 
@@ -19,7 +19,7 @@ type Task = { id: string; title: string; command?: string; result?: string; took
 type StepKey = Extract<StatusKey, `step.${string}`>;
 
 /** Derived task state shown in the title bar for each screen state (one derived state, states.md §1). */
-const TASK_STATE: Record<State, { key: AnyStatusKey; reason?: string; sinceMin?: number }> = {
+const TASK_STATE: Record<State, { key: StatusKey; reason?: string; sinceMin?: number }> = {
   verifying: { key: "task.verifying", sinceMin: 2 },
   review: { key: "task.awaiting_review", sinceMin: 9 },
   "send-back": { key: "task.awaiting_review", sinceMin: 9 },

@@ -9,7 +9,6 @@
  * updated each minute. Without `since`, the state is taken to start when the indicator mounts. */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { KINDS, REASONS, STATUS, type ReasonOf, type Spec, type StatusKey } from "../../../../system/status.ts";
-import { PROPOSED, PROPOSED_REASONS, isProposed, type AnyStatusKey, type ProposedReasonOf, type ProposedSpec } from "./proposed";
 import { curves, durations, springs } from "../../../../system/motion.ts";
 import { MorphGlyph, TypingGlyph, prefersReducedMotion, type GlyphMode } from "./Glyph";
 import { formatElapsed } from "./format";
@@ -17,20 +16,17 @@ import "./status.css";
 
 export type Placement = "dot" | "icon" | "label" | "row";
 
-/** A registry state, or a proposal awaiting C0 (proposed.ts; D1). Same fields the indicator reads. */
-type AnySpec = Spec | ProposedSpec;
-export const specOf = (k: AnyStatusKey): AnySpec => (isProposed(k) ? PROPOSED[k] : STATUS[k]);
-export const reasonTextOf = (code: string): string | null =>
-  (REASONS as Record<string, string>)[code] ?? (PROPOSED_REASONS as Record<string, string>)[code] ?? null;
-type ReasonFor<K extends AnyStatusKey> = (K extends StatusKey ? ReasonOf<K> : never) | ProposedReasonOf<K>;
+/** The registry spec of a state: the fields the indicator reads. */
+export const specOf = (k: StatusKey): Spec => STATUS[k];
+export const reasonTextOf = (code: string): string | null => (REASONS as Record<string, string>)[code] ?? null;
 
-export type StatusIndicatorProps<K extends AnyStatusKey> = {
+export type StatusIndicatorProps<K extends StatusKey> = {
   status: K;
   placement: Placement;
   /** When the entity entered this state (epoch ms). Drives elapsed time, `after` and `showAfterMs`. */
   since?: number;
   /** Reason code for this state (registry `reasons`); defaults to the state's `defaultReason`. */
-  reason?: ReasonFor<K>;
+  reason?: ReasonOf<K>;
 };
 
 /** Spinner stops rotating after this long in view (states.md §4, decision 3). */
@@ -75,7 +71,7 @@ function useVisible(el: HTMLElement | null): boolean {
 }
 
 /** The next moment the rendering changes: showAfterMs, after.ms, 60 s, then every minute of a long task. */
-function nextMark(spec: AnySpec, elapsed: number): number | null {
+function nextMark(spec: Spec, elapsed: number): number | null {
   const marks: number[] = [];
   if (spec.showAfterMs !== undefined) marks.push(spec.showAfterMs);
   if (spec.after) marks.push(spec.after.ms);
@@ -85,7 +81,7 @@ function nextMark(spec: AnySpec, elapsed: number): number | null {
 }
 
 /** Elapsed ms since the state began, re-rendering at the marks that change the output. */
-function useElapsed(status: AnyStatusKey, since: number | undefined): number {
+function useElapsed(status: StatusKey, since: number | undefined): number {
   const [mounted, setMounted] = useState(() => ({ status, at: Date.now() }));
   if (mounted.status !== status) setMounted({ status, at: Date.now() }); // a new state starts now
   const start = since ?? mounted.at;
@@ -100,8 +96,8 @@ function useElapsed(status: AnyStatusKey, since: number | undefined): number {
   return elapsed;
 }
 
-export function StatusIndicator<K extends AnyStatusKey>({ status, placement, since, reason }: StatusIndicatorProps<K>) {
-  const spec: AnySpec = specOf(status);
+export function StatusIndicator<K extends StatusKey>({ status, placement, since, reason }: StatusIndicatorProps<K>) {
+  const spec: Spec = specOf(status);
   const kind = KINDS[spec.kind];
   const reduced = useReducedMotion();
   const [root, setRoot] = useState<HTMLSpanElement | null>(null);
@@ -148,7 +144,6 @@ export function StatusIndicator<K extends AnyStatusKey>({ status, placement, sin
     className: `status status--${placement}`,
     "data-status": status,
     "data-kind": spec.kind,
-    "data-proposed": isProposed(status) ? (spec as ProposedSpec).gap : undefined,
     style: { ...MOTION_VARS, color: `var(${kind.cssVar})` } as CSSProperties,
   };
 

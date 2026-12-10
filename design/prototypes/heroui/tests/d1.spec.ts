@@ -7,14 +7,13 @@
  *                                                    action bar stays at the bottom). Open dialogs keep 1280×900.
  *   prototypes/heroui/baseline/palettes/warm-coral/d1-contrast-<scheme>.json   the as-rendered WCAG walk over every state
  *
- * Also asserts: no page errors; every state indicator is a registry state or a D1 proposal (data-proposed = gap id).
+ * Also asserts: no page errors; every state indicator is a registry state.
  */
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { measure, type Row } from "./measure";
 import { STATUS } from "../../../system/status.ts";
-import { PROPOSED } from "../src/status/proposed";
 
 const SCREENS = join(import.meta.dirname, "..", "..", "..", "screens");
 const OUT = join(import.meta.dirname, "..", "baseline", "palettes", "warm-coral");
@@ -59,7 +58,7 @@ async function fit(page: Page) {
   }
 }
 
-const known = new Set([...Object.keys(STATUS), ...Object.keys(PROPOSED)]);
+const known = new Set(Object.keys(STATUS));
 
 for (const p of PAGES) {
   for (const state of p.states) {

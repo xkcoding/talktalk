@@ -1,4 +1,803 @@
 {
-  "$comment": "Invariant registry (ADR 0003 §2.4). Each entry: { \"id\": \"INV-<AREA>-NNN\", \"statement\": \"...\" }. Every id must be referenced by at least one test (meta-test: packages/protocol/test/invariant-registry.test.ts).",
-  "invariants": []
+  "$comment": "Invariant registry (ADR 0003 §2.4). Each entry: { \"id\": \"INV-<AREA>-NNN\", \"statement\", \"layer\": unit|property|integration|contract|e2e, \"owner\": <OpenSpec change id>, \"slice\": 1-4 }. A registered id without a test is pending while its owner change is active and a failure once it is archived (meta-test: packages/protocol/test/invariant-registry.test.ts).",
+  "invariants": [
+    {
+      "id": "INV-STORE-001",
+      "statement": "State rows, audit rows, receipt and outbox rows of one command commit together or not at all (fault injected at every statement); a duplicate `commandId` returns the original result.",
+      "layer": "integration",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-OUTBOX-002",
+      "statement": "A `once` effect whose `in_flight` mark committed without a result is never re-executed automatically; it resolves to unknown, and unknown is resolved only by an owner command or a probe returning a confirmed fact, never by a resend.",
+      "layer": "integration",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-OUTBOX-003",
+      "statement": "At most one worker holds a claim on an outbox row (CAS); a result reported with a stale claim epoch is rejected and audited.",
+      "layer": "property",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-OUTBOX-004",
+      "statement": "An effect is sent only if, in the transaction that marks it `in_flight`, the attempt control version, attempt generation, mandate version and (for approval and question answers) the request state equal its recorded preconditions; otherwise it is `superseded` and nothing is sent.",
+      "layer": "property",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-001",
+      "statement": "`task.done` is reachable only through a core-produced passing evidence bundle bound to the current candidate, an owner acceptance and a confirmed merge; no agent message can set it.",
+      "layer": "property",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-002",
+      "statement": "Adapter events and `tt` calls with a stale generation, mismatched attempt id or wrong lane are rejected and audited, never applied.",
+      "layer": "unit",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-003",
+      "statement": "Effects sent to one attempt's agent run one at a time; after a committed cancel no later-queued send for that attempt reaches the agent (interleavings of answer, cancel, request cleared, agent exit, core restart, lane host restart explored with the deterministic scheduler).",
+      "layer": "property",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-005",
+      "statement": "Verification starts only after quiescence; evidence is bound to `(candidateSha, headSha, dirtyDigest, targetSha)`; repeated completion signals for the same candidate are no-ops; any change to `headSha` or `dirtyDigest` before a final action forces re-verification.",
+      "layer": "integration",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-006",
+      "statement": "Automatic fix turns per attempt never exceed min(`mandate.budget.maxFixRounds`, 2).",
+      "layer": "unit",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-007",
+      "statement": "Restarting the core terminates no lane host or agent process; agent messages produced while the core was down are applied after restart exactly once.",
+      "layer": "integration",
+      "owner": "lane-host-sandbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-APPROVAL-001",
+      "statement": "One agent request (`requestKey`) produces at most one owner-facing item, including after journal replay.",
+      "layer": "integration",
+      "owner": "u2-decision-relay",
+      "slice": 1
+    },
+    {
+      "id": "INV-APPROVAL-002",
+      "statement": "An answer is delivered only to the current `(lane, connEpoch, requestId)` of the current attempt; if the request was resolved by the agent first, or the attempt is no longer current, the approval becomes `superseded` and nothing is sent.",
+      "layer": "integration",
+      "owner": "u2-decision-relay",
+      "slice": 1
+    },
+    {
+      "id": "INV-AUTHZ-001",
+      "statement": "Actions classified irreversible, credential, external-visible, trust-config or sandbox-widening always go to the owner; no rule or grant allows them, and tier 3 never offers or accepts \"Allow for task\".",
+      "layer": "property",
+      "owner": "authz-mandates",
+      "slice": 1
+    },
+    {
+      "id": "INV-AUTHZ-002",
+      "statement": "Interpreter and script actions are never auto-approved by prefix; a grant matches only identical argv, cwd and content digest.",
+      "layer": "property",
+      "owner": "authz-mandates",
+      "slice": 1
+    },
+    {
+      "id": "INV-AUTHZ-003",
+      "statement": "A task or run and its mandate are created in the same transaction; no effect runs for a subject without a mandate; only owner decisions widen a mandate.",
+      "layer": "integration",
+      "owner": "authz-mandates",
+      "slice": 1
+    },
+    {
+      "id": "INV-SEC-001",
+      "statement": "A process inside a lane sandbox cannot read the control directory (DB, owner token, journals), cannot connect to the owner or lane-host socket or another lane's `tt.sock`, and cannot get an owner command executed through its own `tt.sock`; the owner socket rejects sandboxed peers.",
+      "layer": "integration",
+      "owner": "lane-host-sandbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-VERIFY-001",
+      "statement": "Verification runs in the verify sandbox on a checkout of the candidate, from base `tasks.md` commands, without credentials and without network beyond the repo allowlist; tasks without a command get the repo's default checks and appear as \"needs owner review\"; `manual:` and \"needs owner review\" tasks never auto-pass; an external-effect check with an unclear result yields `outcome_unknown`, never a re-run.",
+      "layer": "integration",
+      "owner": "u1-verify-finalize",
+      "slice": 1
+    },
+    {
+      "id": "INV-FINAL-001",
+      "statement": "Final operations on one git common dir hold one lock; push happens only when the target equals the evidence `targetSha` or after re-verification against the moved target; archive counts as done only when content, source removal and commit are confirmed, otherwise `outcome_unknown` without cleanup; a worktree is removed only after the merge is confirmed or the owner discards the task.",
+      "layer": "integration",
+      "owner": "u1-verify-finalize",
+      "slice": 1
+    },
+    {
+      "id": "INV-CRED-001",
+      "statement": "Secrets never appear in state rows, audit rows, outbox payloads, journals, logs, wire messages or notifications, only credential refs; injected secret values are redacted by exact match.",
+      "layer": "property",
+      "owner": "credentials-keychain",
+      "slice": 1
+    },
+    {
+      "id": "INV-OUTBOX-001",
+      "statement": "An effect runs only after its transaction commits",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-STORE-006",
+      "statement": "Forced `SQLITE_BUSY` commits exactly once",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-STORE-007",
+      "statement": "Migration from every released schema preserves rows",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-STORE-005",
+      "statement": "Clients never see rows from a rolled-back transaction",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-CRED-002",
+      "statement": "Talktalk code never opens other apps' or agents' data dirs",
+      "layer": "unit",
+      "owner": "credentials-keychain",
+      "slice": 1
+    },
+    {
+      "id": "INV-CRED-003",
+      "statement": "Inbound text matching a secret pattern is stored redacted",
+      "layer": "unit",
+      "owner": "credentials-keychain",
+      "slice": 1
+    },
+    {
+      "id": "INV-TRANSPORT-001",
+      "statement": "Owner socket 0600 in a 0700 dir, other-UID and tokenless peers rejected",
+      "layer": "integration",
+      "owner": "core-transport",
+      "slice": 1
+    },
+    {
+      "id": "INV-TRANSPORT-002",
+      "statement": "A reconnecting client gets a full snapshot whose `seq` covers every change it missed",
+      "layer": "unit",
+      "owner": "core-transport",
+      "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-004",
+      "statement": "Protocol major mismatch -> typed error, no partial service",
+      "layer": "unit",
+      "owner": "core-transport",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-009",
+      "statement": "A `tt.sock` works only for its lane and attempt and closes when the attempt is terminal",
+      "layer": "unit",
+      "owner": "lane-host-sandbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-ADAPTER-001",
+      "statement": "Unknown agent requests get an error/deny reply within the bound",
+      "layer": "unit",
+      "owner": "adapter-codex",
+      "slice": 1
+    },
+    {
+      "id": "INV-ADAPTER-002",
+      "statement": "An unpinned CLI version makes the instance `untested`",
+      "layer": "unit",
+      "owner": "adapter-codex",
+      "slice": 1
+    },
+    {
+      "id": "INV-ADAPTER-003",
+      "statement": "Explicit env, `-c` isolation asserted via `hooks/list` empty and every thread MCP entry without tools and with `serverInfo == null`",
+      "layer": "unit",
+      "owner": "adapter-codex",
+      "slice": 1
+    },
+    {
+      "id": "INV-ADAPTER-004",
+      "statement": "`acceptForSession` and exec-policy amendments are never sent",
+      "layer": "unit",
+      "owner": "adapter-codex",
+      "slice": 1
+    },
+    {
+      "id": "INV-AUTHZ-004",
+      "statement": "Classification error -> owner",
+      "layer": "unit",
+      "owner": "authz-mandates",
+      "slice": 1
+    },
+    {
+      "id": "INV-AUTHZ-007",
+      "statement": "Non-interpreter grants are exact match except the allowlisted prefix set",
+      "layer": "unit",
+      "owner": "authz-mandates",
+      "slice": 1
+    },
+    {
+      "id": "INV-AUTHZ-008",
+      "statement": "Action classes an adapter cannot gate are listed as coverage gaps, never shown as gated",
+      "layer": "unit",
+      "owner": "authz-mandates",
+      "slice": 1
+    },
+    {
+      "id": "INV-ATTN-001",
+      "statement": "Needs-you count = open items from one query",
+      "layer": "property",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-ATTN-002",
+      "statement": "Same dedupe key -> no second open item",
+      "layer": "unit",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-NOTIFY-001",
+      "statement": "One notification per (entity, id, state, since)",
+      "layer": "unit",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-NOTIFY-002",
+      "statement": "Notification text passes the redaction filter",
+      "layer": "property",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-NOTIFY-003",
+      "statement": "Only `notify: true` states notify",
+      "layer": "unit",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-004",
+      "statement": "`failed -> queued` only on owner retry, generation + 1",
+      "layer": "unit",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-008",
+      "statement": "One active attempt per task and one active lane per (repo, change id)",
+      "layer": "property",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-APPROVAL-003",
+      "statement": "An undeliverable decision becomes `delivery_failed`, resent only by the owner",
+      "layer": "unit",
+      "owner": "u2-decision-relay",
+      "slice": 1
+    },
+    {
+      "id": "INV-APPROVAL-004",
+      "statement": "Every allow, deny and escalation has an audit row naming the decider",
+      "layer": "unit",
+      "owner": "u2-decision-relay",
+      "slice": 1
+    },
+    {
+      "id": "INV-STORE-008",
+      "statement": "Audit immutability and gapless sequence",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-STORE-009",
+      "statement": "Refuse-to-open on integrity, checksum or schema-version failure",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-STORE-010",
+      "statement": "Reused `commandId` with a different payload is rejected",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-STORE-011",
+      "statement": "Durable timers fire at most once per timer id and survive restart",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-OUTBOX-005",
+      "statement": "Serial-key exclusivity and order",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-OUTBOX-006",
+      "statement": "Ambiguous and timed-out results follow class rules and late results never change state",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-OUTBOX-007",
+      "statement": "An effect type without a declared class is executed as `once`.",
+      "layer": "unit",
+      "owner": "core-store-outbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-CONTRACT-001",
+      "statement": "The adapter contract SHALL separate driver discovery/version support, configured instance readiness, and one session bound to one lane attempt. Operations SHALL expose start, send, respond, interrupt, optional resume, close, and an event stream. A session SHALL NOT accept a different attempt identity.",
+      "layer": "contract",
+      "owner": "agent-adapter-contract",
+      "slice": 1
+    },
+    {
+      "id": "INV-CONTRACT-002",
+      "statement": "Sessions SHALL emit the event variants in the design's event table with stable origin and source identity. Item, turn, message and request identities SHALL remain distinct. Events SHALL convey observations rather than marking tasks accepted or done.",
+      "layer": "contract",
+      "owner": "agent-adapter-contract",
+      "slice": 1
+    },
+    {
+      "id": "INV-FAKEAGENT-001",
+      "statement": "The testkit SHALL offer scripted in-process sessions and stdio fake processes with equivalent observable events, replies and failures. Both SHALL support controlled approval, delay, disconnect, malformed input, duplicate source delivery and exit. Defaults SHALL invoke no real agent, Keychain or nonlocal network.",
+      "layer": "contract",
+      "owner": "agent-adapter-contract",
+      "slice": 1
+    },
+    {
+      "id": "INV-FAKEAGENT-002",
+      "statement": "NDJSON replay SHALL consume versioned, ordered fixtures with declared CLI/schema versions, directions and expected outcomes. Missing fixtures, mismatched outbound messages, malformed records and secret-bearing recording input SHALL fail. Recording SHALL require an explicit separate mode and never occur in CI or as fallback.",
+      "layer": "contract",
+      "owner": "agent-adapter-contract",
+      "slice": 1
+    },
+    {
+      "id": "INV-CRED-004",
+      "statement": "Injection SHALL resolve only current mandate refs into approved environment names for one task/attempt/generation. Values SHALL pass only through a dedicated nonpersistent local handoff to the trusted lane host and agent spawn environment, after installing exact-value redaction. No value SHALL enter argv, a file, general wire messages or logs.",
+      "layer": "unit",
+      "owner": "credentials-keychain",
+      "slice": 1
+    },
+    {
+      "id": "INV-SHELL-001",
+      "statement": "The WebView bundle and WebView memory never hold the owner token or the socket path and never open a network connection; only the Rust host does.",
+      "layer": "integration",
+      "owner": "shell-foundation",
+      "slice": 1
+    },
+    {
+      "id": "INV-SHELL-002",
+      "statement": "A command whose result was not received is resent only with its original `commandId`, and only to the same protocol major; it is never re-issued under a new id.",
+      "layer": "property",
+      "owner": "shell-foundation",
+      "slice": 1
+    },
+    {
+      "id": "INV-SHELL-003",
+      "statement": "Every state shown anywhere in `apps/shell/src` is drawn by a registry component; no state label, glyph, colour or motion is chosen by a screen.",
+      "layer": "unit",
+      "owner": "shell-foundation",
+      "slice": 1
+    },
+    {
+      "id": "INV-SHELL-004",
+      "statement": "While `core.reconnecting` or `core.disconnected`, rows are marked stale with their `asOf` time and every action that needs fresh state is inactive with its reason.",
+      "layer": "unit",
+      "owner": "shell-foundation",
+      "slice": 1
+    },
+    {
+      "id": "INV-SHELL-005",
+      "statement": "The product state catalogue covers every `StatusKey` in every placement the registry allows, and the registry key set equals the protocol key set.",
+      "layer": "unit",
+      "owner": "shell-foundation",
+      "slice": 1
+    },
+    {
+      "id": "INV-TRANSPORT-003",
+      "statement": "A subscription SHALL first receive a complete snapshot of its authorized topics with asOf and audit-sequence watermark, then all relevant commits after that cut in order. It SHALL emit no uncommitted or rolled-back rows. Deletes SHALL be represented explicitly.",
+      "layer": "integration",
+      "owner": "core-transport",
+      "slice": 1
+    },
+    {
+      "id": "INV-DAEMON-001",
+      "statement": "The installer SHALL write the plist file only when the rendered bytes differ from the installed file. It SHALL write atomically (temporary file, then rename) and SHALL NOT touch the file otherwise.",
+      "layer": "unit",
+      "owner": "core-daemon-lifecycle",
+      "slice": 1
+    },
+    {
+      "id": "INV-DAEMON-002",
+      "statement": "A second `serve` for the same control directory SHALL exit with status 0 before it opens the database, creates the socket or deletes any file, and SHALL log which instance is running.",
+      "layer": "integration",
+      "owner": "core-daemon-lifecycle",
+      "slice": 1
+    },
+    {
+      "id": "INV-DAEMON-003",
+      "statement": "The environment the core hands to any child SHALL be built only from validated settings, never inherited from launchd or the shell.",
+      "layer": "unit",
+      "owner": "core-daemon-lifecycle",
+      "slice": 1
+    },
+    {
+      "id": "INV-DAEMON-004",
+      "statement": "The plist SHALL set `AbandonProcessGroup` true, and the core's shutdown path SHALL NOT signal, wait for, or close any lane host or agent process.",
+      "layer": "integration",
+      "owner": "core-daemon-lifecycle",
+      "slice": 1
+    },
+    {
+      "id": "INV-DAEMON-005",
+      "statement": "After connecting, the shell SHALL compare the running core's `coreVersion` and protocol major with the version of the core binary in its own bundle. If the bundled core is newer, the shell SHALL run update automatically at most once per pair (app version, running core version).",
+      "layer": "unit",
+      "owner": "core-daemon-lifecycle",
+      "slice": 1
+    },
+    {
+      "id": "INV-LANE-001",
+      "statement": "The lane host SHALL append every message read from the agent, and every write it sends to the agent, to the lane journal with a strictly increasing offset and the current connection epoch, and SHALL forward or send it only after the append is durable.",
+      "layer": "unit",
+      "owner": "lane-host-sandbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-LANE-002",
+      "statement": "The lane host SHALL send a core write to the agent only if it carries the core's current lane lease and a claim epoch not older than the newest epoch it has seen for that outbox row; otherwise it SHALL refuse the write and report the refusal. It SHALL report each write as written, refused or failed.",
+      "layer": "unit",
+      "owner": "lane-host-sandbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-LANE-003",
+      "statement": "The system SHALL NOT start an agent without a generated and validated profile; invalid inputs (relative or non-canonical paths, a worktree inside the control directory, a read path covering the control directory) SHALL fail generation.",
+      "layer": "unit",
+      "owner": "lane-host-sandbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-LANE-004",
+      "statement": "The lane host SHALL receive injected credential values only in memory, SHALL pass them only in the agent's spawn environment, and SHALL redact them by exact match (plus the secret-pattern rules from `credentials`) from every record before it is journaled or forwarded.",
+      "layer": "unit",
+      "owner": "lane-host-sandbox",
+      "slice": 1
+    },
+    {
+      "id": "INV-ADAPTER-005",
+      "statement": "The adapter SHALL use newline-delimited JSON-RPC envelopes over lane-host stdio, omitting jsonrpc on the wire. It SHALL complete initialize then initialized before operational calls, route by method/id presence, and separate client request IDs from server request IDs. Malformed frames SHALL not be echoed raw.",
+      "layer": "unit",
+      "owner": "adapter-codex",
+      "slice": 1
+    },
+    {
+      "id": "INV-AUTHZ-009",
+      "statement": "A decision SHALL be a pure function of the normalized action, mandate version, grants and rule-set version; no model or network call SHALL take part. Each decision SHALL record the decider (rule id, grant id, or owner pending), reasons, tier, offered options and rule-set version.",
+      "layer": "property",
+      "owner": "authz-mandates",
+      "slice": 1
+    },
+    {
+      "id": "INV-AUTHZ-010",
+      "statement": "A grant SHALL be created only from an owner \"Allow for task\" answer on a tier 1 or 2 action, SHALL match exactly the normalized action it was created for (argv, cwd and digest for exec; destination for network), SHALL belong to one mandate and SHALL end with it. The exact grant text SHALL be available before the owner chooses.",
+      "layer": "unit",
+      "owner": "authz-mandates",
+      "slice": 1
+    },
+    {
+      "id": "INV-AUTHZ-011",
+      "statement": "A mandate SHALL record subject, `grantedBy`, intent, template id and version, scope (worktree, read and write paths, exec allow and deny, network hosts and methods, tools, credential refs, external effects), budget, expiry, grants and coverage gaps. `externalEffects` SHALL be empty and `budget.maxFixRounds` SHALL be at most 2.",
+      "layer": "unit",
+      "owner": "authz-mandates",
+      "slice": 1
+    },
+    {
+      "id": "INV-ATTN-003",
+      "statement": "An item SHALL be created in the same transaction as the transition that puts its origin in a state needing the owner, and SHALL be closed (`answered` or `superseded`) in the same transaction as the transition that takes it out.",
+      "layer": "unit",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-ATTN-004",
+      "statement": "An answer SHALL be applied only if the item is open and its origin is still current according to the origin owner's resolver: same attempt and generation, and the agent request still open on the same connection epoch. Otherwise the item SHALL become `superseded`, nothing SHALL be enqueued, and the command result SHALL say why.",
+      "layer": "unit",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-NOTIFY-004",
+      "statement": "At most one claim SHALL be live per candidate.",
+      "layer": "unit",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-NOTIFY-005",
+      "statement": "A candidate SHALL be `pending`, then `claimed` by the core's notification worker (CAS with a lease), then `posted`; or `suppressed` or `expired` once its entity has left the state.",
+      "layer": "unit",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-NOTIFY-006",
+      "statement": "Notification text SHALL NOT contain agent-authored text (messages, command lines, question text, file contents) and SHALL pass the redaction filter.",
+      "layer": "property",
+      "owner": "attention-notifications",
+      "slice": 1
+    },
+    {
+      "id": "INV-SURFACE-001",
+      "statement": "Every outcome shown (allowed, denied, accepted, done, unknown) comes from a core projection; the shell shows `sending` until the core reports the acknowledgement and never shows an optimistic outcome.",
+      "layer": "unit",
+      "owner": "shell-lanes-approvals",
+      "slice": 1
+    },
+    {
+      "id": "INV-SURFACE-002",
+      "statement": "The \"Allow for task\" control does not exist on a tier 3 card (absent, not disabled), and an answer command for tier 3 never carries a task-scope choice.",
+      "layer": "unit",
+      "owner": "shell-lanes-approvals",
+      "slice": 1
+    },
+    {
+      "id": "INV-SURFACE-003",
+      "statement": "`task.accept` carries the displayed `candidateSha` and the ids of the owner-confirmed items; a changed candidate discards the owner's confirmations and shows the new evidence.",
+      "layer": "unit",
+      "owner": "shell-lanes-approvals",
+      "slice": 1
+    },
+    {
+      "id": "INV-SURFACE-004",
+      "statement": "No surface offers a merge control or any command that merges; opening a PR page or the owner's terminal is a core effect requested by command.",
+      "layer": "unit",
+      "owner": "shell-lanes-approvals",
+      "slice": 1
+    },
+    {
+      "id": "INV-SURFACE-005",
+      "statement": "A credential value exists in the WebView only inside the masked input until submit, is cleared on submit, cancel and blur-away, and is never rendered, logged or stored.",
+      "layer": "unit",
+      "owner": "shell-lanes-approvals",
+      "slice": 1
+    },
+    {
+      "id": "INV-SURFACE-006",
+      "statement": "Every attention kind (approval, question, review, merge, unknown_outcome, blocked on owner input, credential) has an in-app answer or action path.",
+      "layer": "unit",
+      "owner": "shell-lanes-approvals",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-010",
+      "statement": "Every agent-bound send goes through the outbox on the attempt's serial key with the attempt fence",
+      "layer": "unit",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-011",
+      "statement": "A lane receives only the secrets its mandate lists, only through the spawn environment, and verification receives none",
+      "layer": "unit",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-012",
+      "statement": "Creating a candidate never moves a branch, never touches the agent's index or files, and pins the candidate under a ref the lane cannot write",
+      "layer": "integration",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-013",
+      "statement": "Only a change that validates and is committed unmodified at the recorded base commit is dispatched",
+      "layer": "unit",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-DISPATCH-014",
+      "statement": "Exhausting a budget interrupts the turn and fails the task, never continues.",
+      "layer": "unit",
+      "owner": "u1-dispatch-lanes",
+      "slice": 1
+    },
+    {
+      "id": "INV-CLOSED-001",
+      "statement": "The helper SHALL hold no owner token, SHALL open no socket to the core and SHALL read nothing from the control directory; its only inputs are the mode and, for `post`, the identifier, title and body.",
+      "layer": "integration",
+      "owner": "notify-when-shell-closed",
+      "slice": 1
+    },
+    {
+      "id": "INV-CLOSED-002",
+      "statement": "Posting SHALL NOT change the frontmost application, SHALL NOT create a window or a Dock tile, and SHALL NOT raise any prompt; the only permission prompt SHALL come from `notifier request` started by the shell while the owner is present.",
+      "layer": "integration",
+      "owner": "notify-when-shell-closed",
+      "slice": 1
+    },
+    {
+      "id": "INV-CLOSED-003",
+      "statement": "In `post` mode the helper SHALL read the authorization status before adding a request, because macOS accepts `add()` without error and shows nothing when permission is denied (S5). When the status is `denied` it SHALL exit with the denied exit code, and when it is `not_determined` with the not-determined exit code, posting nothing and never prompting.",
+      "layer": "unit",
+      "owner": "notify-when-shell-closed",
+      "slice": 1
+    },
+    {
+      "id": "INV-VERIFY-002",
+      "statement": "Each verification SHALL produce an evidence bundle bound to `(candidateSha, headSha, dirtyDigest, targetSha)` containing per-command exit code, duration, output digest and redacted tail, default-check results, flags, the checklist, the base `tasks.md` digest, tool versions, sandbox denial counts and the check-configuration digest. A written bundle SHALL be immutable and addressed by its digest.",
+      "layer": "unit",
+      "owner": "u1-verify-finalize",
+      "slice": 1
+    },
+    {
+      "id": "INV-VERIFY-003",
+      "statement": "The verifier SHALL check, in code, for: changed verification commands or removed tasks; deleted test files or newly added skip markers; tasks ticked without passing evidence; unticked tasks at completion; changes outside the lane's worktree (main checkout, sibling worktrees, journal-reported paths); secrets in the diff (patterns and exact injected values); changes to trust-configuration paths; changes to check definitions. Each hit SHALL be a flag in the evidence.",
+      "layer": "unit",
+      "owner": "u1-verify-finalize",
+      "slice": 1
+    },
+    {
+      "id": "INV-VERIFY-004",
+      "statement": "Verification SHALL run commands from the `tasks.md` recorded at dispatch (base commit), never from the candidate's copy.",
+      "layer": "property",
+      "owner": "u1-verify-finalize",
+      "slice": 1
+    },
+    {
+      "id": "INV-FINAL-002",
+      "statement": "Finalize SHALL push only the lane branch, with a non-forced push, with repo hooks and external-command configuration disabled on every git invocation, and SHALL then create exactly one pull request for it.",
+      "layer": "integration",
+      "owner": "u1-verify-finalize",
+      "slice": 1
+    },
+    {
+      "id": "INV-FINAL-003",
+      "statement": "Finalize SHALL acquire one lock per `realpath(git rev-parse --git-common-dir)` held by a leased row with a fencing epoch, and every finalize step SHALL carry the epoch and be re-checked in the transaction that marks it in flight.",
+      "layer": "property",
+      "owner": "u1-verify-finalize",
+      "slice": 1
+    },
+    {
+      "id": "INV-FINAL-004",
+      "statement": "Both steps SHALL be probed: the remote ref equals the expected SHA; exactly one pull request exists for the head branch at that SHA. The pull-request body SHALL contain the change id, candidate SHA, target SHA, the evidence summary and the agent and model used.",
+      "layer": "integration",
+      "owner": "u1-verify-finalize",
+      "slice": 1
+    },
+    {
+      "id": "INV-APPROVAL-005",
+      "statement": "If the agent instance sets an approval TTL, the core SHALL arm a timer when the approval enters `pending`, persist its deadline, and re-arm it after restart. On firing while `pending`, the approval SHALL become `expired(timeout)`, its item superseded, and a `decline` answered if the request is still open (fail closed).",
+      "layer": "unit",
+      "owner": "u2-decision-relay",
+      "slice": 1
+    },
+    {
+      "id": "INV-APPROVAL-006",
+      "statement": "When an attempt ends (cancelled, failed, done, outcome unknown, or replaced by a new generation), every `pending` approval SHALL become `superseded(task_ended)`, queued answers SHALL be superseded, items closed and timers disarmed; any approval still `sending` without an ack SHALL become `delivery_failed`.",
+      "layer": "unit",
+      "owner": "u2-decision-relay",
+      "slice": 1
+    },
+    {
+      "id": "INV-SLICE1-001",
+      "statement": "A default journey run never touches the real HOME, real Keychain, real agent CLIs or a non-loopback network; any attempt fails the run.",
+      "layer": "e2e",
+      "owner": "slice1-closed-loop-e2e",
+      "slice": 1
+    },
+    {
+      "id": "INV-SLICE1-002",
+      "statement": "During journey U1 the owner-channel command log contains only decision commands from a fixed list, and the UI exposes no control outside it: zero status interactions.",
+      "layer": "e2e",
+      "owner": "slice1-closed-loop-e2e",
+      "slice": 1
+    },
+    {
+      "id": "INV-SLICE1-003",
+      "statement": "Talktalk never merges: the fake forge's merge entry point is called 0 times in every journey.",
+      "layer": "e2e",
+      "owner": "slice1-closed-loop-e2e",
+      "slice": 1
+    },
+    {
+      "id": "INV-SLICE1-004",
+      "statement": "The production core binary contains no control socket, failpoint table or fake port; only the e2e flavour does.",
+      "layer": "integration",
+      "owner": "slice1-closed-loop-e2e",
+      "slice": 1
+    },
+    {
+      "id": "INV-SLICE1-005",
+      "statement": "Journey metrics are computed from the owner-channel command log, the audit log and the call logs of the fake agent, forge and notifier, never from the shell's own claims.",
+      "layer": "e2e",
+      "owner": "slice1-closed-loop-e2e",
+      "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-001",
+      "statement": "Protocol and status.json key sets are equal: status:check and a protocol test both fail unless status.json and the protocol table have equal sets of entity ids, entity owners, entity.state keys, entity.from->to transition keys, entity.state.reason keys, notify projection (notify true iff the protocol notify is not never; notifyWhen present iff conditional) and risk ids with their tiers.",
+      "layer": "unit",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-002",
+      "statement": "Every row of an entity in the state table carries state, since (when that state was entered), optional reason, asOf (when the row was read) and version (CAS counter); reason is absent or one of the reasons registered for that state.",
+      "layer": "unit",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-003",
+      "statement": "Reducers emit only listed transitions: the protocol's one guard accepts a state change only if (entity, from, to) is listed in the state table, rejects every other pair (including self-transitions and terminal-state exits) with invalid_transition, and owning capabilities apply state changes only through it.",
+      "layer": "property",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-005",
+      "statement": "Every inbound frame on every channel is decoded against its schema before any part of it is used; a frame that fails decoding is never applied.",
+      "layer": "property",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-006",
+      "statement": "Secret-typed fields exist only in credential.set.args.value, hello.token and lane.hello.laneToken; no core → client frame, result, row, error, tt frame or logged frame contains a secret value.",
+      "layer": "property",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-007",
+      "statement": "One client send() maps to exactly one commandId across any number of reconnects; resends reuse it.",
+      "layer": "property",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
+    }
+  ]
 }

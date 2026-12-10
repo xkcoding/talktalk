@@ -1,8 +1,28 @@
-// @talktalk/protocol — shared message schemas and state enums between the core and the shell.
-//
-// Skeleton only (AGENTS.md R1). This package will own the state enums that
-// design/system/status.json mirrors (ADR 0002 G5); the shell reaches the core only
-// through this package (ADR 0003 §2.1).
+// @talktalk/protocol — the one vocabulary shared by the core, the shell, the lane hosts and the
+// `tt` CLI (design.md of change protocol-states-and-wire). Every public symbol is re-exported here
+// (the package entry is the knip entry).
 
-/** Wire-protocol version; bumped with the first real message schema. */
-export const PROTOCOL_VERSION = 0;
+export * from "./states.ts";
+export * from "./risks.ts";
+export * from "./guard.ts";
+export * from "./notify.ts";
+export * from "./parity.ts";
+export * from "./schema.ts";
+export * from "./ids.ts";
+export * from "./time.ts";
+export * from "./keys.ts";
+export * from "./errors.ts";
+export * as fields from "./fields.ts";
+export * from "./projection.ts";
+export * from "./framing.ts";
+export * from "./version.ts";
+export * from "./owner/rows.ts";
+export * from "./owner/topics.ts";
+export * from "./owner/messages.ts";
+export * from "./owner/commands.ts";
+export * from "./lane/messages.ts";
+export * from "./tt/messages.ts";
+export * from "./client/ports.ts";
+export * from "./client/backoff.ts";
+export * from "./client/store.ts";
+export * from "./client/client.ts";

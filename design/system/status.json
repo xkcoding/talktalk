@@ -69,16 +69,18 @@
       "owner": "core",
       "$comment": "done only after verification (P2). failed → queued only by an explicit owner 重试 (new attempt). outcome_unknown offers 查看记录 · 标记结果 · 重新派发, never automatic (P5).",
       "states": {
-        "queued": { "label": "排队中", "kind": "queued", "where": ["W", "H"], "notify": false, "to": ["running", "cancelled"] },
+        "queued": { "label": "排队中", "kind": "queued", "where": ["W", "H"], "notify": false, "to": ["running", "cancelled", "failed", "outcome_unknown"] },
         "running": { "label": "运行中", "kind": "active", "where": ["W", "H", "R"], "notify": false, "to": ["waiting_approval", "blocked", "verifying", "failed", "cancelled", "outcome_unknown"] },
         "waiting_approval": { "label": "等你审批", "kind": "needs_owner", "where": ["W", "H", "R"], "notify": true, "to": ["running", "failed", "cancelled", "outcome_unknown"] },
-        "blocked": { "label": "受阻", "glyph": "octagon-pause", "kind": "warning", "where": ["W", "H"], "notify": true, "notifyWhen": "only the owner can unblock", "to": ["running", "failed", "cancelled"], "reasons": ["dependency", "owner_input"] },
-        "verifying": { "label": "验证中", "kind": "active", "where": ["W", "H"], "notify": false, "to": ["awaiting_review", "done", "failed", "outcome_unknown"] },
-        "awaiting_review": { "label": "待你验收", "glyph": "scan-eye", "kind": "needs_owner", "where": ["W", "H", "R"], "notify": true, "to": ["done", "running", "failed"] },
+        "blocked": { "label": "受阻", "glyph": "octagon-pause", "kind": "warning", "where": ["W", "H"], "notify": true, "notifyWhen": "only the owner can unblock", "to": ["running", "failed", "cancelled", "outcome_unknown"], "reasons": ["dependency", "owner_input", "merge_conflict", "remote_diverged"] },
+        "verifying": { "label": "验证中", "kind": "active", "where": ["W", "H"], "notify": false, "to": ["awaiting_review", "done", "failed", "outcome_unknown", "running", "cancelled"] },
+        "awaiting_review": { "label": "待你验收", "glyph": "scan-eye", "kind": "needs_owner", "where": ["W", "H", "R"], "notify": true, "to": ["done", "running", "failed", "finalizing", "cancelled", "verifying"] },
+        "finalizing": { "label": "收尾中", "kind": "active", "where": ["W", "H"], "notify": false, "to": ["awaiting_merge", "done", "blocked", "verifying", "failed", "outcome_unknown", "awaiting_review"] },
+        "awaiting_merge": { "label": "待合并", "glyph": "git-merge", "kind": "needs_owner", "where": ["W", "H", "R"], "notify": true, "notifyWhen": "when the pull request's CI is green, or CI failed (reason ci_failed)", "to": ["finalizing", "failed", "running", "cancelled"], "reasons": ["ci_failed"] },
         "done": { "label": "已完成", "kind": "success", "where": ["W", "H"], "notify": true, "to": [] },
-        "failed": { "label": "失败", "kind": "error", "where": ["W", "H"], "notify": true, "to": ["queued"], "reasons": ["tests", "agent_exit"] },
+        "failed": { "label": "失败", "kind": "error", "where": ["W", "H"], "notify": true, "to": ["queued"], "reasons": ["tests", "agent_exit", "agent_start", "pr_closed", "timeout"] },
         "cancelled": { "label": "已取消", "kind": "ended", "where": ["W"], "notify": false, "to": [] },
-        "outcome_unknown": { "label": "结果未知", "kind": "unknown", "where": ["W", "H", "R"], "notify": true, "to": ["done", "failed", "queued"], "reasons": ["lost_contact"] }
+        "outcome_unknown": { "label": "结果未知", "kind": "unknown", "where": ["W", "H", "R"], "notify": true, "to": ["done", "failed", "queued", "awaiting_review"], "reasons": ["lost_contact", "lane_host_lost", "verify_unclear", "archive_unconfirmed", "setup_unconfirmed"] }
       }
     },
     "step": {
@@ -98,12 +100,24 @@
       "$comment": "The risk tier stays a separate chip (RiskChip: word + glyph + colour). Pending shows the tier glyph on the card and `hand` in rows. expired / superseded / delivery_failed come from the core (ack timers live there).",
       "states": {
         "pending": { "label": "待审批", "kind": "needs_owner", "where": ["I", "W", "R"], "notify": true, "to": ["sending", "expired", "superseded"] },
-        "sending": { "label": "正在发送", "kind": "active", "where": ["I"], "notify": false, "to": ["allowed_once", "allowed_for_task", "denied", "delivery_failed"], "after": { "ms": 15000, "label": "等待对方确认" } },
+        "sending": { "label": "正在发送", "kind": "active", "where": ["I"], "notify": false, "to": ["allowed_once", "allowed_for_task", "denied", "delivery_failed", "superseded"], "after": { "ms": 15000, "label": "等待对方确认" } },
         "allowed_once": { "label": "已允许一次", "kind": "success", "where": ["I", "W"], "notify": false, "to": [] },
         "allowed_for_task": { "label": "本任务已允许", "glyph": "shield-check", "kind": "success", "where": ["I", "W"], "notify": false, "to": [] },
         "denied": { "label": "已拒绝", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "$comment": "Neutral, not an error (decision 7)." },
         "expired": { "label": "已过期", "glyph": "clock", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "reasons": ["timeout"] },
-        "superseded": { "label": "已失效", "glyph": "replace", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "reasons": ["newer", "task_ended"] },
+        "superseded": { "label": "已失效", "glyph": "replace", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "reasons": ["newer", "task_ended", "cleared"] },
+        "delivery_failed": { "label": "未送达", "glyph": "triangle-exclamation-point", "kind": "error", "where": ["I", "W"], "notify": true, "to": ["sending"], "reasons": ["agent_disconnected"] }
+      }
+    },
+    "question": {
+      "label": "问题",
+      "owner": "core",
+      "$comment": "An agent's informational question to the owner (Codex requestUserInput or tt ask; G-18). The attention item of kind question carries needs-you and dedupe; this is its display state. Words shared with approvals keep the approval copy.",
+      "states": {
+        "pending": { "label": "待回答", "glyph": "message-circle-question-mark", "kind": "needs_owner", "where": ["I", "W", "R"], "notify": true, "to": ["sending", "superseded"] },
+        "sending": { "label": "正在发送", "glyph": "loader-circle", "kind": "active", "where": ["I"], "notify": false, "to": ["answered", "delivery_failed", "superseded"], "after": { "ms": 15000, "label": "等待对方确认" } },
+        "answered": { "label": "已回答", "glyph": "circle-check", "kind": "success", "where": ["I", "W"], "notify": false, "to": [] },
+        "superseded": { "label": "已失效", "glyph": "replace", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "reasons": ["task_ended", "cleared"] },
         "delivery_failed": { "label": "未送达", "glyph": "triangle-exclamation-point", "kind": "error", "where": ["I", "W"], "notify": true, "to": ["sending"], "reasons": ["agent_disconnected"] }
       }
     },
@@ -114,7 +128,7 @@
         "scheduled": { "label": "已排期", "glyph": "calendar-clock", "kind": "queued", "where": ["W"], "notify": false, "to": ["running", "paused"], "$comment": "The next run (下次 周一 09:00) is shown by the row, not the indicator." },
         "running": { "label": "运行中", "kind": "active", "where": ["W", "H"], "notify": false, "to": ["delivered", "late", "failed", "needs_owner"] },
         "delivered": { "label": "已送达", "kind": "success", "where": ["W"], "notify": true, "to": ["scheduled"], "$comment": "The delivery time (14:02) is shown by the row." },
-        "late": { "label": "已延迟", "glyph": "clock-exclamation-point", "kind": "warning", "where": ["W"], "notify": true, "to": ["delivered", "failed"], "reasons": ["asleep"] },
+        "late": { "label": "已延迟", "glyph": "clock-exclamation-point", "kind": "warning", "where": ["W"], "notify": true, "to": ["delivered", "failed"], "reasons": ["asleep", "core_down"] },
         "failed": { "label": "失败", "kind": "error", "where": ["W"], "notify": true, "to": ["scheduled", "running"], "reasons": ["source"] },
         "paused": { "label": "已暂停", "glyph": "circle-pause", "kind": "ended", "where": ["W"], "notify": false, "to": ["scheduled"] },
         "needs_owner": { "label": "等你处理", "kind": "needs_owner", "where": ["W", "R"], "notify": true, "to": ["running", "failed"], "reasons": ["captcha"] }
@@ -152,6 +166,17 @@
         "keychain_denied": { "label": "钥匙串已拒绝", "glyph": "lock", "kind": "warning", "where": ["W"], "notify": false, "to": ["checking"] }
       }
     },
+    "agent": {
+      "label": "编码代理",
+      "owner": "core",
+      "$comment": "A coding-agent instance's readiness (G-5; no degraded state: no circuit breaker).",
+      "states": {
+        "ready": { "label": "就绪", "kind": "success", "where": ["W"], "notify": false, "to": ["not_installed", "not_logged_in", "untested"] },
+        "not_installed": { "label": "未安装", "glyph": "package-x", "kind": "warning", "where": ["W"], "notify": false, "to": ["ready", "not_logged_in", "untested"] },
+        "not_logged_in": { "label": "未登录", "glyph": "log-in", "kind": "warning", "where": ["W"], "notify": false, "to": ["ready", "not_installed", "untested"] },
+        "untested": { "label": "版本未验证", "glyph": "flask-conical", "kind": "warning", "where": ["W"], "notify": false, "to": ["ready", "not_installed", "not_logged_in"] }
+      }
+    },
     "core": {
       "label": "核心连接",
       "owner": "shell",
@@ -159,7 +184,7 @@
       "states": {
         "connected": { "label": null, "kind": "idle", "where": [], "notify": false, "to": ["reconnecting"] },
         "reconnecting": { "label": "正在重新连接", "kind": "active", "where": ["B"], "notify": false, "to": ["connected", "disconnected"], "showAfterMs": 1000 },
-        "disconnected": { "label": "核心未运行", "glyph": "unplug", "kind": "warning", "where": ["B"], "notify": false, "to": ["reconnecting", "connected"] }
+        "disconnected": { "label": "核心未运行", "glyph": "unplug", "kind": "warning", "where": ["B"], "notify": false, "to": ["reconnecting", "connected"], "reasons": ["version_mismatch"] }
       }
     }
   },
@@ -171,16 +196,32 @@
     "conversation.failed.provider": "模型服务没有响应",
     "task.blocked.dependency": "在等前置任务完成",
     "task.blocked.owner_input": "需要你补充信息",
+    "task.blocked.merge_conflict": "目标分支已更新，合并有冲突",
+    "task.blocked.remote_diverged": "远端分支已被改动",
+    "task.awaiting_merge.ci_failed": "PR 上的 CI 没有通过",
     "task.failed.tests": "测试未通过",
     "task.failed.agent_exit": "编码代理意外退出",
+    "task.failed.agent_start": "编码代理没有启动",
+    "task.failed.pr_closed": "PR 已关闭，没有合并",
+    "task.failed.timeout": "超过截止时间",
     "task.outcome_unknown.lost_contact": "与编码代理失去联系，无法确认是否已执行",
+    "task.outcome_unknown.lane_host_lost": "编码代理进程中断时有一步正在执行",
+    "task.outcome_unknown.verify_unclear": "外部检查的结果不明确",
+    "task.outcome_unknown.archive_unconfirmed": "无法确认 OpenSpec 归档是否完整",
+    "task.outcome_unknown.setup_unconfirmed": "无法确认工作区和车道是否已建好",
     "approval.expired.timeout": "对方已停止等待",
     "approval.superseded.newer": "已被新请求取代",
     "approval.superseded.task_ended": "任务已结束",
+    "approval.superseded.cleared": "对方已撤回请求",
     "approval.delivery_failed.agent_disconnected": "编码代理已断开，决定没有送到",
+    "question.superseded.task_ended": "任务已结束",
+    "question.superseded.cleared": "对方已撤回请求",
+    "question.delivery_failed.agent_disconnected": "编码代理已断开，决定没有送到",
     "job.late.asleep": "Mac 在计划时间处于睡眠",
+    "job.late.core_down": "计划时间核心未运行",
     "job.failed.source": "信息来源无法访问",
-    "job.needs_owner.captcha": "需要验证码"
+    "job.needs_owner.captcha": "需要验证码",
+    "core.disconnected.version_mismatch": "核心版本不匹配，需要更新"
   },
   "counters": {
     "$comment": "Counts, not states (states.md §3 Badge, §5 Counts): number + space + measure word; badges cap at `cap`+; ≥ 10 000 → 1.2 万.",
@@ -192,6 +233,7 @@
     "scope": { "label": "超出范围", "glyph": "square-dashed", "tone": "default", "tier": 1 },
     "external": { "label": "外部", "glyph": "arrow-up-right", "tone": "warning", "tier": 2 },
     "irreversible": { "label": "不可逆", "glyph": "trash", "tone": "danger", "tier": 3 },
-    "credential": { "label": "凭据", "glyph": "key-round", "tone": "danger", "tier": 3 }
+    "credential": { "label": "凭据", "glyph": "key-round", "tone": "danger", "tier": 3 },
+    "trust_config": { "label": "信任配置", "glyph": "shield-cog", "tone": "danger", "tier": 3 }
   }
 }

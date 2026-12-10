@@ -43,7 +43,7 @@ Slice 1 designs (U1 + U2), specs in `../../screens/<screen>/spec.md`, baselines 
 | `/settings.html` | settings | `agents` `agent-untested` `agent-not-installed` `templates` `templates-empty` `credentials` `credentials-denied` `credential-enter` `credential-remove` `credentials-empty` |
 
 - Copy: `../../screens/<screen>/content.json`. Shared frame and parts: `src/d1/common.tsx`; question card: `src/d1/QuestionCard.tsx`; the approval card is `ApprovalCard` from `src/App.tsx` (optional `request` prop).
-- States not yet in `system/status.json` (overview §12.3 G-1, G-2, G-5, G-8, G-9, G-11; new G-13, G-14) come from `src/status/proposed.ts`, rendered by the same `StatusIndicator` (`data-proposed="<gap>"`). Delete that file when C0 lands them.
+- Every state the D1 screens draw is a key of `system/status.json` (the gaps of overview §12.3 were added by C0 `protocol-states-and-wire`); there is no proposal layer.
 - `bunx playwright test -c prototypes/heroui/playwright.config.ts d1` (from `design/`): every state × light/dark, plus the as-rendered contrast walk → `baseline/palettes/warm-coral/d1-contrast-{light,dark}.json`. The walk itself lives in `tests/measure.ts` (shared with `contrast.spec.ts`).
 
 ## States (`src/status/`)

@@ -10,7 +10,7 @@ import ny from "../../../../screens/needs-you/content.json";
 import board from "../../../../screens/lanes-board/content.json";
 import { ApprovalCard, type ApprovalRequest } from "../App";
 import type { ApprovalState } from "../../../shared/fixture";
-import { StatusIndicator, labelOf, reasonOf, type AnyStatusKey } from "../status";
+import { StatusIndicator, labelOf, reasonOf, type StatusKey } from "../status";
 import { Icon } from "../icons";
 import { CoreBanner, Frame, Poem, minutesAgo, mount, pickState } from "./common";
 import { QuestionCard, type Question, type QuestionState } from "./QuestionCard";
@@ -36,7 +36,7 @@ function AttentionRow({ r, inactive }: { r: Row; inactive: boolean }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="truncate text-ui font-medium">{r.id}</span>
         <span className="flex min-w-0 items-center gap-2 text-caption text-muted">
-          <StatusIndicator status={r.state as AnyStatusKey} placement="row" since={minutesAgo(r.sinceMin)} reason={r.reason as never} />
+          <StatusIndicator status={r.state as StatusKey} placement="row" since={minutesAgo(r.sinceMin)} reason={r.reason as never} />
           {r.note && <span className="min-w-0 truncate">· {r.note}</span>}
         </span>
       </div>
@@ -129,7 +129,7 @@ function Needs() {
                 </div>
               </Item>
               {rows.map((r, i) => (
-                <Item key={r.id} active={!offline && current === i + 2} onFocus={() => setActive(i + 2)} label={`${r.id}，${labelOf(r.state as AnyStatusKey)}`}>
+                <Item key={r.id} active={!offline && current === i + 2} onFocus={() => setActive(i + 2)} label={`${r.id}，${labelOf(r.state as StatusKey)}`}>
                   <AttentionRow r={r} inactive={offline} />
                 </Item>
               ))}
