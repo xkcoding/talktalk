@@ -16,6 +16,7 @@ import {
 } from "./contract.ts";
 
 type Obj = Readonly<Record<string, unknown>>;
+type ErrorCode = "protocol_error" | "agent_error" | "transport_lost";
 /** An event without the envelope the normalizer adds (distributes over the variants). */
 type Body = AgentEvent extends infer E
   ? E extends AgentEvent
@@ -119,12 +120,7 @@ export class Normalizer {
     });
   }
 
-  #error(
-    source: SourceRef,
-    code: "protocol_error" | "agent_error" | "transport_lost",
-    detail: string,
-    clientRequestId?: number,
-  ): void {
+  #error(source: SourceRef, code: ErrorCode, detail: string, clientRequestId?: number): void {
     const recoverable = code !== "transport_lost";
     this.#event(source, {
       type: "session.error",
@@ -176,10 +172,7 @@ export class Normalizer {
       return;
     }
     this.clientRequests.delete(id);
-    // Settlement rule shared with the audit: an unknown-outcome effect is settled only by the
-    // agent's error for its own request (reported with that request id) or by the non-historical
-    // turn/started (send) / session/resumed (resume) that follows it. A plain result, which the
-    // audit cannot see, settles only an effect whose write was accepted.
+    // Audit rule: unknown effects settle on their own error or a later live turn/started, session/resumed.
     const error = frame["error"];
     if (!isObj(error)) {
       if (this.effects.get(pending.outboxId)?.outcome === "written") this.effects.delete(pending.outboxId);
