@@ -152,8 +152,12 @@ export class FakeSession implements AgentSession {
       return refuse("busy", "outcome_unknown");
     // The agent may settle the target (e.g. resolve the request) while the write is pending: then
     // there is nothing left to confirm, and recording the effect would leak it forever.
+    // A request whose write outcome is unknown may still reach the agent, so its response must
+    // find the pending client request and settle it.
     const track = (outcome: "written" | "unknown") => {
       if (once && settled?.() !== true) effects.set(ctx.outboxId, { op, outcome, target });
+      if (frame.method !== undefined && typeof frame.id === "number" && op !== "respond")
+        this.#state.clientRequests.set(frame.id, { op, outboxId: ctx.outboxId });
     };
     try {
       const receipt = await this.#ports.write.write(line, ctx);
@@ -165,8 +169,6 @@ export class FakeSession implements AgentSession {
     }
     track("written");
     onAccepted?.();
-    if (frame.method !== undefined && typeof frame.id === "number" && op !== "respond")
-      this.#state.clientRequests.set(frame.id, { op, outboxId: ctx.outboxId });
     this.transport.deliver(line);
     return accepted(ctx.outboxId);
   }

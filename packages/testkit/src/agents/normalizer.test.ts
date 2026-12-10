@@ -2,8 +2,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { ACTION_KINDS } from "../../../../packages/protocol/src/index.ts";
+import { RecordingWritePort } from "./ports.ts";
 import { startRun } from "./scenarios.ts";
-import { emit, emitRequest, emitResult, expectTurnStart, script } from "./script.ts";
+import { delay, emit, emitRequest, emitResult, expectTurnStart, script } from "./script.ts";
 
 const started = emit("session/started", { sessionId: "s1" });
 
@@ -47,6 +48,24 @@ describe("turn and item lifecycle", () => {
 });
 
 describe("nothing is dropped silently", () => {
+  test("a response to a turn/start whose write outcome was unknown still settles it", async () => {
+    const agent = script("unknown-then-error", [
+      started,
+      delay(10),
+      { op: "emit", frame: { id: 1, error: { code: -32000, message: "model unavailable" } } },
+      expectTurnStart(2, "again"),
+    ]);
+    const run = await startRun("in-process", agent, { writes: new RecordingWritePort().queue("throw") });
+    await run.log.until("session.started");
+    expect(await run.session.send({ text: "go" }, run.ctx())).toMatchObject({
+      refusal: { reason: "write_outcome_unknown" },
+    });
+    run.scheduler.advance(10);
+    expect(run.log.events.at(-1)).toMatchObject({ type: "session.error", code: "agent_error" });
+    expect(run.session.snapshot()).toMatchObject({ state: "idle", inFlight: [] });
+    expect((await run.session.send({ text: "again" }, run.ctx())).ok).toBe(true);
+  });
+
   test("an error response to turn/start is reported and releases the turn", async () => {
     const agent = script("rpc-error", [
       started,
