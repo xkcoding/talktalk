@@ -81,9 +81,21 @@ Each wait is 150 s. Results go to `evidence/owner-<timestamp>/`. Report whether 
 - **B (main app running):** post 128 ms; the click relaunched the helper, `didReceive` fired, the deep link reached
   the already-running main app (115 ms, no second process start); no helper process left.
 
+## Attribution check by the owner (2026-12-10)
+
+- **System Settings → Notifications:** "S5b Notifier" is listed with its name and our icon (the S3 placeholder,
+  a plain blue square) → the nested helper's identity and icon are registered correctly.
+- **Banner:** shows title + body only. macOS banners do not print the app name (it appears in the Notification
+  Center group header and in Settings). The owner did not notice an icon on the banner; with the placeholder art
+  this is inconclusive. **C15 must re-check with the real 躬行 icon** (task 1.1 manual item), and if the banner still
+  shows no icon, investigate `CFBundleIconName` + asset catalog for macOS 26.
+- A third owner run (20261210T045749) failed only "helper still running after post": a harness race (the posting
+  process exited 13 ms after `add`; the fast click had already relaunched the helper in listen mode). Fixed:
+  the check now matches only the posting process.
+
 ## Mapping to C15
 
-Task 1.1: PASS for `Contents/Helpers` (banner name/icon confirmation from the owner recorded in the PR).
+Task 1.1: PASS for `Contents/Helpers`; name and icon registered (Settings); banner icon to re-check with the real icon.
 Task 1.2: PASS — banner click relaunches the exited helper and opens the main app at the deep link, closed or running.
 
 ## Cleanup state
