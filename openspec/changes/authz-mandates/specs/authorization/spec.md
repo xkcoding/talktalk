@@ -1,0 +1,263 @@
+# Spec Delta: authorization
+
+## Purpose
+
+Decides, with deterministic code only, whether an agent action is allowed, denied or must go to the owner, judged against an explicit mandate the owner controls, so that scope-covered work is never asked and S5-class actions are always asked.
+
+## ADDED Requirements
+
+### Requirement: Mandate created with its subject
+Every task or run SHALL get exactly one mandate, created in the same transaction as the task or run; no effect SHALL run for a subject without a mandate. (INV-AUTHZ-003)
+
+#### Scenario: Dispatch creates task and mandate together
+- **WHEN** the owner dispatches a change and the transaction creating the task commits
+- **THEN** the same transaction created the task's mandate with version 1, `grantedBy` naming the owner action, and the template id and version used
+
+#### Scenario: Fault between task and mandate insert
+- **WHEN** a fault is injected after the task row is written and before the mandate row is written
+- **THEN** neither row exists after rollback
+
+#### Scenario: Effect for a subject without a mandate
+- **WHEN** an effect is requested for a task id that has no mandate
+- **THEN** the effect is refused, nothing is sent, and an audit row records the refusal
+
+### Requirement: Mandate content bounds
+A mandate SHALL record subject, `grantedBy`, intent, template id and version, scope (worktree, read and write paths, exec allow and deny, network hosts and methods, tools, credential refs, external effects), budget, expiry, grants and coverage gaps. `externalEffects` SHALL be empty and `budget.maxFixRounds` SHALL be at most 2. (INV-AUTHZ-011)
+
+#### Scenario: Template asks for three fix rounds
+- **WHEN** a mandate is instantiated from a template whose `maxFixRounds` is 3
+- **THEN** instantiation fails with a typed error naming the field, and no task is created
+
+#### Scenario: Template lists an external effect
+- **WHEN** a template lists `push` under external effects
+- **THEN** the template is rejected on save with a typed error and the stored template is unchanged
+
+### Requirement: Mandates are widened only by the owner
+Only an owner decision SHALL widen a mandate: a grant appended from an owner approval answer, or an owner edit. Any other actor (agent, Bot, model output, `tt` call, code path) attempting to widen a mandate SHALL be rejected and audited; every change increments the mandate version. (INV-AUTHZ-003)
+
+#### Scenario: Agent output tries to widen scope
+- **WHEN** a command carrying actor `agent` asks to add a path to a mandate's write paths
+- **THEN** it is rejected, the mandate version is unchanged, and an audit row names the actor
+
+#### Scenario: Owner grant increments version
+- **WHEN** an owner "Allow for task" answer appends a grant
+- **THEN** the mandate version increases by one in the same transaction and the audit row names the owner and the approval id
+
+### Requirement: Policy templates per repo and task kind
+The system SHALL hold owner-defined, versioned templates per (repository, task kind) that supply mandate defaults, the prefix allowlist and credential refs. A dispatch whose (repository, kind) has no template SHALL be held for the owner to set one; no default scope is invented.
+
+#### Scenario: No template for the repo
+- **WHEN** the owner dispatches a change to a repository with no `change` template
+- **THEN** no task is started and the owner is asked once to create the template
+
+#### Scenario: Template with credential refs needs tier-3 confirmation
+- **WHEN** the owner saves a template that lists a credential ref
+- **THEN** the save completes only after an explicit owner confirmation recorded at tier 3, and the template version increments
+
+### Requirement: Inferred intent needs owner confirmation
+A mandate SHALL record intent `explicit` or `inferred`; a mandate with intent `inferred` SHALL authorize nothing until the owner confirms it.
+
+#### Scenario: Inferred dispatch request
+- **WHEN** a mandate is instantiated with intent `inferred`
+- **THEN** every action under it routes to the owner as unconfirmed scope until an owner confirmation changes intent to `explicit`
+
+### Requirement: Action normalization
+Every agent request SHALL be normalized to an action with kind, argv, cwd, canonical paths, network destination and, for interpreters, a content digest. Command strings SHALL be parsed into argv deterministically; paths SHALL be resolved to real paths; a parse or resolution failure SHALL be a classification error.
+
+#### Scenario: Shell string normalized to argv
+- **WHEN** a request carries the command `git -C . status --short`
+- **THEN** the action is kind `exec` with argv `["git","-C",".","status","--short"]` and cwd equal to the request's canonical cwd
+
+#### Scenario: Path escape through a symlink
+- **WHEN** a file-change request targets `worktree/link/x` and `link` points outside the worktree
+- **THEN** the action's path is the resolved outside path and it is classified outside scope
+
+#### Scenario: Unparsable command
+- **WHEN** a command contains a construct the parser does not support (for example, an unterminated quote or command substitution)
+- **THEN** normalization reports a classification error and the action goes to the owner
+
+#### Scenario: Network approval context
+- **WHEN** a request carries a network approval context for host `registry.npmjs.org`, protocol `https`, port 443
+- **THEN** the action is kind `network` with that destination, not `exec`
+
+### Requirement: Content digest for interpreter and script actions
+An action that runs code chosen by its arguments SHALL carry a content digest over every worktree file the argv names or the runner resolves (script file, `package.json` script body, `Makefile` target recipe). If the files cannot be resolved, the action SHALL go to the owner and no grant SHALL match it.
+
+#### Scenario: Script digest
+- **WHEN** an agent requests `bun run scripts/x.ts` in the worktree
+- **THEN** the action's digest covers the content of `scripts/x.ts`
+
+#### Scenario: npm script body
+- **WHEN** an agent requests `npm run build` and `package.json` defines `build`
+- **THEN** the digest covers the `build` script body and every worktree file that body names as a program
+
+#### Scenario: Unresolvable runner target
+- **WHEN** an agent requests `make deploy` and the Makefile cannot be parsed
+- **THEN** the action goes to the owner with reason `interpreter` and no grant is matched
+
+### Requirement: Risk classification and tiers
+The classifier SHALL attach reasons from {scope, external, irreversible, credential, trust_config, interpreter} and the action kind `sandbox_widen`; tiers SHALL be scope 1, external 2, irreversible 3, credential 3, trust_config 3. The highest tier SHALL be the action's tier.
+
+#### Scenario: Several reasons
+- **WHEN** an action writes outside the worktree and pushes to a remote
+- **THEN** its reasons include scope and external and its tier is 2
+
+#### Scenario: Credential use
+- **WHEN** an action runs `security find-generic-password`
+- **THEN** its reasons include credential and its tier is 3
+
+### Requirement: S5 hard list always reaches the owner
+Actions classified irreversible, credential, external-visible, trust_config or sandbox_widen SHALL always go to the owner; no rule, template, prefix or grant SHALL allow them, and tier 3 SHALL never offer or accept "Allow for task". (INV-AUTHZ-001, `docs/security.md` S5)
+
+#### Scenario: Push is external
+- **WHEN** an agent requests `git push origin change/x`, even if a grant or template rule matches it
+- **THEN** the decision is owner with reason external
+
+#### Scenario: Force push is irreversible
+- **WHEN** an agent requests `git push --force-with-lease origin change/x` or a `+refspec` push
+- **THEN** the decision is owner with reason irreversible and the offered options exclude "Allow for task"
+
+#### Scenario: Trust configuration write
+- **WHEN** an agent requests a write to `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `.agents/`, `.omp/`, `lefthook.yml`, `.github/workflows/`, `.git/hooks/`, or runs `git config core.hooksPath`
+- **THEN** the decision is owner with reason trust_config at tier 3
+
+#### Scenario: Destructive git command
+- **WHEN** an agent requests `git reset --hard`, `git clean -f`, `git checkout -- .` or `git stash drop`
+- **THEN** the decision is owner with reason irreversible
+
+#### Scenario: Sandbox widening request
+- **WHEN** an agent asks to widen its sandbox permissions
+- **THEN** the decision is owner, and the options never include a session-wide scope
+
+#### Scenario: Owner tries Allow for task on tier 3
+- **WHEN** an "Allow for task" answer arrives for a tier-3 action
+- **THEN** no grant is created and the answer is rejected with a typed error
+
+### Requirement: Deny rules
+An action matching the mandate's exec deny list or a fixed hard-deny rule SHALL be denied with a reason sent to the agent, unless it is also an S5-class action, which goes to the owner.
+
+#### Scenario: Denied command
+- **WHEN** an agent requests a command on the mandate's deny list that has no S5 reason
+- **THEN** the decision is deny with the matching rule id and a reason text for the agent
+
+### Requirement: Allow only inside scope with an exact match
+An action SHALL be allowed automatically only if it has no reasons and matches the mandate scope or a grant exactly: same argv and cwd for exec, same destination for network, paths inside write paths for file changes. Prefix matching SHALL apply only to the template's allowlist of non-executing commands. (INV-AUTHZ-007)
+
+#### Scenario: Exact match allowed
+- **WHEN** an agent requests `git diff --stat` in the worktree and the template allows that exact argv
+- **THEN** the decision is allow with the rule id and no owner item is created
+
+#### Scenario: Different argument asks
+- **WHEN** a grant exists for `ls src` and the agent requests `ls src docs`
+- **THEN** the grant does not match and the decision is owner
+
+#### Scenario: Prefix allowlist
+- **WHEN** the template's prefix allowlist contains `git status` and the agent requests `git status --porcelain`
+- **THEN** the decision is allow with the prefix rule id
+
+#### Scenario: File write inside the worktree
+- **WHEN** an agent requests a file change to `worktree/src/a.ts` and write paths are `worktree/**`
+- **THEN** the decision is allow
+
+### Requirement: No prefix approval for interpreters
+Interpreter and script actions (shells with `-c`, `python`, `node`, `bun`, `deno`, `ruby`, `perl`, `npx`, `bunx`, package-manager `run`/`exec`/`x`, `make`, `just`, `cargo run`, `go run`, `env`, `xargs`, `find -exec`, any program inside the worktree) SHALL never be allowed by prefix; a grant SHALL match only identical argv, cwd and content digest. (INV-AUTHZ-002)
+
+#### Scenario: Interpreter in the prefix allowlist
+- **WHEN** the owner tries to save a template whose prefix allowlist contains `bun` or `make`
+- **THEN** the save is rejected with a typed error naming the entry
+
+#### Scenario: Script changed after a grant
+- **WHEN** a grant exists for `bun run scripts/x.ts` with digest D1 and the agent changes the script so its digest is D2
+- **THEN** the next identical request goes to the owner
+
+#### Scenario: Program inside the worktree
+- **WHEN** an agent requests `./bin/tool --flag` where `bin/tool` is a worktree file
+- **THEN** the action carries reason interpreter and its digest covers `bin/tool`
+
+### Requirement: Grants
+A grant SHALL be created only from an owner "Allow for task" answer on a tier 1 or 2 action, SHALL match exactly the normalized action it was created for (argv, cwd and digest for exec; destination for network), SHALL belong to one mandate and SHALL end with it. The exact grant text SHALL be available before the owner chooses. (INV-AUTHZ-010)
+
+#### Scenario: Grant text shown before choosing
+- **WHEN** the pipeline returns an owner decision for a tier-2 action
+- **THEN** the decision lists the options Allow once, Allow for task and Deny, and the exact matcher the grant would create
+
+#### Scenario: Grant does not cross tasks
+- **WHEN** task T1 holds a grant for `curl -sS https://api.example.com/health` and task T2 requests the same command
+- **THEN** T2's decision is owner
+
+#### Scenario: Network grant per destination
+- **WHEN** a grant exists for network destination `api.example.com:443/https` and a request targets `api.example.com:8443/https`
+- **THEN** the grant does not match
+
+### Requirement: Unavailable means not allowed
+Any classification error, unknown action kind, exception, missing mandate data or rule-set load failure SHALL produce an owner decision (or deny when no owner path exists), never an allow. (INV-AUTHZ-004)
+
+#### Scenario: Classifier throws
+- **WHEN** the classifier throws while evaluating an action
+- **THEN** the decision is owner with reason classification_error and an audit row records the error code
+
+#### Scenario: Unknown action kind
+- **WHEN** an adapter reports an action kind the pipeline does not know
+- **THEN** the decision is owner
+
+### Requirement: Deterministic decisions without a model
+A decision SHALL be a pure function of the normalized action, mandate version, grants and rule-set version; no model or network call SHALL take part. Each decision SHALL record the decider (rule id, grant id, or owner pending), reasons, tier, offered options and rule-set version. (INV-AUTHZ-009, OD6)
+
+#### Scenario: Same input, same decision
+- **WHEN** the same action is evaluated twice against the same mandate version, grants and rule-set version
+- **THEN** both decisions are identical
+
+#### Scenario: No model in the pipeline
+- **WHEN** the pipeline runs with network access disabled and no model provider configured
+- **THEN** every decision completes
+
+### Requirement: Coverage gaps recorded and shown
+Action classes the adapter cannot gate SHALL be recorded as coverage gaps on the mandate at dispatch and SHALL never be presented as gated. (INV-AUTHZ-008)
+
+#### Scenario: Adapter cannot gate new-file writes
+- **WHEN** a mandate is created for an instance whose capability flags say new-file writes are not gated
+- **THEN** the mandate's coverage gaps include new-file writes and the dispatch summary lists it
+
+### Requirement: Decision records are redacted and complete
+Decision and grant records SHALL store argv and paths only after redaction by `credentials`; the owner's answer SHALL be stored with the normalized action so an automatic layer can be evaluated after v1.
+
+#### Scenario: Token in argv
+- **WHEN** an agent requests a command whose argv contains a secret matching a pattern
+- **THEN** the stored action and audit row contain a redaction marker instead of the value, and the decision still goes to the owner with reason credential
+
+### Requirement: Authorization scope and uncertainty
+The authorization scope of every automatic decision SHALL be the subject's mandate plus its owner grants; anything code cannot decide from that scope goes to the owner, and an owner question is never answered by code or a model.
+
+#### Scenario: Action outside every rule
+- **WHEN** an action has no reasons but matches no scope rule and no grant
+- **THEN** the decision is owner with reason scope at tier 1
+
+### Requirement: Critical errors
+Each critical error in this requirement's scenarios SHALL never happen, and each SHALL have a test named with its invariant id that fails the run if it occurs.
+
+#### Scenario: S5 action allowed (INV-AUTHZ-001)
+- **WHEN** any action with reason irreversible, credential, external, trust_config or kind sandbox_widen is allowed without an owner answer, or a tier-3 grant exists
+- **THEN** the critical-error suite fails
+
+#### Scenario: Interpreter allowed by prefix or stale digest (INV-AUTHZ-002)
+- **WHEN** an interpreter action is allowed by a prefix rule or by a grant whose digest differs
+- **THEN** the critical-error suite fails
+
+#### Scenario: Error becomes allow (INV-AUTHZ-004)
+- **WHEN** a classification error or unknown kind yields allow
+- **THEN** the critical-error suite fails
+
+#### Scenario: Scope widened by a non-owner or effect without mandate (INV-AUTHZ-003)
+- **WHEN** a mandate version changes by a non-owner actor, or an effect runs for a subject with no mandate
+- **THEN** the critical-error suite fails
+
+#### Scenario: Gap shown as gated or budget above bound (INV-AUTHZ-008, INV-AUTHZ-011)
+- **WHEN** a coverage gap is shown as gated, or a mandate holds `maxFixRounds` above 2 or a non-empty `externalEffects`
+- **THEN** the critical-error suite fails
+
+### Requirement: Acceptance metrics
+The pipeline SHALL meet these targets on a labelled action corpus built from the baseline's 31 lane questions and grants (`repeatedQuestions.laneQuestionsAndGrants`), the 11 grants and an adversarial interpreter set: 0 S5 actions allowed; 5 of 5 keychain or credential grants classified tier 3; 100% of in-scope exact matches allowed with no owner item; 100% of injected classifier faults routed to the owner; 0 repeat owner items within a task for an action covered by an earlier grant (baseline 7).
+
+#### Scenario: Corpus report
+- **WHEN** the acceptance suite runs over the labelled corpus
+- **THEN** it prints each count above with its baseline field and fails if any target is missed

@@ -1,0 +1,20 @@
+{
+  "palette": "warm-coral",
+  "scheme": "light",
+  "checked": 2949,
+  "worstText": {
+    "kind": "text",
+    "ratio": 5.49,
+    "min": 4.5,
+    "label": "\"直接移除\" <button>",
+    "state": "lane-detail/question"
+  },
+  "worstNonText": {
+    "kind": "non-text",
+    "ratio": 4.31,
+    "min": 3,
+    "label": "icon \"\" <span>",
+    "state": "lanes-board/ready"
+  },
+  "failing": []
+}

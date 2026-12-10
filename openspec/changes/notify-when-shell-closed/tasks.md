@@ -1,0 +1,37 @@
+# Tasks: notify-when-shell-closed (C15)
+
+Tests follow ADR 0003 §2.4: the core poster is tested with a fake process runner and fake clock; the
+helper's argument parsing and exit-code mapping are pure Rust tests; macOS behaviour (attribution,
+focus, prompts, click) is measured by the acceptance run on a built bundle, because it cannot be
+asserted in an isolated unit test. Option (d) per `spikes/s5-closed-shell-notify/REPORT.md`.
+
+## 1. Close the S5 gaps on the product bundle (blocks everything else)
+
+- [ ] 1.1 Build a minimal helper (`status`, `post`) into the product bundle via `bundle.macOS.files`, signed inside-out with the dev self-signed identity; try `Contents/Helpers/Notifier.app`, then `Contents/Library/…`. Verify: `codesign --verify --strict --deep "<App>.app"` exits 0, `codesign -dv --verbose=2 "<App>.app/Contents/Helpers/Notifier.app" 2>&1 | rg "Identifier=<bundle id>.notifier"` matches, and the nested executable's `status` prints a state word; manual: the owner sees one banner from `post` attributed to the app name and icon, and `design.md` D1 records "Nested placement: passed" (or "failed" with evidence, which stops the apply and goes to the owner for fallback (b)).
+- [ ] 1.2 Banner click relaunch. manual: with the shell closed, the owner clicks a banner posted by the nested helper and confirms the main app opens and no helper process remains (`pgrep -f Notifier.app` prints nothing afterwards); record in `design.md` D6 whether the shell can tell the activation came from a notification.
+
+## 2. Helper app (`apps/notifier/**`)
+
+- [ ] 2.1 Helper crate (workspace member): modes `post`, `status`, `request`; authorization read before `add`; exit codes 0/1/2/3/4 (design D2); click delegate opening the enclosing app; `LSUIElement`, product name and icon. Verify: `cargo nextest run --profile ci -p talktalk-notifier` (argv parsing, status-to-exit-code mapping, usage errors) and `cargo clippy --all-targets --locked -- -D warnings`.
+- [ ] 2.2 Helper isolation probe (no owner token, no socket, no control-directory read; argv-only inputs). Verify: `TT_REAL_SANDBOX=1 bun test apps/notifier/test/isolation.test.ts` with the sandbox probe from the testkit, named INV-CLOSED-001, and `rg -n "tt.sock|owner.sock|@talktalk/protocol" apps/notifier` prints nothing.
+
+## 3. Core poster (`apps/core/src/attention/closed-shell/**`)
+
+- [ ] 3.1 `NotificationPoster` implementation: path from `process.execPath`, explicit env, identity check once per process, bound and kill, exit-code → result mapping, no retry. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts` with a fake runner (missing helper, wrong identifier, hung helper, codes 0–4 and an unknown code; INV-CLOSED-003).
+- [ ] 3.2 Permission state: write `notificationPermission` from post results and `notifier status` (core start, new shell connection, `presence` focused, rate-limited). Verify: `bun test apps/core/src/attention/closed-shell/permission.test.ts` with fake clock and runner (denied → authorized re-posts pending candidates once through C10's worker fake; rate limit holds).
+- [ ] 3.3 Identifier contract: the request identifier equals C10's notification key. Verify: `bun test apps/core/src/attention/closed-shell/identifier.test.ts` (INV-NOTIFY-001 interplay: two posts of one candidate pass the same `--id`).
+
+## 4. Shell permission request (`apps/shell/src-tauri/src/notifier/**`)
+
+- [ ] 4.1 Tauri command `notifier_request`: resolve the nested helper from the shell's bundle, run `request` asynchronously, return the state word; registered with one line in `main.rs` (declared exception). Verify: `cargo nextest run --profile ci -p talktalk-shell notifier::` (path resolution and output parsing as pure logic) and `cargo clippy --all-targets --locked -- -D warnings`.
+
+## 5. Acceptance run on a built bundle
+
+- [ ] 5.1 Acceptance harness: 20 trials with the shell closed and 20 with it open but unfocused; record frontmost application before and after, windows and Dock tiles, prompts, warm latency exec → `usernoted`, duplicates over 20 re-posts of one identifier, helper processes after the bound; print the spec's metrics. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` exits 0 and prints the numbers; the PR quotes them (INV-CLOSED-002).
+- [ ] 5.2 Attribution, first-use approval through onboarding, and permission rows. manual: the owner confirms from screenshots that name and icon are the app's in 20 of 20 trials, that the onboarding step asked once and later posts asked nothing, and that System Settings › Notifications lists one row for the product.
+- [ ] 5.3 Failure injection: revoke permission, remove the helper, make it hang. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --failures` prints `permission_denied`, `poster_unavailable`, `poster_timeout`, no poster retry, and the item still in the needs-you count for each case.
+
+## 6. Gates
+
+- [ ] 6.1 Name INV-CLOSED-001..003 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
+- [ ] 6.2 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.

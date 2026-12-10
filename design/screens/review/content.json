@@ -1,0 +1,109 @@
+{
+  "$comment": "Review / acceptance (D1) content for one change. State words never live here: results carry a step key (step.done / step.failed / step.fixed / step.running) and StatusIndicator renders it. `owner` marks a checklist item the owner must confirm: `review` = no executable verification command, the repo's default checks ran instead (needs owner review, overview §2.8.2 step 3); `manual` = a manual: task from tasks.md.",
+  "change": "add-approval-relay",
+  "repo": "talktalk",
+  "agent": "Codex",
+  "branch": "change/add-approval-relay",
+  "attempt": "第 1 次尝试",
+  "candidate": "a41c9e2",
+  "target": "main @ 7d03b18",
+  "verifiedAt": "14:31",
+  "verifyTook": "3 分 12 秒",
+  "asOf": "14:31",
+  "labels": {
+    "back": "任务",
+    "checklist": "任务清单",
+    "checklistNote": "来自派发时的 tasks.md",
+    "defaults": "默认检查",
+    "defaultsNote": "12月8日确认，用于没有验证命令的任务",
+    "tamper": "完整性检查",
+    "fixes": "自动修复",
+    "diff": "改动",
+    "openLane": "打开工作区",
+    "accept": "验收",
+    "sendBack": "退回修改",
+    "discard": "放弃",
+    "confirm": "已确认",
+    "reviewTag": "需你检查",
+    "reviewWhy": "没有可执行的验证命令；默认检查已运行",
+    "manualTag": "手动检查",
+    "acceptBlocked": "还有 {n} 项要你确认",
+    "acceptStale": "核心未运行，暂时不能验收",
+    "noteLabel": "给 Codex 的修改说明",
+    "notePlaceholder": "说明要改什么；Codex 会在同一工作区继续",
+    "noteSend": "退回",
+    "noteCancel": "取消",
+    "sendBackHint": "退回后任务回到运行，不占用自动修复轮次；完成后会再次验证、再次交给你验收。",
+    "finalize": "收尾",
+    "finalizeNote": "已于 14:40 验收。收尾期间不能退回；目标分支有冲突时会回到这里。",
+    "pr": "拉取请求",
+    "merge": "在 GitHub 上合并",
+    "mergeNote": "由你在 GitHub 上合并；CI 是门禁，躬行不会合并。合并后自动清理工作区和本地分支。",
+    "ci": "CI",
+    "ciSendBack": "带 CI 日志退回",
+    "ciView": "在 GitHub 上查看",
+    "ciBar": "#42 · 验收之后 CI 没有通过；不会自动修复",
+    "ciNote": "CI 是在验收之后失败的。退回会把下面的日志交给 Codex，在同一工作区修复，不占用自动修复轮次；修好后会再次验证、再次交给你验收。不会自动修复。",
+    "retry": "重试",
+    "retryNote": "重试会从 7d03b18 新建第 2 次尝试；这次的工作区保留，便于对照。",
+    "notRun": "未运行",
+    "discardTitle": "放弃 add-approval-relay？",
+    "discardBody": "未合并的改动会随工作区一起删除（9 个文件，+221 −44），分支 change/add-approval-relay 也会删除。这一步不能撤销。",
+    "cancel": "取消"
+  },
+  "tasks": [
+    { "id": "1.1", "title": "决定先落盘再投递", "command": "bun test apps/core/src/app/approval/decide.test.ts", "result": "step.done", "took": "1.8 秒" },
+    { "id": "1.2", "title": "过期请求原地收起", "command": "bun test apps/core/src/app/approval/expire.test.ts", "result": "step.fixed", "took": "0.9 秒",
+      "output": ["round 1  expire.test.ts:42  expected state \"expired\", got \"pending\"", "round 2  12 pass  0 fail"] },
+    { "id": "1.3", "title": "编码代理断开时标记未送达", "command": "bun test apps/core/src/app/approval/delivery.test.ts", "result": "step.done", "took": "1.2 秒" },
+    { "id": "2.1", "title": "路由规则写进 docs/relay.md", "owner": "review", "confirmed": true },
+    { "id": "2.2", "title": "relay 日志里不出现凭据", "command": "bun run check:secrets", "result": "step.done", "took": "0.4 秒" },
+    { "id": "2.3", "title": "审批卡片的快捷键与规格一致", "owner": "review" },
+    { "id": "3.1", "title": "在 macOS 通知中心确认审批通知只出现一次", "owner": "manual" }
+  ],
+  "defaults": [
+    { "command": "openspec validate add-approval-relay --strict", "source": "openspec/", "result": "step.done", "took": "0.4 秒" },
+    { "command": "bun run check:fast", "source": "package.json", "result": "step.done", "took": "41 秒" }
+  ],
+  "tamper": ["验证命令与派发时一致", "没有删除或跳过测试", "没有改动工作区以外的文件", "改动里没有凭据"],
+  "fixRounds": { "used": 1, "max": 2, "history": [{ "round": "第 1 轮", "at": "14:24", "text": "1.2 的断言不符，Codex 在同一会话里修复，再次验证后符合" }] },
+  "files": [
+    ["apps/core/src/app/approval/decide.ts", 68, 12],
+    ["apps/core/src/app/approval/expire.ts", 31, 9],
+    ["apps/core/src/app/approval/delivery.ts", 44, 0],
+    ["apps/core/src/app/approval/decide.test.ts", 40, 2],
+    ["apps/core/src/app/approval/expire.test.ts", 18, 6],
+    ["apps/core/src/app/approval/delivery.test.ts", 9, 0],
+    ["apps/shell/src/approval/shortcuts.ts", 0, 8],
+    ["docs/relay.md", 4, 0],
+    ["openspec/changes/add-approval-relay/tasks.md", 7, 7]
+  ],
+  "finalizeSteps": [
+    { "title": "归档 OpenSpec 变更并提交", "result": "step.done", "took": "2.1 秒" },
+    { "title": "推送 change/add-approval-relay", "result": "step.running", "sinceSec": 75 },
+    { "title": "创建 PR" }
+  ],
+  "prInfo": { "number": "#42", "title": "add-approval-relay", "url": "github.com/xkcoding/talktalk/pull/42", "opened": "14:41" },
+  "ciChecks": [
+    { "name": "check", "result": "step.done", "took": "3 分 5 秒" },
+    { "name": "e2e-slice1", "result": "step.done", "took": "6 分 40 秒" }
+  ],
+  "ciFailed": [
+    { "name": "check", "result": "step.failed", "took": "2 分 51 秒" },
+    { "name": "e2e-slice1", "result": "step.done", "took": "6 分 40 秒" }
+  ],
+  "ciLog": [
+    "$ bun run check",
+    "typecheck  apps/shell/src/approval/shortcuts.ts:14:3",
+    "  error TS2339: Property 'denyKey' does not exist on type 'Keymap'.",
+    "exit 1"
+  ],
+  "failed": {
+    "tasks": { "1.2": { "result": "step.failed", "output": ["round 1  expire.test.ts:42  expected state \"expired\", got \"pending\"", "round 2  expire.test.ts:42  expected state \"expired\", got \"pending\"", "round 3  expire.test.ts:57  timer not cleared after expiry"] } },
+    "fixRounds": { "used": 2, "max": 2, "history": [
+      { "round": "第 1 轮", "at": "14:24", "text": "1.2 的断言不符，Codex 修复后仍不符" },
+      { "round": "第 2 轮", "at": "14:29", "text": "1.2 换了一处断言失败；轮次用完，停止" }
+    ] }
+  },
+  "draftNote": "2.3：拒绝的快捷键按规格改成 ⌘⌫，输入框里不触发。"
+}

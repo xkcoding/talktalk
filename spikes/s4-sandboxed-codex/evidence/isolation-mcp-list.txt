@@ -1,0 +1,4 @@
+baseline:                  13 configured, 11 enabled
+-c mcp_servers={}:         13 configured, 11 enabled
+plugins._default off only: 13 configured, 11 enabled
+full isolation args:       13 configured, 0 enabled

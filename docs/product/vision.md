@@ -1,6 +1,6 @@
 # 躬行 (codename talktalk) — Product Vision (North Star)
 
-- **Version:** 0.8
+- **Version:** 0.9
 - **Last updated:** 2026-12-09
 - **Owner / sole approver:** the user
 - **Status:** Active. Agents MUST read this before proposing any change. Agents MUST NOT edit this file; propose edits instead (see §10).
@@ -15,11 +15,13 @@ Evidence from the user's last 60 days of work (2026-10-10 → 2026-12-09):
 
 | Pain | Evidence |
 |---|---|
-| Supervising coding agents consumes attention | 636 manual `status` polls; 98 OpenSpec lanes, ~53% returned for rework at least once |
-| Mid-task decisions are relayed by hand | 152 coordinator relays; 27 one-shot authorizations |
-| Scheduled information work fails silently | Weekly digest finished but never delivered; blocked on phone verification unnoticed |
-| Acceptance is mostly manual | Only 12% of 2,055 OpenSpec tasks have an executable verification command |
-| Credentials leak into chats | 48 pasted blocks, many containing API keys, auth headers, or cookies |
+| Acceptance and rework dominate | 100 OpenSpec lanes (98 Codex); 52% returned for rework at least once; 137 verification-failure returns; only 12% of 2,091 tasks have an executable verification command |
+| Supervising coding agents consumes attention | 55 hand-typed progress asks plus 637 scheduled status checks by the coordinator (counted as owner attention, owner 2026-12-10) |
+| Mid-task decisions are relayed by hand | 42 decisions relayed into lanes (15 coordinator notes, 27 answered lane questions); 11 single-use grants |
+| Scheduled information work fails silently | 3 silent digest failures: 10-23 finished but not shown, 11-06 cycle never ran (scheduler issue), 11-20 stopped on phone verification |
+| Credentials leak into chats | 13 messages carried a credential (API key, auth header, cookie) |
+
+Counts are re-derived reproducibly by `scripts/baseline/` (definitions in `scripts/baseline/DEFINITIONS.md`); the first mining over-counted polls, relays, grants and credential pastes.
 
 ## 2. Vision statement
 
@@ -130,3 +132,4 @@ Each item is a hypothesis with its source. See docs/research/README.md.
 | 0.6 | 2026-12-09 | Added D-013: tech stack accepted (ADR 0001) — user decision |
 | 0.7 | 2026-12-09 | Added D-014: HeroUI as UI component library — user decision |
 | 0.8 | 2026-12-09 | Added D-015 (name 躬行; English talktalk until MVP, then Kiln) and D-016 (Chinese-only UI, poem empty states) — user decisions |
+| 0.9 | 2026-12-10 | §1 evidence replaced with re-derived, reproducible counts (scripts/baseline) — user approved |

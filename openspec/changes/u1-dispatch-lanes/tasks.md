@@ -1,0 +1,61 @@
+# Tasks
+
+All tests run under the isolation preload (ADR 0003 §2.4): temp HOME, real SQLite files and real git
+repositories created inside it, fake agents from the C2 testkit (the real `codex` is blocked),
+injected Clock / Scheduler / Random / IdGen, `--randomize`, no wall clock or sleeps. Test titles
+name the invariant id they prove. Paths touched: `apps/core/src/dispatch/**` only.
+
+## 1. Prerequisites
+
+- [ ] 1.1 Confirm C1, C2, C3, C7 and C9 are merged and C0 holds the transitions, reasons and error codes listed in design.md "Interfaces consumed", plus this change's new invariant ids. Verify: `bun -e 'const r=await Bun.file("packages/protocol/invariants.json").json();const ids=new Set(r.invariants.map(i=>i.id));const need=["INV-DISPATCH-001","INV-DISPATCH-002","INV-DISPATCH-003","INV-DISPATCH-004","INV-DISPATCH-005","INV-DISPATCH-006","INV-DISPATCH-008","INV-DISPATCH-010","INV-DISPATCH-011","INV-DISPATCH-012","INV-DISPATCH-013","INV-DISPATCH-014"];const miss=need.filter(i=>!ids.has(i));if(miss.length){console.error(miss);process.exit(1)}'` and `bun test packages/protocol` (transition table contains `queued→failed`, `verifying→running`, `verifying→cancelled`, `awaiting_review→cancelled`, `outcome_unknown→awaiting_review`)
+- [ ] 1.2 Confirm the merged C2 contract passes `(outboxId, claimEpoch)` with every send and C7 journals outbound records with that pair, hands secrets over in memory, answers `alive(laneId)`, catches up from acked offsets, and denies lane writes under `refs/talktalk/`. Verify: manual: the lead checks the merged C2 and C7 specs name each item; if one is missing, record which spec scenario degrades (design.md Risks) before continuing
+
+## 2. Domain model (sans-IO)
+
+- [ ] 2.1 Implement the task/attempt reducer with generations, one active attempt, the attempt fence and `controlVersion` rules, transitions only from the protocol table (INV-DISPATCH-008). Verify: `bun test apps/core/src/dispatch/domain/task-machine.test.ts` (includes the ≥ 10,000-sequence property that every emitted transition is in the table)
+- [ ] 2.2 Implement the done guard (evidence for the current candidate + owner acceptance + confirmed merge; owner mark-result `done` refused for `change` tasks) (INV-DISPATCH-001). Verify: `bun test apps/core/src/dispatch/domain/done-guard.test.ts`
+- [ ] 2.3 Implement the fix-round counter with `min(maxFixRounds, 2)`, shared by verification and rebase fix turns, persisted on the attempt; owner send-back not counted; the decision is taken here from C12's `verification.result` and finalize reports, and a re-verification failure in `finalizing` → `failed(tests)` (INV-DISPATCH-006). Verify: `bun test apps/core/src/dispatch/domain/fix-rounds.test.ts`
+- [ ] 2.4 Implement owner-only commands for retry and re-dispatch creating generation + 1 (INV-DISPATCH-004), and the cancellable / terminal state rules. Verify: `bun test apps/core/src/dispatch/domain/owner-commands.test.ts`
+
+## 3. Dispatch gate and lane start
+
+- [ ] 3.1 Implement the read-only gate precheck (validate at base, uncommitted change dir, instance readiness, template, credential states) and the in-transaction re-check; refusals carry typed reasons and create nothing (INV-DISPATCH-013). Verify: `bun test apps/core/src/dispatch/gate.test.ts`
+- [ ] 3.2 Implement the dispatch transaction (task + attempt + mandate via authorization + worktree effect) with fault injection at every statement (INV-AUTHZ-003). Verify: `bun test apps/core/src/dispatch/dispatch-txn.test.ts`
+- [ ] 3.3 Implement the worktree effect (naming per Q3, `probeable` probe, collision = definitive failure touching nothing, inconclusive probe or unconfirmed lane-host start while `queued` → `outcome_unknown(setup_unconfirmed)` with nothing deleted or retried). Verify: `bun test apps/core/src/dispatch/worktree.test.ts`
+- [ ] 3.4 Implement lane start through C7 with explicit env, in-memory credential hand-off, exact-value redactor registration and unregistration, and `failed(agent_start)` on unreadable credentials (INV-DISPATCH-011). Verify: `bun test apps/core/src/dispatch/lane-start.test.ts` (fake agent sees only `NPM_TOKEN`; exact-value scan of DB, journal, logs, outbox, worktree finds nothing)
+- [ ] 3.5 Implement session start + first turn as a `once` effect on the attempt serial key, `queued → running` at `in_flight`, the code-built first-turn text, and `failed(agent_start)` on start errors. Verify: `bun test apps/core/src/dispatch/session-start.test.ts`
+
+## 4. Fencing and serialization
+
+- [ ] 4.1 Implement inbound fencing for adapter events and `tt` calls, once-per-offset application, `tt report` handling, and artifact path containment (INV-DISPATCH-002). Verify: `bun test apps/core/src/dispatch/inbound.test.ts` (includes the ≥ 10,000 fuzzed-tuple property)
+- [ ] 4.2 Implement `enqueueAgentSend` with the `attempt.current` precondition kind, mandate version precondition, classes (`once` for start/turn/answer, `idempotent` for interrupt), and a lint-style test that only dispatch executors call adapter send/respond/interrupt (INV-DISPATCH-010). Verify: `bun test apps/core/src/dispatch/outbound.test.ts`
+- [ ] 4.3 Implement agent-request routing through authorization (allow/deny answered; owner path to the registered relay; decline with `approval_relay_unavailable` when none) and the waiting-state transitions with published origin data. Verify: `bun test apps/core/src/dispatch/requests.test.ts`
+- [ ] 4.4 Implement cancel (supersede + interrupt on the same key, lane host stop, worktree kept, `not_cancellable`) (INV-DISPATCH-003). Verify: `bun test apps/core/src/dispatch/cancel.test.ts`
+- [ ] 4.5 Write the model-based interleaving campaign (owner answer, cancel, request cleared, agent exit, core restart, lane-host restart, verification result, retry) over ≥ 5,000 seeds with the seeded scheduler (INV-DISPATCH-003). Verify: `bun test apps/core/src/dispatch/interleavings.test.ts`
+
+## 5. Completion, candidate, verification hand-off
+
+- [ ] 5.1 Implement trigger dedupe, quiescence on durable timers with the digest of design D6, and "agent still writing" sampling. Verify: `bun test apps/core/src/dispatch/quiescence.test.ts` (race test: a fake agent process writing during the settle interval never yields a candidate)
+- [ ] 5.2 Implement candidate creation with a temporary index, `commit-tree`, the `refs/talktalk/candidates/` pin, and fetched `targetSha` (INV-DISPATCH-012). Verify: `bun test apps/core/src/dispatch/candidate.test.ts` (branch ref, index file and worktree bytes unchanged; candidate survives `git gc --prune=now`)
+- [ ] 5.3 Implement the verification port: hand-off, same-candidate no-op, stale cancellation, outcome handling (pass, code fail, infra, unclear, stale result), and `candidate.recheck` (INV-DISPATCH-005). Verify: `bun test apps/core/src/dispatch/verification-port.test.ts` (uses a fake verifier)
+- [ ] 5.4 Implement owner review actions (accept → `finalizing`, send-back with `session_ended`, discard → `cancelled`) and accept the finalize commands of design.md "Interfaces provided". Verify: `bun test apps/core/src/dispatch/review-actions.test.ts`
+- [ ] 5.5 Implement budgets (`maxTurns`, `wallClock`) → interrupt + `failed(timeout)` (INV-DISPATCH-014). Verify: `bun test apps/core/src/dispatch/budget.test.ts`
+
+## 6. Unknown outcomes, recovery, takeover
+
+- [ ] 6.1 Implement the journal resolver for start/turn sends (outbound record for `(outboxId, claimEpoch)` followed by the agent's response), the resolution window timer, `outcome_unknown(lost_contact | lane_host_lost)`, owner resolution options, and automatic evidence collection for unknown tasks (Q9). Verify: `bun test apps/core/src/dispatch/unknown.test.ts`
+- [ ] 6.2 Implement the dispatch recovery hook (reconnect live lane hosts, journal catch-up, resolvers, lost-lane classification, timer re-arm) and the lane-host-death path while the core runs. Verify: `bun test apps/core/src/dispatch/recovery.test.ts`
+- [ ] 6.3 Write the crash and interleaving matrix of the spec (dispatch commit, lane host spawned, first turn in flight, quiescence sampling, candidate created, cancel committed, lane host death, answer vs. clear) using the real C7 lane host with a fake stdio agent and SIGKILL of child processes (INV-DISPATCH-007 referenced). Verify: `bun test apps/core/src/dispatch/crash-matrix.test.ts`
+- [ ] 6.4 Implement lane termination (stop lane host, close `tt.sock`, unregister secrets, keep worktree), `task.discard` (review → `cancelled`; on `failed`, `cancelled` or `outcome_unknown` removes worktree and local branch; `not_terminal` otherwise), and `task.openLane` running the configured terminal outside any sandbox. Verify: `bun test apps/core/src/dispatch/termination.test.ts`
+- [ ] 6.5 Implement the published lane projection (state, since, reason, generation, fix rounds, last progress, open owner items, candidate) and assert no agent message other than agent-bound sends is ever sent. Verify: `bun test apps/core/src/dispatch/projection.test.ts`
+
+## 7. Acceptance and review
+
+- [ ] 7.1 Write the acceptance metrics suite printing every mechanism count of the "Acceptance metrics" requirement against its target and failing on a miss. Verify: `bun test apps/core/src/dispatch/acceptance.test.ts`
+- [ ] 7.2 Record the step-07 measurement definitions (owner progress asks, status turns read, human-relayed verification returns, rework returned to the owner, ≥ 3 returns, independent "done", unknown in fault-free runs) next to the baseline fields they compare with, in `apps/core/src/dispatch/README.md`. Verify: manual: the lead checks each step-07 target in the spec has a definition that step 07 can compute from talktalk's audit log
+- [ ] 7.3 Run one real change end to end with the real Codex CLI in a sandboxed lane (opt-in contract run, `TT_REAL_AGENTS=1`). Verify: manual: the lead confirms the lane reached `awaiting_review` with evidence bound to the candidate, a cancel on a second run stopped the agent with no later send, and a core restart mid-run left the agent running
+- [ ] 7.4 Review the interleaving and crash-matrix outputs. Verify: manual: the lead reads the output of 4.5, 6.3 and 7.1 and confirms zero violations and that every crash point in the spec has a passing test
+
+## 8. Gates
+
+- [ ] 8.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check:fast` (paste the summary table)

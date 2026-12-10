@@ -1,0 +1,49 @@
+# Tasks
+
+All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clock/Scheduler/IdGen, fake agents and NDJSON replay transcripts from `packages/testkit` and `codex-adapter`; `codex` is blocked. Tests are colocated as `*.test.ts` under `apps/core/src/app/approval/` and name their invariant id in the test title.
+
+## 0. Prerequisites
+
+- [ ] 0.1 manual: the owner has approved status gaps G-10 (`approval.superseded` reason `cleared`), G-13 (`approval.sending → superseded` with reasons `cleared`, `task_ended`) and G-18 (entity `question`, command `question.resend`) from design.md D4, and `protocol` carries them; verify with `bun test packages/protocol` and `grep -n '"cleared"\|"question"' design/system/status.json`.
+- [ ] 0.2 Confirm INV-APPROVAL-001..006 are registered; verify with `grep -E 'INV-APPROVAL-00[1-6]' packages/protocol/invariants.json`.
+- [ ] 0.3 Confirm `core-store`'s send gate reports which precondition superseded an effect (needed by D6); verify with `bun test apps/core/src/store --test-name-pattern "supersede reason"`.
+
+## 1. Request intake and decision
+
+- [ ] 1.1 Implement the `agent_requests` table, item-detail join from `item.started`, and replay-safe intake in `apps/core/src/app/approval/requests/`; verify with `bun test apps/core/src/app/approval/requests` (INV-APPROVAL-001: same id on a new epoch is distinct; replayed record changes nothing; request without a started item keeps request fields only).
+- [ ] 1.2 Apply the generation fence on intake; verify with `bun test apps/core/src/app/approval/requests --test-name-pattern "INV-DISPATCH-002"`.
+- [ ] 1.3 Route each request through `authorization`; automatic allow/deny queue `accept`/`decline` with audit row and trace line and no owner item; verify with `bun test apps/core/src/app/approval/decide`.
+- [ ] 1.4 Owner decisions: one commit creates approval `pending`, one item per `requestKey` (dedupe `approval:<requestKey>`), task `waiting_approval`, expiry timer, notification candidate; card content with options intersected with `availableDecisions` and grant preview; verify with `bun test apps/core/src/app/approval/decide --test-name-pattern "owner"` (tier-3 card has no Allow for task; agent without `accept` offers Deny only; item created in the applying commit).
+
+## 2. Answers, mapping and acknowledgement
+
+- [ ] 2.1 Implement `attention.answer` handling with the origin-current check, `pending → sending`, grant append for Allow for task, and the answer effect on the attempt's serial key with send-gate preconditions `{controlVersion, attemptGeneration, mandateVersion, approvalState, requestKey}` (C0 D18) in `apps/core/src/app/approval/answer/`; verify with `bun test apps/core/src/app/approval/answer` (INV-APPROVAL-002: ended attempt → `superseded(task_ended)`; second answer rejected).
+- [ ] 2.2 Codex decision mapping with the `availableDecisions` check and the never-session rule; verify with `bun test apps/core/src/app/approval/answer --test-name-pattern "INV-ADAPTER-004|mapping"`.
+- [ ] 2.3 Acknowledgement by journal order (D2): `resolved` after our `out` record → outcome; `item.completed` after our write → outcome; task back to `running` when no approval of the attempt is open; verify with `bun test apps/core/src/app/approval/ack`.
+- [ ] 2.4 Cleared requests: `pending → superseded(cleared)`, queued answer superseded, `sending → superseded(cleared)` when the clear precedes the write; verify with `bun test apps/core/src/app/approval/ack --test-name-pattern "cleared"`.
+- [ ] 2.5 Later matching requests after Allow for task are answered automatically with the grant id; Allow once does not carry over; verify with `bun test apps/core/src/app/approval/decide --test-name-pattern "grant"`.
+
+## 3. Failure, recovery, expiry, supersession
+
+- [ ] 3.1 Delivery failure and owner-only resend (`delivery_failed → sending` only on a live connection); verify with `bun test apps/core/src/app/approval/delivery --test-name-pattern "INV-APPROVAL-003"`.
+- [ ] 3.2 Crash recovery of in-flight answers from the journal (ack after restart, written without ack, never written → `delivery_failed`); verify with `bun test apps/core/src/app/approval/delivery --test-name-pattern "INV-OUTBOX-002"` on a real SQLite file with the core harness killed at each step.
+- [ ] 3.3 Expiry timers (arm, persist, re-arm on restart, fire once, decline when open, no-op after answer, answer after expiry rejected); verify with `bun test apps/core/src/app/approval/expiry --test-name-pattern "INV-APPROVAL-005"`.
+- [ ] 3.4 Attempt end supersedes open decisions, cancel supersedes queued answers before `turn/interrupt`, and the consistency query finds nothing open after a terminal attempt; verify with `bun test apps/core/src/app/approval/supersede --test-name-pattern "INV-APPROVAL-006"`.
+- [ ] 3.5 Newer request for the same item re-points the item without a second notification; re-decision after a mandate change sends exactly one answer; verify with `bun test apps/core/src/app/approval/supersede --test-name-pattern "newer|re-decide"`.
+- [ ] 3.6 Model-based test with the deterministic scheduler over interleavings of {owner answer, owner cancel, agent clears, agent exit, lane host lost, core restart, timer fire, grant commit}: at most one owner item per key, no write to a cleared request or ended attempt, no automatic resend, no open decision after attempt end; verify with `bun test apps/core/src/app/approval --test-name-pattern "model"`.
+
+## 4. Questions and secrets
+
+- [ ] 4.1 Questions from `tt.ask` and `requestUserInput`: one question (G-18 states) and one item per (attempt, normalized question), `blocked(owner_input)`, answer to the same lane and generation with `questionState` preconditions, pickup when no waiter, cleared → `superseded(cleared)`, old generation → `superseded(task_ended)`, lost lane → `delivery_failed(agent_disconnected)`, owner-only `question.resend`; verify with `bun test apps/core/src/app/approval/questions`.
+- [ ] 4.2 Redact owner answers and notes; block sending when a secret is found and keep the item open with the credential-ref message; verify with `bun test apps/core/src/app/approval/answer --test-name-pattern "secret"`.
+- [ ] 4.3 Audit rows for every decision with the decider; verify with `bun test apps/core/src/app/approval --test-name-pattern "INV-APPROVAL-004"`.
+
+## 5. Acceptance replay
+
+- [ ] 5.1 Build U2 replay fixtures in `apps/core/src/app/approval/acceptance/fixtures/` from the baseline's question and grant classes (27 answered lane questions, 11 grants) as synthetic, redacted fake-Codex transcripts with no data from `scripts/baseline/out/private/`; verify with `bun test apps/core/src/app/approval/acceptance`, which prints the counts from the spec's "Acceptance metrics" requirement with their baseline fields and fails on a miss.
+- [ ] 5.2 manual: the owner checks that the replay fixtures represent the question and grant classes they recognise from the baseline, and that each owner item in the replay names agent, lane, change and exact action.
+
+## 6. Integration checks
+
+- [ ] 6.1 Run the module suite with `--rerun-each 10`; verify with `bun test apps/core/src/app/approval --rerun-each 10`.
+- [ ] 6.2 Run the gates: `openspec validate --all --strict` and `bun run check:fast`; both exit 0 and their output is pasted into the PR.

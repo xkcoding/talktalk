@@ -1,0 +1,137 @@
+# Design: notify-when-shell-closed (C15)
+
+Sources: `spikes/s5-closed-shell-notify/REPORT.md` (verdict, measurements, gotchas, "Recommendation for
+C15", gaps); `docs/architecture/overview.md` §2.11 (attention and notifications, OD8), §11.1 (S5 row),
+§11.2 (C15 row), §12.5 R-A3; `design/system/states.md` §3 (one notification per event, no secrets,
+suppression rule); ADR 0001 §4 (core as LaunchAgent; Rust and TypeScript only); `spikes/s3-core-packaging/REPORT.md`
+(signing notes: `bundle.macOS.files` are copied, not re-signed, so they are signed first); Apple
+`UNUserNotificationCenter` (`getNotificationSettings`, `add`, `requestAuthorization`) as exercised by S5.
+Spec: `specs/closed-shell-notifications/spec.md`.
+
+## Context
+
+- C10 owns candidates (`pending`, `claimed`, `posted`, `suppressed`, `expired`), the core's
+  notification worker (claim with lease, suppression from shell `presence`, attempt bound), content
+  composition, the onboarding step UI and the denied banner. It calls a `NotificationPoster` port;
+  until this change lands the port is an in-memory fake.
+- The core is a LaunchAgent started from `<App>.app/Contents/MacOS/talktalk-core`; it can derive the
+  app bundle from its own executable path. S5 showed that direct exec of a helper app and `open -g -j`
+  both post from a classic LaunchAgent running a compiled Bun binary.
+
+## Goals / Non-Goals
+
+**Goals:** one poster for every notification, attributed to the app, with no focus change, no window
+and no background prompt; a denied or undetermined permission is visible, never silent; the two S5
+gaps (nested placement, click relaunch) are closed before anything else is built.
+**Non-Goals:** suppression and candidate logic (C10); actions or replies on notifications; waking a
+sleeping Mac.
+
+## Decisions
+
+### D1. Option (d), notifier helper, as the only poster
+- **Chosen: (d)** (S5 "Verdict": both options pass; recommendation (d)). Measured advantages over (b):
+  fastest (direct exec warm, medians: 77–127 ms to `added`, 149–194 ms to `usernoted`; real Tauri
+  shell hidden: 396 / 463 ms), no Dock tile (the regular-policy shell shows one for ~0.6–0.9 s), no
+  "launched only to post" path in the shell, no `open` argument loss on a running app.
+- **Only poster, also while the shell is open** (S5 recommendation 2): one permission row (if the main
+  app also posted, a second row appears, S5 table "First permission"), one code path, one identifier
+  space. Suppression therefore moves from the shell to the core (C10), using the shell's `presence`.
+- Nested placement result: recorded here by task 1.1 as "Nested placement: passed" or "failed".
+- Alternatives rejected: (b) as primary (slower, Dock tile, extra startup mode; kept as fallback, D7);
+  `osascript display notification` (attributed to Script Editor); third-party notifier binaries (SEC
+  S3/N5); a resident accessory process (P6).
+
+### D2. Helper app layout and language
+- `Contents/Helpers/Notifier.app` or `Contents/Library/…` (task 1.1 picks the one that registers its
+  own id), `CFBundleIdentifier = <bundle id>.notifier`, `LSUIElement = true`, display name and icon
+  the product's (S5 gotcha 5: name and icon are fixed at the first LaunchServices registration, so
+  they must be right in the first build that ships). Placed through `bundle.macOS.files`, signed
+  inside-out: helper first, app last.
+- Rust with `objc2-user-notifications` (S5: hand-written `objc2-user-notifications` worked first time
+  in the Tauri shell stand-in), not Swift (ADR 0001). Built as workspace member `apps/notifier`.
+- Exit-code contract (helper ↔ core, internal): `0` posted or status printed, `2` usage, `3` denied,
+  `4` not determined, `1` any other failure. Alternative: print a JSON result line. Rejected: exit codes
+  survive a crash between `add` and print, and S5 showed exiting right after `add` completion still
+  delivers.
+
+### D3. Core poster: direct exec, identity check, bound
+- `apps/core/src/attention/closed-shell/` implements C10's `NotificationPoster`:
+  `post({identifier, title, body}) -> posted | permission_denied | permission_not_determined |
+  poster_unavailable | poster_timeout | failed`, and `status() -> NotificationPermission`.
+- Exec by absolute path derived from `process.execPath` (the core's executable inside `Contents/MacOS`),
+  with `env` passed explicitly (LESSONS: pass `env` to `Bun.spawn`), no shell. System tools by absolute
+  path (S5 gotcha 6). Identity check once per process: `/usr/bin/codesign -dv` on the helper must report
+  the expected identifier and the app's team or self-signed identity; mismatch → `poster_unavailable`.
+- Bound: a fixed constant above S5's cold start (680–800 ms) with margin; recorded in the acceptance
+  report. On expiry: kill, `poster_timeout`.
+- Alternative: `open -n -g -j` on the helper (S5: 239–267 ms to usernoted). Rejected: slower, and the
+  core cannot read the helper's exit code through `open`.
+
+### D4. Permission state
+- `notificationPermission` in the `settings` row (protocol), written by the core only: from every post
+  result (`3` → `denied`, `4` → `not_determined`, `0` → keep `authorized`/`provisional`) and from
+  `notifier status` at core start, on each new shell connection, and on each `presence` change to
+  focused, rate-limited to one run per fixed interval. C10 renders the denied banner from it and
+  re-posts pending candidates when it becomes `authorized` or `provisional`.
+- Why not trust only post results: a denied state would be learned only when something needs the
+  owner; the banner should show before that (S5 recommendation 6).
+
+### D5. Permission request from the shell
+- `apps/shell/src-tauri/src/notifier/` exposes the Tauri command `notifier_request`, which resolves the
+  nested helper relative to the shell's own bundle, runs `request` asynchronously and returns the state
+  word. C10's onboarding step calls it through an injected port. The first prompt blocks
+  `requestAuthorization` until answered (S5 observed 23 s to 8 min 40 s), so only the onboarding step
+  waits on it; the core never calls `request`.
+- Registration is one line in `main.rs` (C4-owned, declared exception), like C6's `daemon::register`.
+
+### D6. Click handling
+- macOS relaunches the posting app (the helper) to deliver a click. The helper's delegate opens the main
+  app by the absolute path of its enclosing bundle (`/usr/bin/open <App>.app`) and exits. Task 1.2
+  verifies this on the product bundle (an S5 gap). Whether the shell can tell that its activation came
+  from a notification (to select the needs-you queue) is verified in the same task; if not, the app
+  opens at its last view with the count visible, and the owner decides whether a deep-link mechanism is
+  worth a follow-up.
+
+### D7. Fallback (b), only if nested placement fails
+- If task 1.1 fails, nothing else here is applied. The owner decides on a follow-up implementing S5's
+  option (b): the core runs `/usr/bin/open -n -g -j <App>.app --args --notify-only` after checking the
+  shell is not running (S5 gotcha 2), the shell posts and exits; ~0.4–0.5 s per post and a Dock tile
+  while it runs (S5 measurements). The protocol keeps `hello{kind: notifier, mode: notify-only}` only
+  for this path.
+
+### D8. No state in the helper, no secrets in its inputs
+- The helper receives only code-composed text on argv. It reads no DB, no control directory, no
+  credential store, and has no token.
+
+## Interfaces consumed
+
+| From | Needs |
+|---|---|
+| C10 | `NotificationPoster` port and result enum; notification worker (claim, suppression, attempt bound); onboarding port for `notifier_request`; denied banner reading `notificationPermission`; notification key as identifier |
+| C0 | `settings.notificationPermission` field and its values; `presence` frame (as the trigger for a status check); notification key format |
+| C5 | Connected-shell events (new connection) for the status check |
+| C4 | `tauri.conf.json` `bundle.macOS.files` entry and one `main.rs` registration line (declared exceptions) |
+| C16 | Registers the module in `apps/core/src/modules.ts` |
+| S5 | Measurements and gotchas cited above |
+
+## Risks / Trade-offs
+
+- [Nested helper does not register its own id] → task 1.1 first; fallback (b) by owner decision.
+- [Click does not relaunch the nested helper] → task 1.2; without it a click does nothing useful; the
+  count remains the fallback and the owner decides.
+- [Name and icon fixed at first registration] → set before the first distributed build; never change
+  the helper id after release (S5 recommendation 7).
+- [Focus modes and DND suppress banners] → undetectable; the count and the badge remain.
+- [The core cannot tell whether macOS displayed a banner] → `posted` means "added successfully";
+  display is observed only in the manual acceptance run.
+- [Self-signed vs ad hoc] → S5: ad hoc h1 stayed denied after rebuild, self-signed survived; dev builds
+  use the persistent self-signed identity (ADR 0001 §4).
+
+## Open Questions
+
+1. The root workspace sets `unsafe_code = "forbid"`; the helper's `objc2-user-notifications` calls need
+   `unsafe`. Options: the helper crate does not inherit workspace lints for `unsafe_code` (scoped
+   `#[allow]` in one module, reviewed), or the calls move into a vetted wrapper crate. Owner/lead to
+   decide before task 2.1.
+2. Declared exceptions for the lead to record in overview §11.2: `tauri.conf.json` bundle entry,
+   `main.rs` registration line, root `Cargo.toml` member line, `Cargo.lock`.

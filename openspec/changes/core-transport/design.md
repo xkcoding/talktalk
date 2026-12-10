@@ -1,0 +1,83 @@
+# Design
+
+## Context
+
+See `proposal.md` and the capability spec. ADR 0001 §4 was amended on 2026-12-10: shell WebView → Tauri IPC → Rust host → owner Unix socket. Earlier overview phrases saying this amendment is "proposed" are stale; no loopback WebSocket is an option. Core transport is not yet implemented.
+
+First-hand design inputs: amended ADR 0001 §4; overview §2.2, §2.6.1–2.6.3, §2.14, §8–10, §11.2, §12.1 Q17; `design/system/states.md` §1/§6.3 and `status.json` core states; ADR 0003 §2.4; `packages/protocol/README.md`; current testkit Unix/loopback isolation guard. S4 must supply actual macOS peer-inspection and sandbox-probe evidence; its intended result is not a verified fact.
+
+## Goals / Non-Goals
+
+**Goals:** separate authenticated principals, no pre-auth data, consistent snapshot/live cut, current-state reconnect, durable command receipts.
+
+**Non-Goals:** building the Rust bridge, C0 schemas, C1 transactions, C7 sandbox/journal, C6 daemon singleton, or a reusable remote gateway. No new ADR decision.
+
+## Decisions
+
+### Two core sockets, three distinct roles
+
+| Endpoint | Principal and allowed operations | Ownership |
+|---|---|---|
+| control-dir/run/core.sock | owner: authorized topic subscribe and schema-valid owner commands, still domain-gated | C5 server; C4 Rust client |
+| control-dir/run/lanes.sock | lane host: register/reconnect its existing registration, deliver redacted journal/exit observations, exchange offsets/leases/fenced write results | C5 server; C7 client |
+| lane-runtime/laneId/tt.sock | untrusted lane: own report/ask/artifact only, never owner commands | entirely C7, not this listener |
+
+"Lane-helper" in ADR 0001 and "lane-host" in the overview name the same core endpoint, not tt.sock. Resolve the principal from the endpoint and verified registration; ignore client actor claims. An owner socket is not a bypass around domain authorization: an explicit owner action and current scope/preconditions still matter. Uncertainty goes to the owner, never a new transport permission.
+
+Alternative: one socket with a client role string. Rejected because a role field is not authority and broad handlers invite escalation. Alternative: TCP token API. Rejected by the amended ADR and same-UID lane threat. Sources: overview §2.6.2/§2.14, RC1.
+
+### Bind, peer checks and token handling
+
+Create/check the app-owned directory chain before listening; reject symlink traversal, ownership/mode mismatch and non-socket collisions. UTF-8 socket paths must fit in 103 bytes plus terminator. Bind under restrictive umask, verify 0600, and refuse to unlink a live endpoint. A stale socket is removable only after the daemon's single-instance ownership and endpoint liveness check establish it belongs to this app instance; otherwise return an actionable collision. C6 owns the singleton, C5 consumes its acquired-bind authorization.
+
+Peer inspection uses kernel-provided UID and LOCAL_PEERPID, with a macOS adapter for sandbox status based on the S4-proven approach. Do not assume a generic sandbox_check result distinguishes every profile correctly. Unknown inspection fails closed; the owner sees a typed unsupported-peer-check/startup condition. S4 may establish a supported implementation, but cannot silently weaken the spec to UID-only. This deliberately makes overview §2.6.2's optional path-only fallback ineligible for this acceptance bar unless the owner signs a spec revision. Path denial is still the primary lane isolation rule; peer rejection is required defence in depth.
+
+Owner token: 32 random bytes from the secure platform source, atomically created/read as 0600 under the protected run directory, separate from credential values. It is a local transport authenticator, not an external service credential; its control-file placement follows overview §2.14. It is consumed by the Rust host and never exposed to WebView JS. Helper tokens are equally random but audience-bound to a registered `{laneId, attemptId, generation, host identity}`. Store only a verifier and registration metadata through core-store; pass the raw token to the trusted host in memory at spawn, never into the agent env. Keep registration across core restart; revoke at attempt terminal/explicit host replacement. A new host receives a new token. Owner-token rotation is explicit and invalidates existing owner sessions; normal restart does not rotate tokens.
+
+Only hello authentication bytes may contain transport tokens. No message logger, error echo or receipt captures hello payloads. Comparison uses equal-length fixed-size values with constant-time comparison. Check expiry/revocation on ingress and close affected connections. Same UID plus token protects against accidental peers, not a compromised unsandboxed owner process; that is outside the lane threat model. Sources: overview §2.14 and INV-SEC-001.
+
+### Framing, handshake and command ingress
+
+Use C0's length-bounded NDJSON frames over Unix streams. The server waits at most 5 seconds of monotonic injected time for hello; ingress frame limit is 1 MiB. Authentication and protocol major must both succeed before welcome. Authentication errors reveal no version/state to unauthorized peers. Compatible minor extensions follow C0 schemas, not ad-hoc acceptance of privileged fields.
+
+Command handler input is `{commandId, name, args, actor: verifiedPrincipal}`. core-store persists a canonical payload fingerprint with the receipt; identical duplicate intent returns the receipt and changed intent under the same ID returns conflict. Result is emitted only after commit; connection loss cannot cancel a committed command. C5 never retries a once effect. General arguments and results are schema-checked refs/redacted content; the dedicated credential input described by C3 is a separate nonpersistent handler and is not part of this general message router. C16 composes that explicit handler, if needed, without putting value-bearing data through receipts/streams.
+
+Alternative: a transport-local dedup cache. Rejected because it disappears on reconnect/restart and cannot prevent duplicate effects. Source: overview §2.2/§8.3.
+
+### Snapshot/live handoff without durable log replay
+
+Consume a core-store port `openCommittedView(topics)` that atomically captures `{rows, asOf, seq}` and registers post-cut changes, or an equivalent single-writer barrier. Its snapshot is materialized under one committed read view. The transport buffers only committed events after the cut while sending the snapshot, then drains them in commit order. Abort the subscription if that bounded buffer overflows. A reconnect always starts a new subscription generation and complete snapshot; no `sinceSeq` audit replay contract is exposed.
+
+Rows are current-state projections; changes include explicit delete tombstones. Global audit seq is an ordering watermark, not a contiguous per-topic counter. Deduplication uses a change identity that distinguishes rows within the same transaction: `(seq, entity, id, rowVersion, operation)` unless C0/C1 guarantee a distinct seq per emitted row. Never discard all frames with equal seq while dropping their other rows. C0 must specify one of these representations before apply; this change requests the tuple representation and records it as an interface assumption. The store port must give immutable committed row images, not lazily read the newest rows after the event.
+
+Snapshot installation replaces the topic cache, including removals, before accepting changes from that new subscription. A generation/token on the local stream prevents late old-connection frames from modifying it. `core.connected/reconnecting/disconnected` remains shell-owned; the server supplies facts only. Queue bound: at most 1024 change frames and 8 MiB encoded bytes per subscriber; exceed either → typed resnapshot-required disconnect. Snapshot frames may be chunked under the same framing limit with a begin/end marker; incomplete snapshots are never installed. The row watermark remains the cut even if newer transactions commit during delivery.
+
+Alternative: build projections from the audit log on reconnect. Rejected by architecture RA2; this capability needs a current-state snapshot, not event sourcing. Alternative: query first and attach the listener later. Rejected because a commit in between disappears. Sources: overview §2.2/§2.14, INV-STORE-005.
+
+### Dependency interfaces and ownership
+
+| Capability | Required interface |
+|---|---|
+| protocol (C0 dependency) | hello/welcome/command/result/snapshot/changed schemas, typed errors, topic authorizations, actor variants, tombstones, snapshot chunk boundaries, change identity and protocol major |
+| core-store (C1 dependency) | Atomic committed snapshot/subscription port, immutable committed row images, receipt lookup/commit with payload conflict, helper registration verifier persistence |
+| shell-foundation (C4 peer) | Rust holds owner token, bridges Tauri commands/channels, installs snapshots, owns stale UI; no direct WebView socket |
+| lane-host (C7 peer) | Host registration/token and process identity, redacted journal offsets, lease/epoch-fenced writes, tt authorization; no owner token |
+| daemon-lifecycle (C6 consumer) | Bind ownership/single-instance proof, control path, startup errors and cleanup coordination |
+| credentials / slice1-acceptance | General payload sanitizer port and dedicated secret-path composition; C5 never serializes a value-bearing handoff |
+
+Only C0 edits the invariant registry: INV-TRANSPORT-001, INV-TRANSPORT-002, INV-PROTOCOL-004 and new INV-TRANSPORT-003. C5 tests and macOS peer adapters stay under `apps/core/src/transport/**`; S4 real-sandbox probes remain C7-owned. No shared root scripts or package changes are part of C5.
+
+## Risks / Trade-offs
+
+- sandbox_check classification is unproven → fail closed; S4 is a release integration gate, no path-only fallback.
+- Snapshot read duration can create backlog → bound queues and restart a complete view instead of dropping changes.
+- Multiple changes can share a watermark → typed change identity; this must be settled with C0/C1 before apply.
+- Native peer checks differ from unit fakes → fake matrix plus explicitly authorized macOS Unix-socket/real-sandbox integration evidence; do not call the latter passed from fake results.
+
+## Migration Plan
+
+After owner sign-off and C0/C1 merge, implement local server modules and test them using temporary roots and Unix sockets. C6/C16 register listeners later. There is no existing production transport to migrate. Rollback closes these endpoints and leaves state intact; clients show disconnected rather than switching transport. No governance edit is made.
+
+## Open Questions
+
+No new transport preference is required; Q17 is already accepted. S4 must resolve the peer-check implementation. C0/C1 must accept the explicit snapshot/tombstone/change-identity interface before apply; otherwise return a concrete interface amendment rather than editing their owned files.

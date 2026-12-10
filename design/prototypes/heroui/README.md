@@ -29,6 +29,23 @@ bunx playwright test -c prototypes/heroui/playwright.config.ts
 - `?palette=<id>` (default `default`), `?controls=1` for the palette panel
 - Keys: ⌘↩ allow once · ⌘⌫ deny · Esc stop streaming
 
+## D1 screens (`src/d1/`)
+
+Slice 1 designs (U1 + U2), specs in `../../screens/<screen>/spec.md`, baselines in `../../screens/<screen>/baseline/<state>-<scheme>.png`:
+
+| Page | Screen | `?state=` |
+|---|---|---|
+| `/lanes.html` | lanes-board | `ready` `first-use` `empty` `loading` `offline` `error` |
+| `/needs.html` | needs-you (approval + question cards) | `ready` `answered` `empty` `offline` |
+| `/lane.html` | lane-detail | `question` `answered` `approval` `running` |
+| `/review.html` | review | `verifying` `review` `send-back` `discard` `finalizing` `awaiting-merge` `ci-failed` `failed` `stale` |
+| `/unknown.html` | outcome-unknown | `unknown` `mark` `redispatch` `archive` `marked` |
+| `/settings.html` | settings | `agents` `agent-untested` `agent-not-installed` `templates` `templates-empty` `credentials` `credentials-denied` `credential-enter` `credential-remove` `credentials-empty` |
+
+- Copy: `../../screens/<screen>/content.json`. Shared frame and parts: `src/d1/common.tsx`; question card: `src/d1/QuestionCard.tsx`; the approval card is `ApprovalCard` from `src/App.tsx` (optional `request` prop).
+- States not yet in `system/status.json` (overview §12.3 G-1, G-2, G-5, G-8, G-9, G-11; new G-13, G-14) come from `src/status/proposed.ts`, rendered by the same `StatusIndicator` (`data-proposed="<gap>"`). Delete that file when C0 lands them.
+- `bunx playwright test -c prototypes/heroui/playwright.config.ts d1` (from `design/`): every state × light/dark, plus the as-rendered contrast walk → `baseline/palettes/warm-coral/d1-contrast-{light,dark}.json`. The walk itself lives in `tests/measure.ts` (shared with `contrast.spec.ts`).
+
 ## States (`src/status/`)
 
 Every state is drawn by `StatusIndicator({ status, placement: "dot" | "icon" | "label" | "row", since?, reason? })` from the registry `../../system/status.json` (→ `status.ts`, `bun run status:build` in `design/`); risk tiers by `RiskChip`, unread by `CountBadge`, the title capsule by `StatusCapsule`. No colour, icon, label or className props. Colours are the `--status-<kind>-fg` aliases the theme generator writes into every theme block; glyphs are the registry's pinned Lucide data, morphed by morphicons (`morphicons/dom`, resolved from `design/node_modules`). `design/scripts/lint.ts` enforces `status-tone`, `status-primitive`, `status-literal` over `src/` and `../shared/` (rules and allow markers in its header). See `../../system/states.md`.

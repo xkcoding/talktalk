@@ -1,7 +1,8 @@
 /* Counts and aggregates (states.md §3 Badge, §5 Counts, §6.1 Aggregation). */
 import type { ReactNode } from "react";
 import { Badge, Chip } from "@heroui/react";
-import type { CounterId, StatusKey } from "../../../../system/status.ts";
+import type { CounterId } from "../../../../system/status.ts";
+import type { AnyStatusKey } from "./proposed";
 import { StatusIndicator } from "./StatusIndicator";
 import { aggregate } from "./registry";
 import { badgeCount, counter } from "./format";
@@ -21,7 +22,7 @@ export function CountBadge({ counter: id, n, children }: { counter: CounterId; n
 }
 
 /** Title capsule: the count word plus the highest-priority child state (`2 个任务` + 等你审批). */
-export function StatusCapsule({ statuses, counter: id }: { statuses: readonly StatusKey[]; counter: CounterId }) {
+export function StatusCapsule({ statuses, counter: id }: { statuses: readonly AnyStatusKey[]; counter: CounterId }) {
   const top = aggregate(statuses);
   return (
     <Chip size="sm" variant="soft" className="status-capsule">

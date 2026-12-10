@@ -1,0 +1,152 @@
+{
+  "$comment": "Lanes board (D1) content. State words never live here: rows carry a status key (system/status.json, or a D1 proposal in prototypes/heroui/src/status/proposed.ts) and an optional reason code; StatusIndicator renders the word, glyph and colour. sinceMin = minutes since the state began (drives the elapsed time).",
+  "title": "任务",
+  "asOf": "14:31",
+  "groups": {
+    "needs": "等你处理",
+    "active": "进行中",
+    "queued": "排队",
+    "ended": "今天结束"
+  },
+  "lanes": [
+    {
+      "id": "notify-helper",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.waiting_approval",
+      "sinceMin": 4,
+      "started": "13:48",
+      "approval": { "command": "gh issue comment 41 --body-file notes.md", "risk": "external" },
+      "action": "审批",
+      "href": "index.html?state=streaming&approval=pending"
+    },
+    {
+      "id": "add-approval-relay",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.awaiting_review",
+      "sinceMin": 9,
+      "started": "13:02",
+      "note": "7 项任务：4 项命令已验证，3 项要你确认",
+      "action": "验收",
+      "href": "review.html?state=review"
+    },
+    {
+      "id": "protocol-states",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.awaiting_merge",
+      "reason": "task.awaiting_merge.ci_failed",
+      "sinceMin": 16,
+      "started": "11:20",
+      "note": "PR #41",
+      "action": "查看",
+      "href": "review.html?state=ci-failed"
+    },
+    {
+      "id": "keychain-ffi",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.outcome_unknown",
+      "reason": "task.outcome_unknown.lost_contact",
+      "sinceMin": 10,
+      "started": "14:02",
+      "action": "查看",
+      "href": "unknown.html?state=unknown"
+    },
+    {
+      "id": "owner-socket",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.blocked",
+      "reason": "task.blocked.owner_input",
+      "sinceMin": 22,
+      "started": "12:40",
+      "question": "要不要保留旧的 WebSocket 端口作为一个版本的回退？",
+      "action": "回答",
+      "href": "index.html?state=idle&approval=approved"
+    },
+    {
+      "id": "lane-sandbox-profile",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.running",
+      "sinceMin": 12,
+      "started": "14:19",
+      "note": "第 4/7 项任务 · 自动修复 1/2 轮"
+    },
+    {
+      "id": "store-outbox",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.verifying",
+      "sinceMin": 2,
+      "started": "13:55",
+      "note": "第 3/5 项检查",
+      "href": "review.html?state=verifying"
+    },
+    {
+      "id": "core-transport",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.finalizing",
+      "sinceMin": 1,
+      "started": "12:10",
+      "note": "推送分支",
+      "href": "review.html?state=finalizing"
+    },
+    {
+      "id": "tt-cli",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.blocked",
+      "reason": "task.blocked.dependency",
+      "sinceMin": 35,
+      "started": "13:56",
+      "note": "等 lane-sandbox-profile"
+    },
+    {
+      "id": "attention-queue",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.queued",
+      "sinceMin": 6,
+      "started": "14:25",
+      "note": "正在创建工作区"
+    },
+    {
+      "id": "credentials-keychain",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.done",
+      "ended": "11:40",
+      "note": "PR #38 已合并，工作区已清理"
+    },
+    {
+      "id": "adapter-contract",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.failed",
+      "reason": "task.failed.tests",
+      "ended": "10:15",
+      "note": "自动修复 2/2 轮已用完",
+      "action": "重试",
+      "href": "review.html?state=failed"
+    },
+    {
+      "id": "shell-foundation-v0",
+      "repo": "talktalk",
+      "agent": "Codex",
+      "state": "task.cancelled",
+      "ended": "09:30",
+      "note": "你取消了"
+    }
+  ],
+  "emptyLine": { "text": "行到水穷处，坐看云起时。", "source": "王维《终南别业》" },
+  "error": {
+    "text": "无法读取任务列表：核心返回 SQLITE_BUSY。",
+    "next": "任务仍在后台运行。可以现在重试读取。",
+    "action": "重试"
+  },
+  "offline": { "action": "启动核心", "inactive": "核心未运行，操作暂不可用" }
+}

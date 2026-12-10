@@ -1,0 +1,45 @@
+{
+  "$comment": "Needs-you section (D1): the Slice 1 host for approval cards and question cards, plus rows for the other attention items (review, merge, unknown outcome) that open their own screen. Order: kind priority (needs_owner first), then items that hold an agent waiting (approval, question) before items that do not, then the longest wait first. State words never live here.",
+  "asOf": "14:31",
+  "keys": "↑ ↓ 切换 · ⌘↩ 当前卡片的主操作 · ⌘⌫ 拒绝审批 · esc 离开输入框",
+  "approval": {
+    "lane": "notify-helper",
+    "sinceMin": 4,
+    "request": {
+      "agent": "Codex",
+      "mono": "Cx",
+      "lane": "notify-helper",
+      "time": "14:27",
+      "command": "gh issue comment 41 --body-file notes.md",
+      "impact": "1 条评论 → github.com/xkcoding/talktalk/issues/41",
+      "reasons": [
+        { "type": "external", "text": "这台 Mac 之外可见" },
+        { "type": "scope", "text": "任务范围：本地编辑和测试" }
+      ],
+      "commits": [],
+      "resolvedAt": "14:32"
+    }
+  },
+  "question": {
+    "lane": "owner-socket",
+    "sinceMin": 22,
+    "q": {
+      "agent": "Codex",
+      "mono": "Cx",
+      "lane": "owner-socket",
+      "time": "14:09",
+      "text": "要不要保留旧的 WebSocket 端口作为一个版本的回退？",
+      "context": "任务 3.2：外壳到核心的连接换成 Unix 套接字。保留回退要多写约 40 行和一个开关，下个版本再删。",
+      "options": ["保留一个版本", "直接移除"],
+      "answeredAt": "14:32",
+      "answer": "直接移除。ADR 0001 的修订已经批准，不需要回退。"
+    }
+  },
+  "rows": [
+    { "id": "add-approval-relay", "state": "task.awaiting_review", "sinceMin": 9, "note": "7 项任务，3 项要你确认", "action": "验收", "href": "review.html?state=review" },
+    { "id": "protocol-states", "state": "task.awaiting_merge", "reason": "task.awaiting_merge.ci_failed", "sinceMin": 16, "note": "PR #41", "action": "查看", "href": "review.html?state=ci-failed" },
+    { "id": "keychain-ffi", "state": "task.outcome_unknown", "reason": "task.outcome_unknown.lost_contact", "sinceMin": 10, "action": "查看", "href": "unknown.html?state=unknown" }
+  ],
+  "emptyLine": { "text": "闲坐小窗读周易，不知春去几多时。", "source": "叶采《暮春即事》" },
+  "offline": { "action": "启动核心", "inactive": "核心未运行，回答暂时发不出去" }
+}

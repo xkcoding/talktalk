@@ -1,0 +1,21 @@
+[package]
+name = "talktalk-s5-shell"
+version = "0.0.0"
+edition = "2024"
+publish = false
+rust-version = "1.91"
+
+[workspace]
+resolver = "3"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-user-notifications = "0.3"

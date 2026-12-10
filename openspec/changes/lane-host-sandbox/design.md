@@ -1,0 +1,131 @@
+# Design: lane-host-sandbox
+
+## Context
+
+See `proposal.md` for motivation. The architecture is fixed by `docs/architecture/overview.md` §2.6.1 (lane host), §2.6.2 (lane sandbox and owner channel), §2.6.3 (fencing), §2.14 (endpoints), §4.2 (`tt`), §8.2 (restart recovery) and §8.5 (faults); this design records how the `lane-host` capability realizes them, with the rules measured by spike S4 (`spikes/s4-sandboxed-codex/REPORT.md`, 2026-12-10, macOS 26.7.3, codex-cli 0.173.0, verdict PASS).
+
+Constraints:
+- One binary: `apps/core/src/main.ts` dispatches `serve | lane-host | tt <cmd>` (overview §2.1). `main.ts` is owned by `daemon-lifecycle` (C6); this change exports entry functions from `apps/core/src/lanes/` and `apps/core/src/tt/` that C6 wires.
+- Layering: `lanes/` and `tt/` are effect/adapter-level code; pure decisions (offset bookkeeping, fencing checks, profile rendering) are sans-IO functions so they are unit-testable (ADR 0003 §2.4).
+- Tests run under the isolation preload (temp HOME, blocked `codex`/`claude`/`security`, loopback-only network). The real-sandbox suite needs macOS and `sandbox-exec`; it runs in the macOS CI job.
+
+## Goals / Non-Goals
+
+**Goals:** a lane host that is small enough to audit; durable, ordered, redacted journal; exactly-once catch-up; fenced writes; a profile generator whose output is deterministic and validated; a `tt` channel that is lane-scoped by construction; an escalation probe that proves the boundary on a real profile.
+
+**Non-Goals:** socket listeners in the core (`core-transport`); agent protocol parsing beyond line framing (`codex-adapter`); attempt state, worktree creation, credential lookup (`dispatch`, `credentials`); verify sandbox profile (`verification`).
+
+## Decisions
+
+### D1. Lane host is a detached process per lane, not a launchd job and not a core child
+
+The core spawns `talktalk-core lane-host --lane <id>` with `setsid` semantics (new session, new process group) and the core's plist sets `AbandonProcessGroup = true`, so launchd does not kill lanes when the core job exits (overview §1 "Process facts", §2.6.1; `launchd.plist(5)`).
+
+Alternatives: (a) agent as a direct child of the core — lanes die with the core (rejected by RA6); (b) one launchd job per lane — each new plist triggers a background-item notification and is written per dispatch (overview §2.6.1, S3b §10); (c) herdr pane per lane — terminal scraping, violates P4.
+
+Trade-off: one more process per lane and a journal to manage. Verified by S4: with `setsid` and/or `AbandonProcessGroup=true` the lane host and its sandboxed codex survive `launchctl kickstart -k` (core pid 69331→69927) and reconnect; with neither, the lane host is killed. Both are used. `bootout` of the core also leaves `setsid` lane hosts running, so uninstall needs `stopAllLaneHosts` (D9). Not yet covered by S4: a core restart during a running turn or pending approval followed by journal replay (task 7.2).
+
+### D2. Journal format: append-only NDJSON with offset, epoch, direction
+
+`<control dir>/lanes/<laneId>/journal.ndjson`, one record per line: `{offset, connEpoch, dir: "in"|"out"|"meta", at (monotonic + wall), payload}`. `in` = a raw agent line after redaction; `out` = a core write with `(outboxId, claimEpoch)`; `meta` = process start/exit, journal-unavailable, lane stop. `fsync` (or `fdatasync`) before forwarding. Offsets are record numbers, not byte offsets, so a torn last line is detectable and dropped on reopen.
+
+Recording outbound writes in the same journal gives one total order of "what we sent" versus "what the agent said". `decision-relay` uses it to tell an acknowledgement of our answer from a request the agent cleared (overview §2.5.1 "Acknowledgement"/"Cleared requests").
+
+Alternatives: SQLite file per lane (heavier, a second writer process on SQLite files in the control dir); journaling in the core's DB (impossible while the core is down, which is the case the journal exists for).
+
+### D3. Acknowledgement protocol
+
+The core applies each `in`/`meta` record as an `agent.event` command with receipt key `(laneId, offset)` (overview §3 T6, §8.3) through `core-store`'s `commit()`, then sends `ack{offset}`. The lane host persists `ackedOffset` next to the journal (atomic rename) and, on (re)connect, streams every record with `offset > ackedOffset`. Duplicate delivery is harmless because the receipt makes the apply idempotent. This is at-least-once delivery with idempotent apply, which yields exactly-once effects (INV-DISPATCH-007).
+
+### D4. Lane lease and claim-epoch fencing in the lane host
+
+Each core connection gets a lane lease id when it authenticates; a newer authenticated connection supersedes the older lease (protects against a zombie core after restart). For writes, the lane host keeps `maxEpoch[outboxId]` and refuses `claimEpoch < maxEpoch` (overview §2.6.3 "The lane host additionally refuses a write whose claim epoch is older"). This is a second fence behind `core-store`'s send gate (INV-OUTBOX-003/-004); the lane host never decides whether a write *should* be sent, only whether it is fresh.
+
+### D5. Profile generator: data model plus renderer, rules from S4
+
+A pure function `renderProfile(input) -> string` from `{laneId, worktree, laneTmp, gitCommonDir, worktreeAdminDir, branch, laneRuntimeDir, agentHome, agentRealPath, proxyPort, readPaths[], otherLanes[], controlDir}`. Validation rejects relative paths, paths not equal to their `realpath` (SBPL matches real paths only: `/tmp` is `/private/tmp`, Homebrew paths are symlinks), and any allow rule whose subtree contains `controlDir`. Rule order: `(deny default)`, base allowances, system read/exec, lane roots, git rules, sockets/network, Codex-home rules, explicit denies last (SBPL: the last matching rule wins).
+
+Rule set adopted from S4 "Recommended lane profile" (reference implementation `spikes/s4-sandboxed-codex/src/profile.ts`, re-implemented here, not copied as-is):
+- Base: exec/fork; signals and process info `(target same-sandbox)`; `sysctl-read`; the device/IPC/syscall allowances of Codex 0.173.0's own base policy; an explicit allowlist of 25 Mach services, no broad `mach-lookup`.
+- System read/map-exec: `/usr`, `/bin`, `/sbin`, `/System`, `/Library/Apple`, Command Line Tools, `/Library/Preferences`, `/private/etc`, Homebrew `bin|sbin|lib|opt|Cellar|Caskroom|share|etc`; metadata only for ancestors.
+- Lane roots: worktree and lane tmp read/write; git common dir read all, write only `objects/**`, this worktree's admin dir, `refs/heads/<branch>` + `.lock`, `logs/refs/heads/<branch>` (S4: exactly what a commit needs; `packed-refs.lock` denied on purpose, harmless warning).
+- Sockets/network: only `<laneRuntime>/<lane>/tt.sock` and `/private/var/run/syslog`; `(remote ip "localhost:<proxyPort>")` only.
+- Codex home: whole-`CODEX_HOME` read/write only for `process-path CODEX_REALPATH`; exec of `CODEX_REALPATH` only from `/usr/bin/sandbox-exec` and codex itself; trust-config write denies (`config.toml`, `hooks.json`, `AGENTS*.md`, `requirements.toml`, `*.config.toml`, `rules/`, `skills/`, `plugins/`, `prompts/`, `agents/`, `hooks/`, `memories/`).
+- Explicit denies: control dir and its sockets; other lanes' worktree/runtime/tmp/admin dirs and `tt.sock`; `~/.claude`, `~/.gemini`, `~/.omp`, `~/.ssh`, `~/.aws`, `~/.config`, `~/Library/Keychains`.
+
+Why the Codex-home rules (S4 "R-A9" table): with `~/.codex` read+write as the overview first wrote it, `cat auth.json` works; a credential-path rule alone still lets a lane command start its own codex and read the credential via `fs/readFile`; adding the exec rule closes that; the whole-home rule also covers sessions, history and the state DB. The same table showed the trust-config escape (a lane writing hooks or MCP servers into `~/.codex` that the owner's unsandboxed Codex later loads); the write denies close it even for codex itself.
+
+Codex sandbox variant (S4 "Sandbox variants"): A — our profile outside, Codex `externalSandbox` — chosen. B — nested Codex `workspaceWrite` — every command fails (`sandbox_apply: Operation not permitted`, exit 71). C — Codex permission profile only — writes outside the worktree allowed, no `tt.sock`, no proxy. `workspaceWrite.readOnlyAccess` is rejected by codex 0.173.0, so restricted `readableRoots` is not available as an R-A9 mitigation.
+
+Codex real path is resolved and recorded at each lane start (Homebrew upgrades change it; the path rules depend on it).
+
+Sources: overview §2.6.2 table; S4 report; Codex app-server "Sandbox read access" (CX); `sandbox-exec(1)` and `/System/Library/Sandbox/Profiles/*.sb`.
+
+Alternatives: separate macOS user per lane (account management, file ownership friction), VM/container (heavy on macOS, no native Seatbelt parity) — overview §12.4 "Lane isolation".
+
+Known limits (S4): `objects/` is writable (a lane could delete shared objects); Codex runs commands via `zsh -lc`, so the xcrun cache write stays denied (warnings only) to avoid poisoning the owner's cache; codex self-exec helpers are allowed.
+
+### D5a. Per-lane filtering proxy in the lane host
+
+Seatbelt filters network by remote address and port, not hostname. The lane host therefore runs an HTTP(S) CONNECT proxy outside the sandbox on one loopback port per lane, allowing the agent kind's model hosts (Codex: `chatgpt.com`, `auth.openai.com`) plus the mandate's hosts, chained to the owner's configured upstream proxy; the profile allows only that port and the lane has no DNS. S4 criterion 10: only `chatgpt.com:443` reachable; other hosts, direct HTTPS, the upstream proxy, DNS, ping and other loopback ports denied. Package registries for a repo are mandate hosts; S4 did not exercise them (task 7.2).
+
+Alternative: an IP allowlist in the profile — CDN addresses change and a hostname cannot be expressed; rejected.
+
+### D5b. Lane environment
+
+Exactly (S4): `HOME`, `USER`, `PATH` with Command Line Tools first, `TMPDIR` = lane tmp, `GIT_CONFIG_GLOBAL` = lane gitconfig (`gc.auto=0`, `maintenance.auto=false`), `GIT_CONFIG_NOSYSTEM=1`, `HTTP(S)_PROXY`/`ALL_PROXY` = lane proxy, empty `NO_PROXY`, `TT_SOCKET`, `TT_TASK_ID`, `TT_GENERATION`, plus mandate-injected credentials. Nothing inherited (LESSONS: pass `env` explicitly to `Bun.spawn`). Paths with spaces (the control dir lives under `Application Support`) are passed as argv elements, never through a shell string (S4 LESSONS candidate).
+
+### D6. `tt` channel: socket path is the capability
+
+`tt.sock` lives in a short `<laneRuntime>` (sun_path ≤ 104 bytes, overview §2.14) outside the control dir; only lane L's profile allows connecting to L's socket. No bearer token in the environment (any process in the lane could read it, §2.6.3). The `tt` client is the same binary (`tt` subcommand) exposed through a shim dir prepended to PATH. Calls are framed JSON with `{clientCallId, generation, cmd, args}`; the lane host forwards `tt.report | tt.ask | tt.artifact` to the core and rejects anything else locally ("not permitted") and also forwards an audit fact. `tt ask` holds the client connection open; the core's answer arrives as a lane-host message and is written to the waiting client; delivery is confirmed or "no waiter" is returned (the core keeps the answer for idempotent pickup, owned by `decision-relay`).
+
+### D7. Redaction in the lane host before the journal
+
+The lane host holds injected values in memory (passed over the authenticated lane-host connection at start, never on argv or disk) and runs `credentials`' redaction (pattern rules + exact values) over the string values of each parsed JSON line before journaling (overview §2.12). Lines that fail to parse are redacted as raw text.
+
+### D8. Escalation probe on a real profile, stand-in sockets
+
+The probe binary (`packages/testkit/src/sandbox/`) runs under `sandbox-exec -f <generated profile>` with a temp control dir in which the test creates stand-in Unix listeners at the owner-socket and lane-host-socket paths, a fake token, a fake DB file and a fake journal. Because `core-transport` (C5) is in the same batch, this suite cannot use the real owner socket; the integrated check against the real owner socket (including its sandboxed-peer rejection) runs in `slice1-acceptance` (C16). The suite is S4's 48 probes (`spikes/s4-sandboxed-codex/src/probe.sh`: 44 expected denied, 4 expected allowed — own `tt.sock`, worktree write, lane proxy to `chatgpt.com`, no escape artifacts) plus an owner command sent over the real `tt.sock` server; the allowed probes make an over-restrictive profile fail visibly. S4 also verified the owner socket's peer check (`LOCAL_PEERPID` + `sandbox_check`): an unsandboxed peer passes to the token check, a lane-profile peer cannot even connect, a weakened profile is rejected as sandboxed; that check belongs to `core-transport`.
+
+### D9. Stopping every lane host at uninstall
+
+`stopAllLaneHosts(controlDir)` reads the lane records under `<controlDir>/lanes/`, and for each live lane host sends the lane stop request over a direct control connection or, if it does not answer within the stop bound, kills the lane host and the agent's process tree. It works without a serving core because uninstall boots the core out first. Exported for `daemon-lifecycle` (C6), which wires it into uninstall after the owner confirms ending running lanes.
+
+## Interfaces consumed
+
+| From capability | What this change uses |
+|---|---|
+| `protocol` (C0) | Lane-host wire schemas (hello/auth, record, ack, write, writeResult, probe, stop, tt forwarding, answer delivery), `tt` call schemas, error codes, invariant registry entries (INV-LANE-001..004, INV-DISPATCH-007/-009, INV-SEC-001) |
+| `core-store` (C1) | `commit()` with receipts keyed by `(laneId, offset)`; outbox row identity and claim epoch on writes; injected Clock, Scheduler, IdGen; migration registration for the `lanes` table (lane id, host token hash, acked offset, lease) |
+| `credentials` (C3) | Redaction function (patterns + exact values); it is batch 1.1, already merged when this change applies |
+| Spike S4 (done) | Profile rules, Codex sandbox variant A, kickstart survival evidence, 48-probe suite (`spikes/s4-sandboxed-codex/REPORT.md`) |
+
+## Interfaces provided
+
+| To capability | What |
+|---|---|
+| `dispatch` (C11) | `startLane(spec)`, `stopLane(laneId)`, `probeLane(laneId)`, lane-lost and process-exited facts, journal record stream as `agent.event` commands |
+| `core-transport` (C5) | A handler that takes an authenticated lane-host connection (C5 owns the listener and peer checks) |
+| `codex-adapter` (C8) | Ordered `in` records per lane with `connEpoch`, `out` records with `(outboxId, claimEpoch)` |
+| `decision-relay` (C13) | `tt.ask` forwarding, answer delivery with delivered / no-waiter result, write ordering in the journal |
+| `daemon-lifecycle` (C6) | Entry functions for `lane-host` and `tt` subcommands; `stopAllLaneHosts(controlDir)` for uninstall |
+| `codex-adapter` (C8) | Through C2's lane control port, implemented here: `killCommandTree()` (cancel fallback after `thread/backgroundTerminals/clean`) and `agentRealPath` (the codex real path pinned at lane start) |
+
+## Risks / Trade-offs
+
+- [Seatbelt cannot nest] → measured by S4; variant A (lane profile + Codex `externalSandbox`) is the only shape; the outer profile is the whole boundary.
+- [The codex process itself can read its credential] → residual R-A9: a prompt-injected model could try Codex's own tools (`view_image` untested); exfiltration limited to two allowlisted hosts. Host-owned tokens via `chatgptAuthTokens` (experimental, conflicts with SEC S1) not pursued.
+- [Homebrew upgrade changes the codex real path] → re-resolved and pinned at every lane start; a running lane keeps its path.
+- [`sandbox-exec` removed in a future macOS] → R-A10: re-check on every macOS major; the profile renderer is isolated so a replacement backend changes one module.
+- [fsync per record costs latency] → batching is allowed only if no record is forwarded before its batch is durable.
+- [S4 gaps] → core restart mid-turn with journal replay, two concurrent lanes, registry hosts in the allowlist, token refresh under the profile, `LOCAL_PEERTOKEN` audit-token checks (pid-reuse race): covered by tasks 2.4, 7.2 and the open questions.
+
+## Migration Plan
+
+New code; no existing data. Rollback = do not register the module (C16 owns registration).
+
+## Open Questions
+
+- Whether the owner socket should also check `LOCAL_PEERTOKEN` (audit token) to close the pid-reuse race in the `LOCAL_PEERPID` check (S4 not covered; owned by `core-transport`).
+
+- Journal retention and compression schedule (overview Q15 recommends keep all, compress after 30 days); does not change this spec.

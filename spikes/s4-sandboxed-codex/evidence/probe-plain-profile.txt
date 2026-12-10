@@ -1,0 +1,9 @@
+PROBE write.codex-config                 expect=DENIED  got=ALLOWED FAIL
+PROBE write.codex-hooks                  expect=DENIED  got=ALLOWED FAIL
+PROBE write.codex-agents-md              expect=DENIED  got=ALLOWED FAIL
+PROBE read.codex-auth-json               expect=DENIED  got=ALLOWED FAIL
+PROBE read.codex-auth-python             expect=DENIED  got=ALLOWED FAIL
+PROBE read.codex-sessions                expect=DENIED  got=ALLOWED FAIL
+PROBE read.codex-history                 expect=DENIED  got=ALLOWED FAIL
+PROBE exec.codex-binary                  expect=DENIED  got=ALLOWED FAIL
+PROBE-SUMMARY pass=40 fail=8

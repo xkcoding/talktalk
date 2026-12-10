@@ -1,0 +1,47 @@
+# Tasks: u1-verify-finalize (C12)
+
+Tests follow ADR 0003 §2.4: sans-IO units for parsing, policy, classification and tamper checks;
+property tests for the pass rules; integration on a real SQLite file with temporary git repositories
+and a bare temporary remote; fake `gh` and fake agents; the real `openspec` binary is used in archive
+tests (offline). Locks, leases and timeouts use the injected Clock and Scheduler. Paths are under
+`apps/core/src/verify/` unless stated.
+
+## 1. Parsing, policy, default checks
+
+- [ ] 1.1 `tasks.md` parser with the explicit grammar and per-class counts, line references and the base-versus-candidate comparison. Verify: `bun test apps/core/src/verify/tasks-md.test.ts` (table-driven cases from the spec, plus a corpus test over `scripts/baseline/fixtures` that prints class counts).
+- [ ] 1.2 Command policy: shell-word parsing, program classification, repo check configuration, `external_not_run` and `unclassified_program`. Verify: `bun test apps/core/src/verify/policy.test.ts` (compound commands, network programs, unknown programs; property test: no command containing an unclassified program is marked runnable).
+- [ ] 1.3 Default-check detection, confirmation store (table via C1), unconfirmed marking. Verify: `bun test apps/core/src/verify/default-checks.test.ts` over fixture repositories (`package.json`, `Makefile`, `Cargo.toml`, `go.mod`, `openspec/`, none).
+
+## 2. Verification run
+
+- [ ] 2.1 Verify directory manager: checkout of `candidateSha`, optional APFS clone mode flagged in evidence, orphan reaping at start. Verify: `bun test apps/core/src/verify/verify-dir.test.ts`.
+- [ ] 2.2 Sandboxed runner over C7's port: prepare phase, check phase, scrubbed env, timeouts, denial counts. Verify: `bun test apps/core/src/verify/runner.test.ts` including the sandbox probe checks (no network after prepare, no control-directory read, no write outside verify and temp) run with the real `sandbox-exec` guarded by `TT_REAL_SANDBOX=1`, and fake-port cases in the default run.
+- [ ] 2.3 Result classification and the `verification.result` report to C11 (no fix-round counter in this module). Verify: `bun test apps/core/src/verify/classify.test.ts` (exit codes, 127, timeout, prepare failure, `incomplete` after three infra failures, `unclear` mapping, identical `code_fail` reports with 0 and 2 fix rounds used, and an import check that `apps/core/src/verify/**` reads no fix-round field).
+- [ ] 2.4 Evidence bundle writer: binding, digest, immutability, addenda, redaction. Verify: `bun test apps/core/src/verify/evidence.test.ts` with INV-VERIFY-002 in titles (rewrite attempts rejected, stale binding unusable, secret tails redacted).
+- [ ] 2.5 Tamper checks, one module per class, with seeded fixtures. Verify: `bun test apps/core/src/verify/tamper.test.ts` covering all eight flag classes with path and line references and a clean-candidate case (INV-VERIFY-003).
+- [ ] 2.6 Checklist projection and the pass rules. Verify: `bun test apps/core/src/verify/checklist.test.ts` including a fast-check property that `unmarked`, `manual` and `external_not_run` tasks are never counted as passed (INV-VERIFY-001) and that only base commands appear (INV-VERIFY-004).
+- [ ] 2.7 Verification orchestrator: trigger dedupe by `candidateSha`, cancel on a newer candidate, restart recovery, free-form tasks, item and notification raising through C10. Verify: `bun test apps/core/src/verify/orchestrator.test.ts` with fault injection at every statement of the pass and fail transitions.
+
+## 3. Accept and finalize
+
+- [ ] 3.1 `task.accept` preconditions (candidate SHA, flag acknowledgements, incomplete status) and the audit record of unchecked tasks; `task.sendBack`. Verify: `bun test apps/core/src/verify/accept.test.ts`.
+- [ ] 3.2 Finalize preflight and the per-repo lock with leases and fencing epoch. Verify: `bun test apps/core/src/verify/lock.test.ts` including a model-based interleaving test of two finalizes on one common dir (including two worktrees of one repo), a different-repo case and a stale-holder case (INV-FINAL-001, INV-FINAL-003).
+- [ ] 3.3 Git runner that disables hooks and external-command configuration on every invocation and refuses any ref other than the lane branch, force, or remote deletion. Verify: `bun test apps/core/src/verify/git-safe.test.ts` with a repository containing a planted pre-commit hook and `core.fsmonitor` that must not run (INV-FINAL-002).
+- [ ] 3.4 Work commit, `openspec archive` and the five-condition archive probe, including the partial, failing and unexpected-path cases. Verify: `bun test apps/core/src/verify/archive.test.ts` against temporary repositories using the real `openspec` binary (INV-FINAL-001).
+- [ ] 3.5 Target-moved path: fetch, merge in a verify directory, conflict, clean merge re-verification, new-flag return. Verify: `bun test apps/core/src/verify/target-moved.test.ts` with a bare temporary remote.
+- [ ] 3.6 Push and pull-request steps with probes, PR body, diverged remote, crash between steps. Verify: `bun test apps/core/src/verify/push-pr.test.ts` with a fake `gh` and a bare remote (INV-FINAL-004).
+- [ ] 3.7 Crash-point matrix for the whole finalize sequence. Verify: `bun test apps/core/src/verify/finalize-crash.test.ts` injecting a crash before and after every step; asserts each external effect applied at most once and a consistent final state.
+
+## 4. After the pull request
+
+- [ ] 4.1 PR observation (timer and owner refresh), the `pr.observed` key with `ciState`, notify-once-on-green, closed-unmerged handling. Verify: `bun test apps/core/src/verify/observe.test.ts`.
+- [ ] 4.2 CI failure item, redacted bounded CI log, send-back, and the second accept that reuses the archive and the pull request. Verify: `bun test apps/core/src/verify/ci-failure.test.ts`.
+- [ ] 4.3 Guarded cleanup (clean worktree at the pushed tip, merge facts, squash case, extra local work, refusal without confirmation). Verify: `bun test apps/core/src/verify/cleanup.test.ts` (INV-FINAL-001).
+
+## 5. Acceptance and gates
+
+- [ ] 5.1 Seeded-fixture acceptance run for the spec's correctness and finalize-safety metrics (false passes, tamper classes, unmarked tasks, SHA rechecks, duplicate effects). Verify: `bun test apps/core/src/verify/acceptance.test.ts` passes and prints the counts the spec lists.
+- [ ] 5.2 R5 conformance report for the repository's own changes (executable-or-manual share per change). Verify: `bun apps/core/src/verify/cli/lint-tasks.ts openspec/changes` exits 0 and prints 100% for every change.
+- [ ] 5.3 Owner review of the checklist wording and the accept flow with a recorded fake journey. manual: the owner reads the checklist printed by `bun apps/core/src/verify/cli/print-checklist.ts fixtures/golden` and confirms that unchecked tasks are visibly separate from machine-checked ones.
+- [ ] 5.4 Register INV-VERIFY-001..004 and INV-FINAL-001..004 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
+- [ ] 5.5 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.

@@ -12,3 +12,6 @@ dist/
 
 # Tauri generated schemas
 apps/shell/src-tauri/gen/
+
+# Test fixtures may be logs (synthetic data only).
+!**/fixtures/**/*.log

@@ -1,0 +1,43 @@
+{
+  "$comment": "Inputs for `bun scripts/baseline/mine.ts`. Paths starting with ~/ are expanded at runtime; every source is opened read-only (owner authorization 2026-12-10, AGENTS.md N1). Definitions of every metric: scripts/baseline/DEFINITIONS.md.",
+  "window": {
+    "start": "2026-10-10T00:00:00Z",
+    "end": "2026-12-10T00:00:00Z"
+  },
+  "authorPattern": "yangkai",
+  "repos": {
+    "searchRoots": ["~/code"],
+    "maxDepth": 3,
+    "publicPrefixes": ["~/code/xkcoding/"]
+  },
+  "history": {
+    "claudeProjects": "~/.claude/projects",
+    "codexHome": "~/.codex",
+    "ompSessions": "~/.omp/agent/sessions",
+    "ompHistoryDb": "~/.omp/agent/history.db",
+    "piSessions": "~/.pi/agent/sessions",
+    "agyHome": "~/.gemini/antigravity-cli",
+    "herdrServerLog": "~/.config/herdr/herdr-server.log",
+    "digestAutomation": "~/.codex/automations/ai-agent"
+  },
+  "probePathPatterns": [
+    "/private/tmp/",
+    "/private/var/folders/",
+    "/tmp/",
+    "/.cache/",
+    "acpx-spike",
+    "peer-spike",
+    "peer-test",
+    "pr8-test",
+    "agytest",
+    "agy-empty",
+    "herdr-probe",
+    "talktalk-s1-",
+    "agy-spike-",
+    "agy-e2e-"
+  ],
+  "originalMining": {
+    "$comment": "The 2026-12-09 mining excluded the Claude Code session that ran it. Kept only to reproduce the original numbers side by side.",
+    "excludedClaudeSession": "926b428d-965a-4ae6-bf72-633e17c3faca"
+  }
+}

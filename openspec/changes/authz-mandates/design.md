@@ -1,0 +1,87 @@
+# Design: authz-mandates
+
+## Context
+
+See `proposal.md` for motivation. The mandate shape, pipeline and tiers are fixed by `docs/architecture/overview.md` §2.7 and §4.3; the S5 list comes from `docs/security.md`; tiers and chips from `design/system/status.json` `risks` and `design/screens/approval-card/spec.md` (plus `trust_config`, status gap G-3, added by `protocol`). Owner decisions that bind this design: OD6 (no decision model), Q12 (short owner-editable prefix allowlist for non-executing commands; interpreters never), Q18 (credential refs confirmed once per template at tier 3, listed on every dispatch card). Codex request shapes (command, cwd, `networkApprovalContext`, permission requests) come from the Codex app-server documentation, "Approvals" and "Permission requests" (CX, read 2026-12-10, overview §0).
+
+`authz/` is domain code: everything except template persistence is sans-IO and pure, so the pipeline can be property-tested (ADR 0003 §2.4) and called inside another capability's `commit()`.
+
+## Goals / Non-Goals
+
+**Goals:** a mandate model that can only be widened by the owner; one normalized action type for every agent kind; a classifier whose rule table is reviewable data; exact grants; a pure decision function with a recorded decider.
+
+**Non-Goals:** approval lifecycle and agent replies (`decision-relay`); UI for templates (`shell-lanes-approvals`); Bot tools (Slice 2); OS enforcement (`lane-host`).
+
+## Decisions
+
+### D1. Pipeline order: hard list, deny, allow, owner
+
+Order is exactly overview §2.7: (1) normalize; (2) classify; (3) any S5 reason or `sandbox_widen` → owner; (4) deny list or hard-deny rule → deny; (5) no reasons and exact scope/grant match → allow; (6) else owner. Putting the hard list before deny means an S5 action that is also on a deny list still reaches the owner rather than being silently refused; the owner sees it and can deny. Alternative considered: deny first (fewer owner items for actions the template already forbids). Rejected for v1 because a silent deny of an externally visible or irreversible action hides an agent behaviour the owner should know about; revisit with step-08 data.
+
+### D2. Rule table as data, reviewed by the owner
+
+Hard-list and interpreter rules live in one typed table (`authz/rules/`) with an id, a matcher over the normalized action, reasons, and a fixture row per rule (positive and negative). The table carries a `ruleSetVersion`; decisions record it. The owner reviews the table in the PR (manual task). Alternative: rules embedded in classifier code paths — harder to review and to version.
+
+Initial hard list (from `docs/security.md` S5 and overview §9):
+
+| Reason | Matchers (examples; the table is authoritative) |
+|---|---|
+| external | any `git push`; `gh` write subcommands (`pr create/merge/comment`, `issue`, `release`, `api` with non-GET); network methods other than GET/HEAD; any host not in the mandate; mail/message senders |
+| irreversible | force pushes (`--force`, `-f`, `--force-with-lease`, `+refspec`); remote branch/tag deletion; `git reset --hard`, `git clean -f*`, `git checkout -- <paths>`, `git restore` of unstaged work, `git stash drop/clear`; deleting paths outside write paths |
+| credential | `security` CLI; reads of credential files (`.env*`, `~/.ssh`, `~/.netrc`, `.npmrc` with auth, keychain files); use of a credential ref; argv containing a secret pattern |
+| trust_config | writes to `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `.agents/`, `.omp/`, `lefthook.yml`, `.github/workflows/`, `.git/hooks/`; `git config core.hooksPath`; Codex exec-policy amendments |
+| sandbox_widen (kind) | Codex `item/permissions/requestApproval` |
+
+### D3. Normalizer: argv-first, conservative shell parsing
+
+Codex reports commands as strings or argv depending on the item. Strings are parsed with a small POSIX-subset tokenizer (quotes, escapes, whitespace). Pipelines, `;`, `&&`, `||`, redirections, globs, command substitution, here-docs and variable expansion are **not** interpreted: a string containing them becomes `kind: exec` with `argv = ["sh","-c",<string>]`, which the interpreter rule classifies (shell with `-c` → interpreter, digest over nothing resolvable → owner). This keeps the parser small and fails toward the owner. Alternative: a full shell parser (bash-parser style) — larger attack surface and still incomplete (aliases, functions, env), with no gain because compound commands should reach the owner anyway.
+
+Paths: `realpath` relative to the request cwd; `..` and symlinks are resolved before matching (scope checks compare canonical paths).
+
+### D4. Content digest
+
+SHA-256 over a canonical list `[(relativePath, sha256(content))...]` sorted by path, plus the resolved script body for `package.json` scripts and the target recipe for `Makefile`/`justfile`. Resolution reads the worktree from the core (outside the sandbox), never executes anything. Runners whose target cannot be resolved produce `digest: null`, and `null` never matches a grant (overview §2.7 RC8).
+
+### D5. Grants are exact matchers on the mandate
+
+A grant is `{id, matcher, approvalId, createdBy: owner, at}` appended to `mandate.grants[]` with a version bump. Matchers: `exec{argv, cwd, digest?}`, `network{host, port, protocol}`, `write{path}` (exact path, not a glob). No wildcard grants in v1. Alternative: Codex `acceptForSession` — moves the grant into Codex's memory, outside the mandate and the audit log (overview §2.5.1, §12.4); rejected. Alternative: grants scoped to a repo template — would reduce cross-lane repeats (baseline 25) but widens scope beyond what the owner approved for one task; cross-lane reduction is done by the owner editing the template instead.
+
+### D6. Decision output
+
+`Decision {outcome: allow|deny|owner, reasons[], tier, decider: {kind: rule|grant|pending_owner|error, id}, options: [allow_once, allow_for_task?, deny], grantPreview?, ruleSetVersion, mandateVersion}`. `allow_for_task` appears only for tier ≤ 2 and only when the action is grantable (not `sandbox_widen`). `decision-relay` intersects `options` with the agent's `availableDecisions`.
+
+### D7. Templates
+
+Stored in the core DB (via `core-store` migrations) as owner-edited, versioned rows keyed by (repo realpath, task kind). Validation on save: interpreters in the prefix allowlist rejected; `externalEffects` must be empty; `maxFixRounds ≤ 2`; credential refs require a tier-3 confirmation token from the owner command. Mandate instantiation copies the template at a version, so later template edits do not change running tasks.
+
+## Interfaces consumed
+
+| From capability | What |
+|---|---|
+| `protocol` (C0) | Enums: action kinds, reasons, tiers (with `trust_config`), decision outcomes; error codes; invariant registry entries INV-AUTHZ-001..004, -007..-011 |
+| `core-store` (C1) | `commit()` for templates and mandate updates; CAS on `mandate.version`; audit rows with decider; migration registration |
+| `credentials` (C3) | Redaction of argv/paths before storage (batch 1.1, merged before apply) |
+| `agent-adapters` (C2) | Capability flags (approval coverage) to compute coverage gaps; normalized `request.opened` shape (batch 1.1) |
+
+## Interfaces provided
+
+| To capability | What |
+|---|---|
+| `dispatch` (C11) | `instantiateMandate(template, subject, grantedBy, intent, capabilities)` usable inside C11's dispatch transaction; mandate read model; coverage gaps |
+| `decision-relay` (C13) | `normalize(request)`, `decide(action, mandate)`, `appendGrant(mandateId, action, approvalId, actor)` (owner only, tier ≤ 2) |
+| `lane-host` (C7) via `dispatch` | Mandate read paths and network hosts for profile generation |
+| `bot-runtime-models` (C17, Slice 2) | The same `decide` for Bot tool calls |
+
+## Risks / Trade-offs
+
+- [Owner question volume rises at first: exact matching asks for every new argv] → templates and the prefix allowlist are owner-editable; the acceptance metrics count owner items per change; step 08 tunes templates, not the pipeline.
+- [Classifier misses an S5 form (for example, a custom alias)] → compound and unknown forms route to the owner (D3); lane sandbox denies the control dir and non-allowlisted network (backstop).
+- [Digest of a script that imports other files does not cover the imports] → acceptable for v1: the grant binds the entry file; the sandbox limits effects. Recorded for step 08.
+
+## Migration Plan
+
+New tables (templates, mandates, grants) via `core-store` migrations; no existing data.
+
+## Open Questions
+
+- Initial content of the prefix allowlist beyond the Q12 list (`git status`, `git diff`, `git log`, `ls`, `cat` inside the worktree); the owner can edit it per template, so this does not change the spec.

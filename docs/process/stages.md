@@ -42,5 +42,7 @@ This governs **how the talktalk project is run**. It is not a mechanism inside t
 | Step | Status | Signed | Notes |
 |---|---|---|---|
 | 01 | Done | 2026-12-09 | v1 = U1–U5; Grok Build excluded |
-| 02 | In progress | | Runs in parallel with 03–04 (D-009) |
-| 04 | Tech-stack, design and dev-conventions ADRs signed | 2026-12-09 | ADR 0001 accepted (option A). ADR 0002 accepted (HeroUI, warm-coral, balanced radius; G5 added). ADR 0003 accepted (dev conventions, gates, CI). Remaining: repo skeleton and gates in place, spike S3 (core packaging), CI live once the repo has a remote |
+| 02 | Done | 2026-12-10 | Baseline confirmed: `docs/product/current-state.md`, reproducible via `scripts/baseline/` |
+| 03 | Done | 2026-12-10 | Architecture reviewed (codex, agy, owner): `docs/architecture/overview.md`; all §12.1 recommendations accepted |
+| 04 | Done | 2026-12-09 | ADR 0001 accepted (amended after spikes S3/S3b), ADR 0002 (HeroUI, warm-coral, balanced radius; G1–G5), ADR 0003 (dev conventions, gates, CI). Repo skeleton and gates in place; CI green (PR #1 merged 2026-12-10) |
+| 05 | Done | 2026-12-10 | Slice 1 bar locked: `docs/product/acceptance-slice1.md` + 17 OpenSpec changes (validate --all --strict green); all P1 decisions accepted. P2/P3 decisions asked before the affected batch. Next: step 06 apply in batches 1.0–1.5, dispatched in parallel by capability |
