@@ -2,8 +2,9 @@
 // before use"): writer lock, integrity check before any write, durability pragmas read back. On any
 // failure the file is left exactly as found: never repaired, recreated or deleted (INV-STORE-009).
 import { Database } from "bun:sqlite";
+import { existsSync, statSync } from "node:fs";
 
-import { isBusy, isCorruption, StoreError } from "./errors.ts";
+import { isBusy, isCorruption, sqliteCode, StoreError } from "./errors.ts";
 import { Rec } from "./record.ts";
 import type { StoreHooks } from "./sql.ts";
 
@@ -98,14 +99,62 @@ function configure(db: Database, path: string, hooks: StoreHooks): void {
   }
 }
 
-/** Open `path` as the single writer. Throws `store_locked`, `store_corrupt` or `store_misconfigured`. */
-export function openDatabase(path: string, hooks: StoreHooks = {}): OpenedDatabase {
+const hasContent = (path: string): boolean =>
+  (existsSync(path) && statSync(path).size > 0) || (existsSync(`${path}-wal`) && statSync(`${path}-wal`).size > 0);
+
+/**
+ * Integrity and caller checks on a read-only connection, before anything can write. Closing a
+ * read-only connection never checkpoints, so a refusal leaves the file and its -wal untouched.
+ * Returns false when the file cannot be read without a -shm (a WAL database closed cleanly: its -wal
+ * is empty or absent, so the writer connection's close has nothing to checkpoint); the checks then
+ * run on the writer connection instead.
+ */
+const cantOpen = (error: unknown): boolean => sqliteCode(error)?.startsWith("SQLITE_CANTOPEN") === true;
+
+function preflight(path: string, verify: ((db: Database) => void) | undefined): boolean {
+  let reader: Database;
+  try {
+    reader = new Database(path, { readonly: true, strict: true });
+  } catch (error) {
+    if (cantOpen(error)) return false;
+    throw error;
+  }
+  try {
+    checkIntegrity(reader, path);
+    verify?.(reader);
+    return true;
+  } catch (error) {
+    // A WAL database closed cleanly has no -shm, which a read-only connection cannot create.
+    if (cantOpen(error)) return false;
+    if (isCorruption(error)) {
+      throw new StoreError(
+        "store_corrupt",
+        `cannot read ${path}`,
+        { path, problems: [String(error)] },
+        { cause: error },
+      );
+    }
+    throw error;
+  } finally {
+    reader.close();
+  }
+}
+
+/**
+ * Open `path` as the single writer. Throws `store_locked`, `store_corrupt` or `store_misconfigured`,
+ * or whatever `verify` throws; `verify` (schema version checks) runs before any write.
+ */
+export function openDatabase(path: string, hooks: StoreHooks = {}, verify?: (db: Database) => void): OpenedDatabase {
   const lock = acquireLock(path);
   let db: Database | undefined;
   try {
     try {
+      const checked = hasContent(path) && preflight(path, verify);
       db = new Database(path, { create: true, strict: true });
-      checkIntegrity(db, path);
+      if (!checked) {
+        checkIntegrity(db, path);
+        verify?.(db);
+      }
     } catch (error) {
       if (isCorruption(error)) {
         throw new StoreError(

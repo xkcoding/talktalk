@@ -8,7 +8,7 @@ import { isIdOf, type Cancel, type CommandId, type EffectId } from "@talktalk/pr
 import type { Ports } from "../kernel/ports.ts";
 import { runCommand, type InternalHandler } from "./commit.ts";
 import { failure, StoreError, toWireError } from "./errors.ts";
-import { migrate, type MigrationReport } from "./migrate.ts";
+import { migrate, verifyMigrations, type MigrationReport } from "./migrate.ts";
 import { openDatabase, openReader, type OpenedDatabase } from "./open.ts";
 import { factHandler, resolveHandler } from "./outbox-rules.ts";
 import { Outbox } from "./outbox.ts";
@@ -84,10 +84,10 @@ export class Store {
   /** Open, check integrity, migrate (spec "Restart recovery" steps 1–2). Recovery runs separately. */
   static open(options: StoreOptions): Store {
     const hooks = options.hooks ?? {};
-    const opened = openDatabase(options.path, hooks);
+    const sets = [{ namespace: STORE_NAMESPACE, migrations: STORE_MIGRATIONS }, ...options.registry.migrationSets()];
+    const opened = openDatabase(options.path, hooks, (db) => verifyMigrations(db, sets));
     try {
       const { clock } = options.ports;
-      const sets = [{ namespace: STORE_NAMESPACE, migrations: STORE_MIGRATIONS }, ...options.registry.migrationSets()];
       const report = migrate(opened.db, sets, { path: options.path, nowMs: clock.wallMs(), at: clock.now() });
       const writer = new Writer(new Sql(opened.db, hooks), hooks, options.ports.scheduler);
       return new Store(options, opened, writer, report);

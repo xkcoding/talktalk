@@ -104,6 +104,12 @@ function hasTables(db: Database): boolean {
   return db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").get() !== null;
 }
 
+/** Refuse (`schema_too_new`, `migration_checksum_mismatch`) without writing; safe on a read-only connection. */
+export function verifyMigrations(db: Database, sets: readonly MigrationSet[]): void {
+  sets.forEach(validateMigrationSet);
+  verify(sets, recorded(db));
+}
+
 export function migrate(
   db: Database,
   sets: readonly MigrationSet[],
