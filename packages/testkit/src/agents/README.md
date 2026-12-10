@@ -95,5 +95,6 @@ Record mode (`record.ts`) is a separate entrypoint: `recordFixture(capture, {sca
 refuses CI (`CI`, `GITHUB_ACTIONS`), needs a scanner, scans both files before writing and refuses
 any finding (`unsafe_capture`, rule names only), writes new files only through `confinedSink(dir)`,
 and records the scanner in the manifest. `syntheticScanner` is for tests and is never
-`credentialSafe`. Volatile paths are replaced by a bijection (`volatile-1`, …) applied to both files;
-ids, request ids, decisions and action scope can never be volatile.
+`credentialSafe`. Strings at the declared `volatile` (frame) and `volatileEvents` (expected event)
+paths, and only there, are replaced by one bijection (`volatile-1`, …) across both files; ids,
+methods, request ids, decisions, kinds and action scope can never be volatile.

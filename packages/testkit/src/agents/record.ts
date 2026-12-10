@@ -75,14 +75,26 @@ export function confinedSink(dir: string): FixtureSink {
   };
 }
 
-/** Paths the volatile normalizer must never touch: request ids, decisions, action scope. */
+/** Paths the volatile normalizer must never touch: ids, methods, decisions, action scope. */
 const NEVER_VOLATILE = [
   "id",
+  "method",
   "params.requestId",
   "result",
   "params.action",
   "params.availableDecisions",
   "params.summary",
+  "params.kind",
+];
+const NEVER_VOLATILE_EVENT = [
+  "type",
+  "source",
+  "requestKey",
+  "request",
+  "kind",
+  "action",
+  "availableDecisions",
+  "resolution",
 ];
 
 export interface RecordInput {
@@ -91,6 +103,8 @@ export interface RecordInput {
   readonly expected: readonly ExpectedEvent[];
   /** Dot paths inside frames (e.g. `params.sessionId`) replaced by stable placeholders. */
   readonly volatile?: readonly string[];
+  /** Dot paths inside expected events (e.g. `sessionId`) that take the same placeholders. */
+  readonly volatileEvents?: readonly string[];
 }
 
 export interface RecordDeps {
@@ -99,31 +113,33 @@ export interface RecordDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
-function normalizeVolatile(input: RecordInput): { records: FixtureRecord[]; expected: ExpectedEvent[] } {
-  const paths = input.volatile ?? [];
-  const forbidden = paths.filter((entry) =>
-    NEVER_VOLATILE.some((never) => entry === never || entry.startsWith(`${never}.`)),
-  );
+function refuseForbidden(paths: readonly string[], never: readonly string[]): void {
+  const forbidden = paths.filter((entry) => never.some((denied) => entry === denied || entry.startsWith(`${denied}.`)));
   if (forbidden.length > 0)
     throw new FixtureError("record_refused", `paths may not be volatile: ${forbidden.join(", ")}`);
+}
+
+/**
+ * Replaces the strings at the declared paths only, with one bijection for both files (one
+ * placeholder per distinct value), so identity relations survive and nothing else is rewritten.
+ */
+function normalizeVolatile(input: RecordInput): { records: FixtureRecord[]; expected: ExpectedEvent[] } {
+  const paths = input.volatile ?? [];
+  const eventPaths = input.volatileEvents ?? [];
+  refuseForbidden(paths, NEVER_VOLATILE);
+  refuseForbidden(eventPaths, NEVER_VOLATILE_EVENT);
   const mapping = new Map<string, string>();
   const placeholder = (value: string): string => {
     const known = mapping.get(value) ?? `volatile-${mapping.size + 1}`;
     mapping.set(value, known);
     return known;
   };
-  const records = input.records.map((record) => {
-    if (record.frame === undefined) return record;
-    let frame: Frame = record.frame;
-    for (const dotted of paths) frame = replaceAt(frame, dotted.split("."), placeholder);
-    return { ...record, frame };
-  });
-  // The same bijection on the expected events keeps identity relations between the two files.
-  let expectedText = JSON.stringify(input.expected);
-  for (const [value, replacement] of mapping)
-    expectedText = expectedText.replaceAll(JSON.stringify(value), JSON.stringify(replacement));
-  const parsed: unknown = JSON.parse(expectedText);
-  return { records, expected: Array.isArray(parsed) ? parsed.filter(isObj) : [] };
+  const atPaths = (value: Frame, declared: readonly string[]): Frame =>
+    declared.reduce((current, dotted) => replaceAt(current, dotted.split("."), placeholder), value);
+  const records = input.records.map((record) =>
+    record.frame === undefined ? record : { ...record, frame: atPaths(record.frame, paths) },
+  );
+  return { records, expected: input.expected.map((event) => atPaths(event, eventPaths)) };
 }
 
 /** A copy of `frame` with the string at `keys` replaced; other values are untouched. */

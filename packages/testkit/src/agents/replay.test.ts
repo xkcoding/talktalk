@@ -151,6 +151,19 @@ const capture = (records = source().records): RecordInput => ({
   records,
   expected: source().expected,
   volatile: ["params.sessionId"],
+  volatileEvents: ["sessionId"],
+});
+const recordedLines = (dir: string, file: string) =>
+  readFileSync(path.join(dir, file), "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line) => toRecord(JSON.parse(line)));
+
+const startedWith = (ordinal: number, sessionId: string) => ({
+  ordinal,
+  direction: "agent-to-client" as const,
+  connEpoch: 1,
+  frame: { method: "session/started", params: { sessionId } },
 });
 
 describe("INV-FAKEAGENT-002 recording is explicit and refuses secrets", () => {
@@ -188,11 +201,46 @@ describe("INV-FAKEAGENT-002 recording is explicit and refuses secrets", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  test("request ids, decisions and action scope can never be volatile", () => {
-    const input = { ...capture(), volatile: ["params.requestId", "result.decision"] };
-    expect(
-      failure(() => recordFixture(input, { scanner: syntheticScanner(), sink: confinedSink(tempDir()), env: {} })),
-    ).toStartWith("record_refused|");
+  test.each([["params.requestId"], ["result.decision"], ["method"], ["params.kind"]])(
+    "%s can never be volatile",
+    (entry) => {
+      const input = { ...capture(), volatile: [entry] };
+      const sink = confinedSink(tempDir());
+      expect(failure(() => recordFixture(input, { scanner: syntheticScanner(), sink, env: {} }))).toStartWith(
+        "record_refused|",
+      );
+    },
+  );
+
+  test("volatile values are replaced only at declared paths, never in unrelated literals", () => {
+    const dir = tempDir();
+    const literal = { type: "message.completed", messageId: "m9", turnId: "t1", text: "s1" };
+    const input = { ...capture(), expected: [...source().expected, literal] };
+    const name = recordFixture(input, { scanner: syntheticScanner(), sink: confinedSink(dir), env: {} });
+    const events = recordedLines(dir, name.replace(".ndjson", ".expected.ndjson"));
+    expect(events[0]).toMatchObject({ type: "session.started", sessionId: "volatile-1" });
+    expect(events.at(-1)).toEqual(literal);
+  });
+
+  test("two volatile values never collapse into one placeholder", () => {
+    const dir = tempDir();
+    const input = {
+      ...capture([startedWith(1, "x"), startedWith(2, "volatile-1")]),
+      expected: [
+        { type: "session.started", sessionId: "x" },
+        { type: "session.started", sessionId: "volatile-1" },
+      ],
+    };
+    const name = recordFixture(input, { scanner: syntheticScanner(), sink: confinedSink(dir), env: {} });
+    const ids = recordedLines(dir, name.replace(".ndjson", ".expected.ndjson")).map((event) => event["sessionId"]);
+    expect(ids).toEqual(["volatile-1", "volatile-2"]);
+    const frames = recordedLines(dir, name)
+      .slice(1)
+      .map((record) => JSON.stringify(record["frame"]));
+    expect(frames).toEqual([
+      JSON.stringify({ method: "session/started", params: { sessionId: "volatile-1" } }),
+      JSON.stringify({ method: "session/started", params: { sessionId: "volatile-2" } }),
+    ]);
   });
 
   test("a clean capture becomes a recorded fixture that replays in both modes", async () => {
