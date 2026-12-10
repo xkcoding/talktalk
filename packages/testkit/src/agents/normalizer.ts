@@ -39,6 +39,7 @@ const ITEM_STATUSES: Readonly<Record<string, ItemStatus>> = {
   interrupted: "interrupted",
 };
 const ACTIONS: readonly ActionKind[] = ["exec", "write", "create", "delete", "move", "network", "trust_config"];
+const TURN_STATUSES = ["completed", "failed", "interrupted"] as const;
 const COUNTERS = ["inputTokens", "cachedInputTokens", "outputTokens", "reasoningTokens", "totalTokens"] as const;
 
 export interface OpenRequest {
@@ -251,7 +252,7 @@ export class Normalizer {
       case "item/completed": {
         const itemId = str(params["itemId"]) ?? "";
         const vendorStatus = str(params["status"]) ?? "unknown";
-        this.items.delete(itemId);
+        if (!historical) this.items.delete(itemId);
         this.#event(
           source,
           {
@@ -288,9 +289,12 @@ export class Normalizer {
         return;
       }
       case "turn/completed": {
-        const status =
-          params["status"] === "interrupted" || params["status"] === "failed" ? params["status"] : "completed";
-        if (!historical && this.activeTurnId === turnId) this.activeTurnId = undefined;
+        // A status the dialect does not define (cancelled, timed_out, missing) is unknown, never success.
+        const status = TURN_STATUSES.find((known) => known === params["status"]) ?? "unknown";
+        if (!historical) {
+          if (this.activeTurnId === turnId) this.activeTurnId = undefined;
+          this.turnRequested = false;
+        }
         this.inFlight = undefined;
         this.#event(source, { type: "turn.completed", turnId, status, ...opt("error", params["error"]) }, frame);
         return;

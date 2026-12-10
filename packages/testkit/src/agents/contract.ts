@@ -295,7 +295,7 @@ interface Payloads {
   "plan.updated": { turnId: string; steps: readonly { step: string; status: string }[] };
   /** Counters the agent did not report are absent, never zero. */
   usage: { turnId?: string; threadId?: string; counters: Partial<Record<UsageCounter, number>> };
-  "turn.completed": { turnId: string; status: "completed" | "failed" | "interrupted"; error?: string };
+  "turn.completed": { turnId: string; status: "completed" | "failed" | "interrupted" | "unknown"; error?: string };
   "session.error": {
     code: "transport_lost" | "protocol_error" | "agent_error";
     affected?: { turnId?: string; requestKey?: RequestKey; itemId?: string };
