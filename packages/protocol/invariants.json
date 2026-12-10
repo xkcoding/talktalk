@@ -2,6 +2,13 @@
   "$comment": "Invariant registry (ADR 0003 §2.4). Each entry: { \"id\": \"INV-<AREA>-NNN\", \"statement\", \"layer\": unit|property|integration|contract|e2e, \"owner\": <OpenSpec change id>, \"slice\": 1-4 }. A registered id without a test is pending while its owner change is active and a failure once it is archived (meta-test: packages/protocol/test/invariant-registry.test.ts).",
   "invariants": [
     {
+      "id": "INV-PROTOCOL-001",
+      "statement": "Protocol and status.json key sets are equal: status:check and a protocol test both fail unless status.json and the protocol table have equal sets of entity ids, entity owners, entity.state keys, entity.from->to transition keys, entity.state.reason keys, notify projection (notify true iff the protocol notify is not never; notifyWhen present iff conditional) and risk ids with their tiers.",
+      "layer": "unit",
+      "owner": "protocol-states-and-wire",
+      "slice": 1
+    },
+    {
       "id": "INV-PROTOCOL-003",
       "statement": "Reducers emit only listed transitions: the protocol's one guard accepts a state change only if (entity, from, to) is listed in the state table, rejects every other pair (including self-transitions and terminal-state exits) with invalid_transition, and owning capabilities apply state changes only through it.",
       "layer": "property",

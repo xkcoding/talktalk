@@ -19,7 +19,8 @@
  *   - labels ≤ 6 characters (reasons excepted)
  *   - reason codes are `<entity>.<state>.<slug>` and listed by their state
  *   - system/status.ts is current
- *   - once the protocol package exists (after step 05), the key set must equal its enum (not yet: reported)
+ *   - key-set parity with packages/protocol/src/parity.ts (entities, owners, states, transitions,
+ *     reasons, notify projection, risks and tiers); a missing protocol module is an error
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -388,7 +389,22 @@ if (import.meta.main) {
       process.exit(1);
     }
     console.log(`status: ${nStates} states in ${Object.keys(strip(r.entities as unknown as Json)).length} entities valid; ${glyphsUsed(r).length} glyphs canonical in lucide@${lucideNames().version}; status.ts current.`);
-    console.log("status: protocol enum not present yet (after step 05); key-set equality not checked.");
+    // Key-set parity with the protocol table (INV-PROTOCOL-001). parity.ts has no package
+    // dependencies, so it imports from here although design/ is not a workspace member.
+    const parityPath = join(ROOT, "..", "packages", "protocol", "src", "parity.ts");
+    if (!existsSync(parityPath)) {
+      console.error(`status: protocol parity module missing (${parityPath}); key-set equality cannot be checked.`);
+      process.exit(1);
+    }
+    const parity = (await import(parityPath)) as typeof import("../../packages/protocol/src/parity.ts");
+    const problems = parity.checkStatusParity(raw);
+    if (problems.length) {
+      for (const p of problems) console.error(`status.json  ${parity.formatParityProblem(p)}`);
+      console.error(`\nstatus: ${problems.length} parity problem(s) with packages/protocol.`);
+      process.exit(1);
+    }
+    const c = parity.parityCounts();
+    console.log(`status: parity with packages/protocol: ${c.entities} entities, ${c.states} states, ${c.transitions} transitions, ${c.reasons} reasons, ${c.risks} risks compared; 0 problems.`);
   } else {
     console.error("usage: bun scripts/status.ts <build|check>");
     process.exit(1);
