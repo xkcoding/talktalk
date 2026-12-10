@@ -142,3 +142,36 @@ proxy, TT, XDG, dynamic-loader, language-runtime, git, SSH or TLS controls. No p
 environment is merged. A partial resolution disposes all acquired values and yields
 no bundle. `ResolvedSecrets` is opaque and caller-owned until handed off/disposed;
 its safe request metadata may be audited, its values may not.
+
+## C7/C11 handoff obligations
+
+`prepareLaneSecrets` resolves current refs and installs core exact-value masks
+before returning a one-use opaque `SecretHandoff`. `consume` passes values only to
+a trusted host adapter, checks its identity ACK, constructs only the approved
+secret environment and clears the transient environment after the synchronous
+start call. Consumption includes failure: no automatic retry or replay envelope.
+
+C7 implements `TrustedSecretHost` with an inherited anonymous pipe from its trusted
+launcher, never argv, a named file, general owner/helper socket, journal or outbox.
+The adapter is a trusted transient capability, not a general serializer. Registration
+must install every host mask atomically before ACK and roll back on a thrown
+registration. It must not spawn during registration. `start` must invoke its fence
+exactly once immediately before spawn and obey a false result. The returned ACK
+contains identities/refs only. The explicit environment must never merge the
+parent's environment; a separate allowlist supplies nonsecret runtime configuration.
+
+C11 supplies current authorization snapshots and the pre-spawn commit fence. It
+subscribes `InjectionProtection.revalidate()` to authorization changes. Revocation
+before spawn refuses; after a started or uncertain spawn, notify the owner once,
+block new injections and offer stop/re-dispatch. Neither revocation nor handoff
+cancellation claims to retract an active value. A lost host after possible spawn
+returns `unknown`; never automatically dispatch again.
+
+Core/host exact registrations remain alive for active/uncertain recipients and
+older rotations. Call `protection.closeStreams()` only after confirmed termination
+and all relevant streams closing. Core restart must not clear the host registry;
+C7 owns its independent in-memory lifetime. Core socket disconnect alone is not
+termination. C7 parses → redacts → journals → forwards; C11 persists only refs and
+versions in mandates/outbox. These are integration obligations, not a claim that
+those other changes are implemented by C3. Verification purpose is rejected before
+any read and must use C12's separately constructed credential-free environment.
