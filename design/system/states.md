@@ -149,6 +149,8 @@ working.
 | blocked | 受阻 (+ reason) | `octagon-pause` | warning | W H (N if only the owner can unblock) |
 | verifying | 验证中 | `loader-circle` | active | W H |
 | awaiting_review | 待你验收 | `scan-eye` | needs_owner | W H R N |
+| finalizing | 收尾中 | `loader-circle` | active | W H |
+| awaiting_merge | 待合并 (+ reason: PR 上的 CI 没有通过) | `git-merge` | needs_owner | W H R (N when CI is green or failed) |
 | done | 已完成 | `circle-check` | success | W H N |
 | failed | 失败 (+ reason) | `circle-x` | error | W H N |
 | cancelled | 已取消 | `circle-slash` | ended | W |
@@ -169,6 +171,25 @@ working.
 | expired | 已过期 | `clock` | ended | I W |
 | superseded | 已失效 (+ 已被新请求取代 / 任务已结束) | `replace` | ended | I W |
 | delivery_failed | 未送达 | `triangle-exclamation-point` | error | I W N |
+
+**Risk tiers** (RiskChip: word + glyph + tone): scope 超出范围 (`square-dashed`, default, tier 1) ·
+external 外部 (`arrow-up-right`, warning, tier 2) · irreversible 不可逆 (`trash`, danger, tier 3) ·
+credential 凭据 (`key-round`, danger, tier 3) · trust_config 信任配置 (`shield-cog`, danger, tier 3).
+
+**Question** (an agent's informational question: Codex `requestUserInput` or `tt ask`; the attention
+item of kind `question` carries needs-you and dedupe)
+
+| State | 中文 | Glyph | Kind | Where |
+|---|---|---|---|---|
+| pending | 待回答 | `message-circle-question-mark` | needs_owner | I W R N |
+| sending | 正在发送 → after 15 s 等待对方确认 | `loader-circle` | active | I |
+| answered | 已回答 | `circle-check` | success | I W |
+| superseded | 已失效 (+ 任务已结束 / 对方已撤回请求) | `replace` | ended | I W |
+| delivery_failed | 未送达 | `triangle-exclamation-point` | error | I W N |
+
+**Coding agent** (instance readiness; settings): ready 就绪 (`circle-check`, success) ·
+not_installed 未安装 (`package-x`, warning) · not_logged_in 未登录 (`log-in`, warning) · untested
+版本未验证 (`flask-conical`, warning). All W, none notify.
 
 **Scheduled job / source**
 
