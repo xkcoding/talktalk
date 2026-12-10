@@ -204,8 +204,8 @@ function TitleBar({ empty }: { empty: boolean }) {
         <Avatar size="sm">
           <Avatar.Fallback>{C.bot.mono}</Avatar.Fallback>
         </Avatar>
-        <span className="text-sm font-medium">{C.bot.name}</span>
-        <span className="text-sm text-muted">{empty ? "新对话" : `私聊 · ${C.bot.model}`}</span>
+        <span className="text-ui font-medium">{C.bot.name}</span>
+        <span className="text-ui text-muted">{empty ? "新对话" : `私聊 · ${C.bot.model}`}</span>
       </div>
       <Tooltip delay={200}>
         <Tooltip.Trigger aria-label={`${lanes.length} 个任务进行中`}>
@@ -215,10 +215,10 @@ function TitleBar({ empty }: { empty: boolean }) {
           </Chip>
         </Tooltip.Trigger>
         <Tooltip.Content>
-          <div className="flex flex-col gap-0.5 py-1 text-xs">
+          <div className="flex flex-col gap-0.5 py-1 text-caption">
             {lanes.map((l) => (
               <span key={l.id}>
-                {l.agent} › {l.id} — {l.status}
+                {l.agent} › {l.id} · {l.status}
               </span>
             ))}
           </div>
@@ -233,20 +233,20 @@ function TitleBar({ empty }: { empty: boolean }) {
 function StepStatus({ s }: { s: StepView }) {
   if (s.status === "running")
     return (
-      <span className="flex items-center gap-1.5 text-xs text-muted">
+      <span className="flex items-center gap-1.5 text-caption tabular-nums text-muted">
         <Spinner size="sm" color="current" />
         运行中 · {s.time}
       </span>
     );
   if (s.status === "fixed")
     return (
-      <span className="flex items-center gap-1.5 text-xs text-muted">
+      <span className="flex items-center gap-1.5 text-caption tabular-nums text-muted">
         <span className="text-danger-soft-foreground">失败</span> → <span className="text-success-soft-foreground">已修复</span> · {s.time}
         <CircleCheck className="size-3.5 text-success-soft-foreground" aria-hidden="true" />
       </span>
     );
   return (
-    <span className="flex items-center gap-1.5 text-xs text-muted">
+    <span className="flex items-center gap-1.5 text-caption tabular-nums text-muted">
       {s.time}
       <CircleCheck className="size-3.5 text-success-soft-foreground" aria-hidden="true" />
     </span>
@@ -258,7 +258,7 @@ function StepDetail({ s }: { s: StepView }) {
   switch (d.kind) {
     case "paths":
       return (
-        <ul className="space-y-0.5 font-mono text-xs text-muted">
+        <ul className="space-y-0.5 font-mono text-caption text-muted">
           {d.items!.map((p) => (
             <li key={p}>{p}</li>
           ))}
@@ -278,7 +278,7 @@ function StepDetail({ s }: { s: StepView }) {
       );
     case "output":
       return (
-        <pre className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-xs leading-5">
+        <pre className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-code">
           {d.lines!.map(([k, l], i) => (
             <div key={i} className={k === "fail" ? "text-danger-soft-foreground" : k === "pass" ? "text-success-soft-foreground" : k === "dim" ? "text-muted" : ""}>
               {l}
@@ -288,7 +288,7 @@ function StepDetail({ s }: { s: StepView }) {
       );
     case "diff":
       return (
-        <ol className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-xs leading-5" aria-label="改动">
+        <ol className="overflow-x-auto rounded-xl bg-surface-secondary p-3 font-mono text-code" aria-label="改动">
           {d.lines!.map(([op, l], i) => (
             <li key={i} className={op === "+" ? "text-success-soft-foreground" : "text-danger-soft-foreground"}>
               <span className="sr-only">{op === "+" ? "新增" : "删除"}</span>
@@ -298,7 +298,7 @@ function StepDetail({ s }: { s: StepView }) {
         </ol>
       );
     default:
-      return <p className={d.mono ? "font-mono text-xs text-muted" : "text-sm text-muted"}>{d.text}</p>;
+      return <p className={d.mono ? "font-mono text-caption text-muted" : "text-ui text-muted"}>{d.text}</p>;
   }
 }
 
@@ -307,10 +307,10 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
   return (
     <Disclosure defaultExpanded={initiallyOpen}>
       <Disclosure.Heading>
-        <Disclosure.Trigger className="flex items-center gap-2 text-sm">
+        <Disclosure.Trigger className="flex items-center gap-2 text-ui">
           {live ? <Spinner size="sm" color="current" /> : <CircleCheck className="size-4 text-success-soft-foreground" aria-hidden="true" />}
           <span>{summary.text}</span>
-          <span className="text-muted">· {summary.count}</span>
+          <span className="tabular-nums text-muted">· {summary.count}</span>
           <Disclosure.Indicator />
         </Disclosure.Trigger>
       </Disclosure.Heading>
@@ -321,7 +321,7 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
               <Accordion.Item key={s.id} id={s.id}>
                 <Accordion.Heading>
                   <Accordion.Trigger>
-                    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                    <span className="flex min-w-0 flex-1 items-center gap-2 text-ui">
                       <span className="text-muted [&>svg]:size-4" aria-hidden="true">
                         {stepIcon[s.icon]}
                       </span>
@@ -353,8 +353,8 @@ function Trace({ live, initiallyOpen }: { live: boolean; initiallyOpen: boolean 
 export function CodeBlock({ code, lang, hlReady }: { code: string; lang: string; hlReady: boolean }) {
   const html = hlReady ? highlight(code, lang === "ts" ? "typescript" : lang) : null;
   return (
-    <Card variant="secondary" className="codeblock my-3 gap-0 p-0">
-      <div className="flex items-center justify-between px-3 pb-1 pt-2 text-xs text-muted">
+    <Card variant="secondary" className="codeblock gap-0 p-0">
+      <div className="flex items-center justify-between px-3 pb-1 pt-2 text-caption text-muted">
         <span className="font-mono">
           {lang} · {codeFile}
         </span>
@@ -366,9 +366,9 @@ export function CodeBlock({ code, lang, hlReady }: { code: string; lang: string;
         </Tooltip>
       </div>
       {html ? (
-        <div className="overflow-x-auto px-3 pb-3 font-mono text-[13px] leading-6" dangerouslySetInnerHTML={{ __html: html }} />
+        <div className="overflow-x-auto px-3 pb-3 font-mono text-code" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre className="overflow-x-auto px-3 pb-3 font-mono text-[13px] leading-6">{code}</pre>
+        <pre className="overflow-x-auto px-3 pb-3 font-mono text-code">{code}</pre>
       )}
     </Card>
   );
@@ -378,7 +378,7 @@ const textOf = (n: ElementContent): string => (n.type === "text" ? n.value : n.t
 const cellContent = (cell: Element): ReactNode =>
   cell.children.map((c, i) =>
     c.type === "element" && c.tagName === "code" ? (
-      <code key={i} className="font-mono text-xs">
+      <code key={i} className="font-mono">
         {textOf(c)}
       </code>
     ) : (
@@ -396,7 +396,7 @@ function MdTable({ node }: { node?: Element }) {
   const head = rowsOf(sections.find((s) => s.tagName === "thead"))[0] ?? [];
   const body = rowsOf(sections.find((s) => s.tagName === "tbody"));
   return (
-    <Table className="my-3">
+    <Table data-numeric="">
       <Table.ScrollContainer>
         <Table.Content aria-label="检查结果">
           <Table.Header>
@@ -452,11 +452,11 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
   if (state === "approved" || state === "denied") {
     const ok = state === "approved";
     return (
-      <div className="flex items-center gap-2 py-1 text-sm" tabIndex={0} role="status">
+      <div className="flex items-center gap-2 py-1 text-ui" tabIndex={0} role="status">
         {ok ? <CircleCheckFill className="size-4 text-success-soft-foreground" aria-hidden="true" /> : <CircleXmarkFill className="size-4 text-muted" aria-hidden="true" />}
         <span className="font-medium">{ok ? "已允许一次" : "已拒绝"}</span>
-        <code className="font-mono text-xs">{approval.command}</code>
-        <span className="text-muted">
+        <code className="font-mono text-caption">{approval.command}</code>
+        <span className="tabular-nums text-muted">
           {approval.agent} · {approval.resolvedAt}
         </span>
       </div>
@@ -469,7 +469,7 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
         <Avatar size="sm">
           <Avatar.Fallback>{approval.mono}</Avatar.Fallback>
         </Avatar>
-        <Card.Title className="text-sm">
+        <Card.Title>
           {approval.agent} › {approval.lane}
         </Card.Title>
         <span className="ml-auto flex items-center gap-1.5">
@@ -479,11 +479,11 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
           <Chip size="sm" variant="soft">
             <Chip.Label>超出范围</Chip.Label>
           </Chip>
-          <span className="text-xs text-muted">{approval.time}</span>
+          <time className="text-caption text-muted">{approval.time}</time>
         </span>
       </Card.Header>
       <Card.Content className="gap-1">
-        <code className="rounded-lg bg-surface-secondary px-2.5 py-1.5 font-mono text-[13px] [overflow-wrap:anywhere]">$ {approval.command}</code>
+        <code className="rounded-lg bg-surface-secondary px-2.5 py-1.5 font-mono text-code [overflow-wrap:anywhere]">$ {approval.command}</code>
         <Card.Description>{approval.impact}</Card.Description>
       </Card.Content>
       <Card.Footer className="flex-col items-stretch gap-3">
@@ -516,7 +516,7 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
         {expanded && (
           <div id="approval-details" className="flex flex-col gap-3">
             <Separator />
-            <ul className="flex flex-col gap-2 text-sm">
+            <ul className="flex flex-col gap-2 text-ui">
               {approval.reasons.map((r) => (
                 <li key={r.type} className="flex items-center gap-2">
                   <Chip size="sm" color={r.type === "external" ? "warning" : "default"} variant="soft" className="w-24 justify-center">
@@ -526,10 +526,10 @@ export function ApprovalCard({ state, setState }: { state: ApprovalState; setSta
                 </li>
               ))}
             </ul>
-            <ul className="flex flex-col gap-1 text-sm">
+            <ul className="flex flex-col gap-1 text-ui">
               {approval.commits.map(([sha, msg]) => (
-                <li key={sha} className="flex gap-3">
-                  <code className="font-mono text-xs text-muted">{sha}</code>
+                <li key={sha} className="flex items-baseline gap-3">
+                  <code className="font-mono text-caption text-muted">{sha}</code>
                   {msg}
                 </li>
               ))}
@@ -593,17 +593,17 @@ function Thread({
   return (
     <ScrollShadow ref={scroller} className="min-h-0 flex-1" size={48}>
       <ol ref={content} className="mx-auto flex w-full max-w-[820px] flex-col gap-6 px-6 py-6">
-        <li role="separator" aria-label="今天" className="flex items-center gap-3 text-xs text-muted">
+        <li role="separator" aria-label="今天" className="flex items-center gap-3 text-caption text-muted">
           <Separator className="flex-1" />
           今天
           <Separator className="flex-1" />
         </li>
         <li ref={owner} className="flex scroll-mt-6 flex-col items-end gap-1">
-          <div className="bubble max-w-[75%] rounded-2xl bg-bubble px-4 py-2.5 text-sm text-bubble-foreground">{C.owner.text}</div>
-          <time className="text-xs text-muted">{C.owner.time}</time>
+          <div className="bubble max-w-[min(75%,calc(40em+2rem))] rounded-2xl bg-bubble px-4 py-2.5 text-msg text-bubble-foreground">{C.owner.text}</div>
+          <time className="text-caption text-muted">{C.owner.time}</time>
         </li>
         {view === "idle" && (
-          <li role="separator" aria-label="新消息" className="flex items-center gap-3 text-xs text-danger-soft-foreground">
+          <li role="separator" aria-label="新消息" className="flex items-center gap-3 text-caption text-danger-soft-foreground">
             <Separator className="flex-1" />
             新消息
             <Separator className="flex-1" />
@@ -614,9 +614,9 @@ function Thread({
             <Avatar.Fallback>{C.bot.mono}</Avatar.Fallback>
           </Avatar>
           <div className="flex min-w-0 max-w-[640px] flex-1 flex-col gap-3">
-            <div className="flex items-baseline gap-2 text-sm">
+            <div className="flex items-baseline gap-2 text-ui">
               <span className="font-medium">{C.bot.name}</span>
-              <time className="text-xs text-muted">{C.bot.time}</time>
+              <time className="text-caption text-muted">{C.bot.time}</time>
             </div>
             <Trace live={live} initiallyOpen={view === "trace-expanded"} />
             <Typography.Prose>
@@ -649,7 +649,7 @@ function Thread({
                   <ArrowShapeTurnUpLeft />
                   追问
                 </Button>
-                <time className="ml-1 text-xs text-muted">{C.bot.finishedAt}</time>
+                <time className="ml-1 text-caption text-muted">{C.bot.finishedAt}</time>
               </div>
             )}
           </div>
@@ -670,7 +670,7 @@ function EmptyView() {
     <div className="flex flex-1 items-center justify-center px-6">
       <figure className="empty-line m-0 flex flex-col items-center gap-4 text-center">
         <blockquote className="empty-line__text m-0 text-foreground">{emptyLine.text}</blockquote>
-        <figcaption className="text-sm text-muted">{emptyLine.source}</figcaption>
+        <figcaption className="text-ui text-muted">{emptyLine.source}</figcaption>
       </figure>
     </div>
   );
@@ -704,7 +704,7 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
             <Chip size="lg" variant="secondary">
               <FileText aria-hidden="true" />
               <Chip.Label>
-                {C.attachment.name} <span className="font-mono text-muted">{C.attachment.size}</span>
+                {C.attachment.name} <span className="tabular-nums text-muted">{C.attachment.size}</span>
               </Chip.Label>
               <Button isIconOnly size="sm" variant="ghost" aria-label={`移除 ${C.attachment.name}`} onPress={() => setAttached(false)} className="-mr-1 size-5 min-w-5">
                 <Xmark className="size-3" />
@@ -754,7 +754,7 @@ export function Dock({ view, live, empty, approvalPending, onStop }: { view: Vie
           <span className="flex-1" />
           <Dropdown>
             <Button size="sm" variant="ghost">
-              <Avatar size="sm" className="size-5 text-[10px]">
+              <Avatar size="sm" className="size-5">
                 <Avatar.Fallback>{C.bot.mono}</Avatar.Fallback>
               </Avatar>
               {C.bot.name} · {C.bot.model}

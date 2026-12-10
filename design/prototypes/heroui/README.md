@@ -2,10 +2,10 @@
 
 The conversation screen (`../../screens/conversation/spec.md`) built with HeroUI (owner decision, ADR 0002 §2.4), plus 17 palette candidates as real HeroUI themes. **Product theme: `warm-coral`** (owner decision 2026-12-09, ADR 0002 §2.6); it is the default when no `?palette=` is given, and `bun run themes` also writes it to `design/system/theme.css`. The other palettes stay for comparison only. **Radius scale: `balanced`** (ADR 0002 §2.7), the default; compare with `?radius=heroui|gentle|crisp`. See [Palettes](#palettes).
 
-- HeroUI structure, radii, type and shadows are unchanged. Palettes change colour only.
-- Custom CSS: layout utility classes, the macOS traffic-light dots, the generated palette themes (`src/themes.css`), a Shiki theme painted with CSS variables, a `Typography.Prose` reset inside the code block, and the streaming caret.
+- HeroUI structure and shadows are unchanged; radii follow the `balanced` scale and type follows `../../system/typography.md` (Chinese-first scale applied over HeroUI's 14/16 px defaults in `src/index.css`). Palettes change colour only.
+- Custom CSS: layout utility classes, the type scale and Chinese text features, the macOS traffic-light dots, the generated palette themes (`src/themes.css`), a Shiki theme painted with CSS variables, a `Typography.Prose` reset inside the code block, and the streaming caret.
 
-Content comes from `../../screens/conversation/content.json` via `../shared/fixture.ts`. UI copy is Simplified Chinese only (vision D-016, `../../system/voice.md`); type uses the system CJK stack (`--font-sans` with PingFang SC in `src/index.css`), no web fonts. Product name 躬行 in the page title.
+Content comes from `../../screens/conversation/content.json` via `../shared/fixture.ts`. UI copy is Simplified Chinese only (vision D-016, `../../system/voice.md`); type uses system fonts only (`--font-sans` starts with `-apple-system`, so Chinese renders in PingFang with SF metrics; see `../../system/typography.md`), no web fonts. Product name 躬行 in the page title.
 
 Versions: @heroui/react 3.2.8 · @heroui/styles 3.2.8 · Tailwind CSS 4.3 · React Aria (via peers) · React 19.3 · react-markdown 10 + remark-gfm 4 · Shiki 4.6 · @gravity-ui/icons (the set HeroUI's docs use) · Vite 8.
 
@@ -89,6 +89,7 @@ HeroUI has no chat-specific components. Every chat part below is composed from g
   - Status text (`failed` / `fixed`, test output, diff, the New divider, check glyphs) used HeroUI's status fills (`text-success`, `text-danger`), which are too light for text. It now uses the `*-soft-foreground` tokens, which each palette sets to an AA text colour.
 - Fixed by eye in the warm family only (`warm-*`; not covered by the gate, other palettes unchanged):
   - Light: the rail's default `Avatar` fallback almost disappeared on `background-secondary`. Warm themes set `--avatar` (`#d9d1c3`) and a 1px `--avatar-ring` (`#d3cbbd`), so the owner's bubble-coloured avatar shows too.
+  - Dark: the selected rail row and the avatar fallback were the same fill (`--default`), so the current Bot's avatar vanished. Selected rows now draw a 1px avatar hairline in `--muted` (all palettes; warm-coral 5.78:1 light, 5.6:1 dark against the selected row; the fill alone was 1.24:1 and 1.0:1).
   - Dark: the note `Input` had no visible border inside the card (HeroUI: `--field-border: transparent`, width 0). Warm themes set a 1px `--field-border` of `#706a60`, 3.06:1 on the card surface.
   - The shortcut keycap on the primary button gets a hairline outline in the label colour (`--keycap-on-accent`, 38% mix), so it reads as a key instead of fading into the fill. The glyphs keep the label colour and are gated as text.
 - Still not fixed, other palettes: the two issues above remain in the non-warm themes.

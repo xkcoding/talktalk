@@ -11,6 +11,18 @@ components that show them, so a later i18n pass can extract them mechanically.
   (lane, outbox, generation, receipt) in UI copy.
 - Numbers, times and code stay as data: `14:02`, `3 个提交`, `bun test`. Chinese punctuation around them.
 
+### Mixed Chinese and Latin (typography.md §6)
+
+- Half-width space between Chinese and Latin letters or digits in authored strings: `3 个提交`, `给 Codex 的备注`.
+  (Message prose also gets `text-autospace`; authored UI strings must not rely on it.)
+- Number and unit are spaced (`10 GB`, `2.1 KB`, `0.8 秒`); no space before `%` or `°` (`80%`, `30°`).
+- No space next to full-width punctuation: `完成，3 项`, not `完成， 3 项`.
+- Full-width Chinese punctuation in Chinese sentences (`，。：；？（）`); half-width only inside code, paths and Latin runs.
+- Official casing for names: GitHub, macOS, OpenSpec, PR, U4.
+- No leading `：` or `（` in labels; show key and value with layout (two columns, muted key), not punctuation.
+- Quotation marks `“”` (nested `‘’`), per GB/T 15834; never straight `"` or corner brackets in UI copy.
+- No space between two Chinese words: `躬行核心`, not `躬行 核心`.
+
 ## 2. Empty states: one line of classical poetry
 
 Every independent module's empty state shows **one line (a couplet) of classical Chinese poetry or

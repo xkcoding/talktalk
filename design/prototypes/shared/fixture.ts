@@ -104,7 +104,7 @@ export const rail = {
     { id: "reviewer", name: "评审", mono: "评", unread: 2 },
     { id: "digest", name: "简报", mono: "简" },
   ],
-  groups: [{ id: "core", name: "躬行 核心", mono: "躬", unread: 5, working: true }],
+  groups: [{ id: "core", name: "躬行核心", mono: "躬", unread: 5, working: true }],
   owner: { name: "我", mono: "我" },
 };
 

@@ -1,6 +1,6 @@
 # talktalk — design system
 
-> **Status (2026-12-09):** superseded for colour and components. The product UI uses **HeroUI v3** with the **`warm-coral`** theme (`theme.css`, generated from `prototypes/heroui/src/palettes.ts`); see ADR 0002 §2.4–2.6. §1 "Native, not themed" and the system-blue accent in §2 no longer apply. Motion tokens (`motion.json`, `motion.ts`) and the risk-tier rule (word + glyph + colour) still apply. Copy and empty states: `voice.md` (Chinese-only UI, one classical line per module empty state).
+> **Status (2026-12-09):** superseded for colour and components. The product UI uses **HeroUI v3** with the **`warm-coral`** theme (`theme.css`, generated from `prototypes/heroui/src/palettes.ts`); see ADR 0002 §2.4–2.6. §1 "Native, not themed" and the system-blue accent in §2 no longer apply. Motion tokens (`motion.json`, `motion.ts`) and the risk-tier rule (word + glyph + colour) still apply. Copy and empty states: `voice.md` (Chinese-only UI, one classical line per module empty state). Type: [`typography.md`](typography.md) (Chinese-first scale, font stacks, CJK text features; supersedes §3).
 
 A personal macOS command center where Bots discuss and do the work. The UI should feel like a native Mac app that happens to be quiet: it speaks when a decision or a result needs the owner (vision P1), explains itself without prose (P9), and moves with Apple-level calm.
 
