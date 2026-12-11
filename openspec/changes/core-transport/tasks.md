@@ -21,5 +21,5 @@ Use ADR 0003 §2.4 isolation: temporary HOME/control roots, fake token and peer 
 ## 3. Integration and delivery gates
 
 - [x] 3.1 Exercise the native owner/helper socket server using a temporary root and real Unix clients; manual: verify actual 0700/0600 modes and macOS kernel peer IDs, and review S4/C7 evidence that a sandboxed peer is rejected even with a known test token and cannot connect through denied paths. If peer classification is indeterminate, keep the release gate red; no UID-only fallback.
-- [ ] 3.2 Run owned deterministic tests, snapshot/store integration and read-only invariant consistency; verify: `bun test apps/core/src/transport packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Attach passed/total rejection, race and receipt counts; distinguish native/S4 evidence from fake results.
+- [x] 3.2 Run owned deterministic tests, snapshot/store integration and read-only invariant consistency; verify: `bun test apps/core/src/transport packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Attach passed/total rejection, race and receipt counts; distinguish native/S4 evidence from fake results.
 - [ ] 3.3 Run final repository gates and attach actual summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. Do not change another lane's files to mask unrelated failures.

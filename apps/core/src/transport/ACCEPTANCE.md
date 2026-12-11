@@ -41,3 +41,38 @@ adapter uses the same checked `getpeereid`, `LOCAL_PEERPID` and
 Unknown/failed peer classification rejects; no UID-only fallback exists.
 This is evidence for the reviewed macOS profile/runtime, not all future profiles
 or an end-to-end C7/C16 deployment acceptance.
+
+## Repeated owned suite (task 3.2)
+
+```sh
+bun test apps/core/src/transport packages/protocol/test/invariant-registry.test.ts \
+  --randomize --rerun-each 10
+```
+
+Result: **920/920 passed**, 0 failed, 2880 parent assertions, seed 1541319107.
+Counts below are executed cases (ten runs of each case), not distinct requirements.
+
+| Suite              | Passed / total | Evidence boundary                                               |
+| ------------------ | -------------- | --------------------------------------------------------------- |
+| Binding            | 140 / 140      | Deterministic filesystem/authority ports                        |
+| Authentication     | 280 / 280      | Fake peer matrix plus real temporary token files/SQLite         |
+| Ingress            | 240 / 240      | Synthetic peers, injected time, frame and principal checks      |
+| Snapshot           | 50 / 50        | Real temporary store, controlled commit/rollback interleavings  |
+| Reconnect          | 50 / 50        | Deterministic loss, generation fencing and bounded queues       |
+| Presence           | 60 / 60        | Fake sink; delivery, disconnect and five rejection cases        |
+| Receipts           | 70 / 70        | Real store/reopen, lost result, payload conflict, effect safety |
+| Native Unix        | 20 / 20        | Actual kernel/Unix process boundary; see task 3.1 above         |
+| Invariant registry | 10 / 10        | Read-only consistency check; no C0 files changed                |
+
+The explicit parameterized authentication rejection matrix passed **150/150**
+(nine owner and six helper cases). Parameterized ingress refusal groups passed
+**190/190** (three pre-auth, two major-version/auth, four owner input, six helper
+scope/epoch and four framing-bound cases). These counts exclude other tests that
+mix positive controls and rejection assertions. Snapshot/reconnect race and
+recovery cases passed **100/100**; receipt cases passed **70/70**.
+
+The reconnect fixture covers **15 synthetic lane identities**. The accepted
+baseline is `parallel.allAgentSessions.maxPerDay = 15`,
+`statusPolls.manualPolls = 55`, `statusPolls.scheduledStatusCommands = 637`.
+Those historical sessions are not a measured lane concurrency limit. These local
+checks do not establish workflow savings or reduced owner attention.
