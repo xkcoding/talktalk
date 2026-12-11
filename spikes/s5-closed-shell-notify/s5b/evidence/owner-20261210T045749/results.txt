@@ -1,0 +1,50 @@
+S5b owner run 20261210T045749
+PASS  built dev.talktalk.spike.s5b with notifier nested at Contents/Helpers
+PASS  codesign --verify --strict --deep outer app
+authorization state before STEP 1: authorized
+(no prompt needed: state already authorized — this id was used before)
+PASS  STEP 1 permission granted to the nested notifier (dev.talktalk.spike.s5b.notifier)
+settings "alertStyle":1 (1 = banner, 2 = alert; 0 = none: set the style for S5b Notifier to Banners in System Settings > Notifications or no banner appears)
+PASS  A: main app is NOT running before post
+PASS  A: post via direct exec exited 0  ("ms":114)
+PASS  A: usernoted delivered it attributed to dev.talktalk.spike.s5b.notifier
+PASS  A: helper already exited after posting
+
+>>> CLICK the banner 'S5b click test A' now (or its entry in Notification Center). Waiting up to 150 s.
+PASS  A: click relaunched the helper and UNUserNotificationCenterDelegate didReceive fired
+PASS  A: main app received the deep link talktalk-s5b://attention/owner-A-20261210T045749
+      latency didReceive -> main app got URL: 665 ms
+PASS  A: main app is running after the click
+PASS  A: no helper process remains after the click
+      {"argv":"\/Users\/yangkai.shen\/code\/xkcoding\/talktalk\/.claude\/worktrees\/agent-aa87c8a12412d74fc\/spikes\/s5-closed-shell-notify\/s5b\/build\/dev.talktalk.spike.s5b\/TalkTalkS5b.app\/Contents\/Helpers\/Notifier.app\/Contents\/MacOS\/notifier post --id own
+      {"code":0,"ev":"exit","id":"dev.talktalk.spike.s5b.notifier","mode":"post","pid":28100,"tEpochMs":1796903891755}
+      {"argv":"\/Users\/yangkai.shen\/code\/xkcoding\/talktalk\/.claude\/worktrees\/agent-aa87c8a12412d74fc\/spikes\/s5-closed-shell-notify\/s5b\/build\/dev.talktalk.spike.s5b\/TalkTalkS5b.app\/Contents\/Helpers\/Notifier.app\/Contents\/MacOS\/notifier","ev":"didFin
+      {"action":"com.apple.UNNotificationDefaultActionIdentifier","ev":"didReceive","id":"dev.talktalk.spike.s5b.notifier","mode":"listen","pid":28509,"requestId":"owner-A-20261210T045749","tEpochMs":1796903899456,"url":"talktalk-s5b:\/\/attention\/owner-A-20261210T
+      {"app":"\/Users\/yangkai.shen\/code\/xkcoding\/talktalk\/.claude\/worktrees\/agent-aa87c8a12412d74fc\/spikes\/s5-closed-shell-notify\/s5b\/build\/dev.talktalk.spike.s5b\/TalkTalkS5b.app","err":"none","ev":"openedMainApp","id":"dev.talktalk.spike.s5b.notifier",
+      {"code":0,"ev":"exit","id":"dev.talktalk.spike.s5b.notifier","mode":"listen","pid":28509,"tEpochMs":1796903899806}
+PASS  B: main app IS running before post
+PASS  B: post via direct exec exited 0  ("ms":119)
+PASS  B: usernoted delivered it attributed to dev.talktalk.spike.s5b.notifier
+FAIL  B: helper still running after post
+
+>>> CLICK the banner 'S5b click test B' now (or its entry in Notification Center). Waiting up to 150 s.
+PASS  B: click relaunched the helper and UNUserNotificationCenterDelegate didReceive fired
+PASS  B: main app received the deep link talktalk-s5b://attention/owner-B-20261210T045749
+      latency didReceive -> main app got URL: 54 ms
+PASS  B: main app is running after the click
+PASS  B: no helper process remains after the click
+      {"argv":"\/Users\/yangkai.shen\/code\/xkcoding\/talktalk\/.claude\/worktrees\/agent-aa87c8a12412d74fc\/spikes\/s5-closed-shell-notify\/s5b\/build\/dev.talktalk.spike.s5b\/TalkTalkS5b.app\/Contents\/Helpers\/Notifier.app\/Contents\/MacOS\/notifier post --id own
+      {"code":0,"ev":"exit","id":"dev.talktalk.spike.s5b.notifier","mode":"post","pid":28697,"tEpochMs":1796903905120}
+      {"argv":"\/Users\/yangkai.shen\/code\/xkcoding\/talktalk\/.claude\/worktrees\/agent-aa87c8a12412d74fc\/spikes\/s5-closed-shell-notify\/s5b\/build\/dev.talktalk.spike.s5b\/TalkTalkS5b.app\/Contents\/Helpers\/Notifier.app\/Contents\/MacOS\/notifier","ev":"didFin
+      {"action":"com.apple.UNNotificationDefaultActionIdentifier","ev":"didReceive","id":"dev.talktalk.spike.s5b.notifier","mode":"listen","pid":28931,"requestId":"owner-B-20261210T045749","tEpochMs":1796903908539,"url":"talktalk-s5b:\/\/attention\/owner-B-20261210T
+      {"app":"\/Users\/yangkai.shen\/code\/xkcoding\/talktalk\/.claude\/worktrees\/agent-aa87c8a12412d74fc\/spikes\/s5-closed-shell-notify\/s5b\/build\/dev.talktalk.spike.s5b\/TalkTalkS5b.app","err":"none","ev":"openedMainApp","id":"dev.talktalk.spike.s5b.notifier",
+      {"code":0,"ev":"exit","id":"dev.talktalk.spike.s5b.notifier","mode":"listen","pid":28931,"tEpochMs":1796903908595}
+PASS  B: deep link reached the already-running main app (no second process start)
+
+main app events:
+      {"ev":"start","pid":28519,"tEpochMs":1796903899659,"detail":"/Users/yangkai.shen/code/xkcoding/talktalk/.claude/worktrees/agent-aa87c8a12412d74fc/spikes/s5-closed-shell-notify/s5b/build/dev.talktalk.spike.s5b/TalkTalkS5b.app/Contents/MacOS/talktalk-s5b-app"}
+      {"ev":"opened","pid":28519,"tEpochMs":1796903900121,"detail":"talktalk-s5b://attention/owner-A-20261210T045749"}
+      {"ev":"opened","pid":28519,"tEpochMs":1796903908593,"detail":"talktalk-s5b://attention/owner-B-20261210T045749"}
+
+failures: 1   (results in evidence/owner-20261210T045749)
+SOME CHECKS FAILED
