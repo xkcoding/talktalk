@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 
 import { dedupeKey, normalizeQuestion } from "@talktalk/protocol";
 
+import { Redactor } from "../secrets/redaction.ts";
 import type { ReadContext, RecordOp, RecordRow, Writes } from "../store/types.ts";
+import { redactItem } from "./content.ts";
 import type { Item } from "./item.ts";
 import { ITEM_KIND, jsonFields, readItem } from "./records.ts";
 
@@ -33,7 +35,11 @@ export function itemUpdate(row: RecordRow, item: Item): RecordOp {
 }
 
 /** Called inside the writer transaction: a concurrent loser sees the winner's committed row. */
-export function raiseItem(ctx: ReadContext, proposed: Item): { readonly item: Item; readonly writes: Writes } {
+export function raiseItem(
+  ctx: ReadContext,
+  proposed: Item,
+  redactor = new Redactor(),
+): { readonly item: Item; readonly writes: Writes } {
   const matches = ctx
     .records(ITEM_KIND)
     .map(readItem)
@@ -43,7 +49,10 @@ export function raiseItem(ctx: ReadContext, proposed: Item): { readonly item: It
     return { item: open, writes: { audit: [{ entity: ITEM_KIND, id: open.id, decider: "rule:attention.dedupe" }] } };
   // ULIDs preserve creation order even when the wall clock is equal; since changes on resolution.
   const previous = matches.toSorted((a, b) => a.id.localeCompare(b.id)).at(-1);
-  const item = { ...proposed, ...(previous === undefined ? {} : { previousItemId: previous.id }) };
+  const item = {
+    ...redactItem(proposed, redactor),
+    ...(previous === undefined ? {} : { previousItemId: previous.id }),
+  };
   return {
     item,
     writes: {

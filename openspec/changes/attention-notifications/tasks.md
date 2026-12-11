@@ -10,7 +10,7 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 - [x] 1.2 Dedupe keys and the one-open-per-key rule, including the re-ask-after-answer link. Verify: `bun test apps/core/src/attention/dedupe.test.ts` with INV-ATTN-002 in titles, covering replay, concurrent creation (CAS) and the different-lane case.
 - [ ] 1.3 Transition observer: derive items and candidates from registry data for every `(entity, state)`; fallback item for unclassifiable origins; named `notifyWhen` predicates with unknown-notifies. Verify: `bun test apps/core/src/attention/observer.test.ts`, including the registry-driven completeness test over every `notify: true` state and a synthetic `job.*` set, `question.pending`/`question.delivery_failed`, and the conditional rules (`blocked` reasons `owner_input`/`merge_conflict`/`remote_diverged`; `awaiting_merge` `ci_green` or `ci_failed`) (INV-NOTIFY-001, INV-NOTIFY-003, INV-ATTN-003).
 - [ ] 1.4 Atomicity: fault injection at every statement of an item-creating transition. Verify: `bun test apps/core/src/attention/atomic.test.ts` (INV-ATTN-003, INV-STORE-001).
-- [ ] 1.5 Redaction of stored question text and of notification content; code templates only for bodies. Verify: `bun test apps/core/src/attention/content.test.ts` over 100 randomized fixtures containing secret patterns and agent text (INV-NOTIFY-002, INV-NOTIFY-006).
+- [x] 1.5 Redaction of stored question text and of notification content; code templates only for bodies. Verify: `bun test apps/core/src/attention/content.test.ts` over 100 randomized fixtures containing secret patterns and agent text (INV-NOTIFY-002, INV-NOTIFY-006).
 
 ## 2. Answer path and count (`apps/core/src/attention/**`)
 
