@@ -64,9 +64,12 @@ export function optionValue(args: readonly string[], short: string, long: string
  */
 export function pathCandidates(argv: readonly string[]): string[] {
   // A vetted program's grammar says exactly which arguments are files (`grep -nf.env` → `.env`).
+  // Option values may be colon-separated lists of files (`file -m magic:.env`; round 3 F1).
   const parsed = parseVetted(argv);
   if (parsed !== undefined)
-    return [...parsed.operands, ...parsed.values].filter((value) => value.length > 0 && !value.includes("://"));
+    return [...parsed.operands, ...parsed.values, ...parsed.values.flatMap((value) => value.split(":"))].filter(
+      (value) => value.length > 0 && !value.includes("://"),
+    );
   const out: string[] = [];
   for (const arg of argv.slice(1)) {
     let value: string | undefined;

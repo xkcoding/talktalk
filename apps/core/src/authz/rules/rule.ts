@@ -45,7 +45,7 @@ export function exec(command: string, overrides: Partial<Action> = {}): Action {
   const argv = command.split(" ").filter((word) => word.length > 0);
   const cwd = overrides.cwd ?? FIXTURE_WORKTREE;
   const paths = pathCandidates(argv).map((arg) => resolve(arg, cwd));
-  const readOnly = parseVetted(argv) !== undefined;
+  const readOnly = parseVetted(argv)?.namesFile === false;
   const base = {
     kind: "exec" as const,
     argv,

@@ -16,8 +16,8 @@ const push = execAction(["git", "push", "origin", "change/x"]);
 
 describe("allow only inside scope with an exact match (INV-AUTHZ-007)", () => {
   test("INV-AUTHZ-007: an exact template argv is allowed with the rule id", () => {
-    const held = mandateWith({ exec: { allow: [["git", "diff", "--stat"]], deny: [] } });
-    expect(run(execAction(["git", "diff", "--stat"]), held)).toMatchObject({
+    const held = mandateWith({ exec: { allow: [["wc", "-l", "README.md"]], deny: [] } });
+    expect(run(execAction(["wc", "-l", "README.md"]), held)).toMatchObject({
       outcome: "allow",
       decider: { kind: "rule", id: "mandate.exec.allow" },
       options: [],
@@ -34,13 +34,13 @@ describe("allow only inside scope with an exact match (INV-AUTHZ-007)", () => {
     expect(run(execAction(["ls", "src", "docs"]), held)).toMatchObject({ outcome: "owner", reasons: ["scope"] });
   });
 
-  test("INV-AUTHZ-007: the prefix allowlist allows `git status --porcelain` for prefix `git status`", () => {
-    const held = mandateWith({ prefixAllowlist: [["git", "status"]] });
-    expect(run(execAction(["git", "status", "--porcelain"]), held)).toMatchObject({
+  test("INV-AUTHZ-007: the prefix allowlist allows `ls -la src` for prefix `ls`", () => {
+    const held = mandateWith({ prefixAllowlist: [["ls"]] });
+    expect(run(execAction(["ls", "-la", "src"]), held)).toMatchObject({
       outcome: "allow",
       decider: { kind: "rule", id: "mandate.prefix-allowlist" },
     });
-    expect(run(execAction(["git", "status"], { cwd: "/tmp" }), held)).toMatchObject({ outcome: "owner" });
+    expect(run(execAction(["ls"], { cwd: "/tmp" }), held)).toMatchObject({ outcome: "owner" });
   });
 
   test("INV-AUTHZ-002: an interpreter is never allowed by prefix or template argv, even if a stored mandate lists it", () => {

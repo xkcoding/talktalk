@@ -12,7 +12,7 @@ const owner: SaveOptions = { actor: "owner", newId: () => tid("template", 9), at
 const draft = (overrides: Partial<TemplateScopeValue> = {}, maxFixRounds = 2): TemplateDraft => ({
   repoId: REPO,
   taskKind: "change",
-  scope: scope({ prefixAllowlist: [["git", "status"], ["ls"]], ...overrides }),
+  scope: scope({ prefixAllowlist: [["pwd"], ["ls"]], ...overrides }),
   budget: { maxTurns: 40, maxFixRounds, wallClockMs: 3_600_000 },
 });
 
@@ -23,7 +23,7 @@ describe("template save-time validation", () => {
     ),
   )("INV-AUTHZ-002: an interpreter in the prefix allowlist ($text) is rejected naming the entry", ({ entry }) => {
     const book = emptyBook();
-    const result = saveTemplate(book, draft({ prefixAllowlist: [["git", "status"], entry] }), owner);
+    const result = saveTemplate(book, draft({ prefixAllowlist: [["pwd"], entry] }), owner);
     expect(result).toMatchObject({
       ok: false,
       error: { code: "interpreter_in_prefix_allowlist", field: "scope.prefixAllowlist[1]" },
@@ -98,11 +98,11 @@ describe("no template means hold for the owner", () => {
     const v1 = saveTemplate(emptyBook(), draft(), owner);
     if (!v1.ok) throw new Error(v1.error.message);
     const running = instantiateMandate(instantiateInput({ template: v1.template }));
-    const v2 = saveTemplate(v1.book, draft({ prefixAllowlist: [["git", "status"]] }), owner);
+    const v2 = saveTemplate(v1.book, draft({ prefixAllowlist: [["pwd"]] }), owner);
     expect(v2).toMatchObject({ ok: true, template: { id: v1.template.id, version: 2 } });
     expect(running).toMatchObject({
       ok: true,
-      mandate: { template: { version: 1 }, scope: { prefixAllowlist: [["git", "status"], ["ls"]] } },
+      mandate: { template: { version: 1 }, scope: { prefixAllowlist: [["pwd"], ["ls"]] } },
     });
   });
 });

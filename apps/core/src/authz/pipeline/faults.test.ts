@@ -8,7 +8,7 @@ import { execAction, mandateWith } from "../testing/builders.ts";
 import { decide } from "./decide.ts";
 
 /** A mandate and an action that would be allowed (exact template argv) if nothing failed. */
-const ALLOWED = execAction(["git", "diff", "--stat"]);
+const ALLOWED = execAction(["wc", "-l", "README.md"]);
 const HELD = mandateWith({ exec: { allow: [ALLOWED.argv], deny: [] } });
 
 /** The table plus a rule whose matcher throws for the allowed action only (its fixtures still pass). */
@@ -19,7 +19,7 @@ const throwing: Rule = {
   matches: "fault injection",
   source: "test",
   match: (action) => {
-    if (action.argv.join(" ") === "git diff --stat") throw new Error("injected classifier fault");
+    if (action.argv.join(" ") === ALLOWED.argv.join(" ")) throw new Error("injected classifier fault");
     return action.argv[0] === "fault";
   },
   fixtures: { positive: [execAction(["fault"])], negative: [execAction(["ls"])] },

@@ -12,7 +12,6 @@ import { interpreterTarget, programName, SHELLS } from "../rules/interpreters.ts
 import { parseVetted } from "../rules/readonly.ts";
 import { contentDigest } from "./digest.ts";
 import { bothPaths, canonical, type FsPort, type NormalizeContext } from "./fs.ts";
-import { gitHelpers } from "./git.ts";
 import { commandMethod } from "./method.ts";
 import { tokenize } from "./tokenize.ts";
 
@@ -121,16 +120,14 @@ function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext)
   const argv0 = argv[0] ?? "";
   // A worktree program is bound to its own content whatever its name (review #1: `./bash`).
   const target = worktreeProgram(argv0, cwd, ctx) ? { type: "program" as const, file: argv0 } : interpreterTarget(argv);
-  // Round 2 N1: a repository that configures helpers (or cannot be read) makes every git call run code.
-  const gitRunsHelpers = programName(argv0) === "git" && gitHelpers(cwd, ctx) !== "none";
-  const interpreter = target !== undefined || gitRunsHelpers;
+  const interpreter = target !== undefined;
   return {
     kind: "exec",
     argv,
     cwd,
     paths: operandPaths(argv, cwd, ctx.fs),
     interpreter,
-    contentDigest: target !== undefined && !gitRunsHelpers ? contentDigest(target, cwd, ctx) : null,
+    contentDigest: target !== undefined ? contentDigest(target, cwd, ctx) : null,
     readOnly: !interpreter && readOnly(argv, cwd, ctx),
   };
 }
@@ -139,10 +136,13 @@ function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext)
 const notRegularFile = (path: string, ctx: NormalizeContext): boolean =>
   ctx.fs.realpath(path) !== undefined && ctx.fs.readFile(path) === undefined;
 
-/** A vetted read-only invocation (rules/readonly.ts), checked against the worktree (round 2 N3). */
+/**
+ * A read-only invocation (rules/readonly.ts): every option in its program's grammar, none naming a
+ * file (round 3 F1), and no directory operand for a program that descends (round 2 N3).
+ */
 function readOnly(argv: readonly string[], cwd: string, ctx: NormalizeContext): boolean {
   const parsed = parseVetted(argv);
-  if (parsed === undefined) return false;
+  if (parsed === undefined || parsed.namesFile) return false;
   return (
     !parsed.spec.descends || !parsed.operands.some((operand) => notRegularFile(canonical(operand, cwd, ctx.fs), ctx))
   );

@@ -229,10 +229,9 @@ export function interpreterTarget(argv: readonly string[]): InterpreterTarget | 
   if (has(TOOLCHAIN_RUN, name) && args[0] === "run") return { type: "unresolvable", why: `${name} run` };
   if (has(WRAPPERS, name)) return { type: "unresolvable", why: name };
   if (name === "find" && args.some((arg) => FIND_EXEC.has(arg))) return { type: "unresolvable", why: "find -exec" };
-  // `git -c core.pager=…` / `--config-env` can make git run arbitrary programs.
-  if (name === "git" && args.some((arg) => arg === "-c" || arg.startsWith("--config-env"))) {
-    return { type: "unresolvable", why: "git -c" };
-  }
+  // Any git invocation may run code: hooks (post-index-change on `git status`), submodule helpers,
+  // configured drivers and pagers, `-c` (round 3 F2; owner decision 2026-12-11). Never auto-allowed.
+  if (name === "git") return { type: "unresolvable", why: "git runs hooks and helpers" };
   return undefined;
 }
 

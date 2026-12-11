@@ -10,7 +10,7 @@ import { emptyBook, saveTemplate } from "./templates/template.ts";
 import { AT, grant, scope, tid } from "./testing/builders.ts";
 import { grantedThenChanged, realWorktree } from "./testing/worktree.ts";
 
-const PREFIXES = [["grep"], ["cat"], ["diff"], ["ls"], ["git", "status"]];
+const PREFIXES = [["grep"], ["cat"], ["diff"], ["ls"], ["pwd"], ["git", "status"]];
 
 describe("round 2 #3 #9 N3 vetted read-only invocations", () => {
   test("round 2 #9: `grep -nf.env README.md` names .env and goes to the owner as credential, tier 3", () => {
@@ -55,12 +55,11 @@ describe("round 2 #3 #9 N3 vetted read-only invocations", () => {
     expect(saved.ok).toBe(false);
   });
 
+  // Round 3 (owner decision 2026-12-11): only `ls` and `pwd` remain prefix-allowable.
   test.each(
     [
-      ["grep", "-n", "x", "README.md"],
-      ["cat", "README.md"],
       ["ls", "-la", "src"],
-      ["git", "status", "--porcelain=v2"],
+      ["pwd", "-P"],
     ].map((argv) => ({ argv, text: argv.join(" ") })),
   )("round 2 (control): `$text` is still allowed by its vetted prefix", ({ argv }) => {
     const wt = realWorktree({ "README.md": "r\n", "src/a.ts": "a\n" });
@@ -98,9 +97,11 @@ describe("round 2 N1 git helpers in repository config", () => {
     expect(wt.decide(status, { prefixAllowlist: [["git", "status"]] }).outcome).toBe("owner");
   });
 
-  test("round 2 N1 (control): a config without helpers keeps `git status` allowed by prefix", () => {
+  // Round 3 F2 (owner decision 2026-12-11) replaced this control: hooks and submodules run code even
+  // when the config declares no helper, so git is never auto-allowed.
+  test("round 3 F2: a config without helpers still sends `git status` to the owner", () => {
     const wt = realWorktree({ ".git/config": "[core]\n\tbare = false\n[user]\n\tname = x\n" });
-    expect(wt.decide(status, { prefixAllowlist: [["git", "status"]] }).outcome).toBe("allow");
+    expect(wt.decide(status, { prefixAllowlist: [["git", "status"]] }).outcome).toBe("owner");
   });
 });
 

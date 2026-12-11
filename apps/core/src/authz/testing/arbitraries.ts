@@ -57,7 +57,7 @@ export const actionArb: fc.Arbitrary<Action> = fc
     const exec = kind === "exec";
     const contentDigest = exec && interpreter ? digest : null;
     if (kind !== "network") {
-      const readOnly = exec && !interpreter && parseVetted(argv) !== undefined;
+      const readOnly = exec && !interpreter && parseVetted(argv)?.namesFile === false;
       return { kind, cwd, paths, argv: exec ? argv : [], interpreter: exec && interpreter, contentDigest, readOnly };
     }
     const network =

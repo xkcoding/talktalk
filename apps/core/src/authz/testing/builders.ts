@@ -84,7 +84,7 @@ export function mandate(overrides: Partial<InstantiateInput> = {}, patch: Partia
 }
 
 export function execAction(argv: readonly string[], overrides: Partial<Action> = {}): Action {
-  const readOnly = parseVetted(argv) !== undefined;
+  const readOnly = parseVetted(argv)?.namesFile === false;
   return {
     kind: "exec",
     argv,

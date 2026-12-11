@@ -68,10 +68,9 @@ describe("review #3 prefix allowlist is fail-closed", () => {
     expect(realWorktree().decide(["touch", "x"], { prefixAllowlist: [["touch"]] }).outcome).toBe("owner");
   });
 
+  // Round 3 (owner decision 2026-12-11) narrowed the vetted prefixes to `ls` and `pwd`.
   test("review #3 (control): a vetted prefix still allows", () => {
-    expect(realWorktree().decide(["git", "status", "--short"], { prefixAllowlist: [["git", "status"]] }).outcome).toBe(
-      "allow",
-    );
+    expect(realWorktree().decide(["ls", "-la"], { prefixAllowlist: [["ls"]] }).outcome).toBe("allow");
   });
 });
 

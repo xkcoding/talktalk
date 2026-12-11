@@ -7,7 +7,7 @@ import { CREDENTIAL_RULES, TRUST_RULES } from "./protected.ts";
 import { exec, file, FIXTURE_SCOPE, kind, net, type Rule, type RuleContext } from "./rule.ts";
 
 /** Bump whenever a rule, matcher or the interpreter list changes. */
-export const RULE_SET_VERSION = "authz-rules/2026-12-11.5";
+export const RULE_SET_VERSION = "authz-rules/2026-12-11.6";
 
 const PRIVILEGE = new Set(["sudo", "su", "doas", "pkexec"]);
 
@@ -54,7 +54,7 @@ const SCOPE_RULES: readonly Rule[] = [
     effect: "classify",
     reasons: ["interpreter"],
     matches:
-      "a command that runs code chosen by its arguments (rules/interpreters.ts: shells, runtimes, package runners and scripts, make/just, cargo/go run, wrappers, find -exec, git -c, programs inside the worktree)",
+      "a command that runs code chosen by its arguments (rules/interpreters.ts: shells, runtimes, package runners and scripts, make/just, cargo/go run, wrappers, find -exec, every git command, programs inside the worktree)",
     source: 'overview §2.7 RC8; spec "No prefix approval for interpreters"',
     match: (action) => action.kind === "exec" && action.interpreter,
     fixtures: { positive: [exec("sh -c x", { interpreter: true })], negative: [exec("ls")] },

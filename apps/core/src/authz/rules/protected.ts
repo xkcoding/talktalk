@@ -163,7 +163,7 @@ export const TRUST_RULES: readonly Rule[] = [
     match: (action) => action.kind === "exec" && !readsOnly(action) && action.paths.some(trustPath),
     fixtures: {
       positive: [exec("cp x AGENTS.md"), exec("chmod +x .git/hooks/pre-push"), exec("git diff --output=AGENTS.md")],
-      negative: [exec("cat AGENTS.md"), exec("git status CLAUDE.md"), exec("cp a b")],
+      negative: [exec("cat AGENTS.md"), exec("ls -l CLAUDE.md"), exec("cp a b")],
     },
   },
   {
