@@ -1,4 +1,5 @@
-import { isIdOf, type CredentialId } from "../../../../packages/protocol/src/ids.ts";
+import { isIdOf, type CredentialId } from "@talktalk/protocol";
+
 import type { LaneSecretRequest } from "./entitlement.ts";
 import { SecretValue } from "./secret-value.ts";
 

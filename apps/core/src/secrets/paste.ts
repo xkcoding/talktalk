@@ -1,4 +1,5 @@
-import type { Scheduler } from "../../../../packages/protocol/src/client/ports.ts";
+import type { Scheduler } from "@talktalk/protocol";
+
 import {
   failure,
   success,

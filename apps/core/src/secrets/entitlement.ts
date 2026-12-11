@@ -1,10 +1,5 @@
-import {
-  isIdOf,
-  type AttemptId,
-  type MandateId,
-  type TaskId,
-  type TemplateId,
-} from "../../../../packages/protocol/src/ids.ts";
+import { isIdOf, type AttemptId, type MandateId, type TaskId, type TemplateId } from "@talktalk/protocol";
+
 import {
   KEYCHAIN_SERVICE,
   failure,
