@@ -1,4 +1,13 @@
 export { ApprovalCard, type ApprovalCardProps } from "./ApprovalCard.tsx";
+export { ApprovalQueue, type ApprovalQueueProps } from "./ApprovalQueue.tsx";
+export {
+  APPROVAL_SHORTCUTS,
+  matchApprovalShortcut,
+  type ApprovalShortcutAction,
+  type ApprovalShortcutSpec,
+  type ShortcutContext,
+  type ShortcutKeyInput,
+} from "./keyboard.ts";
 export {
   initialApprovalDraft,
   reconcileApprovalDraft,

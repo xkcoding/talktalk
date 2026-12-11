@@ -30,6 +30,14 @@ const DevFrameDemo =
       })
     : null;
 
+const DevApprovalDemo =
+  import.meta.env.VITE_CATALOGUE === "1"
+    ? lazy(async () => {
+        const mod = await import("./approval/ApprovalDemo.tsx");
+        return { default: mod.ApprovalDemo };
+      })
+    : null;
+
 function createLiveIds() {
   return {
     next(): string {
@@ -143,6 +151,13 @@ export function App() {
     }
 
     const demo = new URLSearchParams(window.location.search).get("demo");
+    if (DevApprovalDemo !== null && demo !== null && demo.startsWith("approval-")) {
+      return (
+        <Suspense fallback={null}>
+          <DevApprovalDemo mode={demo} />
+        </Suspense>
+      );
+    }
     if (DevFrameDemo !== null && demo !== null) {
       return (
         <Suspense fallback={null}>
