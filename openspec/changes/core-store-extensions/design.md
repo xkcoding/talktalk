@@ -48,6 +48,16 @@ tombstone shape.
 - Alternative: a soft-delete state per entity. Rejected: the protocol has no such state, and every
   topic would need a filter; a row that leaves the topic is exactly what `row: null` already means.
 
+### D1a. Version fence across incarnations (review finding #7)
+
+A delete followed by a re-insert would restart the key at version 1, so a delayed command holding
+`expectedVersion: 1` from the first incarnation would act on the second. Store migration v5 adds
+`deleted_keys (entity, id, version)`: a delete records the row's last version (for records `entity` is
+the kind), and an insert takes `MAX(version) + 1` from it (1 for a never-deleted key). Versions of a
+key are therefore monotonic for its lifetime. Alternative: forbid key reuse. Rejected: modules
+legitimately recreate keys (C5 re-registers a helper under the same lane id), and the fence gives
+them that safely. The tombstone row is small and never deleted (v1 keeps all, overview §12.1 Q15).
+
 ### D1b. Deletion safety (review finding #6)
 
 Timer subjects, lease names and effect subjects are free strings, so a reference to a deleted row is

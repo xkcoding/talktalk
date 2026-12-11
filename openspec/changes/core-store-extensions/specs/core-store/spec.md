@@ -95,6 +95,16 @@ row, one audit row with `from` = the last state, `to` = null and refs `{op: "del
 - **WHEN** a command deletes task T in state `running` at version 2
 - **THEN** T's audit trail ends with a row `{from: "running", to: null, refs: {op: "delete", version: 2}}` naming the decider
 
+### Requirement: Version fence across incarnations
+Versions of a key SHALL increase monotonically across deletes: a state row or record inserted again
+after a delete SHALL get the deleted incarnation's last version + 1, so an `expectedVersion` read
+from an earlier incarnation never matches the new one.
+
+#### Scenario: Stale delete after re-insert
+- **GIVEN** record (or task) K inserted at version 1 and deleted
+- **WHEN** K is inserted again and a delayed command deletes K expecting version 1
+- **THEN** the new K has version 2 and the delayed delete is rejected with `stale_version`
+
 ### Requirement: Deletion safety
 A delete of a state row or record SHALL be refused with `conflict` (nothing written) while an armed
 timer's subject, a held lease's name or a `pending`/`claimed` effect's subject refers to it (as `<id>`

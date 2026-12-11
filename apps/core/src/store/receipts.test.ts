@@ -8,7 +8,7 @@ import { runSchemaFixture, schemaFixtures } from "./testing/schema-fixtures.ts";
 import type { ChangeEvent, Command } from "./types.ts";
 
 test("receipts recorded before store v4 get the audit watermark at migration and decode as protocol receipts", () => {
-  const legacy = schemaFixtures().filter((file) => !file.endsWith("store-v4.sql"));
+  const legacy = schemaFixtures().filter((file) => Number(/store-v(\d+)\.sql$/.exec(file)?.[1]) < 4);
   expect(legacy.length).toBeGreaterThan(0);
   for (const fixture of legacy) {
     const { file } = runSchemaFixture(fixture, fixtureRegistry().registry);

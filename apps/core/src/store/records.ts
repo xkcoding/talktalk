@@ -6,6 +6,7 @@ import { insertAudit, json, type WriteScope } from "./audit.ts";
 import { failure, StoreError, type Failure } from "./errors.ts";
 import { parseJsonObject, type Rec } from "./record.ts";
 import type { Registry } from "./registry.ts";
+import { FENCE_DELETED_SQL, NEXT_VERSION_SQL } from "./schema.ts";
 import type { Sql } from "./sql.ts";
 import type { ChangeEvent, JsonObject, ReadContext, RecordOp, RecordRow } from "./types.ts";
 
@@ -93,14 +94,17 @@ export function validateRecords(ctx: ReadContext, ops: readonly RecordOp[], seen
 
 function writeRecord(scope: WriteScope, table: string, op: RecordOp): number {
   if (op.op === "insert") {
-    scope.sql.write(
+    const row = scope.sql.writeReturning(
       "record.insert",
-      `INSERT INTO ${table} (id, version, as_of, fields) VALUES (?, 1, ?, ?)`,
+      `INSERT INTO ${table} (id, version, as_of, fields) VALUES (?, ${NEXT_VERSION_SQL}, ?, ?) RETURNING version`,
+      op.id,
+      op.kind,
       op.id,
       scope.at,
       json(op.fields ?? {}),
     );
-    return 1;
+    if (row === undefined) throw new StoreError("handler_failed", `${op.kind}:${op.id} insert returned no version`);
+    return row.num("version");
   }
   const current = readRecord(scope.sql, scope.registry, op.kind, op.id);
   if (current === undefined) throw new StoreError("handler_failed", `${op.kind}:${op.id} vanished`);
@@ -121,6 +125,7 @@ function writeRecord(scope: WriteScope, table: string, op: RecordOp): number {
           op.expectedVersion,
         );
   if (changed !== 1) throw new StoreError("stale_version", `${op.kind}:${op.id} compare-and-set failed`);
+  if (op.op === "delete") scope.sql.write("record.fence", FENCE_DELETED_SQL, op.kind, op.id, current.version);
   return op.op === "update" ? current.version + 1 : current.version;
 }
 

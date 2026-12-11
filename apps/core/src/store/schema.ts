@@ -130,7 +130,25 @@ CREATE TABLE leases (
     sql: `ALTER TABLE receipts ADD COLUMN seq INTEGER NOT NULL DEFAULT 0;
 UPDATE receipts SET seq = MAX(1, (SELECT COALESCE(MAX(seq), 0) FROM audit));`,
   },
+  {
+    // The last version of every deleted state row or record (`entity` is the entity or record kind):
+    // a re-inserted key continues from it, so an expectedVersion from an earlier incarnation fails.
+    version: 5,
+    sql: `CREATE TABLE deleted_keys (
+  entity TEXT NOT NULL,
+  id TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  PRIMARY KEY (entity, id)
+) STRICT;`,
+  },
 ];
+
+/** Version a key gets on insert: one past its last deleted incarnation, else 1 (bind: entity, id). */
+export const NEXT_VERSION_SQL = "(SELECT COALESCE(MAX(version), 0) + 1 FROM deleted_keys WHERE entity = ? AND id = ?)";
+
+/** Remember a deleted key's last version (bind: entity, id, version). */
+export const FENCE_DELETED_SQL = `INSERT INTO deleted_keys (entity, id, version) VALUES (?, ?, ?)
+  ON CONFLICT (entity, id) DO UPDATE SET version = excluded.version`;
 
 const TABLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;
 

@@ -1,11 +1,47 @@
 import { expect, test } from "bun:test";
 
-import { commitWrites, createTask, fakeStore } from "./testing/fixture.ts";
+import { recordTableSql } from "./schema.ts";
+import { commitWrites, createTask, fakeStore, fixtureRegistry } from "./testing/fixture.ts";
 import type { ChangeEvent, Writes } from "./types.ts";
 
 const remove = (id: string, expectedVersion: number): Writes => ({
   changes: [{ op: "delete", entity: "task", id, expectedVersion, decider: "rule:test.remove" }],
 });
+
+const SHAPES = {
+  row: {
+    insert: createTask("task_a"),
+    del: (expectedVersion: number) => remove("task_a", expectedVersion),
+  },
+  record: {
+    insert: { records: [{ op: "insert", kind: "attention.item", id: "task_a", decider: "rule:t" }] } satisfies Writes,
+    del: (expectedVersion: number): Writes => ({
+      records: [{ op: "delete", kind: "attention.item", id: "task_a", expectedVersion, decider: "rule:t" }],
+    }),
+  },
+} as const;
+
+test.each(["row", "record"] as const)(
+  "a re-inserted %s continues the version of its deleted incarnation; a stale delete from before fails",
+  async (shape) => {
+    const fixture = fixtureRegistry();
+    fixture.registry.registerMigrations("attention", [{ version: 1, sql: recordTableSql("attention_items") }]);
+    fixture.registry.registerRecordKind({ kind: "attention.item", table: "attention_items", topic: "attention" });
+    const { store } = fakeStore(1, { fixture });
+    const { insert, del } = SHAPES[shape];
+    const version = () => {
+      const snapshot = store.snapshot(["tasks", "attention"]);
+      return (shape === "row" ? snapshot.rows : snapshot.records)[0]?.version;
+    };
+    await commitWrites(store, insert);
+    await commitWrites(store, del(1));
+    await commitWrites(store, insert);
+    expect(version()).toBe(2);
+    const stale = await commitWrites(store, del(1));
+    expect(stale.ok ? undefined : stale.error.code).toBe("stale_version");
+    expect(version()).toBe(2);
+  },
+);
 const start = (id: string, expectedVersion: number): Writes => ({
   changes: [{ op: "update", entity: "task", id, expectedVersion, state: "running", decider: "rule:test.start" }],
 });

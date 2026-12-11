@@ -11,6 +11,7 @@ import { assertOutboxTransition } from "./outbox-states.ts";
 import { applyRecords } from "./records.ts";
 import type { Transition } from "./registry.ts";
 import { readOutbox, readState, tableOf } from "./rows.ts";
+import { FENCE_DELETED_SQL, NEXT_VERSION_SQL } from "./schema.ts";
 import {
   OUTBOX_TOPIC,
   type AuditEntry,
@@ -74,6 +75,7 @@ function applyDelete(scope: WriteScope, change: Extract<Change, { op: "delete" }
     change.expectedVersion,
   );
   if (removed !== 1) throw new StoreError("stale_version", `${change.entity}:${change.id} compare-and-set failed`);
+  scope.sql.write("state.fence", FENCE_DELETED_SQL, change.entity, change.id, current.version);
   const seq = insertAudit(scope, {
     entity: change.entity,
     id: change.id,
@@ -111,7 +113,10 @@ function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }
     reason = change.reason ?? null;
     scope.sql.write(
       "state.insert",
-      `INSERT INTO ${table} (id, version, state, since, reason, as_of, fields) VALUES (?, 1, ?, ?, ?, ?, ?)`,
+      `INSERT INTO ${table} (id, version, state, since, reason, as_of, fields)
+       VALUES (?, ${NEXT_VERSION_SQL}, ?, ?, ?, ?, ?)`,
+      change.id,
+      change.entity,
       change.id,
       to,
       scope.at,
