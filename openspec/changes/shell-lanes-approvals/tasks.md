@@ -36,7 +36,7 @@ Gating: groups 2 to 7 and 8 need design D1 approved under `design/screens/` (ADR
 
 ## 5. Finalizing, merge-waiting, unknown outcome (blocked on D1)
 
-- [ ] 5.1 Finalize steps, `awaiting_merge` view with PR reference, CI state, 退回修复, open-PR command; no merge control. Verify: `bun test apps/shell/test/review/merge.test.ts` and a static test `bun test apps/shell/test/no-merge.test.ts` that the compiled command table contains no merge, close or approve command (INV-SURFACE-004).
+- [x] 5.1 Finalize steps, `awaiting_merge` view with PR reference, CI state, 退回修复, open-PR command; no merge control. Verify: `bun test apps/shell/test/review/merge.test.ts` and a static test `bun test apps/shell/test/no-merge.test.ts` that the compiled command table contains no merge, close or approve command (INV-SURFACE-004).
 - [ ] 5.2 Unknown-outcome item with three actions, mark-result dialog, re-dispatch, no cleanup on `archive_unconfirmed`. Verify: `bun test apps/shell/test/review/unknown.test.ts` over reasons `lane_host_lost`, `verify_unclear`, `archive_unconfirmed` and assertion that no retry command exists in the item.
 
 ## 6. Settings: agents, templates, credentials (blocked on D1)

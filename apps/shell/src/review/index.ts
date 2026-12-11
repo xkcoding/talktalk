@@ -11,6 +11,17 @@ export {
   type AcceptGatingResult,
 } from "./accept-model.ts";
 export { EvidenceChecklist, type EvidenceChecklistProps } from "./EvidenceChecklist.tsx";
+export {
+  AwaitingMergeView,
+  FinalizeView,
+  submitTaskOpenPr,
+  type AwaitingMergeViewProps,
+  type CiCheckItem,
+  type FinalizeStepItem,
+  type FinalizeStepState,
+  type FinalizeViewProps,
+  type PullRequestSummary,
+} from "./FinalizeMergeViews.tsx";
 export { ReviewScreen, type ReviewScreenProps } from "./ReviewScreen.tsx";
 export {
   DiscardDialog,
