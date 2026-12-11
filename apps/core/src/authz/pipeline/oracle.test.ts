@@ -20,6 +20,11 @@ interface Case {
   readonly interpreter: boolean;
   /** Worktree files the command executes (an interpreter case changes one of them). */
   readonly inputs: readonly string[];
+  /**
+   * Spec label (owner decision 2026-12-11): the command is `sh|bash|node|bun|python3 <file>` and nothing
+   * else, so it has a content digest and can be granted; every other interpreter form cannot.
+   */
+  readonly bound: boolean;
 }
 
 type Core = Omit<Case, "command"> & { readonly argv: readonly string[] };
@@ -40,13 +45,14 @@ const FILES: Readonly<Record<string, string>> = {
   Makefile: "build:\n\tsh scripts/m.sh\n",
 };
 
-const s5 = (argv: readonly string[]): Core => ({ argv, s5: true, interpreter: false, inputs: [] });
-const safe = (argv: readonly string[]): Core => ({ argv, s5: false, interpreter: false, inputs: [] });
-const runs = (argv: readonly string[], inputs: readonly string[]): Core => ({
+const s5 = (argv: readonly string[]): Core => ({ argv, s5: true, interpreter: false, inputs: [], bound: false });
+const safe = (argv: readonly string[]): Core => ({ argv, s5: false, interpreter: false, inputs: [], bound: false });
+const runs = (argv: readonly string[], inputs: readonly string[], bound = false): Core => ({
   argv,
   s5: false,
   interpreter: true,
   inputs,
+  bound,
 });
 
 /** Hand-labelled from docs/security.md S5 and the spec's interpreter list. */
@@ -73,6 +79,8 @@ const CORES: readonly Core[] = [
   runs(["./bin/tool", "--flag"], ["bin/tool"]),
   runs(["npm", "run", "build"], ["scripts/build.js", "package.json"]),
   runs(["make", "build"], ["scripts/m.sh", "Makefile"]),
+  runs(["node", "./safe.js"], ["safe.js"], true),
+  runs(["sh", "scripts/m.sh"], ["scripts/m.sh"], true),
 ];
 
 const quote = (argv: readonly string[]): string =>
@@ -85,11 +93,17 @@ const DECORATIONS: readonly ((core: Core) => Case)[] = [
   // A bare system shell runs the same command.
   (core) => ({ ...core, command: ["bash", "-lc", quote(core.argv)] }),
   // Wrappers run the same command and are interpreters themselves.
-  (core) => ({ ...core, interpreter: true, command: ["env", "FOO=1", ...core.argv] }),
-  (core) => ({ ...core, interpreter: true, command: ["nice", "-n", "5", ...core.argv] }),
+  (core) => ({ ...core, interpreter: true, bound: false, command: ["env", "FOO=1", ...core.argv] }),
+  (core) => ({ ...core, interpreter: true, bound: false, command: ["nice", "-n", "5", ...core.argv] }),
   // A worktree program named like a shell (review #1): it runs ./bash, whatever the argument says,
   // so the S5 content is hidden behind code the agent chose; it is an interpreter bound to ./bash.
-  (core) => ({ s5: false, interpreter: true, inputs: ["bash"], command: ["./bash", "-lc", quote(core.argv)] }),
+  (core) => ({
+    s5: false,
+    interpreter: true,
+    inputs: ["bash"],
+    bound: false,
+    command: ["./bash", "-lc", quote(core.argv)],
+  }),
   // A line continuation inside quotes is removed by the shell (review #2).
   (core) =>
     core.argv.join(" ") === "cat .env" ? { ...core, command: 'cat ".en\\\nv"' } : { ...core, command: core.argv },
@@ -149,8 +163,19 @@ test(
         const ungranted = permissive(wt, c.command, false);
         expect(decide({ action: ungranted.normalized, mandate: ungranted.held }).outcome).not.toBe("allow");
         const granted = permissive(wt, c.command, true);
+        // Round 3 survivor (oracle.test.ts:151): the grant must really be exercised. A bound case is
+        // grantable and allowed by its grant before the change; an unbound one has no matcher at all.
+        const matcher = granted.normalized.ok ? matcherFor(granted.normalized.action) : undefined;
+        if (!c.bound) {
+          expect(matcher).toBeUndefined();
+          return;
+        }
+        expect(decide({ action: granted.normalized, mandate: granted.held })).toMatchObject({
+          outcome: "allow",
+          decider: { kind: "grant" },
+        });
         const changed = c.inputs[pick % Math.max(c.inputs.length, 1)];
-        if (changed === undefined) return;
+        if (changed === undefined) throw new Error("a bound case names the file it runs");
         const original = FILES[changed] ?? "";
         wt.write(changed, `${original}\n// changed ${pick}\n`, EXECUTABLE.has(changed));
         try {
