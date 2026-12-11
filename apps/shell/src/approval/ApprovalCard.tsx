@@ -1,10 +1,11 @@
-import { Avatar, Button, Card, Input, Kbd, Separator, Tooltip } from "@heroui/react";
+import { Avatar, Button, Card } from "@heroui/react";
 import { useId, useRef, useState } from "react";
 
 import { Icon } from "../icons/Icon.tsx";
 import { labelOf, RISKS } from "../status/registry.ts";
 import { RiskChip } from "../status/RiskChip.tsx";
 import { StatusIndicator } from "../status/StatusIndicator.tsx";
+import { ApprovalDetails, ApprovalReceipt, formatGrantDetails, KeyHint, StaleAction } from "./ApprovalCardParts.tsx";
 import {
   allowsTaskScope,
   approvalReasonCode,
@@ -35,74 +36,9 @@ export interface ApprovalCardProps {
   readonly expanded?: boolean;
   readonly onExpandedChange?: (expanded: boolean) => void;
   readonly pendingDecision?: Tier12Decision;
+  readonly busy?: boolean;
   readonly cardRef?: (el: HTMLElement | null) => void;
   readonly onActivate?: () => void;
-}
-
-function KeyHint({
-  keys,
-  light = false,
-}: {
-  readonly keys: readonly ("command" | "option" | "enter" | "delete")[];
-  readonly light?: boolean;
-}) {
-  return (
-    <Kbd variant={light ? "light" : "default"} className={light ? "kbd-on-accent text-accent-foreground ml-1" : "ml-1"}>
-      {keys.map((k) => (
-        <Kbd.Abbr key={k} keyValue={k} />
-      ))}
-    </Kbd>
-  );
-}
-
-function StaleAction({
-  label,
-  reason,
-  variant,
-  testId,
-}: {
-  readonly label: string;
-  readonly reason: string;
-  readonly variant: "primary" | "tertiary" | "danger-soft";
-  readonly testId: string;
-}) {
-  return (
-    <Tooltip delay={150}>
-      <Tooltip.Trigger>
-        <Button
-          size="sm"
-          variant={variant}
-          className="min-h-[28px] opacity-55"
-          aria-disabled="true"
-          aria-label={`${label}，${reason}`}
-          data-testid={testId}
-          data-stale-disabled="true"
-          onPress={() => undefined}
-        >
-          {label}
-        </Button>
-      </Tooltip.Trigger>
-      <Tooltip.Content>{reason}</Tooltip.Content>
-    </Tooltip>
-  );
-}
-
-function formatGrantDetails(projection: ApprovalCardProjection): string | null {
-  const { approval } = projection;
-  if (approval.grantPreview !== undefined && approval.grantPreview.length > 0) {
-    return approval.grantPreview;
-  }
-  const parts: string[] = [];
-  if (approval.action.argv !== undefined && approval.action.argv.length > 0) {
-    parts.push(`命令：${approval.action.argv.join(" ")}`);
-  }
-  if (approval.action.cwd !== undefined) {
-    parts.push(`目录：${approval.action.cwd}`);
-  }
-  if (approval.flags.includes("interpreter") && approval.action.contentDigest !== undefined) {
-    parts.push(`脚本摘要：${approval.action.contentDigest}`);
-  }
-  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export function ApprovalCard({
@@ -114,6 +50,7 @@ export function ApprovalCard({
   expanded: controlledExpanded,
   onExpandedChange,
   pendingDecision,
+  busy = false,
   cardRef,
   onActivate,
 }: ApprovalCardProps) {
@@ -126,7 +63,6 @@ export function ApprovalCard({
   const summaryDescId = useId();
   const noteInputRef = useRef<HTMLInputElement>(null);
 
-  // When an approval becomes superseded or expired, discard any typed note immediately.
   if (prevState !== approval.state) {
     setPrevState(approval.state);
     if (approval.state === "superseded" || approval.state === "expired") {
@@ -141,6 +77,10 @@ export function ApprovalCard({
     onExpandedChange?.(next);
   };
 
+  if (isApprovalReceiptState(approval.state) || approval.state === "superseded") {
+    return <ApprovalReceipt projection={projection} {...(cardRef !== undefined ? { cardRef } : {})} />;
+  }
+
   const tier = effectiveApprovalTier(approval);
   const canAllowForTask = allowsTaskScope(approval);
   const isNetwork = approval.action.kind === "network";
@@ -153,8 +93,18 @@ export function ApprovalCard({
   const cardLabel = `${agentName} › ${laneLabel}`;
   const staleReason = `${labelOf("core.disconnected")}，当前无法确认状态`;
 
+  const isExpired = approval.state === "expired";
+  const isSending = approval.state === "sending";
+  const isBusy = isSending || busy;
+  const isDeliveryFailed = approval.state === "delivery_failed";
+  const activeDecision = pendingDecision ?? chosenDecision ?? approval.decision;
+  const grantText = canAllowForTask ? formatGrantDetails(projection) : null;
+  const riskWord = RISKS[primaryRisk].label;
+  const expiredReason = approvalReasonCode("expired", approval.reason);
+  const failedReason = approvalReasonCode("delivery_failed", approval.reason);
+
   const issueDecision = (decision: Tier12Decision, noteOverride?: string) => {
-    if (stale || approval.state !== "pending") return;
+    if (stale || isBusy || approval.state !== "pending") return;
     setChosenDecision(decision);
     if (tier === 3) {
       if (decision === "allow_for_task") return;
@@ -170,75 +120,12 @@ export function ApprovalCard({
     onCommand(buildApprovalResendCommand(approval.id));
   };
 
-  // Collapsed receipt for confirmed outcomes (allowed_once, allowed_for_task, denied).
-  if (isApprovalReceiptState(approval.state)) {
-    const receiptNote = approval.note?.trim();
-    return (
-      <output
-        ref={cardRef}
-        className="approval-card__receipt text-ui"
-        tabIndex={-1}
-        aria-label={cardLabel}
-        data-testid="approval-receipt"
-        data-approval-id={approval.id}
-        data-approval-state={approval.state}
-      >
-        <StatusIndicator status={statusKey} placement="label" />
-        <code className="text-caption min-w-0 truncate font-mono">{actionPreview}</code>
-        <span className="text-caption text-muted tabular-nums">
-          {agentName} · {changeId} · {displayTime}
-        </span>
-        {receiptNote !== undefined && receiptNote.length > 0 && (
-          <span className="text-caption text-muted" data-testid="approval-receipt-note">
-            “{receiptNote}”
-          </span>
-        )}
-      </output>
-    );
-  }
-
-  // Flattened and inert receipt when superseded before an answer took effect.
-  if (approval.state === "superseded") {
-    const supersededReason = approvalReasonCode("superseded", approval.reason);
-    return (
-      <output
-        ref={cardRef}
-        className="approval-card__receipt text-ui"
-        aria-label={cardLabel}
-        inert
-        data-testid="approval-superseded"
-        data-approval-id={approval.id}
-        data-approval-state="superseded"
-        data-superseded="true"
-      >
-        <StatusIndicator
-          status="approval.superseded"
-          placement="row"
-          {...(supersededReason !== undefined ? { reason: supersededReason } : {})}
-        />
-        <code className="text-caption min-w-0 truncate font-mono">{actionPreview}</code>
-        <span className="text-caption text-muted tabular-nums">
-          {agentName} · {changeId} · {displayTime}
-        </span>
-      </output>
-    );
-  }
-
-  const isExpired = approval.state === "expired";
-  const isSending = approval.state === "sending";
-  const isDeliveryFailed = approval.state === "delivery_failed";
-  const activeDecision = pendingDecision ?? chosenDecision ?? approval.decision;
-  const grantText = canAllowForTask ? formatGrantDetails(projection) : null;
-  const riskWord = RISKS[primaryRisk].label;
-  const expiredReason = approvalReasonCode("expired", approval.reason);
-  const failedReason = approvalReasonCode("delivery_failed", approval.reason);
-
   return (
     <article
       ref={cardRef}
       aria-label={cardLabel}
       aria-describedby={summaryDescId}
-      aria-busy={isSending || undefined}
+      aria-busy={isBusy || undefined}
       inert={isExpired || undefined}
       data-testid="approval-card"
       data-approval-id={approval.id}
@@ -372,12 +259,13 @@ export function ApprovalCard({
                     size="sm"
                     variant={tier === 3 ? "danger-soft" : "primary"}
                     className="min-h-[28px]"
-                    isDisabled={isSending && activeDecision !== "allow_once"}
-                    aria-busy={isSending && activeDecision === "allow_once" ? true : undefined}
+                    isDisabled={isBusy && activeDecision !== "allow_once"}
+                    isPending={isBusy && activeDecision === "allow_once"}
+                    data-busy={isBusy && activeDecision === "allow_once" ? "true" : undefined}
                     data-testid="approval-allow-once"
                     onPress={() => issueDecision("allow_once")}
                   >
-                    {isSending && activeDecision === "allow_once" && (
+                    {isBusy && activeDecision === "allow_once" && (
                       <StatusIndicator
                         status="approval.sending"
                         placement="icon"
@@ -385,20 +273,20 @@ export function ApprovalCard({
                       />
                     )}
                     允许一次
-                    {!isSending && active && <KeyHint keys={["command", "enter"]} light={tier !== 3} />}
+                    {!isBusy && active && <KeyHint keys={["command", "enter"]} light={tier !== 3} />}
                   </Button>
-
                   {canAllowForTask && (
                     <Button
                       size="sm"
                       variant="tertiary"
                       className="min-h-[28px]"
-                      isDisabled={isSending && activeDecision !== "allow_for_task"}
-                      aria-busy={isSending && activeDecision === "allow_for_task" ? true : undefined}
+                      isDisabled={isBusy && activeDecision !== "allow_for_task"}
+                      isPending={isBusy && activeDecision === "allow_for_task"}
+                      data-busy={isBusy && activeDecision === "allow_for_task" ? "true" : undefined}
                       data-testid="approval-allow-for-task"
                       onPress={() => issueDecision("allow_for_task")}
                     >
-                      {isSending && activeDecision === "allow_for_task" && (
+                      {isBusy && activeDecision === "allow_for_task" && (
                         <StatusIndicator
                           status="approval.sending"
                           placement="icon"
@@ -406,20 +294,20 @@ export function ApprovalCard({
                         />
                       )}
                       本任务内允许
-                      {!isSending && active && <KeyHint keys={["option", "command", "enter"]} />}
+                      {!isBusy && active && <KeyHint keys={["option", "command", "enter"]} />}
                     </Button>
                   )}
-
                   <Button
                     size="sm"
                     variant="tertiary"
                     className="min-h-[28px]"
-                    isDisabled={isSending && activeDecision !== "deny"}
-                    aria-busy={isSending && activeDecision === "deny" ? true : undefined}
+                    isDisabled={isBusy && activeDecision !== "deny"}
+                    isPending={isBusy && activeDecision === "deny"}
+                    data-busy={isBusy && activeDecision === "deny" ? "true" : undefined}
                     data-testid="approval-deny"
                     onPress={() => issueDecision("deny", noteText)}
                   >
-                    {isSending && activeDecision === "deny" && (
+                    {isBusy && activeDecision === "deny" && (
                       <StatusIndicator
                         status="approval.sending"
                         placement="icon"
@@ -427,11 +315,10 @@ export function ApprovalCard({
                       />
                     )}
                     拒绝
-                    {!isSending && active && <KeyHint keys={["command", "delete"]} />}
+                    {!isBusy && active && <KeyHint keys={["command", "delete"]} />}
                   </Button>
                 </>
               )}
-
               <Button
                 isIconOnly
                 size="sm"
@@ -440,7 +327,7 @@ export function ApprovalCard({
                 aria-label="详情"
                 aria-expanded={expanded}
                 aria-controls={detailsId}
-                isDisabled={isSending}
+                isDisabled={isBusy}
                 data-testid="approval-toggle-details"
                 onPress={() => setExpanded(!expanded)}
               >
@@ -460,60 +347,18 @@ export function ApprovalCard({
           )}
 
           {expanded && !isExpired && (
-            <div id={detailsId} className="flex flex-col gap-3" data-testid="approval-details">
-              <Separator />
-              <ul className="m-0 flex list-none flex-col gap-2 p-0 text-ui" data-testid="approval-reasons">
-                {(approval.risks.length > 0 ? approval.risks : (["scope"] as const)).map((risk) => (
-                  <li key={risk} className="flex items-center gap-2">
-                    <span className="flex w-24 flex-none">
-                      <RiskChip risk={risk} />
-                    </span>
-                    <span className="min-w-0 text-ui">
-                      {projection.reasonLines?.[risk] ?? `${RISKS[risk].label}操作，需要由你确认`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              {grantText !== null && (
-                <div
-                  className="bg-surface-secondary text-caption text-muted rounded-lg px-2.5 py-2 font-mono"
-                  data-testid="approval-grant-scope"
-                >
-                  本任务授权范围：{grantText}
-                </div>
-              )}
-
-              {projection.evidenceLines !== undefined && projection.evidenceLines.length > 0 && (
-                <ul className="m-0 flex list-none flex-col gap-1 p-0 text-ui" data-testid="approval-evidence">
-                  {projection.evidenceLines.map(([key, text]) => (
-                    <li key={`${key}-${text}`} className="flex items-baseline gap-3">
-                      <code className="text-caption text-muted flex-none font-mono">{key}</code>
-                      <span className="min-w-0">{text}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {!isDeliveryFailed && (
-                <Input
-                  ref={noteInputRef}
-                  aria-label={`给 ${agentName} 的备注`}
-                  placeholder={`给 ${agentName} 的备注，按回车拒绝`}
-                  value={noteText}
-                  disabled={isSending || stale}
-                  data-testid="approval-note-input"
-                  onChange={(e) => setNoteText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      issueDecision("deny", noteText);
-                    }
-                  }}
-                  fullWidth
-                />
-              )}
-            </div>
+            <ApprovalDetails
+              detailsId={detailsId}
+              projection={projection}
+              grantText={grantText}
+              noteText={noteText}
+              onNoteChange={setNoteText}
+              onDenyWithNote={() => issueDecision("deny", noteText)}
+              noteInputRef={noteInputRef}
+              isBusy={isBusy}
+              stale={stale}
+              isDeliveryFailed={isDeliveryFailed}
+            />
           )}
         </Card.Footer>
       </Card>
