@@ -7,6 +7,7 @@ import type { TransitionObserver } from "./registry.ts";
 import { recordTableSql } from "./schema.ts";
 import { Store } from "./store.ts";
 import { commitWrites, createTask, effect, enqueue, fakeStore, fixtureRegistry } from "./testing/fixture.ts";
+import type { Writes } from "./types.ts";
 
 test("INV-STORE-012: an observer failing on a recovery hook's transition leaves the row unknown and recovery completes", async () => {
   const fixture = fixtureRegistry();
@@ -172,4 +173,43 @@ test("a deletion-safety refusal of a recovery hook's writes takes the refused-ho
   const trail = restarted.auditTrail("outbox", id).map((row) => [row.decider, row.refs["refused"] ?? null]);
   expect(trail.at(-2)).toEqual(["code:store.recovery.hook_refused", "conflict"]);
   expect(restarted.snapshot(["tasks"]).rows.map((row) => row.id)).toEqual(["task_a"]);
+});
+
+// Round-3 review: attribution must keep merged semantics. `parent` inserts task_b, which the
+// module's trigger requires before `child`'s record; merged, changes apply before records, so only
+// `duplicate` (a unique-index violation) fails. Replaying one observer at a time would blame `child`.
+const onRunning =
+  (writes: Writes): TransitionObserver =>
+  (_ctx, t) =>
+    t.id === "task_a" && t.to === "running" ? writes : undefined;
+const item = (id: string, fields: Record<string, string>): Writes => ({
+  records: [{ op: "insert", kind: "attention.item", id, fields, decider: "rule:o" }],
+});
+
+test("a merged-round SQL failure is attributed with merged semantics, not by replaying observers one at a time", async () => {
+  const fixture = fixtureRegistry();
+  fixture.registry.registerMigrations("attention", [
+    { version: 1, sql: recordTableSql("attention_items") },
+    { version: 2, sql: "CREATE UNIQUE INDEX attention_items_key ON attention_items (json_extract(fields, '$.key'));" },
+    {
+      version: 3,
+      sql: `CREATE TRIGGER attention_items_parent BEFORE INSERT ON attention_items
+WHEN json_extract(NEW.fields, '$.parent') IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM fixture_tasks WHERE id = json_extract(NEW.fields, '$.parent'))
+BEGIN SELECT RAISE(ABORT, 'parent task missing'); END;`,
+    },
+  ]);
+  fixture.registry.registerRecordKind({ kind: "attention.item", table: "attention_items" });
+  fixture.registry.registerTransitionObserver("child", onRunning(item("child", { parent: "task_b", key: "c" })));
+  fixture.registry.registerTransitionObserver(
+    "parent",
+    onRunning({ changes: [{ op: "insert", entity: "task", id: "task_b", state: "queued", decider: "rule:o" }] }),
+  );
+  fixture.registry.registerTransitionObserver("duplicate", onRunning(item("dup", { key: "k" })));
+  const { store } = fakeStore(1, { fixture });
+  await commitWrites(store, { ...createTask("task_a"), ...item("item:first", { key: "k" }) });
+  const outcome = await commitWrites(store, {
+    changes: [{ op: "update", entity: "task", id: "task_a", expectedVersion: 1, state: "running", decider: "rule:t" }],
+  });
+  expect(outcome).toMatchObject({ ok: false, error: { code: "observer_failed", details: { observer: "duplicate" } } });
 });

@@ -81,35 +81,44 @@ function observe(
 
 const PROBED = Symbol("probed");
 
-/**
- * Names the observer whose writes fail when the round is applied one observer at a time, inside a
- * savepoint that is always rolled back; all of the round's observers when only their combination fails.
- */
-function culprit(scope: WriteScope, observed: readonly Observed[]): string {
-  let name = observed.map((part) => part.name).join(",");
+/** Whether `parts` merged apply cleanly, probed in a savepoint that is always rolled back. */
+function applies(scope: WriteScope, parts: readonly Observed[]): boolean {
   try {
     scope.sql.db.transaction(() => {
-      for (const part of observed) {
-        try {
-          applyWriteSet(scope, part.writes);
-        } catch {
-          name = part.name;
-          break;
-        }
-      }
+      applyWriteSet(scope, mergeWrites(...parts.map((part) => part.writes)));
       throw PROBED;
     })();
   } catch (error) {
-    if (error !== PROBED) throw error;
+    if (error === PROBED) return true;
+    const code = sqliteCode(error);
+    if (code !== undefined && !isConstraint(error)) throw error;
+    return false;
   }
-  return name;
+  return true;
+}
+
+/**
+ * Leave-one-out over the merged round, so attribution keeps merged semantics (review round 3): the
+ * observer whose removal alone lets the rest apply is named; when none or several do (the failure
+ * needs a combination), every observer of the round is named.
+ */
+function culprit(scope: WriteScope, observed: readonly Observed[]): string {
+  const all = observed.map((part) => part.name);
+  if (observed.length === 1) return all.join(",");
+  const blamed = observed.filter((left) =>
+    applies(
+      scope,
+      observed.filter((part) => part !== left),
+    ),
+  );
+  return blamed.length === 1 ? (blamed[0]?.name ?? all.join(",")) : all.join(",");
 }
 
 /**
  * Apply one round's checked writes merged into one write set, in a savepoint, so they compose like
  * a single decision (supersede before enqueue) whatever the registration order. A failure while
  * applying them (a module's unique index, a StoreError) is an observer's refusal, named by
- * `culprit`; an environment failure (I/O, disk full: a non-constraint SQLite code) is rethrown so the
+ * `culprit` (leave-one-out); an environment failure (I/O, disk full: a non-constraint SQLite code) is rethrown so the
  * writer enters read-only mode as for any commit.
  */
 function applyRound(scope: WriteScope, observed: readonly Observed[]): ReturnType<typeof applyWriteSet> {

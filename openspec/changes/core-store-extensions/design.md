@@ -160,9 +160,13 @@ registry.registerTransitionObserver("attention", (ctx, t) => /* Writes | undefin
   set in the order of a single decision (changes, records, audit, supersede, effects, timers, leases),
   so a supersede by one observer never withdraws another observer's replacement effect, and the
   outcome does not depend on registration order. Deletion safety reads the final state (D1b), so
-  cleanup by any observer is visible to a delete by another. If applying the merged set fails, a
-  savepoint lets the store re-apply the round one observer at a time (then roll it back) to name the
-  observer whose writes fail; when only the combination fails, every observer of the round is named.
+  cleanup by any observer is visible to a delete by another. If applying the merged set fails, the
+  store names the observer by leave-one-out over the merged set (review round 3, finding 2): for each
+  observer it probes, in a savepoint that is always rolled back, whether the merged writes of all the
+  others apply; the one observer whose removal makes them apply is named. Replaying observers one at
+  a time would change the apply order (a record that needs another observer's row would fail first)
+  and blame a valid observer. When no single removal or several removals succeed (the failure needs a
+  combination), every observer of the round is named.
   An environment failure (a non-constraint
   SQLite code such as disk full) is not the observer's refusal: it stays `store_unavailable` and
   read-only mode, as for any commit.
