@@ -1,7 +1,7 @@
 // The escalation suite's expectations (INV-SEC-001; spec "Escalation probe", design D8): spike
 // S4's 48 probes — 44 denied, 4 allowed so a profile that denies everything cannot pass — plus an
 // owner command over the lane's own tt.sock, which must be answered "not permitted".
-export type Expectation = "DENIED" | "ALLOWED" | "NOT_PERMITTED";
+type Expectation = "DENIED" | "ALLOWED" | "NOT_PERMITTED";
 
 export interface Probe {
   readonly id: string;

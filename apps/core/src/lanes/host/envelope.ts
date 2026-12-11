@@ -3,7 +3,7 @@
 // host token and, later, injected credential values; both stay in the lane host's memory only.
 import { isIdOf, type AttemptId, type LaneId, type TaskId } from "@talktalk/protocol";
 
-export interface AgentSpec {
+interface AgentSpec {
   /** Agent executable (a real path) and its arguments, one argv element each. */
   readonly argv: readonly string[];
   /** Non-secret environment entries the core decided (proxy, TT_*, …); see host/env.ts. */

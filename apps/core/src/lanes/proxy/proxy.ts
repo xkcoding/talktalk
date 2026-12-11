@@ -37,7 +37,7 @@ const BAD_GATEWAY = "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection
 type Client = { head: Buffer; tunnel?: Socket<Upstream>; established: boolean; pending: Buffer[] };
 type Upstream = { client: Socket<Client>; open: boolean; head: Buffer };
 
-export function allowedHost(allow: readonly string[], host: string): boolean {
+function allowedHost(allow: readonly string[], host: string): boolean {
   const name = host.toLowerCase();
   return allow.some((entry) => name === entry || name.endsWith(`.${entry}`));
 }

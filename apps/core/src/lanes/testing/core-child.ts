@@ -10,7 +10,7 @@ import { systemPorts } from "../../kernel/ports.ts";
 import { startTestCore } from "./core.ts";
 
 /** Path of this entrypoint, for the test's spawn. */
-export const CORE_CHILD_ENTRY = import.meta.path;
+const CORE_CHILD_ENTRY = import.meta.path;
 
 export type ChildEvent =
   | { readonly kind: "listening" }

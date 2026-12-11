@@ -10,7 +10,7 @@ import type { ProfileInput } from "./input.ts";
 import { checkSandboxPolicy } from "./pin.ts";
 import { renderProfile } from "./render.ts";
 
-export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
 export interface SandboxedLaunch {
   readonly profile: ProfileInput;
@@ -29,7 +29,7 @@ export interface LaunchPorts {
 }
 
 /** Validates, renders, writes and pre-flights the profile; returns the sandboxed spawn spec. */
-export function prepareSandboxedSpawn(launch: SandboxedLaunch, ports: LaunchPorts): SpawnSpec {
+function prepareSandboxedSpawn(launch: SandboxedLaunch, ports: LaunchPorts): SpawnSpec {
   const sandboxExec = ports.sandboxExec ?? SANDBOX_EXEC;
   const policy = checkSandboxPolicy(launch.sandboxPolicy);
   if (!policy.ok) throw new LaunchError("nested_sandbox", policy.reason);

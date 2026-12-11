@@ -15,7 +15,7 @@ export interface PinPorts {
   readonly version: (realPath: string) => string | undefined;
 }
 
-export const systemPinPorts: PinPorts = {
+const systemPinPorts: PinPorts = {
   realpath: (p) => fs.realpathSync(p),
   version(realPath) {
     const result = Bun.spawnSync([realPath, "--version"], {
@@ -29,7 +29,11 @@ export const systemPinPorts: PinPorts = {
 };
 
 /** Resolves and pins the agent binary; refuses unless its version is one of `allowedVersions`. */
-export function pinAgentBinary(configured: string, allowedVersions: readonly string[], ports: PinPorts): PinResult {
+export function pinAgentBinary(
+  configured: string,
+  allowedVersions: readonly string[],
+  ports: PinPorts = systemPinPorts,
+): PinResult {
   let realPath: string;
   try {
     realPath = ports.realpath(configured);
@@ -51,7 +55,7 @@ export function pinAgentBinary(configured: string, allowedVersions: readonly str
 }
 
 /** The only Codex sandbox policy a lane accepts; anything else would nest Seatbelt. */
-export const REQUIRED_CODEX_SANDBOX = "externalSandbox";
+const REQUIRED_CODEX_SANDBOX = "externalSandbox";
 
 export function checkSandboxPolicy(
   policy: string,

@@ -31,7 +31,7 @@ function derivedId(text: string): CommandId {
 }
 
 /** Last complete record's offset in a journal file, read-only (a torn tail is ignored); -1 if none. */
-export function journalHeadOf(file: string): number {
+function journalHeadOf(file: string): number {
   let text: string;
   try {
     text = fs.readFileSync(file, "utf8");

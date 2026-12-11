@@ -24,7 +24,7 @@ interface Pending {
   readonly reject: (error: Error) => void;
 }
 
-export class JournalClosedError extends Error {
+class JournalClosedError extends Error {
   constructor() {
     super("journal_closed");
     this.name = "JournalClosedError";

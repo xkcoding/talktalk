@@ -4,7 +4,7 @@
 // directory. Any input that does not validate stops the lane start; nothing is relaxed.
 import path from "node:path";
 
-export interface OtherLane {
+interface OtherLane {
   readonly worktree: string;
   readonly runtimeDir: string;
   readonly laneTmp: string;

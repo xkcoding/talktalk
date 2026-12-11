@@ -31,11 +31,11 @@ const pid = s.int({ min: 1 });
 const pids = s.array(pid, { max: 4096 });
 const requestId = s.int({ min: 0 });
 
-export const LaneRecordFrame = s.object({
+const LaneRecordFrame = s.object({
   type: s.literal("lane.record"),
   record: s.guard<JournalRecord>(s.unknown(), isJournalRecord, "expected a journal record"),
 });
-export const LaneStatus = s.object({
+const LaneStatus = s.object({
   type: s.literal("lane.status"),
   /** The probe's nonce; null for an unsolicited report (journal availability changed). */
   nonce: s.nullable(s.int()),
@@ -46,25 +46,25 @@ export const LaneStatus = s.object({
   agentRunning: s.boolean(),
   journalAvailable: s.boolean(),
 });
-export const LaneTtDelivery = s.object({
+const LaneTtDelivery = s.object({
   type: s.literal("lane.ttDelivery"),
   callId: s.id("call"),
   delivered: s.boolean(),
 });
-export const LaneProcesses = s.object({
+const LaneProcesses = s.object({
   type: s.literal("lane.processes"),
   requestId,
   op: s.enum(["list", "kill"]),
   pids,
 });
 
-export const LaneProbe = s.object({ type: s.literal("lane.probe"), nonce: s.int() });
-export const LaneProcessesRequest = s.object({
+const LaneProbe = s.object({ type: s.literal("lane.probe"), nonce: s.int() });
+const LaneProcessesRequest = s.object({
   type: s.literal("lane.processes?"),
   requestId,
   op: s.enum(["list", "kill"]),
 });
-export const LaneStartAgent = s.object({ type: s.literal("lane.startAgent") });
+const LaneStartAgent = s.object({ type: s.literal("lane.startAgent") });
 
 export const HostFrame = s.union("type", [
   LaneHello,

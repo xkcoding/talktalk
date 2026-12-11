@@ -4,7 +4,7 @@
 // numbers from 0, so a torn last line is detectable and dropped on reopen.
 import { isIdOf, type EffectId } from "@talktalk/protocol";
 
-export const META_EVENTS = [
+const META_EVENTS = [
   "process.started",
   "process.start_failed",
   "process.exited",
@@ -14,10 +14,10 @@ export const META_EVENTS = [
   "tt.refused",
   "journal.recovered",
 ] as const;
-export type MetaEvent = (typeof META_EVENTS)[number];
+type MetaEvent = (typeof META_EVENTS)[number];
 
-export type MetaValue = string | number | boolean | null | readonly MetaValue[] | { readonly [key: string]: MetaValue };
-export type MetaDetail = { readonly [key: string]: MetaValue };
+type MetaValue = string | number | boolean | null | readonly MetaValue[] | { readonly [key: string]: MetaValue };
+type MetaDetail = { readonly [key: string]: MetaValue };
 
 /** Wall time for display; monotonic time orders records written by one lane host process. */
 export interface RecordTime {

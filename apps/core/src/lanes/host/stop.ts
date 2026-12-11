@@ -25,7 +25,7 @@ function within(scheduler: Scheduler, ms: number, done: Promise<unknown>): Promi
 }
 
 /** Command processes of the agent: its descendants, the agent itself excluded. */
-export function commandProcesses(host: LaneHost): number[] {
+function commandProcesses(host: LaneHost): number[] {
   const agent = host.agent;
   return agent?.running === true ? descendants(table(host).list(), agent.process.pid) : [];
 }

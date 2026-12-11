@@ -36,7 +36,7 @@ export const MACH_ALLOWLIST = [
   "com.apple.SecurityServer",
 ] as const;
 
-export const SYSTEM_READ_EXEC = [
+const SYSTEM_READ_EXEC = [
   "/usr",
   "/bin",
   "/sbin",
@@ -59,7 +59,7 @@ export const SYSTEM_READ_EXEC = [
 ] as const;
 
 /** Codex trust configuration: never writable from a lane, not even by codex (S4 "R-A9"). */
-export const CODEX_TRUST_FILES = [
+const CODEX_TRUST_FILES = [
   "config.toml",
   "hooks.json",
   "AGENTS.md",
@@ -67,10 +67,10 @@ export const CODEX_TRUST_FILES = [
   "requirements.toml",
   "managed_config.toml",
 ] as const;
-export const CODEX_TRUST_DIRS = ["rules", "skills", "plugins", "prompts", "agents", "hooks", "memories"] as const;
+const CODEX_TRUST_DIRS = ["rules", "skills", "plugins", "prompts", "agents", "hooks", "memories"] as const;
 
 /** Other agents' homes and secrets under the owner's home, denied last. */
-export const OWNER_DENIES = [".claude", ".gemini", ".omp", ".ssh", ".aws", ".config", "Library/Keychains"] as const;
+const OWNER_DENIES = [".claude", ".gemini", ".omp", ".ssh", ".aws", ".config", "Library/Keychains"] as const;
 
 const q = (s: string): string => JSON.stringify(s);
 const rx = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

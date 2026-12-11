@@ -23,7 +23,7 @@ export interface LaneEnvInput {
   readonly secrets: Readonly<Record<string, string>>;
 }
 
-export const SYSTEM_PATH = ["/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"] as const;
+const SYSTEM_PATH = ["/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"] as const;
 
 /** Lane git config content the core writes before the agent starts. */
 export const LANE_GITCONFIG = "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n";

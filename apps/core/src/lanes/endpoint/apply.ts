@@ -14,7 +14,7 @@ import type { JournalRecord } from "../journal/record.ts";
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 /** `cmd_<26 Crockford characters of sha256(laneId, offset)>`: the same id on every core boot. */
-export function laneRecordCommandId(laneId: LaneId, offset: number): CommandId {
+function laneRecordCommandId(laneId: LaneId, offset: number): CommandId {
   const digest = createHash("sha256").update(`lane.record:${laneId}:${offset}`).digest();
   let body = "";
   for (let i = 0; i < 26; i += 1) body += CROCKFORD.charAt((digest[i] ?? 0) % 32);
@@ -23,8 +23,6 @@ export function laneRecordCommandId(laneId: LaneId, offset: number): CommandId {
 
 /** Turns one journal record into the consumer's writes, inside the applying transaction. */
 export type LaneRecordSink = (ctx: HandlerContext, laneId: LaneId, record: JournalRecord) => Writes;
-
-export const noWrites: LaneRecordSink = () => ({});
 
 export type ApplyOutcome =
   | { readonly kind: "applied"; readonly offset: number }
