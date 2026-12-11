@@ -6,7 +6,7 @@ import type { Database } from "bun:sqlite";
 import { isIdOf, type Cancel, type CommandId, type EffectId } from "@talktalk/protocol";
 
 import type { Ports } from "../kernel/ports.ts";
-import { applyWrites } from "./apply.ts";
+import { applyWrites, checkWrites } from "./apply.ts";
 import type { WriteScope } from "./audit.ts";
 import { runCommand, type InternalHandler } from "./commit.ts";
 import { failure, StoreError, toWireError } from "./errors.ts";
@@ -170,7 +170,9 @@ export class Store {
       () => {
         const scope = this.#scope(actor);
         const { value, writes } = body(scope, createReadContext(scope));
-        return { value, applied: writes === undefined ? undefined : applyWrites(scope, writes) };
+        if (writes === undefined) return { value, applied: undefined };
+        checkWrites(scope, writes);
+        return { value, applied: applyWrites(scope, writes) };
       },
       (done) => done.applied !== undefined && this.#afterCommit(done.applied),
     );

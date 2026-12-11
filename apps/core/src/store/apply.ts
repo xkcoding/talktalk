@@ -98,6 +98,25 @@ function combine(parts: readonly Applied[]): Applied {
   };
 }
 
+/**
+ * The checks `commit()` runs on a decision, for store-internal transactions (`Store.transact`):
+ * validation (deciders, records, CAS, leases) and persist filters over everything a module could
+ * have supplied. Store-written audit rows are filtered by `insertAudit` itself.
+ */
+export function checkWrites(scope: WriteScope, writes: InternalWrites): void {
+  const refused = validateWrites(createReadContext(scope), writes);
+  if (refused !== undefined) throw new StoreError(refused.code, refused.message, refused.details);
+  const { changes, records, effects, timers, leases, supersede } = writes;
+  const field = findSecret(
+    scope.registry.persistFilters(),
+    { changes, records, effects, timers, leases, supersede },
+    "",
+  );
+  if (field !== undefined) {
+    throw new StoreError("secret_in_payload", `refused to persist a secret in ${field}`, { field });
+  }
+}
+
 /** Apply validated writes and run the transition observers' rounds in the same transaction. */
 export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied {
   const observers = scope.registry.transitionObservers();

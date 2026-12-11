@@ -113,6 +113,25 @@ test("INV-CRED-001: a secret in a record's fields refuses the whole commit and n
   expect(count(path, "attention_items")).toBe(0);
 });
 
+test("INV-CRED-001: store.transact() writes get the same record validation and persist filters as commit()", async () => {
+  const { store, path } = fakeStore(1, { fixture: recordFixture() });
+  const events: ChangeEvent[] = [];
+  store.subscribe(["attention"], (event) => events.push(event));
+  const secret = store.transact("test.internal", "code:test", () => ({
+    value: null,
+    writes: records(insert("item_a", { note: `key ${SECRET}` })),
+  }));
+  expect(secret).rejects.toMatchObject({ code: "secret_in_payload", details: { field: "records[0].fields.note" } });
+  await secret.catch(() => undefined);
+  const twice = store.transact("test.internal", "code:test", () => ({
+    value: null,
+    writes: records(insert("item_b"), insert("item_b")),
+  }));
+  expect(twice).rejects.toMatchObject({ code: "handler_failed" });
+  await twice.catch(() => undefined);
+  expect([count(path, "attention_items"), events.length, store.health]).toEqual([0, 0, "ok"]);
+});
+
 test("a record kind without a topic never reaches a subscriber or a snapshot", async () => {
   const { store, path } = fakeStore(1, { fixture: recordFixture() });
   const events: ChangeEvent[] = [];
