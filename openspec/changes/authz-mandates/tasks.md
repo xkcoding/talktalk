@@ -4,7 +4,7 @@ All tests run under the isolation preload (ADR 0003 §2.4); `authz/` is sans-IO 
 
 ## 0. Prerequisites
 
-- [ ] 0.1 Confirm `protocol` exports action kinds, reasons, tiers including `trust_config`, decision outcomes, and registers INV-AUTHZ-001..004 and INV-AUTHZ-007..011; verify with `bun test packages/protocol` and `grep -E 'INV-AUTHZ-0(0[1-4]|0[7-9]|1[01])' packages/protocol/invariants.json`.
+- [x] 0.1 Confirm `protocol` exports action kinds, reasons, tiers including `trust_config`, decision outcomes, and registers INV-AUTHZ-001..004 and INV-AUTHZ-007..011; verify with `bun test packages/protocol` and `grep -E 'INV-AUTHZ-0(0[1-4]|0[7-9]|1[01])' packages/protocol/invariants.json`.
 
 ## 1. Mandates and templates
 
