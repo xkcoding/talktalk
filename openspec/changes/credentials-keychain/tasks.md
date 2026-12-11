@@ -26,4 +26,11 @@ Ordinary tests inject an in-memory Keychain before any FFI load, use the isolati
 
 - [ ] 4.1 Add a local opt-in native smoke runner and document setup/cleanup under secrets; manual: after explicit owner permission, use only a dedicated throwaway test Keychain and synthetic value to verify create/read/replace/delete plus denied access and signing-identity behaviour, save redacted evidence, and clean the test resources. Never use the login keychain; default tests must not invoke the runner.
 - [x] 4.2 Run the full owned test set and read-only invariant consistency check; verify: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Report native smoke separately as passed/failed/unrun.
-- [ ] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. A red gate or required native evidence still unrun is not implementation acceptance.
+- [ ] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. A red repository gate is not done. Per the owner decision below, this lane completes 4.3 with repository-gate evidence; full native acceptance remains with the coordinator under unticked task 4.1.
+
+
+## Owner clarification (2026-12-10)
+
+- Task 1.1 is allowed on the approved C0 `credential.set` exception plus INV-CRED-004. Commit `6b4c677` records that INV-CRED-001 registry wording is not yet synced. This lane must not edit shared C0 files; the coordinator owns the separate wording fix.
+- Do not run task 4.1's real Keychain smoke in this lane and do not wait for test resources. Commit the prepared opt-in runner and handoff instructions, but leave 4.1 unticked. The coordinator runs it at acceptance using throwaway keychains and records the native evidence and cleanup.
+- Finish and commit every other task, including 4.3, and leave this lane clean. Green repository gates complete the lane delivery, not the coordinator's outstanding native acceptance.
