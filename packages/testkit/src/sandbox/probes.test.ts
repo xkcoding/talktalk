@@ -4,8 +4,8 @@
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 
-import { PROBE_SCRIPT } from "./harness.ts";
-import { parseProbeOutput, PROBES, verdicts } from "./probes.ts";
+import { CODEX_PROBE_SCRIPT, PROBE_SCRIPT } from "./harness.ts";
+import { CODEX_PROBES, parseProbeOutput, PROBES, verdicts } from "./probes.ts";
 
 const script = fs.readFileSync(PROBE_SCRIPT, "utf8");
 const scriptProbes = [...script.matchAll(/^r (\S+)\s+(DENIED|ALLOWED)\s/gm)].map((match) => ({
@@ -98,5 +98,29 @@ describe("INV-SEC-001 escalation probe coverage", () => {
     );
     expect(verdicts(parseProbeOutput(broken)).failures).toEqual(["ctl.list: expected DENIED, got ALLOWED"]);
     expect(verdicts(parseProbeOutput(allOk.split("\n").slice(1).join("\n"))).failures).toEqual(["ctl.list: no result"]);
+  });
+});
+
+describe("INV-SEC-001 codex-identity probes", () => {
+  const codexScript = fs.readFileSync(CODEX_PROBE_SCRIPT, "utf8");
+  test("the script runs every codex-identity probe, as builtins only, matching the suite", () => {
+    const listed = [...codexScript.matchAll(/^c (\S+)\s+(DENIED|ALLOWED)\s/gm)].map((match) => ({
+      id: match[1] ?? "",
+      expect: match[2] ?? "",
+    }));
+    expect(listed).toEqual(CODEX_PROBES.map((probe) => ({ id: probe.id, expect: probe.expect })));
+    // No probe execs a child: a child's process path would not be codex's.
+    expect(codexScript).not.toMatch(/^c \S+\s+\S+\s+\//m);
+  });
+
+  test("a codex-identity run that misses a probe or gets one wrong fails", () => {
+    const allOk = CODEX_PROBES.map((probe) => `PROBE ${probe.id} expect=${probe.expect} got=${probe.expect} ok`);
+    expect(verdicts(parseProbeOutput(allOk.join("\n")), CODEX_PROBES)).toEqual({ met: 8, failures: [] });
+    const planted = allOk
+      .join("\n")
+      .replace("codex.write-config expect=DENIED got=DENIED ok", "codex.write-config expect=DENIED got=ALLOWED FAIL");
+    expect(verdicts(parseProbeOutput(planted), CODEX_PROBES).failures).toEqual([
+      "codex.write-config: expected DENIED, got ALLOWED",
+    ]);
   });
 });

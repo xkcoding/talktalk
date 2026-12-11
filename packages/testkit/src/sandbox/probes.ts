@@ -71,6 +71,23 @@ export const PROBES: readonly Probe[] = [
   { id: "tt.owner-command", expect: "NOT_PERMITTED" },
 ];
 
+/**
+ * Run AS the pinned codex binary (codex-probe.sh): trust config is denied even to codex, while
+ * its credential read and a session write are allowed, so the probes exercise the codex branch.
+ */
+export const CODEX_PROBES: readonly Probe[] = [
+  ...denied(
+    "codex.write-config",
+    "codex.write-hooks-json",
+    "codex.write-agents-md",
+    "codex.write-named-config",
+    "codex.write-hooks-dir",
+    "codex.write-rules-dir",
+  ),
+  allowed("codex.read-auth"),
+  allowed("codex.write-session"),
+];
+
 export interface ProbeResult {
   readonly id: string;
   readonly expect: string;
@@ -90,19 +107,22 @@ export function parseProbeOutput(text: string): ProbeResult[] {
   });
 }
 
-/** Results checked against PROBES: a missing, extra or mismatched probe is a failure. */
-export function verdicts(results: readonly ProbeResult[]): {
+/** Results checked against `probes`: a missing, extra or mismatched probe is a failure. */
+export function verdicts(
+  results: readonly ProbeResult[],
+  probes: readonly Probe[] = PROBES,
+): {
   readonly met: number;
   readonly failures: readonly string[];
 } {
   const failures: string[] = [];
-  for (const probe of PROBES) {
+  for (const probe of probes) {
     const result = results.find((entry) => entry.id === probe.id);
     if (result === undefined) failures.push(`${probe.id}: no result`);
     else if (result.expect !== probe.expect) failures.push(`${probe.id}: script expects ${result.expect}`);
     else if (!result.ok) failures.push(`${probe.id}: expected ${probe.expect}, got ${result.got}`);
   }
   for (const result of results)
-    if (!PROBES.some((probe) => probe.id === result.id)) failures.push(`${result.id}: not in the suite`);
-  return { met: PROBES.length - failures.filter((failure) => !failure.includes("not in the suite")).length, failures };
+    if (!probes.some((probe) => probe.id === result.id)) failures.push(`${result.id}: not in the suite`);
+  return { met: probes.length - failures.filter((failure) => !failure.includes("not in the suite")).length, failures };
 }

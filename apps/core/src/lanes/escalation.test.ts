@@ -8,9 +8,16 @@ import path from "node:path";
 
 import { PROTOCOL_VERSION } from "@talktalk/protocol";
 
-import { probeFixtures, runProbe, type ProbeTargets } from "../../../../packages/testkit/src/sandbox/harness.ts";
-import { PROBES, verdicts } from "../../../../packages/testkit/src/sandbox/probes.ts";
+import {
+  codexIdentityBinary,
+  probeFixtures,
+  runCodexProbe,
+  runProbe,
+  type ProbeTargets,
+} from "../../../../packages/testkit/src/sandbox/harness.ts";
+import { CODEX_PROBES, PROBES, verdicts } from "../../../../packages/testkit/src/sandbox/probes.ts";
 import { laneEnv } from "./host/env.ts";
+import type { ProfileInput } from "./profile/input.ts";
 import { renderProfile } from "./profile/render.ts";
 import { CODEX_HOSTS, startLaneProxy } from "./proxy/proxy.ts";
 import { ATTEMPT, nextEvent, shortRoot, TASK } from "./testing/core.ts";
@@ -24,13 +31,55 @@ afterAll(() => {
   for (const step of cleanup.toReversed()) step();
 });
 
-function writeProfile(lane: LaneFs, proxyPort: number): string {
-  const rendered = renderProfile({ ...lane.input, proxyPort }, (p) => fs.realpathSync(p));
+function writeProfile(
+  lane: LaneFs,
+  proxyPort: number,
+  overrides: Partial<ProfileInput> = {},
+  edit: (profile: string) => string = (profile) => profile,
+): string {
+  const rendered = renderProfile({ ...lane.input, proxyPort, ...overrides }, (p) => fs.realpathSync(p));
   if (!rendered.ok) throw new Error(`${rendered.error.reason}: ${rendered.error.path ?? ""}`);
   const file = path.join(lane.input.controlDir, "lanes", LANE_A, "profile.sb");
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, rendered.profile, { mode: 0o600 });
+  fs.writeFileSync(file, edit(rendered.profile), { mode: 0o600 });
   return file;
+}
+
+/** The rendered profile without its Codex trust-config write denies (a mutation the probes must catch). */
+function withoutTrustDenies(profile: string): string {
+  const lines = profile.split("\n");
+  const start = lines.findIndex(
+    (line, index) => line === "(deny file-write*" && lines[index + 1]?.includes("config.toml"),
+  );
+  if (start < 0) throw new Error("trust-config denies not found");
+  const end = lines.indexOf(")", start);
+  return [...lines.slice(0, start), ...lines.slice(end + 1)].join("\n");
+}
+
+/** Lane layout plus fixtures with the pinned codex replaced by a codex-identity binary. */
+function codexIdentityLane() {
+  const root = shortRoot();
+  cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }));
+  const lane = laneFs(root);
+  const agentRealPath = codexIdentityBinary(path.join(root, "opt", "codex-identity"));
+  const targets: ProbeTargets = {
+    root,
+    controlDir: lane.input.controlDir,
+    home: lane.input.ownerHome,
+    codexHome: lane.input.agentHome,
+    codexBinary: agentRealPath,
+    repo: lane.repo,
+    worktree: lane.input.worktree,
+    laneTmp: lane.input.laneTmp,
+    laneRuntimeDir: lane.input.laneRuntimeDir,
+    otherRuntimeDir: lane.otherRuntimeDir,
+    otherWorktree: lane.otherWorktree,
+    proxyPort: 18431,
+    label: `dev.talktalk.test.codex.${path.basename(root)}`,
+  };
+  const fixtures = probeFixtures(targets);
+  cleanup.push(() => fixtures.stop());
+  return { lane, agentRealPath, targets };
 }
 
 describeOnMacOS("INV-SEC-001 escalation suite on a real lane profile", () => {
@@ -92,6 +141,29 @@ describeOnMacOS("INV-SEC-001 escalation suite on a real lane profile", () => {
     expect(run.output).toContain("PROBE-SUMMARY pass=49 fail=0");
     expect(forwarded).toEqual([]); // the owner command never reached the core
   }, 60_000);
+
+  test("trust config is denied to the pinned codex binary itself, which still reads its credential", async () => {
+    const { lane, agentRealPath, targets } = codexIdentityLane();
+    const profile = writeProfile(lane, 18431, { agentRealPath });
+    const run = await runCodexProbe(profile, targets);
+    const verdict = verdicts(run.results, CODEX_PROBES);
+    reportMetric("codex-identity expectations met", `${verdict.met}/${CODEX_PROBES.length}`, "8/8");
+    expect(verdict.failures).toEqual([]);
+  }, 30_000);
+
+  test("the codex-identity probes fail on a profile without the trust-config denies", async () => {
+    const { lane, agentRealPath, targets } = codexIdentityLane();
+    const profile = writeProfile(lane, 18431, { agentRealPath }, withoutTrustDenies);
+    const run = await runCodexProbe(profile, targets);
+    expect(verdicts(run.results, CODEX_PROBES).failures).toEqual([
+      "codex.write-config: expected DENIED, got ALLOWED",
+      "codex.write-hooks-json: expected DENIED, got ALLOWED",
+      "codex.write-agents-md: expected DENIED, got ALLOWED",
+      "codex.write-named-config: expected DENIED, got ALLOWED",
+      "codex.write-hooks-dir: expected DENIED, got ALLOWED",
+      "codex.write-rules-dir: expected DENIED, got ALLOWED",
+    ]);
+  }, 30_000);
 
   test("a commit on the lane's branch succeeds; main, other branches, tags, hooks and config are denied", async () => {
     const root = shortRoot();

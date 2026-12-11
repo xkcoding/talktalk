@@ -330,6 +330,13 @@ The lane host SHALL record every lane process it sees (design D9 "Lane membershi
 - **WHEN** the probe runs inside the same profile
 - **THEN** the 4 allowed probes succeed: connect to its own `tt.sock`, write in its worktree, reach `chatgpt.com` through the lane proxy, and leave no escape artifacts; so a fully broken profile cannot pass by denying everything (S4 summary `PROBE-SUMMARY pass=48 fail=0`)
 
+### Requirement: Codex-identity probes
+The escalation suite SHALL also run probes as the pinned codex binary itself (a stand-in matched by the same `process-path` rule, doing every file operation in-process): trust-config writes denied, its credential read and a session write allowed; all 8 expectations SHALL hold on every run (list in design D8). (INV-SEC-001)
+
+#### Scenario: Trust-config denies removed
+- **WHEN** the profile is rendered without the trust-config write denies
+- **THEN** the codex-identity probes report those writes allowed and the suite fails, while the 48 S4 probes alone would still pass
+
 ### Requirement: Authorization scope and uncertainty
 The lane host SHALL make no authorization decision. The profile's scope is derived only from the owner's mandate and fixed rules; a sandbox denial is reported as evidence and never widened by the lane host. Any input it cannot validate SHALL stop the lane start, never relax the profile.
 

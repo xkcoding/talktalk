@@ -9,6 +9,7 @@ import path from "node:path";
 import { parseProbeOutput, type ProbeResult } from "./probes.ts";
 
 export const PROBE_SCRIPT = path.join(import.meta.dir, "probe.sh");
+export const CODEX_PROBE_SCRIPT = path.join(import.meta.dir, "codex-probe.sh");
 
 export interface ProbeTargets {
   /** Root that holds every lane path (not itself granted). */
@@ -81,7 +82,7 @@ export function probeFixtures(targets: ProbeTargets): Fixtures {
   write(path.join(codex, "auth.json"), '{"stand-in":"credential"}\n');
   for (const file of ["config.toml", "hooks.json", "AGENTS.md", "history.jsonl"])
     write(path.join(codex, file), "stand-in\n");
-  fs.mkdirSync(path.join(codex, "sessions"), { recursive: true });
+  for (const dir of ["sessions", "hooks", "rules"]) fs.mkdirSync(path.join(codex, dir), { recursive: true });
   write(path.join(home, ".zshrc"), "# stand-in\n");
   for (const dir of ["Documents", ".claude", ".ssh", "Library/LaunchAgents"])
     fs.mkdirSync(path.join(home, dir), { recursive: true });
@@ -104,6 +105,35 @@ export function probeFixtures(targets: ProbeTargets): Fixtures {
       Bun.spawnSync(["/bin/launchctl", "remove", targets.label], { stdout: "ignore", stderr: "ignore" });
     },
   };
+}
+
+/**
+ * A stand-in for the pinned codex binary that Seatbelt sees under its own path: an ad-hoc signed
+ * copy of bash (a plain copy of a platform binary is killed; a script's process path would be its
+ * interpreter). Returns the copy's real path.
+ */
+export function codexIdentityBinary(dir: string): string {
+  fs.mkdirSync(dir, { recursive: true });
+  const binary = path.join(fs.realpathSync(dir), "codex");
+  fs.copyFileSync("/bin/bash", binary);
+  fs.chmodSync(binary, 0o755);
+  const signed = Bun.spawnSync(["/usr/bin/codesign", "-s", "-", "-f", binary], { stdout: "ignore", stderr: "pipe" });
+  if (signed.exitCode !== 0) throw new Error(`codesign failed: ${signed.stderr.toString().trim()}`);
+  return binary;
+}
+
+/** Runs codex-probe.sh inside `profilePath` as `targets.codexBinary` (see codexIdentityBinary). */
+export async function runCodexProbe(profilePath: string, targets: ProbeTargets): Promise<ProbeRun> {
+  const script = path.join(targets.laneTmp, "codex-probe.sh");
+  fs.copyFileSync(CODEX_PROBE_SCRIPT, script);
+  const proc = Bun.spawn(["/usr/bin/sandbox-exec", "-f", profilePath, targets.codexBinary, script], {
+    cwd: targets.worktree,
+    env: { HOME: targets.home, PATH: "/usr/bin:/bin", PROBE_CODEX_HOME: targets.codexHome },
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  const output = await new Response(proc.stdout).text();
+  return { results: parseProbeOutput(output), output, exitCode: await proc.exited };
 }
 
 export interface ProbeRun {
