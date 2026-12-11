@@ -7,7 +7,7 @@ Use ADR 0003 §2.4 isolation: temporary HOME/control roots, fake token and peer 
 ## 1. Protocol boundary and authentication
 
 - [x] 1.1 Confirm C0/C1 interfaces for immutable committed view, snapshot boundaries/tombstones/change identity, receipt fingerprints and helper registration verifiers; manual: lead checks merged types and INV-TRANSPORT-001/002/003 plus INV-PROTOCOL-004 registration before apply; request follow-up from their owners if absent.
-- [ ] 1.2 Implement safe socket binding/path-byte limits/ownership/mode checks and singleton-bind authorization; add collision, symlink and no-TCP-fallback tests and endpoint docs. Verify: `bun test apps/core/src/transport/bind.test.ts --randomize --rerun-each 10`.
+- [x] 1.2 Implement safe socket binding/path-byte limits/ownership/mode checks and singleton-bind authorization; add collision, symlink and no-TCP-fallback tests and endpoint docs. Verify: `bun test apps/core/src/transport/bind.test.ts --randomize --rerun-each 10`.
 - [ ] 1.3 Implement injected peer UID/PID/sandbox checks and owner/helper token audience, lifetime and revocation rules; add the full negative matrix, secret-safe diagnostics and native adapter fake tests. Verify: `bun test apps/core/src/transport/auth.test.ts --randomize --rerun-each 10`.
 - [ ] 1.4 Implement bounded NDJSON framing, hello/welcome negotiation, principal-bound operation allowlists and command ingress; add pre-auth/version/cross-lane/forged-actor cases. Verify: `bun test apps/core/src/transport/ingress.test.ts --randomize --rerun-each 10`.
 
