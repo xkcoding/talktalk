@@ -39,5 +39,5 @@ All tests run under the isolation preload (ADR 0003 §2.4); `authz/` is sans-IO 
 
 ## 6. Integration checks
 
-- [ ] 6.1 Run the authz suite with `--rerun-each 10`; verify with `bun test apps/core/src/authz --rerun-each 10`.
-- [ ] 6.2 Run the gates: `openspec validate --all --strict` and `bun run check:fast`; both exit 0 and their output is pasted into the PR.
+- [x] 6.1 Run the authz suite with `--rerun-each 10`; verify with `bun test apps/core/src/authz --rerun-each 10`.
+- [x] 6.2 Run the gates: `openspec validate --all --strict` and `bun run check:fast`; both exit 0 and their output is pasted into the PR.
