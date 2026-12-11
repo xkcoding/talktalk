@@ -94,6 +94,7 @@ test.each(["before-transfer", "before-spawn"])("revocation at %s prevents startu
   const result = prepared.value.consume(host);
   expect(result.ok && result.value.status).toBe("refused");
   expect(f.events.includes("spawn")).toBe(false);
+  if (when === "before-transfer") expect(f.events.includes("register")).toBe(false);
   expect(f.notices).toHaveLength(0);
   f.backend.dispose();
 });
