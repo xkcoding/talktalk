@@ -51,3 +51,32 @@ Only C8 source/artifacts were edited. No push, merge, rebase, amend or pull requ
 | tests --rerun-each 10 | PASS   | 4.9s  | 30 new/changed test file(s)                                                      |
 
 check:fast: all green
+
+`bun run check`: exit 0.
+
+| step            | status | time   | note                                                                                |
+| --------------- | ------ | ------ | ----------------------------------------------------------------------------------- |
+| format          | PASS   | 3.7s   |
+| lint            | PASS   | 8.3s   |
+| css-motion      | PASS   | 0.1s   |
+| typecheck       | PASS   | 2.9s   | 6 project(s)                                                                        |
+| tests           | PASS   | 88.0s  |
+| knip            | PASS   | 14.5s  | ratchet, baseline in scripts/ratchet                                                |
+| ratchets        | PASS   | 2.8s   | suppressions, max file lines                                                        |
+| typos           | PASS   | 0.9s   |
+| commit messages | PASS   | 0.1s   | 42ab2d3eda3c58d1f906c6121e233d606edce6aa..HEAD                                      |
+| gitleaks        | PASS   | 2.8s   | gitleaks git, gitleaks dir                                                          |
+| boundaries      | PASS   | 7.3s   |
+| openspec        | PASS   | 1.0s   |
+| shell build     | PASS   | 2.7s   |
+| core compile    | PASS   | 0.9s   |
+| rust            | PASS   | 111.8s | cargo fmt --check, cargo clippy, cargo nextest, cargo deny, cargo shear             |
+| actionlint      | PASS   | 0.3s   |
+| zizmor          | PASS   | 0.3s   |
+| design          | SKIP   | 0.0s   | design/node_modules missing — run `bun install --cwd=design` to enable design gates |
+
+check: all green
+
+Rust verification used worktree-local copies of the installed Cargo cache with `CARGO_NET_OFFLINE=true` and `RUSTUP_AUTO_INSTALL=0`; no dependency downloads were needed. Design gates were skipped because `design/node_modules` is absent; this run does not claim design-gate coverage.
+
+`committed --config committed.toml origin/main..HEAD`: exit 0. The downloaded `.codex-pin-0.173.0` binary is absent.
