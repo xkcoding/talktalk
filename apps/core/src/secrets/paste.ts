@@ -1,5 +1,12 @@
 import type { Scheduler } from "../../../../packages/protocol/src/client/ports.ts";
-import { failure, success, type CredentialRef, type KeychainPort, type Result } from "./keychain-port.ts";
+import {
+  failure,
+  success,
+  type CredentialRef,
+  type KeychainPort,
+  type OwnerConfirmation,
+  type Result,
+} from "./keychain-port.ts";
 import { Redactor, type SafeResult } from "./redaction.ts";
 import { SecretValue } from "./secret-value.ts";
 
@@ -22,6 +29,7 @@ interface Pending {
   cancel: () => void;
 }
 export interface SaveConfirmation {
+  readonly confirmationId: string;
   readonly confirmed: boolean;
   readonly connection: string;
   readonly offerId: string;
@@ -101,9 +109,10 @@ export class PasteOffers {
     if (!pending || !confirmation.confirmed || !["create", "replace"].includes(confirmation.operation))
       return failure("not_permitted");
     try {
+      const context: OwnerConfirmation = { kind: "owner", confirmationId: confirmation.confirmationId };
       return confirmation.operation === "create"
-        ? this.#ports.keychain.create(confirmation.ref, pending.value)
-        : this.#ports.keychain.replace(confirmation.ref, pending.value);
+        ? this.#ports.keychain.create(confirmation.ref, pending.value, context)
+        : this.#ports.keychain.replace(confirmation.ref, pending.value, context);
     } catch {
       return failure("uncertain");
     } finally {

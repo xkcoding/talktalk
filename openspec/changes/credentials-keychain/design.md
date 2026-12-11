@@ -104,3 +104,10 @@ Round 2 extends the same grammar to camelCase/kebab secret suffixes, compound
 assignment operators, quoted subscripts and CLI values. Partial flags/operators
 retain their recognition context across chunks. The synthetic v3 corpus and
 parsed-object tests cover those forms; no separate streaming label list is added.
+
+
+Create/replace/remove now require an owner confirmation context at the storage
+port, including paste saves. `confirmationId` is an identifier, not authority:
+the injected gate must resolve its current owner/ref/operation binding. Lane
+contexts cannot authorize writes. Missing or malformed owner context fails before
+authorization or storage; denied paste saves still consume the ephemeral offer.

@@ -36,9 +36,17 @@ test("stable create/replace/reconcile/remove does not claim provider validity", 
   const first = value();
   const replacement = SecretValue.fromText("synthetic-replacement");
   expect(keychain.reconcile(ref)).toEqual({ ok: true, value: "absent" });
-  expect(credentialStatus(keychain.create(ref, first)).state).toBe("checking");
-  expect(keychain.create(ref, first)).toEqual({ ok: false, reason: "conflict" });
-  expect(keychain.replace(ref, replacement).ok).toBe(true);
+  expect(
+    credentialStatus(keychain.create(ref, first, { kind: "owner", confirmationId: "synthetic-write-confirmation" }))
+      .state,
+  ).toBe("checking");
+  expect(keychain.create(ref, first, { kind: "owner", confirmationId: "synthetic-write-confirmation" })).toEqual({
+    ok: false,
+    reason: "conflict",
+  });
+  expect(keychain.replace(ref, replacement, { kind: "owner", confirmationId: "synthetic-write-confirmation" }).ok).toBe(
+    true,
+  );
   const read = keychain.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" });
   expect(read.ok).toBe(true);
   if (read.ok) {
@@ -46,11 +54,13 @@ test("stable create/replace/reconcile/remove does not claim provider validity", 
     read.value.dispose();
   }
   expect(keychain.reconcile(ref)).toEqual({ ok: true, value: "present" });
-  expect(keychain.remove(ref).ok).toBe(true);
+  expect(keychain.remove(ref, { kind: "owner", confirmationId: "synthetic-write-confirmation" }).ok).toBe(true);
   expect(
     credentialStatus(keychain.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" })).state,
   ).toBe("not_set");
-  expect(keychain.replace(ref, replacement)).toEqual({ ok: false, reason: "not_set" });
+  expect(keychain.replace(ref, replacement, { kind: "owner", confirmationId: "synthetic-write-confirmation" })).toEqual(
+    { ok: false, reason: "not_set" },
+  );
   first.dispose();
   replacement.dispose();
   backend.dispose();
@@ -61,7 +71,10 @@ test.each([false, true])("uncertain creation reconciles by reference (applied=%s
   const keychain = new ScopedKeychain(backend, () => true);
   const secret = value();
   backend.failNext("uncertain", applied);
-  expect(keychain.create(ref, secret)).toEqual({ ok: false, reason: "uncertain" });
+  expect(keychain.create(ref, secret, { kind: "owner", confirmationId: "synthetic-write-confirmation" })).toEqual({
+    ok: false,
+    reason: "uncertain",
+  });
   expect(keychain.reconcile(ref)).toEqual({ ok: true, value: applied ? "present" : "absent" });
   expect(backend.calls.filter((call) => call.operation === "create")).toHaveLength(1);
   secret.dispose();
@@ -73,7 +86,10 @@ test("INV-CRED-001 denies unauthorized and foreign lookups without consulting st
   let allowed = false;
   const keychain = new ScopedKeychain(backend, () => allowed);
   const secret = value();
-  expect(keychain.create(ref, secret)).toEqual({ ok: false, reason: "not_permitted" });
+  expect(keychain.create(ref, secret, { kind: "owner", confirmationId: "synthetic-write-confirmation" })).toEqual({
+    ok: false,
+    reason: "not_permitted",
+  });
   allowed = true;
   expect(
     keychain.read(
@@ -128,10 +144,69 @@ test("review 5: reconcile only checks metadata without reading a secret", () => 
   const backend = new MemoryKeychain();
   const port = new ScopedKeychain(backend, () => true);
   const secret = value();
-  port.create(ref, secret);
+  port.create(ref, secret, { kind: "owner", confirmationId: "synthetic-write-confirmation" });
   backend.calls.length = 0;
   expect(port.reconcile(ref)).toEqual({ ok: true, value: "present" });
   expect(backend.calls.map((call) => call.operation)).toEqual(["exists"]);
   secret.dispose();
   backend.dispose();
 });
+
+test.each(["create", "replace", "remove"] as const)(
+  "round 2: %s requires current owner confirmation at the storage gate",
+  (operation) => {
+    const backend = new MemoryKeychain();
+    const secret = value();
+    if (operation !== "create") backend.create(ref, secret);
+    backend.calls.length = 0;
+    const context = { kind: "owner", confirmationId: "synthetic-write-confirmation" } as const;
+    let current = true;
+    const port = new ScopedKeychain(
+      backend,
+      (op, stable, access) =>
+        current &&
+        op === operation &&
+        stable.account === ref.account &&
+        access?.kind === "owner" &&
+        access.confirmationId === context.confirmationId,
+    );
+    const write = () => (operation === "remove" ? port.remove(ref, context) : port[operation](ref, secret, context));
+    expect(write().ok).toBe(true);
+    backend.calls.length = 0;
+    current = false;
+    expect(write()).toEqual({ ok: false, reason: "not_permitted" });
+    expect(backend.calls).toHaveLength(0);
+    const permissive = new ScopedKeychain(backend, () => true);
+    const args = operation === "remove" ? [ref] : [ref, secret];
+    // Reflect exercises untyped callers without weakening the public context type.
+    expect(Reflect.apply(permissive[operation], permissive, args)).toEqual({ ok: false, reason: "not_permitted" });
+    expect(backend.calls).toHaveLength(0);
+    secret.dispose();
+    backend.dispose();
+  },
+);
+
+test.each(["create", "replace", "remove"] as const)(
+  "round 2: %s rejects missing owner context before authorization",
+  (operation) => {
+    const backend = new MemoryKeychain();
+    const secret = value();
+    backend.create(ref, secret);
+    backend.calls.length = 0;
+    let authorizations = 0;
+    const port = new ScopedKeychain(backend, () => {
+      authorizations += 1;
+      return true;
+    });
+    const lane = entitlementFixture();
+    lane.backend.dispose();
+    for (const context of [undefined, { kind: "lane", request: lane.request }, { kind: "owner", confirmationId: "" }]) {
+      const args = operation === "remove" ? [ref, context] : [ref, secret, context];
+      expect(Reflect.apply(port[operation], port, args)).toEqual({ ok: false, reason: "not_permitted" });
+    }
+    expect(authorizations).toBe(0);
+    expect(backend.calls).toHaveLength(0);
+    secret.dispose();
+    backend.dispose();
+  },
+);

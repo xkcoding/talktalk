@@ -14,7 +14,7 @@ export function entitlementFixture() {
   ];
   for (const [index, ref] of refs.entries()) {
     const value = SecretValue.fromText(`opaque-synthetic-credential-${index}`);
-    keychain.create(ref, value);
+    keychain.create(ref, value, { kind: "owner", confirmationId: "synthetic-fixture-confirmation" });
     value.dispose();
   }
   backend.calls.length = 0;

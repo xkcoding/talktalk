@@ -127,7 +127,7 @@ test.each([
 ] as const)("native status %s is typed and replacement never deletes", (status, reason) => {
   const f = fixture(status);
   const value = SecretValue.fromText("synthetic-native-input");
-  const result = f.port.replace(ref, value);
+  const result = f.port.replace(ref, value, { kind: "owner", confirmationId: "synthetic-write-confirmation" });
   expect(result).toEqual(reason ? { ok: false, reason } : { ok: true, value: undefined });
   expect(f.calls).toEqual(["update"]);
   expect(f.owned.size).toBe(0);
@@ -138,7 +138,10 @@ test.each([
 test.each(["string", "data", "dictionary", "add"])("native write failure at %s releases allocations", (failAt) => {
   const f = fixture(0, failAt);
   const value = SecretValue.fromText("synthetic-native-input");
-  expect(f.port.create(ref, value)).toEqual({ ok: false, reason: failAt === "add" ? "uncertain" : "unavailable" });
+  expect(f.port.create(ref, value, { kind: "owner", confirmationId: "synthetic-write-confirmation" })).toEqual({
+    ok: false,
+    reason: failAt === "add" ? "uncertain" : "unavailable",
+  });
   expect(f.owned.size).toBe(0);
   value.dispose();
   f.backend.close();
@@ -161,7 +164,10 @@ test("read error with an output reference releases it; remove submits once", () 
     reason: "keychain_denied",
   });
   expect(f.owned.size).toBe(0);
-  expect(f.port.remove(ref)).toEqual({ ok: false, reason: "keychain_denied" });
+  expect(f.port.remove(ref, { kind: "owner", confirmationId: "synthetic-write-confirmation" })).toEqual({
+    ok: false,
+    reason: "keychain_denied",
+  });
   expect(f.calls).toEqual(["copy", "delete"]);
   expect(f.owned.size).toBe(0);
   f.backend.close();
@@ -182,13 +188,13 @@ test("review 5: native reconcile never obtains decrypted bytes", () => {
 test("review 7: every native query pins service, account and dedicated scope", () => {
   const f = fixture();
   const value = SecretValue.fromText("synthetic-query-input");
-  expect(f.port.create(ref, value).ok).toBe(true);
-  expect(f.port.replace(ref, value).ok).toBe(true);
+  expect(f.port.create(ref, value, { kind: "owner", confirmationId: "synthetic-write-confirmation" }).ok).toBe(true);
+  expect(f.port.replace(ref, value, { kind: "owner", confirmationId: "synthetic-write-confirmation" }).ok).toBe(true);
   const read = f.port.read(ref, { kind: "owner", confirmationId: "synthetic-confirmation" });
   expect(read.ok).toBe(true);
   if (read.ok) read.value.dispose();
   expect(f.port.reconcile(ref).ok).toBe(true);
-  expect(f.port.remove(ref).ok).toBe(true);
+  expect(f.port.remove(ref, { kind: "owner", confirmationId: "synthetic-write-confirmation" }).ok).toBe(true);
   expect(f.queries.map((query) => query.operation)).toEqual(["add", "update", "copy", "copy", "delete"]);
   for (const { operation, entries } of f.queries) {
     expect(entries["kSecClass"]).toBe("kSecClassGenericPassword");

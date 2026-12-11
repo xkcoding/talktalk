@@ -1,14 +1,15 @@
 import { expect, test } from "bun:test";
 
 import { MemoryKeychain } from "./keychain-fake.ts";
-import { credentialRef, ScopedKeychain } from "./keychain-port.ts";
+import { credentialRef, ScopedKeychain, type Authorize } from "./keychain-port.ts";
 import { OFFER_LIFETIME_MS, PasteOffers } from "./paste.ts";
 import { Redactor } from "./redaction.ts";
+import { SecretValue } from "./secret-value.ts";
 
 const ref = credentialRef("cred_00000000000000000000000001");
-function fixture() {
+function fixture(authorize: Authorize = () => true) {
   const backend = new MemoryKeychain();
-  const port = new ScopedKeychain(backend, () => true);
+  const port = new ScopedKeychain(backend, authorize);
   let time = 0;
   let sequence = 0;
   const timers = new Set<() => void>();
@@ -53,22 +54,54 @@ test("INV-CRED-001 paste persists redacted and saves only an explicitly confirme
   const f = fixture();
   const id = submit(f.offers);
   expect(f.backend.calls).toHaveLength(0);
-  expect(f.offers.save({ connection: "owner", offerId: id, confirmed: false, operation: "create", ref }).ok).toBe(
-    false,
-  );
+  expect(
+    f.offers.save({
+      connection: "owner",
+      offerId: id,
+      confirmationId: "synthetic-paste-confirmation",
+      confirmed: false,
+      operation: "create",
+      ref,
+    }).ok,
+  ).toBe(false);
   expect(f.messages).toEqual(["api_key=[redacted]"]);
-  expect(f.offers.save({ connection: "stranger", offerId: id, confirmed: true, operation: "create", ref }).ok).toBe(
-    false,
-  );
+  expect(
+    f.offers.save({
+      connection: "stranger",
+      offerId: id,
+      confirmationId: "synthetic-paste-confirmation",
+      confirmed: true,
+      operation: "create",
+      ref,
+    }).ok,
+  ).toBe(false);
   expect(f.backend.calls).toHaveLength(0);
-  expect(f.offers.save({ connection: "owner", offerId: id, confirmed: true, operation: "create", ref }).ok).toBe(true);
+  expect(
+    f.offers.save({
+      connection: "owner",
+      offerId: id,
+      confirmationId: "synthetic-paste-confirmation",
+      confirmed: true,
+      operation: "create",
+      ref,
+    }).ok,
+  ).toBe(true);
   const read = f.port.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" });
   expect(read.ok).toBe(true);
   if (read.ok) {
     expect(read.value.use((bytes) => new TextDecoder().decode(bytes) === "synthetic-paste-value")).toBe(true);
     read.value.dispose();
   }
-  expect(f.offers.save({ connection: "owner", offerId: id, confirmed: true, operation: "create", ref }).ok).toBe(false);
+  expect(
+    f.offers.save({
+      connection: "owner",
+      offerId: id,
+      confirmationId: "synthetic-paste-confirmation",
+      confirmed: true,
+      operation: "create",
+      ref,
+    }).ok,
+  ).toBe(false);
   expect(f.timers.size).toBe(0);
   f.offers.dispose();
   f.backend.dispose();
@@ -87,7 +120,16 @@ test.each(["cancel", "timeout", "clock", "disconnect", "dispose"])("pending inpu
       throw new Error("must_not_reveal");
     }).ok,
   ).toBe(false);
-  expect(f.offers.save({ connection: "owner", offerId: id, confirmed: true, operation: "create", ref }).ok).toBe(false);
+  expect(
+    f.offers.save({
+      connection: "owner",
+      offerId: id,
+      confirmationId: "synthetic-paste-confirmation",
+      confirmed: true,
+      operation: "create",
+      ref,
+    }).ok,
+  ).toBe(false);
   expect(f.messages).toEqual(["api_key=[redacted]"]);
   expect(f.backend.calls).toHaveLength(0);
   expect(f.timers.size).toBe(0);
@@ -119,13 +161,68 @@ test("uncertain or denied save destroys the offer and never auto-replays", () =>
   const f = fixture();
   const id = submit(f.offers);
   f.backend.failNext("uncertain", true);
-  expect(f.offers.save({ connection: "owner", offerId: id, confirmed: true, operation: "create", ref })).toEqual({
+  expect(
+    f.offers.save({
+      connection: "owner",
+      offerId: id,
+      confirmationId: "synthetic-paste-confirmation",
+      confirmed: true,
+      operation: "create",
+      ref,
+    }),
+  ).toEqual({
     ok: false,
     reason: "uncertain",
   });
-  expect(f.offers.save({ connection: "owner", offerId: id, confirmed: true, operation: "create", ref }).ok).toBe(false);
+  expect(
+    f.offers.save({
+      connection: "owner",
+      offerId: id,
+      confirmationId: "synthetic-paste-confirmation",
+      confirmed: true,
+      operation: "create",
+      ref,
+    }).ok,
+  ).toBe(false);
   expect(f.backend.calls).toHaveLength(1);
   expect(f.port.reconcile(ref)).toEqual({ ok: true, value: "present" });
   f.offers.dispose();
   f.backend.dispose();
 });
+
+test.each(["create", "replace"] as const)(
+  "round 2: paste %s passes the owner confirmation to the independent gate",
+  (operation) => {
+    let allowed = true;
+    const f = fixture(
+      (op, stable, context) =>
+        allowed &&
+        op === operation &&
+        stable.account === ref.account &&
+        context?.kind === "owner" &&
+        context.confirmationId === "synthetic-paste-confirmation",
+    );
+    if (operation === "replace") {
+      const seed = SecretValue.fromText("synthetic-initial-value");
+      f.backend.create(ref, seed);
+      seed.dispose();
+    }
+    f.backend.calls.length = 0;
+    const confirmation = {
+      connection: "owner",
+      confirmed: true,
+      operation,
+      ref,
+      confirmationId: "synthetic-paste-confirmation",
+    } as const;
+    expect(f.offers.save({ ...confirmation, offerId: submit(f.offers) }).ok).toBe(true);
+    allowed = false;
+    f.backend.calls.length = 0;
+    const id = submit(f.offers);
+    expect(f.offers.save({ ...confirmation, offerId: id })).toEqual({ ok: false, reason: "not_permitted" });
+    expect(f.backend.calls).toHaveLength(0);
+    expect(f.offers.inspectLocal("owner", id, () => {}).ok).toBe(false);
+    f.offers.dispose();
+    f.backend.dispose();
+  },
+);

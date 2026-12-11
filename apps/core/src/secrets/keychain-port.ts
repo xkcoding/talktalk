@@ -17,15 +17,18 @@ export const failure = (reason: Failure): Result<never> => ({ ok: false, reason 
 export const success = <T>(value: T): Result<T> => ({ ok: true, value });
 export type Operation = "create" | "replace" | "read" | "remove" | "reconcile";
 /** Trusted integration: owner confirmation for CRUD, or current entitlement for reads only. */
-export type ReadContext =
-  | { readonly kind: "owner"; readonly confirmationId: string }
-  | { readonly kind: "lane"; readonly request: LaneSecretRequest };
+export interface OwnerConfirmation {
+  readonly kind: "owner";
+  readonly confirmationId: string;
+}
+export type ReadContext = OwnerConfirmation | { readonly kind: "lane"; readonly request: LaneSecretRequest };
 /** Context identifies the request; the trusted authorizer must check its CURRENT authority. */
 export type Authorize = (operation: Operation, ref: CredentialRef, context?: ReadContext) => boolean;
 
 function freezeContext(context: ReadContext): ReadContext {
   if (context.kind === "owner") {
-    if (!context.confirmationId) throw new Error("missing_confirmation");
+    if (typeof context.confirmationId !== "string" || !context.confirmationId.trim())
+      throw new Error("missing_confirmation");
     return Object.freeze({ ...context });
   }
   if (context.kind !== "lane") throw new Error("invalid_context");
@@ -47,7 +50,10 @@ export interface KeychainBackend {
   remove(ref: CredentialRef): Result<void>;
   exists(ref: CredentialRef): Result<boolean>;
 }
-export interface KeychainPort extends Omit<KeychainBackend, "read" | "exists"> {
+export interface KeychainPort {
+  create(ref: CredentialRef, value: SecretValue, context: OwnerConfirmation): Result<void>;
+  replace(ref: CredentialRef, value: SecretValue, context: OwnerConfirmation): Result<void>;
+  remove(ref: CredentialRef, context: OwnerConfirmation): Result<void>;
   read(ref: CredentialRef, context: ReadContext): Result<SecretValue>;
   reconcile(ref: CredentialRef): Result<"present" | "absent">;
 }
@@ -76,6 +82,7 @@ export class ScopedKeychain implements KeychainPort {
     const stable = Object.freeze({ ...ref });
     const writing = operation === "create" || operation === "replace" || operation === "remove";
     try {
+      if (writing && context?.kind !== "owner") return failure("not_permitted");
       if (operation === "read" && !context) return failure("not_permitted");
       const access = context ? freezeContext(context) : undefined;
       if (!validRef(stable) || !this.authorize(operation, stable, access)) return failure("not_permitted");
@@ -90,17 +97,17 @@ export class ScopedKeychain implements KeychainPort {
     }
   }
 
-  create(ref: CredentialRef, value: SecretValue): Result<void> {
-    return this.#run("create", ref, (stable) => this.backend.create(stable, value));
+  create(ref: CredentialRef, value: SecretValue, context: OwnerConfirmation): Result<void> {
+    return this.#run("create", ref, (stable) => this.backend.create(stable, value), context);
   }
-  replace(ref: CredentialRef, value: SecretValue): Result<void> {
-    return this.#run("replace", ref, (stable) => this.backend.replace(stable, value));
+  replace(ref: CredentialRef, value: SecretValue, context: OwnerConfirmation): Result<void> {
+    return this.#run("replace", ref, (stable) => this.backend.replace(stable, value), context);
   }
   read(ref: CredentialRef, context: ReadContext): Result<SecretValue> {
     return this.#run("read", ref, (stable) => this.backend.read(stable), context);
   }
-  remove(ref: CredentialRef): Result<void> {
-    return this.#run("remove", ref, (stable) => this.backend.remove(stable));
+  remove(ref: CredentialRef, context: OwnerConfirmation): Result<void> {
+    return this.#run("remove", ref, (stable) => this.backend.remove(stable), context);
   }
   reconcile(ref: CredentialRef): Result<"present" | "absent"> {
     return this.#run("reconcile", ref, (stable) => {

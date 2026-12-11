@@ -39,7 +39,7 @@ account to the immutable credential ID. Display service/account labels remain
 metadata owned by the caller, so renaming a provider does not change its lookup.
 `ScopedKeychain` requires an injected authorization gate on every operation. The
 trusted caller binds owner confirmations to the exact reference and operation;
-reads require `ReadContext`: an owner confirmation ID or the immutable lane request.
+writes require `OwnerConfirmation`; reads require `ReadContext`: an owner confirmation ID or the immutable lane request.
 The context is passed to the independent gate, which must resolve its current
 confirmation/entitlement from trusted state, check ref/env, destination and versions,
 and reject revoked/stale authority. Request metadata is not proof of authority.
@@ -126,7 +126,10 @@ redacted message and returns opaque offer IDs; it never saves automatically.
 `save` requires an owner-bound confirmation of the exact ref (native service and
 account) and create/replace operation, then uses the independently authorized
 Keychain port. The integration must authenticate the owner and bind that port's
-authorization gate to the same confirmation. A caller-provided boolean alone is
+authorization gate to the same confirmation ID. `SaveConfirmation.confirmationId`
+is forwarded on create/replace; the gate must verify its current owner, ref and
+operation binding in trusted state. Missing or non-owner write contexts are denied
+before invoking that gate or storage. A caller-provided boolean alone is
 not authentication. Display metadata is confirmed by the owning UI.
 
 Pending input expires after five minutes of injected time, cancellation,

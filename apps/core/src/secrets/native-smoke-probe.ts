@@ -35,11 +35,11 @@ export async function nativeSmokeProbe(build: string): Promise<void> {
     } else {
       const result =
         action === "create"
-          ? native.port.create(REF, value)
+          ? native.port.create(REF, value, { kind: "owner", confirmationId: "synthetic-smoke-confirmation" })
           : action === "replace"
-            ? native.port.replace(REF, value)
+            ? native.port.replace(REF, value, { kind: "owner", confirmationId: "synthetic-smoke-confirmation" })
             : action === "remove"
-              ? native.port.remove(REF)
+              ? native.port.remove(REF, { kind: "owner", confirmationId: "synthetic-smoke-confirmation" })
               : { ok: false, reason: "invalid_action" };
       console.log(JSON.stringify({ build, ...result }));
     }

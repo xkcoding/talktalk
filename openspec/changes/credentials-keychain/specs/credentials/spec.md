@@ -120,3 +120,9 @@ The report SHALL count pattern/exact-value cases, split positions, all sink fami
 - **WHEN** text or parsed data uses camelCase/kebab secret keys, `:=` or `=>` operators, quoted subscript assignments, or `--flag value` / `--flag=value`
 - **THEN** the shared grammar identifies the complete credential value in whole-text, parsed-data and streaming paths
 - **AND** every corpus example remains safe at every byte and string split, including partial CLI prefixes and operators
+
+
+#### Scenario: Writes carry owner confirmation through the storage boundary
+- **WHEN** create, replace or remove is requested, including a paste save
+- **THEN** the port requires an owner-confirmation context and passes its ID with the stable ref and operation to the independent authorization gate
+- **AND** missing context, lane-only authority or a confirmation rejected by the current gate causes no storage access
