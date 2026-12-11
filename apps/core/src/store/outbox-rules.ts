@@ -5,7 +5,8 @@
 import type { EffectId } from "@talktalk/protocol";
 
 import type { InternalDecision, InternalHandler } from "./commit.ts";
-import { failure } from "./errors.ts";
+import { failure, StoreError } from "./errors.ts";
+import { findSecret } from "./persist-filter.ts";
 import { DEFAULT_IDEMPOTENT_ATTEMPTS, type ExecutorResult, type ProbeOutcome, type Registry } from "./registry.ts";
 import {
   OWNER,
@@ -14,7 +15,9 @@ import {
   type OutboxRow,
   type OutboxStatus,
   type ReadContext,
+  type Writes,
 } from "./types.ts";
+import { validateWrites } from "./validate.ts";
 import { mergeWrites, type InternalWrites, type OutboxSet } from "./writes.ts";
 
 const set = (row: OutboxRow, change: Omit<OutboxSet, "id" | "expect">): OutboxSet => ({
@@ -33,7 +36,37 @@ const audit = (row: OutboxRow, to: OutboxStatus, decider: string, reason: string
   refs: { type: row.type, ...refs },
 });
 
-/** Mark `row` unknown (epoch raised) and run its module's unknown hook in the same transaction. */
+type Guarded = { readonly ok: true; readonly writes: InternalWrites } | { readonly ok: false; readonly code: string };
+
+/**
+ * Run a module hook and check its writes together with the store's own, exactly as a command's
+ * writes are checked (validation, persist filters). A hook that throws or whose writes would be
+ * refused is reported, never applied, so it cannot stall the row or fail the transaction.
+ */
+function guardHook(registry: Registry, ctx: ReadContext, own: InternalWrites, hook: () => Writes): Guarded {
+  let extra: Writes;
+  try {
+    extra = hook();
+  } catch {
+    return { ok: false, code: "hook_threw" };
+  }
+  const writes = mergeWrites(own, extra);
+  let refused: string | undefined;
+  try {
+    refused = validateWrites(ctx, writes)?.code;
+  } catch (error) {
+    refused = error instanceof StoreError ? error.code : "handler_failed";
+  }
+  if (refused === undefined && findSecret(registry.persistFilters(), extra, "") !== undefined)
+    refused = "secret_in_payload";
+  return refused === undefined ? { ok: true, writes } : { ok: false, code: refused };
+}
+
+/**
+ * Mark `row` unknown (epoch raised) and run its module's unknown hook in the same transaction, so
+ * the module raises the owner-facing item. If that hook throws or its writes are refused, the row
+ * still becomes unknown, without the hook (audited).
+ */
 function toUnknown(
   registry: Registry,
   ctx: ReadContext,
@@ -41,13 +74,28 @@ function toUnknown(
   reason: string,
   decider: string,
   withHooks = true,
+  extra: { readonly result?: JsonValue; readonly refs?: Readonly<Record<string, JsonValue>> } = {},
 ): InternalWrites {
-  const own = {
-    outbox: [set(row, { status: "unknown", raiseEpoch: true, reason, audit: audit(row, "unknown", decider, reason) })],
-  };
+  const unknownSet = set(row, {
+    status: "unknown",
+    raiseEpoch: true,
+    reason,
+    ...(extra.result === undefined ? {} : { result: extra.result }),
+    audit: audit(row, "unknown", decider, reason, extra.refs),
+  });
+  const own = { outbox: [unknownSet] };
   const hook = withHooks ? registry.effect(row.type)?.onUnknown : undefined;
   if (hook === undefined) return own;
-  return mergeWrites(own, hook(ctx, { ...row, status: "unknown", claimEpoch: row.claimEpoch + 1, reason }));
+  const unknownRow: OutboxRow = { ...row, status: "unknown", claimEpoch: row.claimEpoch + 1, reason };
+  const run = guardHook(registry, ctx, own, () => hook(ctx, unknownRow));
+  if (run.ok) return run.writes;
+  const refusal = {
+    entity: "outbox",
+    id: row.id,
+    decider: "code:store.outbox.hook_refused",
+    refs: { type: row.type, hook: "onUnknown", code: run.code },
+  };
+  return mergeWrites(own, { audit: [refusal] });
 }
 
 export type UnclearCause = "ambiguous" | "deadline" | "crash";
@@ -134,6 +182,10 @@ function stale(row: OutboxRow, presented: number, what: string, entry: JsonValue
   };
 }
 
+/**
+ * Apply the module's result hook with the accepted result. If it throws or its writes are refused,
+ * the result cannot be interpreted: the row goes to `unknown` with its onUnknown hook instead.
+ */
 function withResultHook(
   registry: Registry,
   ctx: ReadContext,
@@ -142,7 +194,14 @@ function withResultHook(
   result: ExecutorResult,
 ) {
   const hook = registry.effect(row.type)?.onResult;
-  return hook === undefined ? own : mergeWrites(own, hook(ctx, row, result));
+  if (hook === undefined) return own;
+  const run = guardHook(registry, ctx, own, () => hook(ctx, row, result));
+  if (run.ok) return run.writes;
+  const value = result.kind === "completed" ? result.value : result.kind === "failed" ? result.error : undefined;
+  return toUnknown(registry, ctx, row, "result_hook_refused", "code:store.outbox.result_hook_refused", true, {
+    ...(value === undefined ? {} : { result: value }),
+    refs: { kind: result.kind, code: run.code },
+  });
 }
 
 /** `effect.completed | effect.failed | effect.ambiguous` for `(outboxId, claimEpoch)`. */

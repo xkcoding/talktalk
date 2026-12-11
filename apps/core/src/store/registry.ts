@@ -53,7 +53,7 @@ interface RetryPolicy {
 
 /** Module hooks run in the same transaction as the outbox change they react to. */
 export type OutboxHook = (ctx: ReadContext, row: OutboxRow) => Writes;
-type ResultHook = (ctx: ReadContext, row: OutboxRow, result: ExecutorResult) => Writes;
+export type ResultHook = (ctx: ReadContext, row: OutboxRow, result: ExecutorResult) => Writes;
 
 export interface EffectRegistration {
   readonly type: string;

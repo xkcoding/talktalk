@@ -24,8 +24,12 @@ const view = (row: OutboxRow): EffectView => ({
 
 const text = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Refusals meaning the row moved on (a later epoch, a resolution): nothing is left to record. */
-const MOVED_ON: ReadonlySet<FailureCode> = new Set(["stale_claim_epoch", "not_found", "invalid_transition"]);
+/**
+ * The only refusal meaning the outbox row itself moved on (a later epoch or another status): nothing
+ * is left to record. Refused module-hook writes never surface here; the handlers route them to
+ * `unknown` themselves.
+ */
+const MOVED_ON: ReadonlySet<FailureCode> = new Set(["stale_claim_epoch"]);
 /** Failures that may pass: retry after a backoff. */
 const TRANSIENT: ReadonlySet<FailureCode> = new Set(["store_busy", "store_unavailable"]);
 const SETTLE_BASE_MS = 100;

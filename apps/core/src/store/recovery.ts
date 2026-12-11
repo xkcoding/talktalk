@@ -49,8 +49,15 @@ function refusal(registry: Registry, ctx: ReadContext, writes: InternalWrites): 
  * can never make recovery fail (and the core crash-loop at start).
  */
 function checkedRule(registry: Registry, ctx: ReadContext, row: OutboxRow): InternalWrites {
-  const writes = inFlightRule(registry, ctx, row, "crash");
-  const refused = refusal(registry, ctx, writes);
+  let writes: InternalWrites;
+  let refused: string | undefined;
+  try {
+    writes = inFlightRule(registry, ctx, row, "crash");
+    refused = refusal(registry, ctx, writes);
+  } catch {
+    writes = {};
+    refused = "hook_threw";
+  }
   if (refused === undefined) return writes;
   const audit = { entity: "outbox", id: row.id, decider: `${ACTOR}.hook_refused`, refs: { type: row.type, refused } };
   return mergeWrites(inFlightRule(registry, ctx, row, "crash", false), { audit: [audit] });

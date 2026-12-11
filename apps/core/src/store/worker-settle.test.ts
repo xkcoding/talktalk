@@ -48,7 +48,7 @@ describe("a result commit that fails", () => {
     const first = await enqueue(store, effect("fx.hooked", "first", { serialKey: KEY }));
     const second = await enqueue(store, effect(FX.once, "second", { serialKey: KEY }));
     await drive(ports.time, worker.idle());
-    expect(store.outbox.row(first)).toMatchObject({ status: "unknown", reason: "result_not_recorded" });
+    expect(store.outbox.row(first)).toMatchObject({ status: "unknown", reason: "result_hook_refused" });
     expect(store.outbox.row(second)?.status).toBe("done");
   });
 
