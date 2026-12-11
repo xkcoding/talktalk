@@ -145,6 +145,8 @@ Real contract evidence must cover answered versus interrupted/cleared resolution
 
 Everything implemented by C8, including local drift runner, manifest, generated types, guard tests, fixture corpus and contract runner, remains under `apps/core/src/adapters/codex/**`. C0 registration and CI invocation outside that directory are handoffs, not C8 edits. Run drift from an adapter-local test/runner so existing tests/CI can invoke it without modifying root scripts here.
 
+Owner-approved scope exception, 2026-12-11: task 1.2 may change exactly `.oxfmtrc.json`, `.oxlintrc.json`, `knip.jsonc`, `scripts/ratchet/metrics.ts` and `scripts/ratchet/metrics.test.ts`. Only `apps/core/src/adapters/codex/generated/**` is excluded from formatting, lint, unused-code and line-length checks. Type checking, suppression counting and complete raw-file drift verification remain enabled; handwritten adapter code and neighboring directories retain their checks. Boundary tests cover the line-metric exclusion. This exception does not authorize root CI wiring or other integration edits.
+
 ## Risks / Trade-offs
 
 - `mcpServerStatus/list` cannot be emptied by `-c` (S4 PARTIAL) → the check is "no tools and null serverInfo for every entry", plus no MCP child processes; a future pin that starts servers anyway fails the check.

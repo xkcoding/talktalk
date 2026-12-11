@@ -10,9 +10,13 @@ import {
 import { loadFixture } from "../../../../../packages/testkit/src/agents/replay.ts";
 import type { WritePort } from "../contract.ts";
 import type { Envelope } from "./envelope.ts";
+import type { InitializeParams } from "./generated/InitializeParams.ts";
 import { CodexTransport } from "./transport.ts";
 
-const params = { clientInfo: { name: "talktalk", version: "0.0.0" }, capabilities: { experimentalApi: true } };
+const params: InitializeParams = {
+  clientInfo: { name: "talktalk", title: "talktalk", version: "0.0.0" },
+  capabilities: { experimentalApi: true, requestAttestation: false },
+};
 const bytes = (value: unknown) => new TextEncoder().encode(`${JSON.stringify(value)}\n`);
 function harness(write: WritePort = new RecordingWritePort(), maxFrameBytes = 1024) {
   const identity = testIdentity();

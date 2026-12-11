@@ -1,5 +1,5 @@
 {"formatVersion":1,"agent":"codex","cliVersion":"0.173.0","protocolFingerprint":"synthetic-s1-s4-envelope-v1","scenario":"initialize-bidirectional","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":true}}
-{"ordinal":1,"connEpoch":1,"direction":"client-to-agent","frame":{"id":0,"method":"initialize","params":{"clientInfo":{"name":"talktalk","version":"0.0.0"},"capabilities":{"experimentalApi":true}}}}
+{"ordinal":1,"connEpoch":1,"direction":"client-to-agent","frame":{"id":0,"method":"initialize","params":{"clientInfo":{"name":"talktalk","version":"0.0.0","title":"talktalk"},"capabilities":{"experimentalApi":true,"requestAttestation":false}}}}
 {"ordinal":2,"connEpoch":1,"direction":"agent-to-client","frame":{"id":0,"method":"item/commandExecution/requestApproval","params":{"threadId":"th1","turnId":"t1","itemId":"i1"}}}
 {"ordinal":3,"connEpoch":1,"direction":"agent-to-client","frame":{"id":"0","method":"item/commandExecution/requestApproval","params":{"threadId":"th1","turnId":"t1","itemId":"i1"}}}
 {"ordinal":4,"connEpoch":1,"direction":"agent-to-client","frame":{"id":0,"result":{"userAgent":"codex-cli/0.173.0"}}}

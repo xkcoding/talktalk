@@ -2,6 +2,8 @@
 
 Implementation plan only. Apply requires owner step-05 sign-off and merged `agent-adapters` (C2); S4 passed (`spikes/s4-sandboxed-codex/REPORT.md`) and fixed the OD7 recipe and sandbox variant A. All C8 source, generated output, manifest, runners, tests, fixtures and local docs stay in `apps/core/src/adapters/codex/**`. No C0 registry, root CI/config, host, store or shell edits belong to C8.
 
+Owner-approved scope exception, 2026-12-11: task 1.2 additionally owns the narrow generated-code policy changes in `.oxfmtrc.json`, `.oxlintrc.json`, `knip.jsonc`, `scripts/ratchet/metrics.ts` and `scripts/ratchet/metrics.test.ts`. Exclude only `apps/core/src/adapters/codex/generated/**` from format/lint/unused/line-length checks; retain type checking, suppression counting, complete-file drift comparison and all other source checks. Verify the boundary with `bun test scripts/ratchet/metrics.test.ts --randomize --rerun-each 10`. Root CI invocation remains outside this exception.
+
 Ordinary tests use C2 fakes/replay, the isolation preload, synthetic credentials and injected Clock/Scheduler/IDs; no real agents, login files, Keychain, external network, sleeps/polling/retries or module mocks (ADR 0003 §2.4). Future paths below are planned verification commands. Explicit native/generator contract gates are separate from offline tests.
 
 Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof of actual in-lane command execution with a read-only thread and externalSandbox turn, and proof that a turn after thread/resume remains confined by the outer lane profile. Both observations remain unrun, so task 4.2 stays unchecked. The owner accepts the prior 0.173.0 download once while recording the AGENTS.md N5 violation. Stop and ask before any future download or execution of a network-sourced executable or script, including reuse of the downloaded generator; this acceptance revision does not approve such actions.
@@ -9,7 +11,7 @@ Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof o
 ## 1. Prerequisites, pin and schema
 
 - [ ] 1.1 Confirm the S4 recipe and variant this change implements (design "Launch isolation recipe"): verify `grep -n 'plugins._default.enabled=false' spikes/s4-sandboxed-codex/REPORT.md` matches and `grep -E 'INV-ADAPTER-00[1-5]' packages/protocol/invariants.json` lists all five ids; manual: lead checks the C2 interfaces exist on main.
-- [ ] 1.2 Add CODEX_VERSION, generator manifest, generated types using `--experimental` and complete-file-set drift runner, with pin/type-absence and add/change/delete negative tests; document pin maintenance locally. Verify: `bun test apps/core/src/adapters/codex/schema.test.ts --randomize --rerun-each 10`.
+- [x] 1.2 Add CODEX_VERSION, generator manifest, generated types using `--experimental` and complete-file-set drift runner, with pin/type-absence and add/change/delete negative tests; document pin maintenance locally. Verify: `bun test apps/core/src/adapters/codex/schema.test.ts --randomize --rerun-each 10`.
 - [ ] 1.3 Validate regeneration against an explicitly supplied 0.173.0 generator without starting an agent; verify: `bun apps/core/src/adapters/codex/check-drift.ts --check --binary "$TT_CODEX_SCHEMA_BINARY"`. Missing binary/version mismatch is failure, never skip; manual: lead verifies the CI/pin-maintenance invocation is supplied by its owning integration change and includes a deliberate generated-file drift negative control, without C8 editing root CI.
 
 ## 2. Transport, isolation and lifecycle
