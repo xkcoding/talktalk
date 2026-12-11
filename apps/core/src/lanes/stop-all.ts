@@ -1,0 +1,64 @@
+// Uninstall support (design D9, spec "All lane hosts stop on uninstall"): `setsid` lane hosts
+// survive `launchctl bootout` of the core (S4), so daemon-lifecycle calls this after the owner
+// confirmed ending running lanes. It needs no serving core: it reads the lane records, asks each
+// live lane host to stop (SIGTERM runs the lane stop sequence), and after the stop bound kills
+// whatever of the lane host and its agent tree is still alive, journaling the exit itself.
+import type { LaneId } from "@talktalk/protocol";
+
+import { systemPorts, type Scheduler } from "../kernel/ports.ts";
+import { STOP_BOUND_MS } from "./host/stop.ts";
+import { descendants, systemProcessTable, type ProcessTable } from "./host/tree.ts";
+import { openJournalFile } from "./journal/file.ts";
+import { Journal } from "./journal/journal.ts";
+import { hostAlive, journalPath, listLaneRecords, type LaneRecord } from "./records.ts";
+
+export interface StopAllOptions {
+  readonly boundMs?: number;
+  readonly scheduler?: Scheduler;
+  readonly processes?: ProcessTable;
+  readonly clock?: { wallMs(): number; monotonicMs(): number };
+}
+
+const POLL_MS = 100;
+
+/** Stops every live lane host recorded under `controlDir`; returns the lane ids it stopped. */
+export async function stopAllLaneHosts(controlDir: string, options: StopAllOptions = {}): Promise<LaneId[]> {
+  const ports = systemPorts();
+  const scheduler = options.scheduler ?? ports.scheduler;
+  const processes = options.processes ?? systemProcessTable;
+  const bound = options.boundMs ?? STOP_BOUND_MS * 2;
+  const live = listLaneRecords(controlDir).filter(hostAlive);
+  const targets = live.map((record) => {
+    const hostPid = record.hostPid ?? 0;
+    const tree = descendants(processes.list(), hostPid);
+    processes.kill(hostPid, "SIGTERM");
+    return { record, hostPid, tree };
+  });
+  const sleep = () => new Promise<void>((resolve) => scheduler.after(POLL_MS, resolve));
+  for (let waited = 0; waited < bound && targets.some(({ record }) => hostAlive(record)); waited += POLL_MS)
+    await sleep();
+  for (const { record, hostPid, tree } of targets) {
+    if (!hostAlive(record) && tree.every((pid) => !processes.kill(pid, 0))) continue;
+    for (const pid of [hostPid, ...tree]) processes.kill(pid, "SIGKILL");
+    await sleep();
+    journalForcedExit(controlDir, record, options.clock ?? ports.clock);
+  }
+  return targets.map(({ record }) => record.laneId);
+}
+
+/** The lane host is gone, so this is the only writer: end its journal with the forced exit. */
+function journalForcedExit(controlDir: string, record: LaneRecord, clock: { wallMs(): number; monotonicMs(): number }) {
+  const file = openJournalFile(journalPath(controlDir, record.laneId));
+  try {
+    const journal = Journal.open(file);
+    const last = journal.after(journal.head - 1).at(-1);
+    if (last?.dir === "meta" && last.event === "process.exited") return;
+    const detail = { code: null, signal: "SIGKILL", by: "stopAllLaneHosts" };
+    const at = { wallMs: clock.wallMs(), monoMs: clock.monotonicMs() };
+    journal.append({ dir: "meta", event: "process.exited", detail }, Math.max(1, journal.lastConnEpoch), at);
+  } catch {
+    // An unwritable journal is reported by the caller's next probe; the processes are gone.
+  } finally {
+    file.close();
+  }
+}

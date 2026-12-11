@@ -20,7 +20,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 - [x] 2.3 Implement liveness probe, process-exited and lane-lost facts, and lane stop; verify with `bun test apps/core/src/lanes/host --test-name-pattern "probe|stop|exit"` using the stdio fake agent from `packages/testkit`.
 - [x] 2.4 Integration: kill the core-side test harness with SIGKILL while a fake-agent lane runs, restart it, and assert unchanged lane host and agent pids and exactly-once catch-up; verify with `bun test apps/core/src/lanes --test-name-pattern "INV-DISPATCH-007 survives core kill"`.
 - [ ] 2.5 manual: on a macOS machine, run the S4 kickstart scenario against the built binary (`bun --cwd=apps/core run build`, test LaunchAgent with `AbandonProcessGroup=true`, lane host started with `setsid`, `launchctl kickstart -k`); the human checks that lane host and agent pids are unchanged and a turn on the same thread completes after the restart, and attaches the command output to the PR.
-- [ ] 2.6 Implement `stopAllLaneHosts(controlDir)` (lane records, stop request, kill after the stop bound, works without a serving core) and the command tree kill (descendants only, agent kept); verify with `bun test apps/core/src/lanes/host --test-name-pattern "stopAll|tree kill"` using stdio fake agents that spawn grandchildren in a different process group.
+- [x] 2.6 Implement `stopAllLaneHosts(controlDir)` (lane records, stop request, kill after the stop bound, works without a serving core) and the command tree kill (descendants only, agent kept); verify with `bun test apps/core/src/lanes/host --test-name-pattern "stopAll|tree kill"` using stdio fake agents that spawn grandchildren in a different process group.
 
 ## 3. Redaction and environment
 

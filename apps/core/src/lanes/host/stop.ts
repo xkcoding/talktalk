@@ -1,6 +1,7 @@
-// Lane stop and the command tree kill (spec "Lane stop"). Stop: close `tt.sock`, terminate the
-// agent's whole process tree (SIGTERM, SIGKILL after the bound), journal the exit and the stop,
-// wait until the last offset is acknowledged or the bound elapses, then exit. The tree kill keeps
+// Lane stop and the command tree kill (spec "Lane stop"). Stop: close `tt.sock`, journal the stop
+// request, terminate the agent's whole process tree (SIGTERM, SIGKILL after the bound) so the exit
+// record ends the journal, wait until it is acknowledged (while a core is attached) or the bound
+// elapses, then exit. The tree kill keeps
 // the agent alive: it is codex-adapter's cancel fallback after `turn/interrupt` and
 // `backgroundTerminals/clean` (S4: interrupt leaves running commands alive).
 import type { Scheduler } from "../../kernel/ports.ts";
@@ -64,6 +65,7 @@ export async function stopLane(host: LaneHost, reason: string, options: StopOpti
   stopping.add(host);
   const bound = options.boundMs ?? STOP_BOUND_MS;
   options.closeTt?.();
+  await host.record({ dir: "meta", event: "lane.stopped", detail: { reason } });
   const agent = host.agent;
   if (agent?.running === true) {
     const processes = table(host);
@@ -74,9 +76,10 @@ export async function stopLane(host: LaneHost, reason: string, options: StopOpti
       await agent.done;
     }
   }
-  const last = await host.record({ dir: "meta", event: "lane.stopped", detail: { reason } });
-  await within(options.scheduler, bound, host.options.forwarder.whenAcked(last.offset));
-  host.options.log?.("lane.stopped", { reason, offset: last.offset });
+  // The exit record is the journal's last; wait for its acknowledgement while a core is attached.
+  const head = host.options.journal.head;
+  if (host.attached) await within(options.scheduler, bound, host.options.forwarder.whenAcked(head));
+  host.options.log?.("lane.stopped", { reason, offset: head });
   options.exit();
 }
 

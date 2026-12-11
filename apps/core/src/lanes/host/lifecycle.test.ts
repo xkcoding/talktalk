@@ -108,18 +108,16 @@ describe("process exit and lane loss", () => {
 });
 
 describe("lane stop", () => {
-  test("stop: no agent process remains, the journal ends with the exit and stop, and the host exits after the ack", async () => {
+  test("stop: no agent process remains, the journal ends with the exit record, and the host exits after its ack", async () => {
     const rig = await hostRig();
     const agent = await rig.host.startAgent();
     await connected(rig);
     expect(rig.endpoint.send(LANE_A, { type: "lane.stop", reason: "task_ended" })).toBe(true);
     await rig.stopped;
     expect(alive(agent.pid)).toBe(false);
-    const tail = rig.journal.after(-1).slice(-2);
-    expect(tail.map((record) => (record.dir === "meta" ? record.event : record.dir))).toEqual([
-      "process.exited",
-      "lane.stopped",
-    ]);
+    const events = rig.journal.after(-1).map((record) => (record.dir === "meta" ? record.event : record.dir));
+    expect(events.at(-1)).toBe("process.exited");
+    expect(events.indexOf("lane.stopped")).toBeGreaterThan(events.indexOf("process.started"));
     expect(rig.endpoint.acked(LANE_A)).toBe(rig.journal.head);
     expect(path.basename(rig.controlDir)).toBe("ctl");
   });
