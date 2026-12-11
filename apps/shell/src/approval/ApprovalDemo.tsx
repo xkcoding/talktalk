@@ -93,6 +93,22 @@ function initialQueueItems(): ApprovalCardProjection[] {
   ];
 }
 
+const refusals: ((outcome: { readonly ok: false }) => void)[] = [];
+
+function pendingRefusal(): Promise<{ readonly ok: false }> {
+  const { promise, resolve } = Promise.withResolvers<{ readonly ok: false }>();
+  refusals.push(resolve);
+  return promise;
+}
+
+if (typeof window !== "undefined") {
+  Reflect.set(window, "__APPROVAL_DEMO__", {
+    refuseAll: () => {
+      for (const refuse of refusals.splice(0)) refuse({ ok: false });
+    },
+  });
+}
+
 function QueueHarness({ variant }: { readonly variant: string | null }) {
   const [items, setItems] = useState<ApprovalCardProjection[]>(() =>
     variant === "delivery_failed"
@@ -111,10 +127,12 @@ function QueueHarness({ variant }: { readonly variant: string | null }) {
   );
   const [commands, setCommands] = useState<ApprovalCommand[]>([]);
 
-  const handleCommand = (cmd: ApprovalCommand) => {
+  const handleCommand = (cmd: ApprovalCommand): Promise<{ readonly ok: false }> | undefined => {
     setCommands((prev) => [...prev, cmd]);
     // `hold`: the core has not answered yet; the projection stays as it is.
-    if (variant === "hold") return;
+    if (variant === "hold") return undefined;
+    // `refuse`: unanswered until the test calls __APPROVAL_DEMO__.refuseAll(), then refused.
+    if (variant === "refuse") return pendingRefusal();
     if (cmd.kind === "answer") {
       setItems((prev) =>
         prev.map((item) => {
@@ -136,7 +154,7 @@ function QueueHarness({ variant }: { readonly variant: string | null }) {
           };
         }),
       );
-      return;
+      return undefined;
     }
     setItems((prev) =>
       prev.map((item) =>
@@ -145,6 +163,7 @@ function QueueHarness({ variant }: { readonly variant: string | null }) {
           : item,
       ),
     );
+    return undefined;
   };
 
   return (

@@ -79,3 +79,22 @@ test("round 2 new #6: ↑/↓ move through the queue while a peek has focus", as
   await expect(page.getByTestId("approval-card")).toContainText("cleanup-legacy");
   expect(await commandLog(page)).toEqual([]);
 });
+
+async function refuseAll(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const demo = Reflect.get(window, "__APPROVAL_DEMO__");
+    Reflect.apply(Reflect.get(demo, "refuseAll"), demo, []);
+  });
+}
+
+test("round 3 gap (b): a refused keyboard answer unlocks the card for the next decision", async ({ page }) => {
+  await page.goto("/?demo=approval-queue&variant=refuse");
+  await page.waitForSelector('[data-testid="approval-queue"]');
+  await page.keyboard.press("Meta+Enter");
+  await page.keyboard.press("Meta+Backspace");
+  expect((await commandLog(page)).map((c) => c["decision"])).toEqual(["allow_once"]);
+  await refuseAll(page);
+  await expect(page.getByTestId("approval-allow-once")).not.toHaveAttribute("data-busy", "true");
+  await page.keyboard.press("Meta+Backspace");
+  expect((await commandLog(page)).map((c) => c["decision"])).toEqual(["allow_once", "deny"]);
+});
