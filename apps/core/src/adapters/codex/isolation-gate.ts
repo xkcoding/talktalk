@@ -4,6 +4,8 @@ import { refuse, type OpResult } from "../contract.ts";
 import type { Envelope } from "./envelope.ts";
 import type { McpServerElicitationRequestResponse } from "./generated/v2/McpServerElicitationRequestResponse.ts";
 import { accountReady, checkIsolation } from "./isolation.ts";
+import type { CodexPolicy } from "./policy.ts";
+import { SettingsFence } from "./settings-fence.ts";
 
 interface IsolationPorts {
   readonly rpc: Parameters<typeof checkIsolation>[0];
@@ -24,8 +26,6 @@ function dangerous(envelope: Envelope): boolean {
       "item/mcpToolCall/progress",
       "mcpServer/startupStatus/updated",
       "autoApprovalReview/strictReviewRequired",
-      "thread/settings/updated",
-      "skills/changed",
     ].includes(envelope.method) ||
     envelope.method.startsWith("item/autoApprovalReview/")
   )
@@ -39,17 +39,20 @@ function dangerous(envelope: Envelope): boolean {
 export class IsolationGate {
   readonly #ports: IsolationPorts;
   readonly #cwd: string;
+  readonly #settings: SettingsFence;
+  #refreshes = 0;
   #phase: "new" | "checking_before" | "before" | "checking_after" | "ready" | "broken" = "new";
   #stopRequested = false;
   readonly #declined = new Set<RpcId>();
 
-  constructor(ports: IsolationPorts, cwd: string) {
+  constructor(ports: IsolationPorts, cwd: string, policy?: CodexPolicy) {
+    this.#settings = new SettingsFence(policy);
     this.#ports = ports;
     this.#cwd = cwd;
   }
 
   get ready(): boolean {
-    return this.#phase === "ready";
+    return this.#phase === "ready" && this.#refreshes === 0;
   }
 
   async beforeThread(): Promise<OpResult<true>> {
@@ -65,8 +68,9 @@ export class IsolationGate {
     return { ok: true, value: true };
   }
 
-  async afterThread(threadId: string): Promise<OpResult<true>> {
+  async afterThread(threadId: string, response?: Record<string, unknown>): Promise<OpResult<true>> {
     if (this.#phase !== "before" || threadId.length === 0) return refuse("not_ready", "isolation_sequence_invalid");
+    this.#settings.bind(threadId, response);
     this.#phase = "checking_after";
     const checked = await checkIsolation(this.#ports.rpc, this.#cwd, threadId);
     if (!checked.ok) return this.#failed(checked);
@@ -75,9 +79,37 @@ export class IsolationGate {
     return { ok: true, value: true };
   }
 
+  expectTurn(threadId: string): void {
+    this.#settings.expectTurn(threadId);
+  }
+
   /** State is fenced synchronously, before the first await. No event payload enters diagnostics. */
   async observe(envelope: Envelope): Promise<boolean> {
-    if (!dangerous(envelope)) return false;
+    if (envelope.kind === "notification" && envelope.method === "skills/changed") {
+      this.#refreshes++;
+      try {
+        const result = await this.#ports.rpc.request("skills/list", { cwds: [this.#cwd], forceReload: true });
+        const data = result.ok && isPlainObject(result.value) ? result.value["data"] : undefined;
+        const scoped = Array.isArray(data)
+          ? data.filter((entry) => isPlainObject(entry) && entry["cwd"] === this.#cwd)
+          : [];
+        if (
+          scoped.length === 1 &&
+          isPlainObject(scoped[0]) &&
+          Array.isArray(scoped[0]["skills"]) &&
+          scoped[0]["skills"].length === 0 &&
+          Array.isArray(scoped[0]["errors"]) &&
+          scoped[0]["errors"].length === 0
+        )
+          return false;
+      } catch {
+        /* Missing evidence is not an empty skill set. */
+      } finally {
+        this.#refreshes--;
+      }
+    } else if (envelope.kind === "notification" && envelope.method === "thread/settings/updated") {
+      if (this.#settings.matches(envelope.params)) return false;
+    } else if (!dangerous(envelope)) return false;
     this.#phase = "broken";
     if (envelope.kind !== "request") {
       this.#stop("isolation_broken");

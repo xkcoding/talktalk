@@ -44,6 +44,7 @@ export function decodeEnvelope(line: string): Envelope | undefined {
 export const CLIENT_METHODS: ReadonlySet<string> = new Set([
   "account/read",
   "hooks/list",
+  "skills/list",
   "mcpServerStatus/list",
   "thread/start",
   "thread/resume",

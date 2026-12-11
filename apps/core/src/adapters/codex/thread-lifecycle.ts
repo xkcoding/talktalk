@@ -48,7 +48,7 @@ export async function openThread(
   )
     return refuse("protocol_error", "thread_response_mismatch");
   const threadId = value["thread"]["id"];
-  const after = await ports.isolation.afterThread(threadId);
+  const after = await ports.isolation.afterThread(threadId, value);
   if (!after.ok) return after;
   if (!ports.alive() || !ports.isolation.ready) return refuse("not_ready", "isolation_broken");
   return { ok: true, value: { threadId, source, written: written.value } };

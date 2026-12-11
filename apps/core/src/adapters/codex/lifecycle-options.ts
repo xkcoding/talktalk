@@ -10,7 +10,8 @@ export interface LifecycleOptions {
   readonly clock: Clock;
   readonly policy: CodexPolicy;
   readonly rpc: LifecycleRpc;
-  readonly isolation: Pick<IsolationGate, "beforeThread" | "afterThread" | "observe" | "ready">;
+  readonly isolation: Pick<IsolationGate, "beforeThread" | "afterThread" | "observe" | "ready"> &
+    Partial<Pick<IsolationGate, "expectTurn">>;
   readonly readiness: Readiness;
   readonly capabilities: Capabilities;
   readonly redact: Redact;

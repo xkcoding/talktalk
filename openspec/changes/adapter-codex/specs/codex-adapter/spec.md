@@ -181,7 +181,7 @@ Every Codex launch SHALL use the S4-measured `-c` recipe (design "Launch isolati
 - **AND** an elicitation receives the pinned decline response, never acceptance; no owner opt-in can waive OD7
 
 #### Scenario: Isolation evidence is incomplete or a runtime feature activates
-- **WHEN** hooks/list omits the queried cwd, MCP exposes starting/connected runtimeStatus, a pluginId or resources, or the session observes mcpServer/startupStatus/updated, item/autoApprovalReview/*, thread/settings/updated, skills/changed or a hookPrompt item
+- **WHEN** hooks/list omits the queried cwd, MCP exposes starting/connected runtimeStatus, a pluginId or resources, or the session observes mcpServer/startupStatus/updated, item/autoApprovalReview/*, an unsolicited thread/settings/updated policy, a non-empty or unverifiable scoped skills/changed rescan, or a hookPrompt item
 - **THEN** readiness or further work is refused and the host is asked to stop
 - **AND** every new elicitation receives a decline even after isolation is already broken
 
@@ -257,3 +257,8 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 - **WHEN** randomized replay tests pass 10 repetitions and the generated schema is checked
 - **THEN** the report shows passed/total replay cases, unknown-request response bounds, zero forbidden writes, and no generated diff
 - **AND** it cites baseline lanes.byAgent.codex = 98 and relays.decisionRelays = 42 only as motivation; missing S4 or opt-in real-contract evidence remains an explicit red or unrun gate
+
+#### Scenario: Expected settings update and empty skill invalidation
+- **WHEN** a settings notification matches the thread identity and explicitly requested sandbox/approval policy, or skills/changed refreshes to an empty error-free skills/list entry for the queried cwd
+- **THEN** the session continues, while work is fenced during the asynchronous skill check
+- **AND** unexpected policy or other changed settings, a non-empty scoped skill set, or missing/failed evidence stops work; task 4.2 verifies this ordering in the real lane

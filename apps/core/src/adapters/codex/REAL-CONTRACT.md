@@ -119,3 +119,10 @@ Cross-review verification (2026-12-11): the old harness failed the production-st
 `Expected: > 0; Received: 0`. The revised fake-host suite verifies durable request commits, refused
 current-send gates, answered/cleared mapping, cancellation supersession and host kill fallback.
 The actual real-Codex run remains UNRUN and task 4.2 remains unchecked.
+
+Second-review checklist addition (2026-12-11, still UNRUN): observe first-turn and resumed
+thread/settings/updated payloads under read-only thread / externalSandbox turn. Confirm the
+exact requested policy does not stop the session and an unsolicited policy change does.
+Exercise skills/changed invalidation with owner-approved lane-local synthetic sentinels:
+force skills/list for this cwd, continue only for an empty/error-free matching set, and
+stop for a non-empty or unverifiable set. Record ordering and sanitized outcomes separately.

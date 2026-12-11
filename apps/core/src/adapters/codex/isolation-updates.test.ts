@@ -1,0 +1,112 @@
+import { expect, test } from "bun:test";
+
+import { testIdentity, VirtualScheduler } from "../../../../../packages/testkit/src/agents/ports.ts";
+import { IsolationGate } from "./isolation-gate.ts";
+import { CodexPolicy } from "./policy.ts";
+
+const threadSettings = {
+  cwd: "/lane",
+  approvalPolicy: "on-request",
+  approvalsReviewer: "user",
+  sandboxPolicy: { type: "readOnly", networkAccess: false },
+  environments: null,
+  activePermissionProfile: null,
+  disabledPluginIds: [],
+  model: "model",
+};
+function fixture(skills: unknown = { data: [{ cwd: "/lane", skills: [], errors: [] }] }) {
+  const identity = testIdentity();
+  const policy = CodexPolicy.from(
+    identity,
+    { validated: true, laneId: identity.laneId, connEpoch: identity.connEpoch, agentRealPath: "/codex" },
+    { cwd: "/lane", approvalPolicy: "on-request" },
+  );
+  if (!policy.ok) throw new Error("fixture_policy");
+  const calls: unknown[] = [],
+    stops: string[] = [];
+  const gate = new IsolationGate(
+    {
+      scheduler: new VirtualScheduler(),
+      decline: async () => ({ ok: true, value: true }),
+      stop: (reason) => {
+        stops.push(reason);
+      },
+      rpc: {
+        request: async (method, params) => {
+          calls.push({ method, params });
+          return {
+            ok: true,
+            value:
+              method === "account/read"
+                ? { account: { type: "apiKey" } }
+                : method === "hooks/list"
+                  ? { data: [{ cwd: "/lane", hooks: [], errors: [], warnings: [] }] }
+                  : method === "skills/list"
+                    ? skills
+                    : { data: [], nextCursor: null },
+          };
+        },
+      },
+    },
+    "/lane",
+    policy.value,
+  );
+  return { gate, calls, stops };
+}
+test("requested externalSandbox settings are expected, unsolicited changes are not", async () => {
+  const h = fixture();
+  await h.gate.beforeThread();
+  await h.gate.afterThread("thread");
+  expect(
+    await h.gate.observe({
+      kind: "notification",
+      method: "thread/settings/updated",
+      params: { threadId: "thread", threadSettings },
+    }),
+  ).toBe(false);
+  h.gate.expectTurn("thread");
+  const settings = { ...threadSettings, sandboxPolicy: { type: "externalSandbox", networkAccess: "restricted" } };
+  expect(
+    await h.gate.observe({
+      kind: "notification",
+      method: "thread/settings/updated",
+      params: { threadId: "thread", threadSettings: settings },
+    }),
+  ).toBe(false);
+  expect(h.gate.ready).toBe(true);
+  expect(
+    await h.gate.observe({
+      kind: "notification",
+      method: "thread/settings/updated",
+      params: { threadId: "thread", threadSettings: { ...settings, model: "unexpected" } },
+    }),
+  ).toBe(true);
+});
+test.each([
+  { data: [{ cwd: "/lane", skills: [], errors: [] }] },
+  {
+    data: [
+      { cwd: "/other", skills: [{}], errors: [] },
+      { cwd: "/lane", skills: [], errors: [] },
+    ],
+  },
+])("skills invalidation with an empty scoped rescan preserves isolation", async (skills) => {
+  const h = fixture(skills);
+  await h.gate.beforeThread();
+  await h.gate.afterThread("thread");
+  const checking = h.gate.observe({ kind: "notification", method: "skills/changed", params: {} });
+  expect(h.gate.ready).toBe(false);
+  expect(await checking).toBe(false);
+  expect(h.gate.ready).toBe(true);
+  expect(h.calls.at(-1)).toEqual({ method: "skills/list", params: { cwds: ["/lane"], forceReload: true } });
+  expect(h.stops).toEqual([]);
+});
+test.each([
+  { data: [] },
+  { data: [{ cwd: "/lane", skills: [{}], errors: [] }] },
+  { data: [{ cwd: "/lane", skills: [], errors: [{}] }] },
+])("skills rescan fails closed on active or missing evidence", async (skills) => {
+  const h = fixture(skills);
+  expect(await h.gate.observe({ kind: "notification", method: "skills/changed", params: {} })).toBe(true);
+  expect(h.stops).toEqual(["isolation_broken"]);
+});

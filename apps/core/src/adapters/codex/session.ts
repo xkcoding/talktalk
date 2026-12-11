@@ -72,7 +72,7 @@ export class CodexSession implements AgentSession {
       this.#end();
       return;
     }
-    this.#parts.lifecycle.fenceIsolation(frame, origin);
+    const fenced = this.#parts.lifecycle.fenceIsolation(frame, origin);
     if (
       frame.kind === "request" &&
       frame.method !== "mcpServer/elicitation/request" &&
@@ -91,6 +91,7 @@ export class CodexSession implements AgentSession {
     const projected = !accepted && frame.kind === "notification" ? { ...frame, params: {} } : frame;
     this.#tail = this.#tail
       .then(async () => {
+        await fenced;
         if (this.#closed) return undefined;
         const persisted = await this.#parts.requests.consume(projected, origin);
         if (!persisted.ok) {

@@ -166,3 +166,25 @@ After owner acceptance and C2 merge (S4 passed 2026-12-10), generate the pinned 
 ## Open Questions
 
 No renewed owner choice on OD7 or the first adapter is needed. S4 supplied the override recipe and sandbox variant. Remaining evidence for the opt-in contract run: file-change approval, `item/permissions/requestApproval`, `requestUserInput`, approval lifetime observations for C13, approvalsReviewer behaviour, token refresh under the lane profile. If the pinned version cannot satisfy OD7, the owner must approve a revised pin or scope; this change never silently drops that requirement.
+
+### Second review: settings updates and skill invalidation (2026-12-11)
+
+Pinned `generated/v2/TurnStartParams.ts` states that sandboxPolicy, approvalPolicy and
+approvalsReviewer override this turn and subsequent turns. Therefore a
+`ThreadSettingsUpdatedNotification` matching the explicitly requested readOnly to
+externalSandbox/restricted transition is expected, not evidence of isolation escape.
+The gate binds thread identity, cwd, approval policy/reviewer and the requested sandbox,
+retains settings attested by the thread response, and freezes other settings after their
+first valid observation. Unexpected settings or environment selection still stop work.
+
+`generated/v2/SkillsChangedNotification.ts` explicitly describes an invalidation signal
+and directs clients to re-run skills/list. That query accepts cwds and forceReload
+(`SkillsListParams.ts`) and returns cwd, skills and errors (`SkillsListEntry.ts`). Suspend
+new work during a forced scan for the lane cwd. Exactly one matching entry with no skills
+and no errors permits continuation; a non-empty, missing, ambiguous or failed scan stops
+work. Unrelated cwd entries do not assert that this lane loaded skills.
+
+This is a schema-grounded protocol correction, not a claim about native notification
+ordering. Task 4.2 must capture first-turn and post-resume settings notifications, verify
+the requested policy is accepted, and exercise empty versus non-empty scoped skill scans
+with owner-approved synthetic sentinels in the contained lane. Real results remain unrun.

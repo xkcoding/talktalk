@@ -4,7 +4,7 @@ import { refuse, type OpResult } from "../contract.ts";
 import type { ClientRequest } from "./generated/ClientRequest.ts";
 import type { Account } from "./generated/v2/Account.ts";
 
-type Method = "account/read" | "hooks/list" | "mcpServerStatus/list";
+type Method = "account/read" | "hooks/list" | "mcpServerStatus/list" | "skills/list";
 interface IsolationRpc {
   request<M extends Method>(
     method: M,

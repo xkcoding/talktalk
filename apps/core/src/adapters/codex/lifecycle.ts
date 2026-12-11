@@ -195,6 +195,7 @@ export class CodexLifecycle {
     this.#state.usedEffects.add(ctx.outboxId);
     this.#state.effects.set(ctx.outboxId, { outboxId: ctx.outboxId, op: "send", outcome: "unknown" });
     try {
+      this.#options.isolation.expectTurn?.(this.#state.threadId);
       const call = this.#options.rpc.submit(
         "turn/start",
         this.#options.policy.turn(this.#state.threadId, input.text),
@@ -249,9 +250,9 @@ export class CodexLifecycle {
   }
 
   /** Safety fence runs before asynchronous request-store work; normal projection remains journal ordered. */
-  fenceIsolation(envelope: Envelope, source: SourceRef): void {
-    if (!validJournalSource(source, this.#options.identity)) return;
-    void this.#options.isolation
+  fenceIsolation(envelope: Envelope, source: SourceRef): Promise<void> {
+    if (!validJournalSource(source, this.#options.identity)) return Promise.resolve();
+    return this.#options.isolation
       .observe(envelope)
       .then((broken) => {
         if (broken && !this.#state.closed) this.#fail(source, "isolation_broken");
@@ -272,7 +273,7 @@ export class CodexLifecycle {
     }
     if (source.kind !== "journal" || source.journalOffset <= this.#state.offset) return;
     this.#state.offset = source.journalOffset;
-    if (!alreadyFenced) this.fenceIsolation(envelope, source);
+    if (!alreadyFenced) void this.fenceIsolation(envelope, source);
     if (envelope.kind !== "notification") return;
     const { method, params } = envelope;
     if (!isPlainObject(params)) {

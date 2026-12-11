@@ -83,6 +83,7 @@ export async function createCodexRuntime(options: RuntimeOptions) {
       stop: options.stop,
     },
     options.policy.cwd,
+    options.policy,
   );
   const lifecycle = new CodexLifecycle({
     identity,
