@@ -3,7 +3,8 @@
 // for every executable input the runner will run — the script and every code-loader file, the
 // `package.json` script body with its `pre`/`post` lifecycle scripts, the whole Makefile / justfile
 // with the recipe and its prerequisites (includes are unresolved),
-// runner config that can inject code (`bunfig.toml`, `.yarnrc*`; absent ones are recorded as absent),
+// `bunfig.toml` with its preloads (absent is recorded as absent; round 2 N6; a `.npmrc` or yarnrc,
+// which can name a shell or a runner binary, leaves the digest null; round 2 N5),
 // and, recursively, every worktree program or interpreter target those bodies run. Only worktree
 // files count. Anything that cannot be resolved exactly gives `null`, which never matches a grant, so
 // the action goes to the owner. Nothing is executed.
@@ -11,6 +12,7 @@ import { createHash } from "node:crypto";
 
 import { inside } from "../paths.ts";
 import { interpreterTarget, type InterpreterTarget } from "../rules/interpreters.ts";
+import { bunfigPreloads } from "./bunfig.ts";
 import { canonical, type NormalizeContext } from "./fs.ts";
 import { splitCommands } from "./split.ts";
 
@@ -34,12 +36,18 @@ function addFile(entries: Entries, name: string, cwd: string, ctx: NormalizeCont
   return true;
 }
 
-/** Runner config that may inject code: its content, or `absent`, so creating it later changes the digest. */
-function addOptional(entries: Entries, name: string, cwd: string, ctx: NormalizeContext): void {
-  const file = canonical(name, cwd, ctx.fs);
-  if (!inside(file, ctx.worktree)) return;
+/**
+ * `bunfig.toml` (round 2 N6): its content, or `absent` so creating it later changes the digest, plus the
+ * content of every preload it names. A bunfig the closed reader (bunfig.ts) cannot resolve is unresolved.
+ */
+function addBunfig(entries: Entries, cwd: string, ctx: NormalizeContext): boolean {
+  const file = canonical("bunfig.toml", cwd, ctx.fs);
+  if (!inside(file, ctx.worktree)) return false;
   const content = ctx.fs.readFile(file);
   entries.set(relative(file, ctx.worktree), content === undefined ? ABSENT : sha256(content));
+  if (content === undefined) return true;
+  const preloads = bunfigPreloads(new TextDecoder().decode(content));
+  return preloads !== undefined && preloads.every((preload) => addFile(entries, preload, cwd, ctx));
 }
 
 const present = (name: string, cwd: string, ctx: NormalizeContext): boolean =>
@@ -105,20 +113,11 @@ function addPackageScript(
   ctx: NormalizeContext,
   depth: number,
 ): boolean {
-  // `.npmrc` can set script-shell / node-options: the code that runs is not readable from the script.
-  if (
-    (target.runner === "npm" || target.runner === "pnpm") &&
-    (present(".npmrc", cwd, ctx) || present(".npmrc", ctx.worktree, ctx))
-  ) {
-    return false;
-  }
-  for (const config of target.runner === "yarn"
-    ? [".yarnrc.yml", ".yarnrc"]
-    : target.runner === "bun"
-      ? ["bunfig.toml"]
-      : []) {
-    addOptional(entries, config, cwd, ctx);
-  }
+  // `.npmrc` can set script-shell / node-options, and a yarnrc names `yarnPath` and plugins (round 2
+  // N5): the code that runs is not readable from the script.
+  const configs = target.runner === "yarn" ? [".yarnrc.yml", ".yarnrc"] : target.runner === "bun" ? [] : [".npmrc"];
+  if (configs.some((config) => present(config, cwd, ctx) || present(config, ctx.worktree, ctx))) return false;
+  if (target.runner === "bun" && !addBunfig(entries, cwd, ctx)) return false;
   const pkg = readText("package.json", cwd, ctx);
   const scripts = pkg === undefined ? undefined : packageScripts(pkg.text);
   const body = scripts?.[target.name];
@@ -225,7 +224,7 @@ function resolveTarget(
   if (depth > MAX_DEPTH) return false;
   switch (target.type) {
     case "files":
-      if (target.runner === "bun") addOptional(entries, "bunfig.toml", cwd, ctx);
+      if (target.runner === "bun" && !addBunfig(entries, cwd, ctx)) return false;
       return target.files.every((file) => addFile(entries, file, cwd, ctx));
     case "program":
       return addFile(entries, target.file, cwd, ctx);

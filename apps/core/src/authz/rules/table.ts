@@ -7,7 +7,7 @@ import { CREDENTIAL_RULES, TRUST_RULES } from "./protected.ts";
 import { exec, file, FIXTURE_SCOPE, kind, net, type Rule, type RuleContext } from "./rule.ts";
 
 /** Bump whenever a rule, matcher or the interpreter list changes. */
-export const RULE_SET_VERSION = "authz-rules/2026-12-11.2";
+export const RULE_SET_VERSION = "authz-rules/2026-12-11.3";
 
 const PRIVILEGE = new Set(["sudo", "su", "doas", "pkexec"]);
 

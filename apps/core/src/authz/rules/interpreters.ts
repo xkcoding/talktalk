@@ -62,7 +62,6 @@ export function programName(argv0: string): string {
 }
 
 const has = (list: readonly string[], name: string): boolean => list.includes(name);
-const operands = (args: readonly string[]): string[] => args.filter((arg) => !arg.startsWith("-"));
 
 /**
  * The files a runtime loads: code-loader option values, then the script. Inline code, an option that
@@ -135,11 +134,16 @@ function programTextTarget(name: string, args: readonly string[]): InterpreterTa
     : { type: "unresolvable", why: `${name} program text` };
 }
 
+/**
+ * A package script named alone. Anything after the name is unresolved (round 2 N5): an option is the
+ * runner's (`--script-shell=./x.sh` selects the shell), and arguments are appended to the script body
+ * (`npm run tool -- evil.ts` runs `tsx evil.ts`), so the digest would not cover what runs.
+ */
 function scriptOrFile(args: readonly string[], fileFallback: boolean, runner: string): InterpreterTarget {
-  const name = operands(args)[0];
-  return name === undefined
-    ? { type: "unresolvable", why: "no script name" }
-    : { type: "package_script", name, fileFallback, runner };
+  const [name, ...after] = args;
+  if (name === undefined || name.startsWith("-")) return { type: "unresolvable", why: "no script name" };
+  if (after.length > 0) return { type: "unresolvable", why: `${runner} script with options or arguments` };
+  return { type: "package_script", name, fileFallback, runner };
 }
 
 /** Options that make a package manager run another package's scripts (the digest would be of the wrong one). */
@@ -166,16 +170,10 @@ function packageManagerTarget(name: string, args: readonly string[]): Interprete
   }
   if (sub === "run" || sub === "run-script") return scriptOrFile(rest, false, name);
   if (PM_EXEC.has(sub)) return { type: "unresolvable", why: `${name} ${sub}` };
-  if (NPM_SCRIPT_ALIASES.has(sub)) {
-    return {
-      type: "package_script",
-      name: sub === "t" || sub === "tst" ? "test" : sub,
-      fileFallback: false,
-      runner: name,
-    };
-  }
+  if (NPM_SCRIPT_ALIASES.has(sub))
+    return scriptOrFile([sub === "t" || sub === "tst" ? "test" : sub, ...rest], false, name);
   if (name === "npm" || PM_BUILTINS.has(sub)) return undefined;
-  return { type: "package_script", name: sub, fileFallback: false, runner: name };
+  return scriptOrFile(args, false, name);
 }
 
 function recipeTarget(name: string, args: readonly string[]): InterpreterTarget {
