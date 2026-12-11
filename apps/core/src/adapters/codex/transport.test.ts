@@ -217,3 +217,11 @@ test.each(["refused", "eof", "accepted"] as const)("initialized write %s control
   expect(h.transport.ready).toBe(outcome === "accepted");
   expect(h.scheduler.pending()).toBe(0);
 });
+
+test("production initialize always declares experimentalApi for background cleanup", async () => {
+  const h = harness();
+  const initialized = h.transport.initialize({ clientInfo: params.clientInfo }, h.ctx);
+  h.transport.receive(bytes({ id: 0, result: {} }));
+  expect((await initialized).ok).toBe(true);
+  expect(h.write.frames()[0]).toMatchObject({ params: { capabilities: { experimentalApi: true } } });
+});

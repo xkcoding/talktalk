@@ -17,10 +17,21 @@ interface IsolationPorts {
 function dangerous(envelope: Envelope): boolean {
   if (envelope.kind === "request") return envelope.method === "mcpServer/elicitation/request";
   if (envelope.kind !== "notification") return false;
-  if (["hook/started", "hook/completed", "item/mcpToolCall/progress"].includes(envelope.method)) return true;
+  if (
+    [
+      "hook/started",
+      "hook/completed",
+      "item/mcpToolCall/progress",
+      "mcpServer/startupStatus/updated",
+      "thread/settings/updated",
+      "skills/changed",
+    ].includes(envelope.method) ||
+    envelope.method.startsWith("item/autoApprovalReview/")
+  )
+    return true;
   if (envelope.method !== "item/started" && envelope.method !== "item/completed") return false;
   const item = isPlainObject(envelope.params) ? envelope.params["item"] : undefined;
-  return isPlainObject(item) && item["type"] === "mcpToolCall";
+  return isPlainObject(item) && (item["type"] === "mcpToolCall" || item["type"] === "hookPrompt");
 }
 
 /** One connection, one thread. Broken isolation cannot be reset by a late query result. */

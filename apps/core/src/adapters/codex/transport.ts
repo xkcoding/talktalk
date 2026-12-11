@@ -1,4 +1,4 @@
-import { FrameDecoder, FRAME_LIMITS, type Cancel, type RpcId, type Scheduler } from "@talktalk/protocol";
+import { FrameDecoder, FRAME_LIMITS, isPlainObject, type Cancel, type RpcId, type Scheduler } from "@talktalk/protocol";
 
 import {
   checkOrigin,
@@ -9,7 +9,12 @@ import {
   type WritePort,
 } from "../contract.ts";
 import { CLIENT_METHODS, decodeEnvelope, validId, type Envelope } from "./envelope.ts";
+import type { InitializeParams } from "./generated/InitializeParams.ts";
 import { validTransportCheckpoint, type TransportCheckpoint, type ServerState } from "./transport-state.ts";
+
+export function initializeParams(): InitializeParams {
+  return { clientInfo: { name: "talktalk", version: "0.0.0" }, capabilities: { experimentalApi: true } };
+}
 
 type Result = OpResult<unknown>;
 type Request = Extract<Envelope, { kind: "request" }>;
@@ -88,7 +93,19 @@ export class CodexTransport {
   async initialize(params: unknown, ctx: EffectContext): Promise<Result> {
     if (this.#state !== "new") return refuse("not_ready", "handshake_already_started");
     this.#state = "initializing";
-    const result = await this.#request("initialize", params, ctx, this.#nextId++);
+    const input = isPlainObject(params) ? params : initializeParams();
+    const result = await this.#request(
+      "initialize",
+      {
+        ...input,
+        capabilities: {
+          ...(isPlainObject(input.capabilities) ? input.capabilities : {}),
+          experimentalApi: true,
+        },
+      },
+      ctx,
+      this.#nextId++,
+    );
     if (!result.ok) {
       this.close("handshake_failed");
       return result;

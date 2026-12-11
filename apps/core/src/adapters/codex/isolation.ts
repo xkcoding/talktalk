@@ -45,6 +45,8 @@ export async function checkIsolation(
     if (!hooks.ok || !isPlainObject(hooks.value) || !Array.isArray(hooks.value["data"]))
       return refuse("not_ready", "hooks_query_failed");
     const entries: unknown[] = hooks.value["data"];
+    if (!entries.some((entry) => isPlainObject(entry) && entry["cwd"] === cwd))
+      return refuse("not_ready", "hooks_cwd_evidence_missing");
     for (const entry of entries) {
       if (
         !isPlainObject(entry) ||
@@ -76,7 +78,15 @@ export async function checkIsolation(
           !isPlainObject(server) ||
           !isPlainObject(server["tools"]) ||
           Object.keys(server["tools"]).length !== 0 ||
-          server["serverInfo"] !== null
+          server["serverInfo"] !== null ||
+          (server["runtimeStatus"] != null &&
+            (typeof server["runtimeStatus"] !== "string" ||
+              !["notStarted", "failed", "cancelled", "disabled"].includes(server["runtimeStatus"]))) ||
+          server["pluginId"] != null ||
+          (server["resources"] !== undefined &&
+            (!Array.isArray(server["resources"]) || server["resources"].length !== 0)) ||
+          (server["resourceTemplates"] !== undefined &&
+            (!Array.isArray(server["resourceTemplates"]) || server["resourceTemplates"].length !== 0))
         ) {
           return refuse("not_ready", "mcp_isolation_failed");
         }

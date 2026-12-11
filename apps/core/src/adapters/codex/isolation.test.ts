@@ -323,3 +323,38 @@ test("forbidden config and shell methods never reach the host write port", async
   }
   expect(write.frames()).toEqual(handshakeWrites);
 });
+
+test.each([
+  "mcpServer/startupStatus/updated",
+  "item/autoApprovalReview/started",
+  "item/autoApprovalReview/completed",
+  "thread/settings/updated",
+  "skills/changed",
+])("runtime %s is dangerous", async (method) => {
+  const h = gateHarness();
+  expect(await h.gate.observe({ kind: "notification", method, params: {} })).toBe(true);
+  expect(h.stopped).toEqual(["isolation_broken"]);
+});
+test("hookPrompt items break isolation", async () => {
+  const h = gateHarness();
+  expect(
+    await h.gate.observe({ kind: "notification", method: "item/started", params: { item: { type: "hookPrompt" } } }),
+  ).toBe(true);
+});
+test.each([[], [{ cwd: "/wrong", hooks: [], errors: [], warnings: [] }]])(
+  "hooks response must attest the queried cwd",
+  async (data) => {
+    expect((await checkIsolation(rpc([{ data }, emptyMcp]), "/lane")).ok).toBe(false);
+  },
+);
+test.each([
+  { runtimeStatus: "starting" },
+  { runtimeStatus: "connected" },
+  { pluginId: "plugin" },
+  { resources: [{}] },
+  { resourceTemplates: [{}] },
+])("MCP runtime capabilities cannot pass as inert", async (patch) => {
+  expect((await checkIsolation(rpc([hooks, { data: [{ ...server, ...patch }], nextCursor: null }]), "/lane")).ok).toBe(
+    false,
+  );
+});

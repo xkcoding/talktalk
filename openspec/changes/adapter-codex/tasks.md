@@ -20,7 +20,7 @@ Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof o
 
 ## 2. Transport, isolation and lifecycle
 
-- [ ] 2.1 Implement stdio request routing/handshake/framing with separate client/server ID tables, ID-zero/string-number cases and secret-safe errors; add replay fixtures and transport docs. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts --randomize --rerun-each 10`.
+- [x] 2.1 Implement stdio request routing/handshake/framing with separate client/server ID tables, ID-zero/string-number cases and secret-safe errors; add replay fixtures and transport docs. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts --randomize --rerun-each 10`.
 - [ ] 2.2 Implement the S4 launch recipe (fixed `-c` flags, per-server inline tables from an in-memory `codex mcp list --json` result, TOML key encoder, unknown transport → not ready), explicit env, `account/read` readiness and the isolation check (`hooks/list` empty; every paginated MCP entry toolless with null `serverInfo`) before and after thread start; add isolation sentinel, failure and forbidden-method tests (including `config/read`). Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts --randomize --rerun-each 10`.
 - [ ] 2.3 Implement thread/turn/item/message/plan/usage mapping, explicit thread `sandbox: "read-only"`, turn `sandboxPolicy: externalSandbox`, and approval policy on every start/resume/turn (refuse `readableRoots`/`readOnlyAccess`/`workspaceWrite`), busy-send refusal and open-item tracking; add success/fail/interrupted fixtures. Verify: `bun test apps/core/src/adapters/codex/lifecycle.test.ts --randomize --rerun-each 10`.
 
@@ -52,5 +52,5 @@ Reopened implementation tasks above are not accepted until the confirmed review 
 - [ ] 5.5 Redact streaming secrets across chunk boundaries before events and persistence. Verify: `bun test apps/core/src/adapters/codex/lifecycle.test.ts`.
 - [ ] 5.6 Reply to every live server request, validate session thread identity and contain protocol errors. Verify: `bun test apps/core/src/adapters/codex/session.test.ts apps/core/src/adapters/codex/isolation.test.ts apps/core/src/adapters/codex/requests.test.ts`.
 - [ ] 5.7 Drive production session/request/resolution/decision/recovery code from the real-contract harness. Verify: `bun test apps/core/src/adapters/codex/contract.test.ts`.
-- [ ] 5.8 Enable experimental initialization, reject runtime isolation signals and incomplete hooks/MCP evidence. Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts apps/core/src/adapters/codex/transport.test.ts`.
+- [x] 5.8 Enable experimental initialization, reject runtime isolation signals and incomplete hooks/MCP evidence. Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts apps/core/src/adapters/codex/transport.test.ts`.
 - [ ] 5.9 Delete the no-longer-needed downloaded CLI; run final offline and full repository gates. Verify: `test ! -e apps/core/src/adapters/codex/node_modules/.codex-pin-0.173.0`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD` and `openspec validate --all --strict`.
