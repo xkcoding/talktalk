@@ -1,4 +1,18 @@
 export { ApprovalCard, type ApprovalCardProps } from "./ApprovalCard.tsx";
+export {
+  composeQuestionAnswer,
+  formatQuestionAnswerText,
+  QuestionCard,
+  questionReasonCode,
+  submitQuestionAnswer,
+  submitQuestionResend,
+  type QuestionAnswerValue,
+  type QuestionCardProjection,
+  type QuestionCardProps,
+  type QuestionCommand,
+  type QuestionProjectionRow,
+  type QuestionStateKey,
+} from "./QuestionCard.tsx";
 export { ApprovalQueue, type ApprovalQueueProps } from "./ApprovalQueue.tsx";
 export {
   APPROVAL_SHORTCUTS,

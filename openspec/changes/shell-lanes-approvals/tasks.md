@@ -25,7 +25,7 @@ Gating: groups 2 to 7 and 8 need design D1 approved under `design/screens/` (ADR
 
 ## 3. Question card (blocked on D1)
 
-- [ ] 3.1 Question card with options and free text, states from the `question` entity (G-18): pending, sending, answered receipt, superseded, delivery_failed with 重新发送. Verify: `bun test apps/shell/test/approval/question.test.ts` asserts agent, lane, change id and exact question text, one `attention.answer` per answer, receipt only on `question.answered`, one `question.resend` per owner press on `delivery_failed`, and an inert receipt on `superseded`.
+- [x] 3.1 Question card with options and free text, states from the `question` entity (G-18): pending, sending, answered receipt, superseded, delivery_failed with 重新发送. Verify: `bun test apps/shell/test/approval/question.test.ts` asserts agent, lane, change id and exact question text, one `attention.answer` per answer, receipt only on `question.answered`, one `question.resend` per owner press on `delivery_failed`, and an inert receipt on `superseded`.
 
 ## 4. Review and acceptance (blocked on D1)
 
