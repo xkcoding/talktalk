@@ -24,6 +24,17 @@ export interface EntityDescriptor {
   readonly topic: string;
 }
 
+export interface RecordKindDescriptor {
+  /** `<namespace>.<name>`; `namespace` is a migration namespace the module registered. */
+  readonly kind: string;
+  /** A table created by the module's migration with `recordTableSql(table)`. */
+  readonly table: string;
+  /** Snapshot / change-stream topic; without one the records never leave the core. */
+  readonly topic?: string;
+}
+
+const RECORD_KIND = /^([a-z][a-z0-9_]*)\.[a-z][a-z0-9_]*$/;
+
 export interface EffectView {
   readonly id: OutboxRow["id"];
   readonly type: string;
@@ -91,6 +102,28 @@ type FactResolution =
 export type FactResolver = (ctx: ReadContext, row: OutboxRow, fact: JsonValue) => FactResolution;
 export type TimerHandler = (ctx: ReadContext, timer: TimerRow) => Writes;
 export type RecoveryHook = (ctx: RecoveryContext) => void | Promise<void>;
+
+/**
+ * One state-row transition inside a transaction: an insert (`from: null`), a delete (`to: null`), or
+ * an update that changed `state` or `reason`. `version` is the row's version after the change (the
+ * removed row's last version for a delete).
+ */
+export interface Transition {
+  readonly entity: EntityId;
+  readonly id: string;
+  readonly from: string | null;
+  readonly to: string | null;
+  readonly fromReason: string | null;
+  readonly reason: string | null;
+  readonly version: number;
+  readonly decider: string;
+}
+
+/**
+ * Called inside the transaction for every transition; returns writes applied in the same transaction
+ * (checked like a command's). Deterministic, no I/O; throwing aborts the commit (`observer_failed`).
+ */
+export type TransitionObserver = (ctx: ReadContext, transition: Transition) => Writes | undefined;
 export type UnknownFallback = (unknown: UnattendedUnknown) => void;
 
 /** True when `value` contains a secret. Called on every string the store writes. */
@@ -107,6 +140,7 @@ function setOnce<V>(map: Map<string, V>, key: string, value: V, what: string): v
 export class Registry {
   readonly #migrations: MigrationSet[] = [];
   readonly #entities = new Map<string, EntityDescriptor>();
+  readonly #records = new Map<string, RecordKindDescriptor>();
   readonly #effects = new Map<string, EffectRegistration>();
   readonly #executors = new Map<string, Executor>();
   readonly #preconditions = new Map<string, PreconditionCheck>();
@@ -114,6 +148,7 @@ export class Registry {
   readonly #timers = new Map<string, TimerHandler>();
   readonly #recovery: { name: string; order: number; fn: RecoveryHook }[] = [];
   readonly #filters: PersistFilter[] = [];
+  readonly #observers: { readonly name: string; readonly fn: TransitionObserver }[] = [];
   readonly #fallbacks: UnknownFallback[] = [];
   #unattended: (() => readonly UnattendedUnknown[]) | undefined;
 
@@ -130,6 +165,21 @@ export class Registry {
     if (!isEntityId(descriptor.entity)) throw new TypeError(`"${String(descriptor.entity)}" is not a protocol entity`);
     assertTableName(descriptor.table);
     setOnce(this.#entities, descriptor.entity, descriptor, "entity");
+  }
+
+  /** A module-owned row kind written through `Writes.records` (design.md D3 of core-store-extensions). */
+  registerRecordKind(descriptor: RecordKindDescriptor): void {
+    const namespace = RECORD_KIND.exec(descriptor.kind)?.[1];
+    if (namespace === undefined) {
+      throw new TypeError(
+        `record kind "${descriptor.kind}" must be "<namespace>.<name>" (lowercase, digits, underscore)`,
+      );
+    }
+    if (!this.#migrations.some((set) => set.namespace === namespace)) {
+      throw new TypeError(`record kind "${descriptor.kind}": migration namespace "${namespace}" is not registered`);
+    }
+    assertTableName(descriptor.table);
+    setOnce(this.#records, descriptor.kind, descriptor, "record kind");
   }
 
   registerEffect(registration: EffectRegistration): void {
@@ -171,6 +221,17 @@ export class Registry {
     this.#filters.push(filter);
   }
 
+  /** Observers run in registration order (design.md D4 of core-store-extensions). */
+  registerTransitionObserver(name: string, observer: TransitionObserver): void {
+    if (this.#observers.some((entry) => entry.name === name))
+      throw new TypeError(`transition observer "${name}" is already registered`);
+    this.#observers.push({ name, fn: observer });
+  }
+
+  transitionObservers(): readonly { readonly name: string; readonly fn: TransitionObserver }[] {
+    return this.#observers;
+  }
+
   /**
    * Observe every row that became `unknown` without its module's onUnknown hook having run (no hook,
    * a hook that threw or whose writes were refused, the worker's effect.unrecordable, recovery's
@@ -207,6 +268,14 @@ export class Registry {
 
   entitiesForTopic(topic: string): readonly EntityDescriptor[] {
     return [...this.#entities.values()].filter((descriptor) => descriptor.topic === topic);
+  }
+
+  recordKind(kind: string): RecordKindDescriptor | undefined {
+    return this.#records.get(kind);
+  }
+
+  recordKindsForTopic(topic: string): readonly RecordKindDescriptor[] {
+    return [...this.#records.values()].filter((descriptor) => descriptor.topic === topic);
   }
 
   effect(type: string): EffectRegistration | undefined {

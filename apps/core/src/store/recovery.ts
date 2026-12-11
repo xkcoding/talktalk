@@ -5,7 +5,7 @@
 // again reaches the same end state and executes nothing twice.
 import type { BootId } from "@talktalk/protocol";
 
-import { StoreError } from "./errors.ts";
+import { isStoreError, StoreError } from "./errors.ts";
 import { inFlightRule } from "./outbox-rules.ts";
 import { findSecret } from "./persist-filter.ts";
 import type { Registry } from "./registry.ts";
@@ -48,19 +48,25 @@ function refusal(registry: Registry, ctx: ReadContext, writes: InternalWrites): 
  * the row still takes its class rule without the hook, and the refusal is audited, so a faulty hook
  * can never make recovery fail (and the core crash-loop at start).
  */
-function checkedRule(registry: Registry, ctx: ReadContext, row: OutboxRow): InternalWrites {
-  let writes: InternalWrites;
-  let refused: string | undefined;
+function checkedRule(registry: Registry, ctx: ReadContext, row: OutboxRow, forced?: string): InternalWrites {
+  let writes: InternalWrites = {};
+  let refused: string | undefined = forced;
   try {
-    writes = inFlightRule(registry, ctx, row, "crash");
-    refused = refusal(registry, ctx, writes);
+    if (refused === undefined) {
+      writes = inFlightRule(registry, ctx, row, "crash");
+      refused = refusal(registry, ctx, writes);
+    }
   } catch {
-    writes = {};
     refused = "hook_threw";
   }
   if (refused === undefined) return writes;
   const audit = { entity: "outbox", id: row.id, decider: `${ACTOR}.hook_refused`, refs: { type: row.type, refused } };
   return mergeWrites(inFlightRule(registry, ctx, row, "crash", refused), { audit: [audit] });
+}
+
+/** A deterministic refusal of a recovery transaction's writes, as opposed to an environment failure. */
+function isHookRefusal(error: unknown): error is StoreError {
+  return error instanceof StoreError && !isStoreError(error, "store_unavailable") && !isStoreError(error, "store_busy");
 }
 
 export async function runRecovery(store: Store, options: RecoveryOptions = {}): Promise<BootId> {
@@ -128,11 +134,22 @@ export async function runRecovery(store: Store, options: RecoveryOptions = {}): 
   after("expire_leases");
 
   for (const { id } of store.outbox.inFlight()) {
-    await store.transact("recovery.in_flight", ACTOR, (scope, ctx) => {
-      const row = readOutbox(scope.sql, id);
-      if (row?.status !== "in_flight") return { value: undefined };
-      return { value: undefined, writes: checkedRule(store.registry, ctx, row) };
-    });
+    const recover = (forced?: string) =>
+      store.transact("recovery.in_flight", ACTOR, (scope, ctx) => {
+        const row = readOutbox(scope.sql, id);
+        if (row?.status !== "in_flight") return { value: undefined };
+        return { value: undefined, writes: checkedRule(store.registry, ctx, row, forced) };
+      });
+    try {
+      await recover();
+    } catch (error) {
+      // Applying the hook's writes was refused and the transaction rolled back: a transition observer
+      // (`observer_failed`), the final-state deletion check (`conflict`), a module constraint, … Treat
+      // it like any refused hook, so neither a faulty hook nor an observer can stop start-up. Only an
+      // environment failure (read-only after an I/O error, a database that stayed busy) stops recovery.
+      if (!isHookRefusal(error)) throw error;
+      await recover(error.code);
+    }
   }
   after("in_flight");
 

@@ -88,18 +88,101 @@ const outcome = await store.commit({ commandId, name: "task.cancel", args: { tas
 });
 ```
 
-- The handler only reads (`ctx.get/list/outbox/timer/lease`, `ctx.nowMs`, `ctx.newId`) and returns a
-  decision; the store writes it in one `BEGIN IMMEDIATE` transaction and publishes / wakes workers
-  only after `COMMIT`.
-- `outcome` is `{ok: true, value, duplicate}` or `{ok: false, error: Failure, duplicate}`. A repeated
-  `commandId` with the same payload returns the recorded outcome without running the handler; a
-  different payload is `command_id_conflict`. Rejections (`{reject}`, `stale_version`,
+- The handler only reads (`ctx.get/list/record/records/outbox/timer/lease`, `ctx.nowMs`,
+  `ctx.newId`) and returns a decision; the store writes it in one `BEGIN IMMEDIATE` transaction and
+  publishes / wakes workers only after `COMMIT`.
+- `outcome` is `{ok: true, value, duplicate, receipt: {seq, at}}` or `{ok: false, error: Failure,
+  duplicate, receipt?}`. `receipt.seq` is the highest audit sequence at the end of the command's
+  transaction (every change it published has `seq <= receipt.seq`), `at` its commit time; the
+  protocol `result` frame's receipt is `{commandId, ...receipt, duplicate}`. A repeated `commandId`
+  with the same payload returns the recorded outcome and receipt without running the handler; a
+  different payload is `command_id_conflict` (no receipt). Rejections (`{reject}`, `stale_version`,
   `invalid_transition`, `lease_held`, …) are receipted. `toWireError(failure)` (`errors.ts`) gives the
   protocol `ProtocolError` (store code kept in `details.storeCode`).
-- Every change, audit entry and supersede needs a `decider` (rule id, `owner`, or `code:<path>`);
-  missing → `missing_decider`, nothing written. One audit row per change; `seq` is gapless.
-- `changes`: `insert` (version 1) or `update` with `expectedVersion` (CAS; `fields` merge shallowly;
-  `since` moves only when `state` changes). `audit`: extra rows (non-transition records).
+- Every change, record write, audit entry and supersede needs a `decider` (rule id, `owner`, or
+  `code:<path>`); missing → `missing_decider`, nothing written. One audit row per change; `seq` is
+  gapless.
+- `changes`: `insert` (version 1), `update` with `expectedVersion` (CAS; `fields` merge shallowly;
+  `since` moves only when `state` changes) or `delete` with `expectedVersion` (audited `from` the last
+  state `to: null`, refs `{op: "delete", version}`; the stream carries a `deleted` tombstone).
+  `audit`: extra rows (non-transition records). A row, record or lease is written at most once per
+  transaction.
+- A transaction that deletes a row or record is refused, nothing written, if it ends with an armed
+  timer whose `subject`, a held lease whose `name` or a pending/claimed effect whose `subject` is
+  `<id>` or `<entity>:<id>` (`<kind>:<id>`). The check reads the final state after every observer
+  round: cleanup anywhere in the transaction counts (disarm, release, supersede, the firing timer
+  itself), and so do dependents created or re-armed in it. `conflict` when the decision is at fault,
+  `observer_failed` naming the observer otherwise. Use that form for subjects that refer to rows.
+- A key inserted again after a delete continues from its last version (store migration v4,
+  `deleted_keys`), so an `expectedVersion` from the earlier incarnation fails with `stale_version`.
+
+## Module record kinds
+
+Rows a module owns that are not protocol entities (attention items, notification candidates, helper
+verifiers): same transaction, version CAS, one audit row per op (`refs: {op, version}`), persist
+filters, and change events plus snapshot rows only when the kind has a topic.
+
+```ts
+import { recordTableSql } from "./store/schema.ts";
+
+registry.registerMigrations("attention", [{ version: 1, sql: recordTableSql("attention_items") }]);
+registry.registerRecordKind({ kind: "attention.item", table: "attention_items", topic: "attention" });
+registry.registerRecordKind({ kind: "transport.helper", table: "transport_helpers" }); // no topic: never published
+// in a handler or hook:
+return {
+  result: null,
+  records: [
+    {
+      op: "insert",
+      kind: "attention.item",
+      id: itemId,
+      fields: { kind: "approval", origin },
+      decider: "rule:attention.open",
+    },
+    {
+      op: "update",
+      kind: "attention.item",
+      id: other,
+      expectedVersion: 2,
+      fields: { state: "answered" },
+      decider: "owner",
+    },
+    { op: "delete", kind: "transport.helper", id: helperId, expectedVersion: 1, decider: "rule:transport.revoke" },
+  ],
+};
+```
+
+`kind` is `<namespace>.<name>` with a migration namespace the module registered (never `store`);
+the record table has `id, version, as_of, fields` and no state machine (keep a status in `fields`).
+`fields` may not use `id`, `version` or `asOf`.
+
+## Transition observers
+
+```ts
+registry.registerTransitionObserver("attention", (ctx, t) => {
+  // t = { entity, id, from, to, fromReason, reason, version, decider }; from null = insert, to null = delete
+  if (t.to !== "blocked" || t.reason !== "owner_input") return undefined;
+  return {
+    records: [
+      { op: "insert", kind: "attention.item", id: `blocked:${t.id}`, fields: {}, decider: "rule:attention.open" },
+    ],
+  };
+});
+```
+
+- Called inside every store transaction (commands, outbox results and hooks, timers, recovery) for
+  every state-row insert, delete, and update that changes `state` or `reason`; field-only updates and
+  record writes are not transitions. `ctx` reads the transaction so far; no I/O, deterministic.
+- The returned writes are validated and persist-filtered per observer, then one round's writes are
+  merged and applied like a single decision (supersede before enqueue), so registration order does
+  not change the outcome; all in the same transaction (INV-STORE-012). Their transitions go to the
+  observers in the next round; at most `MAX_OBSERVER_ROUNDS` (3) rounds (`apply.ts`).
+- Fail closed: a throwing observer, refused or secret-bearing writes, a row changed twice, or
+  transitions left after round 3 abort the commit with `observer_failed`
+  (`details: {observer, cause}`); nothing is written, receipted or published. In recovery the row
+  then takes its class rule without its module hook (audited, unattended marker), as it does for any
+  other refusal while applying the hook's writes (e.g. deletion safety's `conflict`); only
+  `store_unavailable` and `store_busy` stop recovery.
 - `effects`: `{type, payload (refs only), dedupeKey, serialKey?, preconditions?, subject?, id?}`.
 - `supersede`: marks `pending | claimed` rows of the key `superseded` before this decision's own
   effects are inserted; `in_flight` rows finish under their class rules.
@@ -197,15 +280,33 @@ executor is never called. Use the protocol's `SendPreconditions` fields; never t
 
 ```ts
 const unsubscribe = store.subscribe(["tasks"], (event) => event.kind === "row" && push(event.seq, event.row)); // after commit, seq order
-const { asOf, seq, rows } = store.snapshot(["tasks"]); // one read transaction
+const { asOf, seq, rows, records } = store.snapshot(["tasks"]); // one read transaction
 const trail = store.auditTrail("task", taskId);
 store.onHealth((health) => banner(health)); // "ok" | "read_only"
 ```
 
-A client applies the snapshot, then live changes with `seq` above it. Events are `kind: "row"` (a
-state row of a registered entity) or `kind: "outbox"` (topic `outbox`: an outbox status change the
-store decided and audited, such as `unknown`, `superseded`, a retry or a probe round). After recovery `seq >= 1`
-(the boot audit row). A commit failure other than a refusal or `SQLITE_BUSY` returns
+A client applies the snapshot, then live changes with `seq` above it. Events (each with `seq` of
+its own audit row and `topic`) are `kind: "row"` (a state row inserted or updated, with `op`),
+`kind: "record"` (a record of a topic kind, with `op`), `kind: "deleted"` (tombstone: `entity` or
+record kind, `id`, the removed row's last `version`) or `kind: "outbox"` (topic `outbox`: an outbox
+status change the store decided and audited, such as `unknown`, `superseded`, a retry or a probe
+round). Row images are read inside the transaction that made the change and deep-frozen before
+delivery (subscribers share them). Change identity for the
+wire (`changed{op, rowVersion}`, protocol 1.1): `(seq, entity, id, version, op)`. After recovery
+`seq >= 1` (the boot audit row).
+
+**Committed view** (C5's `openCommittedView`): call `subscribe()` and `snapshot()` in the same
+synchronous turn and drop events with `seq <= snapshot.seq`. Commits run their transaction
+synchronously and publish in the same continuation, in seq order (also after busy retries and
+nested commits), so none can fall between the two calls; a view opened from a subscriber while a
+commit is being delivered already contains it (`committed-view.test.ts`, `publication-order.test.ts`).
+
+````ts
+let cut = Number.POSITIVE_INFINITY;
+const close = store.subscribe(topics, (event) => event.seq > cut && onEvent(event));
+const snapshot = store.snapshot(topics); // same synchronous turn, no await in between
+cut = snapshot.seq;
+``` A commit failure other than a refusal or `SQLITE_BUSY` returns
 `store_unavailable` and switches to `read_only` (no writes, no claims, reads continue); only
 `store.leaveReadOnly("owner")` (a probe write that must commit; it re-arms timers and wakes the
 workers) or a restart leaves it.
@@ -217,7 +318,7 @@ workers) or a restart leaves it.
 registry.registerRecoveryHook("lanes", 10, async ({ bootId, commit }) => reconnectLaneHosts(bootId, commit));
 registry.registerTimerHandler("approval.expiry", (ctx, timer) => expireApproval(ctx, timer.subject));
 registry.registerPersistFilter((value) => secretMatcher.matches(value)); // C3
-```
+````
 
 Recovery hooks run after the store's own steps, ordered by `order` then name. `onUnknown` hooks
 called by recovery see the writes of the rows before them and are validated and filtered like a

@@ -6,19 +6,21 @@ import type { Database } from "bun:sqlite";
 import { isIdOf, type Cancel, type CommandId, type EffectId } from "@talktalk/protocol";
 
 import type { Ports } from "../kernel/ports.ts";
+import { applyWrites, checkWrites } from "./apply.ts";
+import type { WriteScope } from "./audit.ts";
 import { runCommand, type InternalHandler } from "./commit.ts";
 import { failure, StoreError, toWireError } from "./errors.ts";
 import { migrate, verifyMigrations, type MigrationReport } from "./migrate.ts";
 import { openDatabase, openReader, type OpenedDatabase } from "./open.ts";
 import { acknowledgeHandler, factHandler, resolveHandler } from "./outbox-rules.ts";
 import { Outbox } from "./outbox.ts";
-import { parseJsonObject, Rec } from "./record.ts";
+import { readAuditTrail, readSnapshot } from "./reads.ts";
 import type { Registry } from "./registry.ts";
-import { createReadContext, decodeState, listArmedTimers, listUnattended, readTimer } from "./rows.ts";
+import { createReadContext, listArmedTimers, listUnattended, readTimer } from "./rows.ts";
 import { STORE_MIGRATIONS, STORE_NAMESPACE } from "./schema.ts";
 import { Sql, type StoreHooks } from "./sql.ts";
 import { timerCommandId, timerFiredHandler } from "./timers.ts";
-import { OUTBOX_TOPIC, OWNER, type UnattendedUnknown } from "./types.ts";
+import { OWNER, type UnattendedUnknown } from "./types.ts";
 import type {
   AuditRow,
   ChangeEvent,
@@ -32,7 +34,7 @@ import type {
   TimerOp,
 } from "./types.ts";
 import { Writer } from "./writer.ts";
-import { applyWrites, type Applied, type InternalWrites, type WriteScope } from "./writes.ts";
+import type { Applied, InternalWrites } from "./writes.ts";
 
 export interface StoreOptions {
   /** Database file inside the control directory. */
@@ -48,6 +50,13 @@ type Listener = (event: ChangeEvent) => void;
 /** Delay before a timer firing refused by a busy writer is tried again. */
 const TIMER_RETRY_MS = 1_000;
 
+/** Freeze an event image and everything below it (plain JSON-shaped objects and arrays). */
+function deepFreeze(value: unknown): void {
+  if (typeof value !== "object" || value === null || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const child of Object.values(value)) deepFreeze(child);
+}
+
 export class Store {
   readonly path: string;
   readonly registry: Registry;
@@ -60,6 +69,8 @@ export class Store {
   readonly #reader: Database;
   readonly #subscribers = new Map<Listener, ReadonlySet<string>>();
   readonly #committed = new Set<() => void>();
+  readonly #outgoing: Applied[] = [];
+  #draining = false;
   readonly #timers = new Map<string, Cancel>();
   readonly #background = new Set<Promise<unknown>>();
   readonly #backgroundErrors: unknown[] = [];
@@ -139,9 +150,15 @@ export class Store {
       };
     }
     try {
-      const run = await this.#writer.run(command.name, () => runCommand(this.#env(), command, handler));
-      this.#hooks.afterCommit?.();
-      if (run.applied !== undefined) this.#afterCommit(run.applied);
+      // Published in the writer's continuation of the COMMIT, so in audit seq order.
+      const run = await this.#writer.run(
+        command.name,
+        () => runCommand(this.#env(), command, handler),
+        (done) => {
+          this.#hooks.afterCommit?.();
+          if (done.applied !== undefined) this.#afterCommit(done.applied);
+        },
+      );
       return run.outcome;
     } catch (error) {
       if (error instanceof StoreError) return { ok: false, error: error.toFailure(), duplicate: false };
@@ -155,12 +172,17 @@ export class Store {
     actor: string,
     body: (scope: WriteScope, ctx: ReadContext) => { value: T; writes?: InternalWrites },
   ): Promise<T> {
-    const result = await this.#writer.run(label, () => {
-      const scope = this.#scope(actor);
-      const { value, writes } = body(scope, createReadContext(scope));
-      return { value, applied: writes === undefined ? undefined : applyWrites(scope, writes) };
-    });
-    if (result.applied !== undefined) this.#afterCommit(result.applied);
+    const result = await this.#writer.run(
+      label,
+      () => {
+        const scope = this.#scope(actor);
+        const { value, writes } = body(scope, createReadContext(scope));
+        if (writes === undefined) return { value, applied: undefined };
+        checkWrites(scope, writes);
+        return { value, applied: applyWrites(scope, writes) };
+      },
+      (done) => done.applied !== undefined && this.#afterCommit(done.applied),
+    );
     return result.value;
   }
 
@@ -195,54 +217,12 @@ export class Store {
 
   /** Rows of `topics` and the highest audit sequence they reflect, from one read transaction. */
   snapshot(topics: readonly string[]): Snapshot {
-    const reader = this.#reader;
-    reader.run("BEGIN");
-    try {
-      const seq = new Rec(reader.query("SELECT COALESCE(MAX(seq), 0) AS seq FROM audit").get()).num("seq");
-      const rows = topics.flatMap((topic) =>
-        this.registry.entitiesForTopic(topic).flatMap((descriptor) =>
-          reader
-            .query(`SELECT * FROM ${descriptor.table} ORDER BY id`)
-            .all()
-            .map((row) => decodeState(descriptor.entity, new Rec(row))),
-        ),
-      );
-      const unattended = topics.includes(OUTBOX_TOPIC)
-        ? listUnattended({
-            all: (sql, ...params) =>
-              reader
-                .query(sql)
-                .all(...params)
-                .map((row) => new Rec(row)),
-          })
-        : [];
-      return { asOf: this.ports.clock.now(), seq, rows, unattended };
-    } finally {
-      reader.run("COMMIT");
-    }
+    return readSnapshot(this.#reader, this.registry, topics, this.ports.clock.now());
   }
 
   /** The audit trail of one entity row, oldest first (read connection). */
   auditTrail(entity: string, id: string): AuditRow[] {
-    return this.#reader
-      .query("SELECT * FROM audit WHERE entity = ? AND entity_id = ? ORDER BY seq")
-      .all(entity, id)
-      .map((row) => {
-        const rec = new Rec(row);
-        return {
-          seq: rec.num("seq"),
-          at: rec.str("at"),
-          commandId: rec.strOrNull("command_id"),
-          actor: rec.str("actor"),
-          entity: rec.str("entity"),
-          id: rec.str("entity_id"),
-          from: rec.strOrNull("from_state"),
-          to: rec.strOrNull("to_state"),
-          reason: rec.strOrNull("reason"),
-          decider: rec.str("decider"),
-          refs: parseJsonObject(rec.str("refs")),
-        };
-      });
+    return readAuditTrail(this.#reader, entity, id);
   }
 
   /** The owner's way out of read-only mode: a probe write that must commit (design.md D13). */
@@ -303,7 +283,22 @@ export class Store {
     return { ...this.#env(), commandId: null, actor };
   }
 
+  /**
+   * Called in the writer's continuation of each COMMIT. A listener that commits again re-enters
+   * here; its work is queued behind the current commit's, so every subscriber sees seq order.
+   */
   #afterCommit(applied: Applied): void {
+    this.#outgoing.push(applied);
+    if (this.#draining) return;
+    this.#draining = true;
+    try {
+      for (let next = this.#outgoing.shift(); next !== undefined; next = this.#outgoing.shift()) this.#deliver(next);
+    } finally {
+      this.#draining = false;
+    }
+  }
+
+  #deliver(applied: Applied): void {
     this.#publish(applied.events);
     this.#applyTimerOps(applied.timers);
     for (const unknown of applied.unattended) {
@@ -320,6 +315,8 @@ export class Store {
 
   #publish(events: readonly ChangeEvent[]): void {
     for (const event of events.toSorted((a, b) => a.seq - b.seq)) {
+      deepFreeze(event); // subscribers share one committed image
+
       for (const [listener, topics] of this.#subscribers) {
         if (!topics.has(event.topic)) continue;
         try {

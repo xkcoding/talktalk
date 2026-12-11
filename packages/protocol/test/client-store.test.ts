@@ -58,6 +58,32 @@ test("duplicate seq is dropped; a seq gap is applied without asking for a replay
   expect(port.types(2)).toEqual([]);
 });
 
+test("INV-PROTOCOL-008: two rows changed in one transaction share a seq and are both applied; repeats are dropped", async () => {
+  const { port, sub } = await subscribed();
+  port.deliver(snapshot(sub.id, [task(1)], 40));
+  const a = { ...changed(sub.id, 41, task(1, { title: "a", version: 4 })), op: "update", rowVersion: 4 };
+  const b = { ...changed(sub.id, 41, task(2)), op: "insert", rowVersion: 3 };
+  port.deliver(a);
+  port.deliver(b);
+  expect(keys(sub.rows)).toEqual([1, 2].map((n) => rowKey("task", task(n).id)).toSorted());
+  expect(sub.rows.get(rowKey("task", task(1).id))).toMatchObject({ title: "a" });
+  port.deliver({ ...b, row: task(2, { title: "replayed" }) });
+  port.deliver({ ...changed(sub.id, 41, null, { entity: "task", id: task(1).id }), op: "delete", rowVersion: 4 });
+  expect(sub.rows.get(rowKey("task", task(2).id))).toMatchObject({ title: ROWS.task.title });
+  expect(sub.rows.has(rowKey("task", task(1).id))).toBe(false);
+  expect(sub.seq).toBe(41);
+});
+
+test("1.0 frames without op or rowVersion are told apart by the row's version", async () => {
+  const { port, sub } = await subscribed();
+  port.deliver(snapshot(sub.id, [], 40));
+  port.deliver(changed(sub.id, 41, task(1, { title: "first" })));
+  port.deliver(changed(sub.id, 41, task(2)));
+  port.deliver(changed(sub.id, 41, task(1, { title: "same identity" })));
+  expect(sub.rows.size).toBe(2);
+  expect(sub.rows.get(rowKey("task", task(1).id))).toMatchObject({ title: "first" });
+});
+
 test("changes that arrive before the snapshot completes are applied after it, if newer", async () => {
   const { port, sub } = await subscribed();
   port.deliver(changed(sub.id, 39, task(1, { title: "stale" })));

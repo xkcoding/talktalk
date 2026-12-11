@@ -6,6 +6,7 @@ import {
   ClientFrame,
   CoreFrame,
   PROTOCOL_VERSION,
+  changeIdentity,
   encodeFrame,
   invalidTopics,
   isCompatible,
@@ -39,8 +40,8 @@ function channelSuite(side: string, schema: Schema<unknown>, fixtures: Readonly<
 channelSuite("client -> core", ClientFrame, CLIENT_FRAMES);
 channelSuite("core -> client", CoreFrame, CORE_FRAMES);
 
-test("protocol version is 1.0; a different major is incompatible", () => {
-  expect(PROTOCOL_VERSION).toEqual({ major: 1, minor: 0 });
+test("protocol version is 1.1 (changed gained op and rowVersion); a different major is incompatible", () => {
+  expect(PROTOCOL_VERSION).toEqual({ major: 1, minor: 1 });
   expect(isCompatible({ major: 1, minor: 7 })).toBe(true);
   expect(isCompatible({ major: 2, minor: 0 })).toBe(false);
 });
@@ -65,6 +66,29 @@ test("changed with row null means the row left the topic", () => {
   expect(CoreFrame.decode({ ...CORE_FRAMES.changed, id: id("step") }).ok).toBe(false);
   const unsafe = encodeFrame(CORE_FRAMES.changed).replace('"seq":41', '"seq":9007199254740993');
   expect(parseFrame(CoreFrame, unsafe)).toMatchObject({ ok: false, error: { code: "malformed_frame" } });
+});
+
+test.each([
+  ["update with its row version", { op: "update", rowVersion: 3 }, true],
+  ["delete without a row", { op: "delete", rowVersion: 3, row: null }, true],
+  ["delete with a row", { op: "delete", rowVersion: 3 }, false],
+  ["insert without a row", { op: "insert", rowVersion: 1, row: null }, false],
+  ["a row version other than the row's", { op: "update", rowVersion: 4 }, false],
+  ["an unknown op", { op: "upsert", rowVersion: 3 }, false],
+])("changed with %s decodes only when op and rowVersion agree with row", (_name, extra, ok) => {
+  expect(CoreFrame.decode({ ...CORE_FRAMES.changed, ...extra }).ok).toBe(ok);
+});
+
+function identity(extra: Record<string, unknown>): string {
+  const decoded = CoreFrame.decode({ ...CORE_FRAMES.changed, ...extra });
+  if (!decoded.ok || decoded.value.type !== "changed") throw new Error("fixture does not decode");
+  return changeIdentity(decoded.value);
+}
+
+test("change identity is (seq, entity, id, rowVersion, op), derived from the row for a 1.0 frame", () => {
+  expect(identity({ op: "update", rowVersion: 3 })).toBe(identity({}));
+  expect(identity({ row: null, op: "delete", rowVersion: 3 })).not.toBe(identity({}));
+  expect(identity({ seq: 42 })).not.toBe(identity({}));
 });
 
 test("a result is ok with a receipt or not ok with an error", () => {

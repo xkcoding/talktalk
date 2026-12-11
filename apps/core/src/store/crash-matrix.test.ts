@@ -41,8 +41,8 @@ describe("crash matrix (overview §8.1)", () => {
     const { plan, store } = await crashAt("before_commit");
     const { command, handler } = matrixCommand(plan);
     expect(query(plan.path, "SELECT version FROM fixture_tasks WHERE id = 'task_a'")).toEqual([{ version: 1 }]);
-    expect(await store.commit(command, handler)).toEqual({ ok: true, value: { ok: true }, duplicate: false });
-    expect(await store.commit(command, handler)).toEqual({ ok: true, value: { ok: true }, duplicate: true });
+    expect(await store.commit(command, handler)).toMatchObject({ ok: true, value: { ok: true }, duplicate: false });
+    expect(await store.commit(command, handler)).toMatchObject({ ok: true, value: { ok: true }, duplicate: true });
     expect(query(plan.path, "SELECT version, state FROM fixture_tasks WHERE id = 'task_a'")).toEqual([
       { version: 2, state: "running" },
     ]);

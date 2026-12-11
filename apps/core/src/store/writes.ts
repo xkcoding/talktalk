@@ -2,17 +2,19 @@
 // per transition (gapless `seq`), supersede-by-serial-key before new effects, outbox inserts,
 // timers, leases, and the store's own outbox status changes. Every statement goes through
 // `Sql.write*` so the fault hook can stop the transaction after any of them.
-import type { EffectId, Id, IdPrefix, Timestamp } from "@talktalk/protocol";
+import type { EffectId } from "@talktalk/protocol";
 
+import { insertAudit, json, type WriteScope } from "./audit.ts";
 import { StoreError } from "./errors.ts";
 import { assertOutboxTransition } from "./outbox-states.ts";
-import { WITHHELD, withhold } from "./persist-filter.ts";
-import type { Registry } from "./registry.ts";
+import { applyRecords } from "./records.ts";
+import type { Transition } from "./registry.ts";
 import { readOutbox, readState, tableOf } from "./rows.ts";
-import type { Sql } from "./sql.ts";
+import { FENCE_DELETED_SQL, NEXT_VERSION_SQL } from "./schema.ts";
 import {
   OUTBOX_TOPIC,
   type AuditEntry,
+  type Change,
   type ChangeEvent,
   type JsonValue,
   type OutboxStatus,
@@ -48,17 +50,6 @@ export interface InternalWrites extends Writes {
   readonly acknowledged?: readonly EffectId[];
 }
 
-export interface WriteScope {
-  readonly sql: Sql;
-  readonly registry: Registry;
-  readonly commandId: string | null;
-  readonly actor: string;
-  readonly at: Timestamp;
-  readonly nowMs: number;
-  readonly newId: <P extends IdPrefix>(prefix: P) => Id<P>;
-  readonly bootId: string | null;
-}
-
 export interface Applied {
   readonly events: readonly ChangeEvent[];
   readonly timers: readonly TimerOp[];
@@ -66,99 +57,123 @@ export interface Applied {
   readonly unattended: readonly UnattendedUnknown[];
 }
 
-const json = (value: unknown): string => JSON.stringify(value ?? null);
-
-/** Insert one audit row. Any string a persist filter flags is stored as `[withheld]`, its path in refs. */
-export function insertAudit(scope: WriteScope, entry: AuditEntry): number {
-  const filters = scope.registry.persistFilters();
-  const withheld: string[] = [];
-  const text = (value: string | null | undefined, path: string): string | null => {
-    const safe = withhold(filters, value ?? null, path, withheld);
-    return typeof safe === "string" ? safe : null;
-  };
-  const actor = text(scope.actor, "actor") ?? WITHHELD;
-  const fields = [
-    text(entry.entity, "entity"),
-    text(entry.id, "id"),
-    text(entry.from, "from"),
-    text(entry.to, "to"),
-    text(entry.reason, "reason"),
-  ];
-  const decider = text(entry.decider, "decider") ?? WITHHELD;
-  const refs = withhold(filters, entry.refs ?? {}, "refs", withheld);
-  const row = scope.sql.writeReturning(
-    "audit.insert",
-    `INSERT INTO audit (seq, at, command_id, actor, entity, entity_id, from_state, to_state, reason, decider, refs)
-     VALUES ((SELECT COALESCE(MAX(seq), 0) + 1 FROM audit), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq`,
-    scope.at,
-    scope.commandId,
-    actor,
-    fields[0] ?? WITHHELD,
-    fields[1] ?? WITHHELD,
-    fields[2] ?? null,
-    fields[3] ?? null,
-    fields[4] ?? null,
-    decider,
-    json(withheld.length === 0 ? refs : { refs, withheld }),
-  );
-  if (row === undefined) throw new StoreError("handler_failed", "audit insert returned no sequence");
-  return row.num("seq");
+interface Changed {
+  readonly event: ChangeEvent;
+  readonly transition: Transition | undefined;
 }
 
-function applyChanges(scope: WriteScope, writes: InternalWrites): ChangeEvent[] {
-  const events: ChangeEvent[] = [];
-  for (const change of writes.changes ?? []) {
-    const table = tableOf(scope.registry, change.entity);
-    const topic = scope.registry.entity(change.entity)?.topic ?? change.entity;
-    let from: string | null = null;
-    let to: string;
-    let reason: string | null;
-    if (change.op === "insert") {
-      to = change.state;
-      reason = change.reason ?? null;
-      scope.sql.write(
-        "state.insert",
-        `INSERT INTO ${table} (id, version, state, since, reason, as_of, fields) VALUES (?, 1, ?, ?, ?, ?, ?)`,
-        change.id,
-        to,
-        scope.at,
-        reason,
-        scope.at,
-        json(change.fields ?? {}),
-      );
-    } else {
-      const current = readState(scope.sql, scope.registry, change.entity, change.id);
-      if (current === undefined) throw new StoreError("handler_failed", `${change.entity}:${change.id} vanished`);
-      from = current.state;
-      to = change.state ?? current.state;
-      reason = change.reason === undefined ? (current.reason ?? null) : change.reason;
-      const changed = scope.sql.write(
-        "state.update",
-        `UPDATE ${table} SET version = version + 1, state = ?, since = ?, reason = ?, as_of = ?, fields = ?
-         WHERE id = ? AND version = ?`,
-        to,
-        to === current.state ? current.since : scope.at,
-        reason,
-        scope.at,
-        json({ ...current.fields, ...change.fields }),
-        change.id,
-        change.expectedVersion,
-      );
-      if (changed !== 1) throw new StoreError("stale_version", `${change.entity}:${change.id} compare-and-set failed`);
-    }
-    const seq = insertAudit(scope, {
-      entity: change.entity,
-      id: change.id,
-      from,
+/** Remove a state row (version CAS), audit it from its last state to null, and emit its tombstone. */
+function applyDelete(scope: WriteScope, change: Extract<Change, { op: "delete" }>, topic: string): Changed {
+  const current = readState(scope.sql, scope.registry, change.entity, change.id);
+  if (current === undefined) throw new StoreError("handler_failed", `${change.entity}:${change.id} vanished`);
+  const table = tableOf(scope.registry, change.entity);
+  const removed = scope.sql.write(
+    "state.delete",
+    `DELETE FROM ${table} WHERE id = ? AND version = ?`,
+    change.id,
+    change.expectedVersion,
+  );
+  if (removed !== 1) throw new StoreError("stale_version", `${change.entity}:${change.id} compare-and-set failed`);
+  scope.sql.write("state.fence", FENCE_DELETED_SQL, change.entity, change.id, current.version);
+  const seq = insertAudit(scope, {
+    entity: change.entity,
+    id: change.id,
+    from: current.state,
+    to: null,
+    reason: null,
+    decider: change.decider,
+    refs: { op: "delete", version: current.version, ...(change.refs === undefined ? {} : { refs: change.refs }) },
+  });
+  const { entity, id, decider } = change;
+  return {
+    event: { kind: "deleted", seq, topic, entity, id, version: current.version },
+    transition: {
+      entity,
+      id,
+      from: current.state,
+      to: null,
+      fromReason: current.reason ?? null,
+      reason: null,
+      version: current.version,
+      decider,
+    },
+  };
+}
+
+/** Insert or update a state row (version CAS) and audit it; a state or reason change is a transition. */
+function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }>, topic: string): Changed {
+  const table = tableOf(scope.registry, change.entity);
+  let from: string | null = null;
+  let fromReason: string | null = null;
+  let to: string;
+  let reason: string | null;
+  if (change.op === "insert") {
+    to = change.state;
+    reason = change.reason ?? null;
+    scope.sql.write(
+      "state.insert",
+      `INSERT INTO ${table} (id, version, state, since, reason, as_of, fields)
+       VALUES (?, ${NEXT_VERSION_SQL}, ?, ?, ?, ?, ?)`,
+      change.id,
+      change.entity,
+      change.id,
       to,
+      scope.at,
       reason,
-      decider: change.decider,
-      ...(change.refs === undefined ? {} : { refs: change.refs }),
-    });
-    const row = readState(scope.sql, scope.registry, change.entity, change.id);
-    if (row !== undefined) events.push({ kind: "row", seq, topic, row });
+      scope.at,
+      json(change.fields ?? {}),
+    );
+  } else {
+    const current = readState(scope.sql, scope.registry, change.entity, change.id);
+    if (current === undefined) throw new StoreError("handler_failed", `${change.entity}:${change.id} vanished`);
+    from = current.state;
+    fromReason = current.reason ?? null;
+    to = change.state ?? current.state;
+    reason = change.reason === undefined ? (current.reason ?? null) : change.reason;
+    const changed = scope.sql.write(
+      "state.update",
+      `UPDATE ${table} SET version = version + 1, state = ?, since = ?, reason = ?, as_of = ?, fields = ?
+         WHERE id = ? AND version = ?`,
+      to,
+      to === current.state ? current.since : scope.at,
+      reason,
+      scope.at,
+      json({ ...current.fields, ...change.fields }),
+      change.id,
+      change.expectedVersion,
+    );
+    if (changed !== 1) throw new StoreError("stale_version", `${change.entity}:${change.id} compare-and-set failed`);
   }
-  return events;
+  const seq = insertAudit(scope, {
+    entity: change.entity,
+    id: change.id,
+    from,
+    to,
+    reason,
+    decider: change.decider,
+    ...(change.refs === undefined ? {} : { refs: change.refs }),
+  });
+  const row = readState(scope.sql, scope.registry, change.entity, change.id);
+  if (row === undefined) throw new StoreError("handler_failed", `${change.entity}:${change.id} vanished`);
+  const transitioned = change.op === "insert" || from !== to || fromReason !== reason;
+  const { entity, id, decider } = change;
+  return {
+    event: { kind: "row", seq, topic, op: change.op, row },
+    transition: transitioned ? { entity, id, from, to, fromReason, reason, version: row.version, decider } : undefined,
+  };
+}
+
+function applyChanges(scope: WriteScope, writes: InternalWrites): { events: ChangeEvent[]; transitions: Transition[] } {
+  const events: ChangeEvent[] = [];
+  const transitions: Transition[] = [];
+  for (const change of writes.changes ?? []) {
+    const topic = scope.registry.entity(change.entity)?.topic ?? change.entity;
+    const { event, transition } =
+      change.op === "delete" ? applyDelete(scope, change, topic) : applyUpsert(scope, change, topic);
+    events.push(event);
+    if (transition !== undefined) transitions.push(transition);
+  }
+  return { events, transitions };
 }
 
 function applySupersede(scope: WriteScope, writes: InternalWrites): void {
@@ -324,27 +339,36 @@ function applyUnattended(scope: WriteScope, writes: InternalWrites): void {
   }
 }
 
-/** Apply validated writes in the order of design.md D1 / D6. */
-export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied {
-  const events = applyChanges(scope, writes);
+/**
+ * Apply one validated write set in the order of design.md D1 / D6 and return its state-row
+ * transitions. Every caller goes through `applyWrites` (`apply.ts`), which runs the observers.
+ */
+export function applyWriteSet(
+  scope: WriteScope,
+  writes: InternalWrites,
+): { readonly applied: Applied; readonly transitions: readonly Transition[] } {
+  const { events, transitions } = applyChanges(scope, writes);
+  const recordEvents = applyRecords(scope, writes.records ?? []);
   for (const entry of writes.audit ?? []) insertAudit(scope, entry);
   applySupersede(scope, writes);
   const effects = applyEffects(scope, writes);
   applyTimersAndLeases(scope, writes);
   const outboxEvents = applyOutboxSets(scope, writes);
   applyUnattended(scope, writes);
-  return {
-    events: [...events, ...outboxEvents],
+  const applied = {
+    events: [...events, ...recordEvents, ...outboxEvents],
     timers: writes.timers ?? [],
     effects: effects + (writes.outbox?.length ?? 0),
     unattended: writes.unattended ?? [],
   };
+  return { applied, transitions };
 }
 
 /** Concatenate write sets (a handler's own writes plus module hooks run in the same transaction). */
 export function mergeWrites(...parts: readonly InternalWrites[]): InternalWrites {
   return {
     changes: parts.flatMap((part) => part.changes ?? []),
+    records: parts.flatMap((part) => part.records ?? []),
     audit: parts.flatMap((part) => part.audit ?? []),
     effects: parts.flatMap((part) => part.effects ?? []),
     supersede: parts.flatMap((part) => part.supersede ?? []),

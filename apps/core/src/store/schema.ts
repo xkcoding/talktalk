@@ -122,7 +122,32 @@ CREATE TABLE leases (
   created_at TEXT NOT NULL
 ) STRICT;`,
   },
+  {
+    // change core-store-extensions (one migration; no store v4 was ever released, see its design.md).
+    // The receipt sequence (highest audit seq at the command's commit), returned again on duplicates.
+    // Receipts written before v4 get the audit watermark at migration time: it covers every change of
+    // every earlier command, and it is at least 1, as the protocol's Receipt requires.
+    // `deleted_keys` holds the last version of every deleted state row or record (`entity` is the
+    // entity or record kind): a re-inserted key continues from it, so an expectedVersion from an
+    // earlier incarnation fails. It starts empty: no store before v4 could delete a row or record.
+    version: 4,
+    sql: `ALTER TABLE receipts ADD COLUMN seq INTEGER NOT NULL DEFAULT 0;
+UPDATE receipts SET seq = MAX(1, (SELECT COALESCE(MAX(seq), 0) FROM audit));
+CREATE TABLE deleted_keys (
+  entity TEXT NOT NULL,
+  id TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  PRIMARY KEY (entity, id)
+) STRICT;`,
+  },
 ];
+
+/** Version a key gets on insert: one past its last deleted incarnation, else 1 (bind: entity, id). */
+export const NEXT_VERSION_SQL = "(SELECT COALESCE(MAX(version), 0) + 1 FROM deleted_keys WHERE entity = ? AND id = ?)";
+
+/** Remember a deleted key's last version (bind: entity, id, version). */
+export const FENCE_DELETED_SQL = `INSERT INTO deleted_keys (entity, id, version) VALUES (?, ?, ?)
+  ON CONFLICT (entity, id) DO UPDATE SET version = excluded.version`;
 
 const TABLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;
 
@@ -143,6 +168,19 @@ export function entityTableSql(table: string): string {
   state TEXT NOT NULL,
   since TEXT NOT NULL,
   reason TEXT,
+  as_of TEXT NOT NULL,
+  fields TEXT NOT NULL DEFAULT '{}'
+) STRICT;`;
+}
+
+/**
+ * DDL for a module's record kind (`registry.registerRecordKind`): id, version and `as_of` plus the
+ * module's fields as JSON; no state columns. Use it in the module's own migration.
+ */
+export function recordTableSql(table: string): string {
+  return `CREATE TABLE ${assertTableName(table)} (
+  id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL CHECK (version >= 1),
   as_of TEXT NOT NULL,
   fields TEXT NOT NULL DEFAULT '{}'
 ) STRICT;`;

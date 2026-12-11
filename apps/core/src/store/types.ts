@@ -29,6 +29,47 @@ export interface StateRow {
   readonly fields: JsonObject;
 }
 
+/**
+ * A row of a module-owned record kind (`<namespace>.<name>`, e.g. `attention.item`): versioned and
+ * audited like a state row, but without a protocol state machine (the module keeps any status in
+ * `fields`). Registered with `registry.registerRecordKind`.
+ */
+export interface RecordRow {
+  readonly kind: string;
+  readonly id: string;
+  readonly version: number;
+  readonly asOf: Timestamp;
+  readonly fields: JsonObject;
+}
+
+/** A write to a record: `insert` (version 1), `update` (CAS, shallow merge of fields), `delete` (CAS). */
+export type RecordOp =
+  | {
+      readonly op: "insert";
+      readonly kind: string;
+      readonly id: string;
+      readonly fields?: JsonObject;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    }
+  | {
+      readonly op: "update";
+      readonly kind: string;
+      readonly id: string;
+      readonly expectedVersion: number;
+      readonly fields: JsonObject;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    }
+  | {
+      readonly op: "delete";
+      readonly kind: string;
+      readonly id: string;
+      readonly expectedVersion: number;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    };
+
 export const EFFECT_CLASSES = ["idempotent", "probeable", "once"] as const;
 export type EffectClass = (typeof EFFECT_CLASSES)[number];
 
@@ -90,6 +131,9 @@ export interface ReadContext {
   readonly at: Timestamp;
   get(entity: EntityId, id: string): StateRow | undefined;
   list(entity: EntityId): readonly StateRow[];
+  /** A record of a registered record kind (`unknown_entity` for an unregistered kind). */
+  record(kind: string, id: string): RecordRow | undefined;
+  records(kind: string): readonly RecordRow[];
   outbox(id: string): OutboxRow | undefined;
   timer(id: string): TimerRow | undefined;
   lease(name: string): LeaseRow | undefined;
@@ -104,7 +148,7 @@ export interface HandlerContext extends ReadContext {
 }
 
 /** `decider`: a rule id, `owner`, or a code path; mandatory on every transition (INV-STORE-008). */
-type Change =
+export type Change =
   | {
       readonly op: "insert";
       readonly entity: EntityId;
@@ -125,6 +169,15 @@ type Change =
       readonly reason?: string | null;
       /** Shallow merge into the row's fields. */
       readonly fields?: JsonObject;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    }
+  | {
+      /** Removes the row (version CAS); the change stream carries a `deleted` tombstone. */
+      readonly op: "delete";
+      readonly entity: EntityId;
+      readonly id: string;
+      readonly expectedVersion: number;
       readonly decider: string;
       readonly refs?: JsonObject;
     };
@@ -161,6 +214,8 @@ export type LeaseOp =
 /** What a handler may write besides its result; also what module hooks return. */
 export interface Writes {
   readonly changes?: readonly Change[];
+  /** Writes to module record kinds; applied right after `changes`. */
+  readonly records?: readonly RecordOp[];
   readonly audit?: readonly AuditEntry[];
   readonly effects?: readonly EffectSpec[];
   /** Applied before this decision's own effects are inserted (design.md D6). */
@@ -181,19 +236,54 @@ export interface Rejected {
 export type Decision<R extends JsonValue> = Accepted<R> | Rejected;
 export type Handler<R extends JsonValue> = (ctx: HandlerContext) => Decision<R>;
 
+/**
+ * The receipt of a committed command: `seq` is the highest audit sequence at the end of its
+ * transaction (every change it published has `seq <= receipt.seq`), `at` the commit time. A duplicate
+ * returns the original values.
+ */
+export interface CommitReceipt {
+  readonly seq: number;
+  readonly at: Timestamp;
+}
+
+/** `receipt` is present on every receipted outcome; refusals that leave no receipt carry none. */
 export type CommitOutcome<R extends JsonValue> =
-  | { readonly ok: true; readonly value: R; readonly duplicate: boolean }
-  | { readonly ok: false; readonly error: Failure; readonly duplicate: boolean };
+  | { readonly ok: true; readonly value: R; readonly duplicate: boolean; readonly receipt: CommitReceipt }
+  | { readonly ok: false; readonly error: Failure; readonly duplicate: boolean; readonly receipt?: CommitReceipt };
 
 /** Topic of outbox status changes the store decided (each with an audit row): unknown, superseded, … */
 export const OUTBOX_TOPIC = "outbox";
 
 /**
- * A change on the change stream, tagged with the audit sequence of its transition: a state row of a
- * registered entity (`kind: "row"`), or an outbox row the store moved (`kind: "outbox"`).
+ * A change on the change stream, tagged with the audit sequence of its own audit row: a state row of
+ * a registered entity inserted or updated (`kind: "row"`), a removed row (`kind: "deleted"`, with the
+ * removed row's last version), or an outbox row the store moved (`kind: "outbox"`). Row images are
+ * read inside the transaction that made the change. Change identity: `(seq, entity, id, version, op)`.
  */
 export type ChangeEvent =
-  | { readonly kind: "row"; readonly seq: number; readonly topic: string; readonly row: StateRow }
+  | {
+      readonly kind: "row";
+      readonly seq: number;
+      readonly topic: string;
+      readonly op: "insert" | "update";
+      readonly row: StateRow;
+    }
+  | {
+      readonly kind: "record";
+      readonly seq: number;
+      readonly topic: string;
+      readonly op: "insert" | "update";
+      readonly record: RecordRow;
+    }
+  | {
+      readonly kind: "deleted";
+      readonly seq: number;
+      readonly topic: string;
+      /** A protocol entity or a record kind. */
+      readonly entity: string;
+      readonly id: string;
+      readonly version: number;
+    }
   | { readonly kind: "outbox"; readonly seq: number; readonly topic: typeof OUTBOX_TOPIC; readonly outbox: OutboxRow };
 
 /**
@@ -213,6 +303,8 @@ export interface Snapshot {
   /** Highest committed audit sequence the rows reflect. */
   readonly seq: number;
   readonly rows: readonly StateRow[];
+  /** Records of record kinds registered on the requested topics, same read transaction. */
+  readonly records: readonly RecordRow[];
   /** With topic `outbox`: the unacknowledged unattended unknowns (refs only), same read transaction. */
   readonly unattended: readonly UnattendedUnknown[];
 }

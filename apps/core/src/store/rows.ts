@@ -4,6 +4,7 @@ import { isIdOf, type EffectId, type EntityId, type Id, type IdPrefix, type Time
 
 import { StoreError } from "./errors.ts";
 import { isPrecondition, oneOf, parseJson, parseJsonObject, UNDECODABLE_PRECONDITION, type Rec } from "./record.ts";
+import { listRecords, readRecord } from "./records.ts";
 import type { Registry } from "./registry.ts";
 import type { Sql } from "./sql.ts";
 import {
@@ -150,6 +151,8 @@ export function createReadContext(input: ContextInput): ReadContext {
     get: (entity, id) => readState(sql, registry, entity, id),
     list: (entity) =>
       sql.all(`SELECT * FROM ${tableOf(registry, entity)} ORDER BY id`).map((rec) => decodeState(entity, rec)),
+    record: (kind, id) => readRecord(sql, registry, kind, id),
+    records: (kind) => listRecords(sql, registry, kind),
     outbox: (id) => readOutbox(sql, id),
     timer: (id) => readTimer(sql, id),
     lease: (name) => readLease(sql, name),

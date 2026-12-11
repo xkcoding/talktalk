@@ -7,6 +7,7 @@ import { stateSpec, statesOf, transition } from "@talktalk/protocol";
 
 import { failure, StoreError, type Failure } from "./errors.ts";
 import { isPrecondition } from "./record.ts";
+import { validateRecords, versionProblem } from "./records.ts";
 import type { JsonObject, ReadContext } from "./types.ts";
 import type { InternalWrites } from "./writes.ts";
 
@@ -34,6 +35,7 @@ function reasonProblem(entity: string, state: string, reason: string | null | un
 
 function deciders(writes: InternalWrites): void {
   writes.changes?.forEach((change, i) => requireDecider(change.decider, `changes[${i}]`));
+  writes.records?.forEach((op, i) => requireDecider(op.decider, `records[${i}]`));
   writes.audit?.forEach((entry, i) => requireDecider(entry.decider, `audit[${i}]`));
   writes.supersede?.forEach((op, i) => requireDecider(op.decider, `supersede[${i}]`));
   writes.outbox?.forEach((op, i) => {
@@ -41,14 +43,19 @@ function deciders(writes: InternalWrites): void {
   });
 }
 
-function changes(ctx: ReadContext, writes: InternalWrites): Failure | undefined {
-  const seen = new Set<string>();
+function changes(ctx: ReadContext, writes: InternalWrites, seen: Set<string>): Failure | undefined {
   for (const [i, change] of (writes.changes ?? []).entries()) {
     const key = `${change.entity}:${change.id}`;
     if (seen.has(key)) throw new StoreError("handler_failed", `changes[${i}]: ${key} changed twice in one decision`);
     seen.add(key);
-    checkFields(change.fields, `changes[${i}]`);
     const current = ctx.get(change.entity, change.id);
+    const where = { entity: change.entity, id: change.id };
+    if (change.op === "delete") {
+      const refused = versionProblem(key, where, change.expectedVersion, current);
+      if (refused !== undefined) return refused;
+      continue;
+    }
+    checkFields(change.fields, `changes[${i}]`);
     if (change.op === "insert") {
       if (current !== undefined) {
         return failure("stale_version", `${key} already exists`, {
@@ -68,16 +75,8 @@ function changes(ctx: ReadContext, writes: InternalWrites): Failure | undefined 
       if (problem !== undefined) return failure("invalid_args", problem, { entity: change.entity, id: change.id });
       continue;
     }
-    if (current === undefined)
-      return failure("not_found", `${key} does not exist`, { entity: change.entity, id: change.id });
-    if (current.version !== change.expectedVersion) {
-      return failure("stale_version", `${key} is at version ${current.version}, expected ${change.expectedVersion}`, {
-        entity: change.entity,
-        id: change.id,
-        expected: change.expectedVersion,
-        actual: current.version,
-      });
-    }
+    const refused = versionProblem(key, where, change.expectedVersion, current);
+    if (refused !== undefined || current === undefined) return refused;
     const next = change.state ?? current.state;
     if (next !== current.state) {
       const guard = transition(change.entity, change.id, current.state, next);
@@ -89,8 +88,15 @@ function changes(ctx: ReadContext, writes: InternalWrites): Failure | undefined 
   return undefined;
 }
 
-function leasesAndTimers(ctx: ReadContext, writes: InternalWrites): Failure | undefined {
-  for (const op of writes.leases ?? []) {
+const leaseKey = (name: string): string => `lease#${name}`;
+
+function leasesAndTimers(ctx: ReadContext, writes: InternalWrites, seen: Set<string>): Failure | undefined {
+  for (const [i, op] of (writes.leases ?? []).entries()) {
+    // Each check reads the lease as committed so far; two ops on one name in a transaction would each
+    // pass against the same old row, so a lease is operated on at most once per transaction.
+    if (seen.has(leaseKey(op.name)))
+      throw new StoreError("handler_failed", `leases[${i}]: lease ${op.name} used twice in one transaction`);
+    seen.add(leaseKey(op.name));
     const lease = ctx.lease(op.name);
     if (op.op === "acquire") {
       if (!(op.ttlMs > 0)) throw new StoreError("handler_failed", `lease ${op.name}: ttlMs must be > 0`);
@@ -129,8 +135,27 @@ function effectShapes(writes: InternalWrites): void {
   });
 }
 
-export function validateWrites(ctx: ReadContext, writes: InternalWrites): Failure | undefined {
+/** The `entity:id` / `kind:id` / lease keys a write set changes (the keys `validateWrites` tracks in `seen`). */
+export function writtenKeys(writes: InternalWrites): Set<string> {
+  return new Set([
+    ...(writes.changes ?? []).map((change) => `${change.entity}:${change.id}`),
+    ...(writes.records ?? []).map((op) => `${op.kind}:${op.id}`),
+    ...(writes.leases ?? []).map((op) => leaseKey(op.name)),
+  ]);
+}
+
+/**
+ * `seen` holds the `entity:id` / `kind:id` keys already written in this transaction, so that a row
+ * or record changes at most once per transaction (observer rounds share one set).
+ */
+export function validateWrites(
+  ctx: ReadContext,
+  writes: InternalWrites,
+  seen: Set<string> = new Set(),
+): Failure | undefined {
   deciders(writes);
   effectShapes(writes);
-  return changes(ctx, writes) ?? leasesAndTimers(ctx, writes);
+  return (
+    changes(ctx, writes, seen) ?? validateRecords(ctx, writes.records ?? [], seen) ?? leasesAndTimers(ctx, writes, seen)
+  );
 }
