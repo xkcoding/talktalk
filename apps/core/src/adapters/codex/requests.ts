@@ -12,6 +12,7 @@ import { wireId, type Redact, type EventBody } from "./content-events.ts";
 import type { Envelope } from "./envelope.ts";
 import { validJournalSource } from "./journal-rpc.ts";
 import { actionDetails, APPROVAL_METHODS, decisionList, requestContext } from "./request-context.ts";
+import { endRequests } from "./request-ending.ts";
 import { requestObservation, resolutionEvent } from "./request-observations.ts";
 import { validRequestState } from "./request-restore.ts";
 import {
@@ -134,7 +135,7 @@ export class CodexRequests {
     eventsFor: (entry: RequestEntry) => readonly EventBody[] = () => [],
   ): Promise<OpResult<RequestEntry>> {
     const result = this.#tail.then(async (): Promise<OpResult<RequestEntry>> => {
-      if (this.#blocked) return refuse("not_ready", "request_store_blocked", key);
+      if (this.#blocked || this.#snapshot.ended) return refuse("not_ready", "request_store_blocked", key);
       const index = this.#snapshot.requests.findIndex((entry) => entry.requestKey === key),
         entry = this.#snapshot.requests[index];
       if (entry === undefined || entry.requestVersion !== version)
@@ -164,6 +165,26 @@ export class CodexRequests {
     return result;
   }
 
+  end(): Promise<OpResult<readonly AgentEvent[]>> {
+    const result = this.#tail.then(async () => {
+      if (this.#snapshot.ended) return { ok: true as const, value: [] };
+      const source: SourceRef = {
+        kind: "exit",
+        laneId: this.#options.identity.laneId,
+        connEpoch: this.#options.identity.connEpoch,
+      };
+      const { next: endedSnapshot, events } = endRequests(this.#snapshot, source, this.#options.clock);
+      try {
+        const committed = await this.#commit(endedSnapshot, events);
+        return committed;
+      } catch {
+        return this.#block(refuse("not_ready", "request_end_commit_unknown"));
+      }
+    });
+    this.#tail = result.then(() => undefined);
+    return result;
+  }
+
   consume(envelope: Envelope, source: SourceRef): Promise<OpResult<readonly AgentEvent[]>> {
     // Snapshot mutable caller objects before another queued journal record can observe them.
     const frame = structuredClone(envelope),
@@ -174,7 +195,7 @@ export class CodexRequests {
   }
 
   async #consume(envelope: Envelope, source: SourceRef): Promise<OpResult<readonly AgentEvent[]>> {
-    if (this.#blocked) return refuse("not_ready", "request_store_blocked");
+    if (this.#blocked || this.#snapshot.ended) return refuse("not_ready", "request_store_blocked");
     if (!validJournalSource(source, this.#options.identity)) return refuse("invalid_origin", "request_source_mismatch");
     if (source.journalOffset <= this.#snapshot.journalOffset) return { ok: true, value: [] };
     try {
@@ -231,7 +252,8 @@ export class CodexRequests {
         requests,
         items,
       };
-      return await this.#commit(next, events);
+      const committed = await this.#commit(next, events);
+      return committed;
     } catch {
       return this.#block(refuse("not_ready", "request_commit_unknown"));
     }

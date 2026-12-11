@@ -376,8 +376,8 @@ export class CodexLifecycle {
     emitLifecycle(this.#options, source, vendor, body);
   }
 
-  protocolError(source: SourceRef): void {
-    this.#fail(source, "unsupported_server_request");
+  protocolError(source: SourceRef, detail = "unsupported_server_request"): void {
+    this.#fail(source, detail);
   }
 
   #fail(source: SourceRef, detail: string): void {

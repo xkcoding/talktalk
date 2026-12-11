@@ -141,7 +141,10 @@ test("EOF before terminal keeps the active turn unknown and cannot claim cancell
   expect(snapshot).toMatchObject({ state: "closed", activeTurnId: "turn", openItems: ["item"] });
   expect(h.events.filter((event) => event.type === "turn.completed")).toEqual([]);
   expect((await h.session.send({ text: "retry" }, effectContext(h.identity))).ok).toBe(false);
-  expect(h.events.at(-1)).toMatchObject({ type: "session.error", code: "transport_lost" });
+  expect(h.events.findLast((e) => e.type === "session.error")).toMatchObject({
+    type: "session.error",
+    code: "transport_lost",
+  });
 });
 
 test("fresh process resume reapplies sandbox/policy and emits no hydrated work", async () => {

@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 
 import { effectContext } from "../../../../../packages/testkit/src/agents/ports.ts";
+import { virtualClock } from "../../../../../packages/testkit/src/agents/ports.ts";
 import { IsolationGate } from "./isolation-gate.ts";
 import { activeRecovery, approvalContext, recoveryFixture } from "./recovery-fixture.test.ts";
+import { CodexRequests } from "./requests.ts";
 
 test("runtime isolation is fenced synchronously before asynchronous request persistence", async () => {
   const h = await recoveryFixture();
@@ -125,4 +127,81 @@ test("every elicitation in the lifecycle closing window is declined", async () =
     { id: 41, result: { action: "decline", content: null, _meta: null } },
     { id: 42, result: { action: "decline", content: null, _meta: null } },
   ]);
+});
+
+test.each(["close", "eof", "exit"] as const)("%s terminalizes pending requests exactly once", async (ending) => {
+  const h = await recoveryFixture();
+  await activeRecovery(h, true);
+  const entry = h.book.snapshot().requests[0]!;
+  if (ending === "eof") h.session.eof();
+  if (ending === "exit") h.session.exit(1, null);
+  await h.session.close();
+  await h.session.close();
+  expect(h.session.snapshot().openRequests).toEqual([]);
+  expect(h.store.events.filter((e) => e.type === "request.resolved")).toEqual([
+    expect.objectContaining({
+      type: "request.resolved",
+      requestKey: entry.requestKey,
+      resolution: "cleared",
+      vendor: "abandoned_session_ended",
+    }),
+  ]);
+  expect(h.book.lookup(entry.requestKey)?.state).toBe("cleared");
+});
+
+test("protocol rejection remains behind an earlier pending journal commit", async () => {
+  const h = await recoveryFixture();
+  await activeRecovery(h);
+  const entered = Promise.withResolvers<void>(),
+    release = Promise.withResolvers<void>();
+  const commit = h.store.commit.bind(h.store);
+  h.store.commit = async (...args) => {
+    entered.resolve();
+    await release.promise;
+    return commit(...args);
+  };
+  const opening = h.receive({
+    id: 51,
+    method: "item/commandExecution/requestApproval",
+    params: { threadId: "thread", turnId: "turn", command: "echo ok", cwd: "/lane" },
+  });
+  await entered.promise;
+  const rejected = h.receive({ id: 52, method: "unsupported", params: { threadId: "thread" } });
+  release.resolve();
+  await Promise.all([opening, rejected]);
+  const openedAt = h.events.findIndex((e) => e.type === "request.opened");
+  const rejectedAt = h.events.findIndex((e) => e.type === "session.error");
+  expect(openedAt).toBeGreaterThanOrEqual(0);
+  expect(rejectedAt).toBeGreaterThan(openedAt);
+  expect(h.session.snapshot().openRequests).toEqual([]);
+});
+
+test("session end preserves written response uncertainty across request-store restore", async () => {
+  const h = await recoveryFixture();
+  await activeRecovery(h, true);
+  const entry = h.book.snapshot().requests[0]!;
+  await h.session.respond(
+    { kind: "decision", requestKey: entry.requestKey, decision: "accept" },
+    approvalContext(h.identity, entry.requestKey),
+  );
+  await h.session.close();
+  expect(h.book.lookup(entry.requestKey)).toMatchObject({ state: "ambiguous", endReason: "abandoned_session_ended" });
+  const restored = await CodexRequests.open({
+    identity: h.identity,
+    clock: virtualClock(h.scheduler),
+    store: h.store,
+    redact: (value) => value,
+    onEvent: () => {},
+  });
+  expect(restored.ok).toBe(true);
+  if (!restored.ok) return;
+  expect(restored.value.snapshot().ended).toBe(true);
+  expect(
+    (
+      await restored.value.consume(
+        { kind: "notification", method: "serverRequest/resolved", params: { threadId: "thread", requestId: 0 } },
+        h.source(),
+      )
+    ).ok,
+  ).toBe(false);
 });

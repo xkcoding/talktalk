@@ -196,3 +196,12 @@ recovery ignores these recoverable content gaps. Checkpoints retain only a pendi
 never held text. Restoring that bit emits `message_gap_restore`; interruption/close reports
 withheld text loss explicitly. Stream-count exhaustion drops remaining deltas until turn end,
 keeping memory bounded and allowing final independently redacted message content through.
+
+Second-review session-end correction (N6): shutdown synchronously fences dispatch and stops
+the transport/host, then completes durable request terminalization after the already queued
+journal work. Requests with no possible write become cleared; sending/written requests become
+ambiguous, never answered by session loss. Each emits exactly one request.resolved with vendor
+`abandoned_session_ended`, using existing C2 resolution variants. The snapshot persists endReason
+and an ended flag, refuses future consumes and cannot reattach as a live session. Store failure
+raises explicit request_terminalization_failed instead of claiming durable cleanup. Protocol
+rejections join the same pending queue and cannot replace earlier journal processing.

@@ -336,6 +336,10 @@ test("contract obeys the production current-send gate and persists the refused r
   });
   expect(await turning).toBeInstanceOf(Error);
   expect(h.writes.some((frame) => frame["id"] === "refused")).toBe(false);
-  expect(h.snapshot()?.requests[0]).toMatchObject({ state: "open", refusedEffects: expect.any(Array) });
   await client.close();
+  expect(h.snapshot()?.requests[0]).toMatchObject({
+    state: "cleared",
+    endReason: "abandoned_session_ended",
+    refusedEffects: expect.any(Array),
+  });
 });

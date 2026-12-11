@@ -54,6 +54,13 @@ export function validRequestState(entry: RequestEntry, identity: SessionIdentity
   if (proof !== undefined && !["written", "answered", "ambiguous"].includes(entry.state)) return false;
   if (terminalRequest(entry)) {
     const resolved = entry.resolvedAt;
+    if (entry.endReason === "abandoned_session_ended")
+      return (
+        (entry.state === "cleared" || entry.state === "ambiguous") &&
+        resolved?.kind === "exit" &&
+        resolved.laneId === identity.laneId &&
+        resolved.connEpoch === identity.connEpoch
+      );
     if (
       resolved === undefined ||
       !validJournalSource(resolved, identity) ||

@@ -45,6 +45,7 @@ export interface RequestEntry {
   readonly refusedEffects?: readonly EffectContext["outboxId"][];
   readonly writeEvidence?: HostWriteEvidence;
   readonly resolvedAt?: SourceRef;
+  readonly endReason?: "abandoned_session_ended";
   readonly itemStatus?: ItemStatus;
   readonly itemInterruptedByTurn?: true;
   readonly context: RequestContext;
@@ -70,6 +71,7 @@ export interface ObservedItem {
   readonly redacted: boolean;
 }
 export interface RequestSnapshot {
+  readonly ended?: true;
   readonly identity: SessionIdentity;
   readonly revision: number;
   readonly journalOffset: number;

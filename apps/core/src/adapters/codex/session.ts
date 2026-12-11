@@ -60,6 +60,7 @@ export class CodexSession implements AgentSession {
   readonly #parts: SessionComponents;
   #tail: Promise<void> = Promise.resolve();
   #closed = false;
+  #ending: Promise<void> = Promise.resolve();
   constructor(parts: SessionComponents) {
     this.#parts = parts;
     this.identity = structuredClone(parts.identity);
@@ -73,30 +74,31 @@ export class CodexSession implements AgentSession {
       return;
     }
     const fenced = this.#parts.lifecycle.fenceIsolation(frame, origin);
-    if (
-      frame.kind === "request" &&
-      frame.method !== "mcpServer/elicitation/request" &&
-      (this.#parts.lifecycle.snapshot().state === "closed" ||
-        !isPlainObject(frame.params) ||
-        frame.params["threadId"] !== this.#parts.lifecycle.threadId)
-    ) {
-      this.#tail = this.#parts.protocol.reject(frame, origin).then(() => this.#end());
-      return;
-    }
-    const accepted = this.#parts.protocol.observe(frame, origin);
-    if (!accepted && frame.kind === "request") {
-      this.#tail = this.#parts.protocol.drain().then(() => this.#end());
-      return;
-    }
-    const projected = !accepted && frame.kind === "notification" ? { ...frame, params: {} } : frame;
     this.#tail = this.#tail
       .then(async () => {
         await fenced;
-        if (this.#closed) return undefined;
+        if (
+          frame.kind === "request" &&
+          frame.method !== "mcpServer/elicitation/request" &&
+          (this.#parts.lifecycle.snapshot().state === "closed" ||
+            !isPlainObject(frame.params) ||
+            frame.params["threadId"] !== this.#parts.lifecycle.threadId)
+        ) {
+          await this.#parts.protocol.reject(frame, origin);
+          this.#end();
+          return undefined;
+        }
+        const accepted = this.#parts.protocol.observe(frame, origin);
+        if (!accepted && frame.kind === "request") {
+          await this.#parts.protocol.drain();
+          this.#end();
+          return undefined;
+        }
+        const projected = !accepted && frame.kind === "notification" ? { ...frame, params: {} } : frame;
         const persisted = await this.#parts.requests.consume(projected, origin);
         if (!persisted.ok) {
           if (projected.kind === "request") await this.#parts.protocol.reject(projected, origin);
-          await this.close();
+          this.#end();
           return undefined;
         }
         this.#parts.lifecycle.observe(projected, origin, true);
@@ -123,6 +125,7 @@ export class CodexSession implements AgentSession {
     this.#parts.rpc.receive(line, source);
     await this.#tail;
     if (this.#parts.transport.closed || this.#parts.lifecycle.snapshot().state === "closed") this.#end();
+    await this.#ending;
   }
   async send(input: TurnInput, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
     await this.#tail;
@@ -186,6 +189,15 @@ export class CodexSession implements AgentSession {
     this.#parts.lifecycle.close({ kind: "exit", laneId: this.identity.laneId, connEpoch: this.identity.connEpoch });
     this.#parts.transport.close();
     this.#parts.stop();
+    this.#ending = this.#tail.then(async () => {
+      const ended = await this.#parts.requests.end();
+      if (!ended.ok)
+        this.#parts.lifecycle.protocolError(
+          { kind: "exit", laneId: this.identity.laneId, connEpoch: this.identity.connEpoch },
+          "request_terminalization_failed",
+        );
+      return undefined;
+    });
   }
   exit(code: number | null, signal: string | null): void {
     if (this.#closed) return;
@@ -196,12 +208,14 @@ export class CodexSession implements AgentSession {
     this.#parts.transport.eof();
     this.#end();
   }
-  close(): Promise<LifecycleSnapshot> {
+  async close(): Promise<LifecycleSnapshot> {
     this.#end();
-    return Promise.resolve(this.snapshot());
+    await this.#ending;
+    return this.snapshot();
   }
   async checkpoint(): Promise<LiveCheckpoint> {
     await this.#tail;
+    await this.#ending;
     return {
       lifecycle: this.#parts.lifecycle.checkpoint(),
       requests: this.#parts.requests.snapshot(),
@@ -218,6 +232,7 @@ export class CodexSession implements AgentSession {
       !catchup.hostAlive ||
       !catchup.initialized ||
       !sameSession(saved.requests.identity, this.identity) ||
+      saved.requests.ended === true ||
       JSON.stringify(current) !== JSON.stringify(saved.requests) ||
       saved.lifecycle.offset !== saved.requests.journalOffset ||
       saved.journal.offset !== saved.requests.journalOffset ||
