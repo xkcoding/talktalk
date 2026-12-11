@@ -2,6 +2,7 @@ import { Button } from "@heroui/react";
 import type { CommandArgs } from "@talktalk/protocol";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { ModalDialog } from "../review/ModalDialog.tsx";
 import { StatusIndicator } from "../status/index.ts";
 import { agentStatusKey, type AgentProjectionRow } from "./agent-model.ts";
 
@@ -194,13 +195,13 @@ export function AgentCard({
       )}
 
       {openOptIn && agent.cliVersion !== undefined && (
-        <div
+        <ModalDialog
           role="alertdialog"
-          aria-modal="true"
-          aria-labelledby={dialogTitleId}
-          aria-describedby={dialogDescId}
-          data-slot="agent-opt-in-dialog"
+          labelledBy={dialogTitleId}
+          describedBy={dialogDescId}
+          slot="agent-opt-in-dialog"
           className="bg-background border-separator flex flex-col gap-3 rounded-[var(--field-radius)] border p-4"
+          onCancel={onCloseOptIn}
         >
           <h4 id={dialogTitleId} className="text-ui text-foreground m-0 font-semibold">
             确认使用未验证版本 {agent.cliVersion}？
@@ -231,7 +232,7 @@ export function AgentCard({
               仍然使用
             </Button>
           </div>
-        </div>
+        </ModalDialog>
       )}
 
       <div className="border-separator grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-2">

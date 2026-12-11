@@ -8,6 +8,7 @@ import { labelOf, StatusIndicator, type ReasonOf } from "../status/index.ts";
 import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
 
 import "./review.css";
+import { ModalDialog } from "./ModalDialog.tsx";
 
 export async function submitResolveUnknown(
   client: Pick<CommandClient, "issue">,
@@ -225,12 +226,11 @@ export function UnknownOutcomeView({
       </div>
 
       {panel === "mark" && (
-        <dialog
-          open
-          aria-modal="true"
-          aria-labelledby={markTitleId}
-          data-slot="mark-result-dialog"
-          className="bg-background border-separator static m-0 flex w-full flex-col gap-3 rounded-[var(--field-radius)] border p-4 text-left"
+        <ModalDialog
+          labelledBy={markTitleId}
+          slot="mark-result-dialog"
+          className="bg-background border-separator flex w-full flex-col gap-3 rounded-[var(--field-radius)] border p-4 text-left"
+          onCancel={() => setPanel("none")}
         >
           <h3 id={markTitleId} className="text-ui text-foreground m-0 font-semibold">
             为 {subjectLabel} 标记结果
@@ -285,17 +285,17 @@ export function UnknownOutcomeView({
               {failedWord}
             </Button>
           </div>
-        </dialog>
+        </ModalDialog>
       )}
 
       {panel === "redispatch" && (
-        <div
+        <ModalDialog
           role="alertdialog"
-          aria-modal="true"
-          aria-labelledby={redispatchTitleId}
-          aria-describedby={redispatchDescId}
-          data-slot="redispatch-dialog"
+          labelledBy={redispatchTitleId}
+          describedBy={redispatchDescId}
+          slot="redispatch-dialog"
           className="bg-background border-separator flex flex-col gap-3 rounded-[var(--field-radius)] border p-4"
+          onCancel={() => setPanel("none")}
         >
           <h3 id={redispatchTitleId} className="text-ui text-foreground m-0 font-semibold">
             重新派发 {subjectLabel}？
@@ -327,7 +327,7 @@ export function UnknownOutcomeView({
               重新派发
             </Button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </section>
   );

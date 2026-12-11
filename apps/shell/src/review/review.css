@@ -53,3 +53,19 @@
 .review-diff-line--del {
   background-color: var(--fill-quaternary);
 }
+
+/* Native modal confirmations (ModalDialog): centred in the top layer over a dimmed page. */
+.modal-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  max-height: calc(100vh - 3rem);
+  overflow: auto;
+  max-width: min(32rem, calc(100vw - 3rem));
+  width: 100%;
+}
+
+.modal-dialog::backdrop {
+  background: var(--backdrop);
+}

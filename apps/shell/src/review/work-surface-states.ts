@@ -140,6 +140,7 @@ export const WORK_SURFACES = [
       { id: "agent-not-installed" },
       { id: "templates" },
       { id: "templates-empty" },
+      { id: "template-inject", extra: "6.2: credential injection confirmation" },
       { id: "credentials" },
       { id: "credentials-denied" },
       { id: "credential-enter" },

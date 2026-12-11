@@ -33,11 +33,14 @@ function agents(agent: AgentProjectionRow, optIn: boolean) {
   );
 }
 
-function templates(empty: boolean) {
+function templates(empty: boolean, inject = false) {
   return (
     <RepoTemplatesPage
-      repos={empty ? [] : DEMO_REPOS}
-      templates={empty ? [] : DEMO_TEMPLATES}
+      {...(inject
+        ? { initialPendingInjection: { credentialId: DEMO_CREDENTIAL_ENTER_ID, envName: "SENTRY_TOKEN" } }
+        : {})}
+      repos={empty ? [] : inject ? DEMO_REPOS.slice(0, 1) : DEMO_REPOS}
+      templates={empty ? [] : inject ? DEMO_TEMPLATES.slice(0, 1) : DEMO_TEMPLATES}
       agents={[DEMO_AGENT_READY]}
       credentials={DEMO_CRED_OPTIONS}
       worktreeRoot={DEMO_SETTINGS.worktreeRoot}
@@ -71,6 +74,7 @@ export const SETTINGS_STATES: Record<WorkSurfaceStateId<"settings">, () => React
   "agent-not-installed": () => agents(DEMO_AGENT_NOT_INSTALLED, false),
   templates: () => templates(false),
   "templates-empty": () => templates(true),
+  "template-inject": () => templates(false, true),
   credentials: () => credentials(DEMO_CREDENTIALS),
   "credentials-denied": () => credentials(DEMO_CREDENTIALS_DENIED),
   "credential-enter": () => credentials(DEMO_CREDENTIALS, { enter: DEMO_CREDENTIAL_ENTER_ID }),

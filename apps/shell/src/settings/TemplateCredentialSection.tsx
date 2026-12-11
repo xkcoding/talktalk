@@ -2,6 +2,7 @@ import { Button } from "@heroui/react";
 import type { CredentialId } from "@talktalk/protocol";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { ModalDialog } from "../review/ModalDialog.tsx";
 import { RISKS } from "../status/index.ts";
 import type { CredentialOption } from "./template-model.ts";
 
@@ -147,13 +148,13 @@ export function TemplateCredentialSection({
       )}
 
       {pendingInjection !== null && (
-        <div
+        <ModalDialog
           role="alertdialog"
-          aria-modal="true"
-          aria-labelledby={dialogTitleId}
-          aria-describedby={dialogDescId}
-          data-slot="credential-injection-confirm"
+          labelledBy={dialogTitleId}
+          describedBy={dialogDescId}
+          slot="credential-injection-confirm"
           className="bg-surface border-separator flex flex-col gap-2 rounded-[var(--field-radius)] border p-3"
+          onCancel={() => setPendingInjection(null)}
         >
           <h4 id={dialogTitleId} className="text-ui text-foreground m-0 font-semibold">
             确认注入{credentialWord}“{pendingCredName}”？
@@ -187,7 +188,7 @@ export function TemplateCredentialSection({
               确认注入
             </Button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </section>
   );

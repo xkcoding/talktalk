@@ -2,10 +2,11 @@ import { Button } from "@heroui/react";
 import type { CommandArgs, CredentialId, CredentialRow, Infer } from "@talktalk/protocol";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { ModalDialog } from "../review/ModalDialog.tsx";
 import { RISKS, StatusIndicator, type StatusKey } from "../status/index.ts";
-import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
 
 import "./settings.css";
+import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
 import { outcomeError, type SettingsOutcome } from "./outcome.ts";
 
 export type CredentialProjectionRow = Infer<typeof CredentialRow>;
@@ -286,13 +287,12 @@ export function CredentialsPage({
       </ul>
 
       {enteringRow !== null && !keychainDenied && (
-        <dialog
-          ref={enterSheetRef}
-          open
-          aria-modal="true"
-          aria-labelledby={enterTitleId}
-          data-slot="credential-enter-sheet"
-          className="bg-surface border-separator static m-0 flex w-full flex-col gap-3 rounded-[var(--field-radius)] border p-4 text-left"
+        <ModalDialog
+          labelledBy={enterTitleId}
+          slot="credential-enter-sheet"
+          className="bg-surface border-separator flex w-full flex-col gap-3 rounded-[var(--field-radius)] border p-4 text-left"
+          onCancel={handleCancelEnter}
+          dialogRef={enterSheetRef}
         >
           <h3 id={enterTitleId} className="text-ui text-foreground m-0 font-semibold">
             {enteringRow.state === "not_set" ? "输入" : "重新输入"}“{enteringRow.service} · {enteringRow.account}”
@@ -341,17 +341,17 @@ export function CredentialsPage({
               保存到钥匙串
             </Button>
           </div>
-        </dialog>
+        </ModalDialog>
       )}
 
       {removingRow !== null && (
-        <div
+        <ModalDialog
           role="alertdialog"
-          aria-modal="true"
-          aria-labelledby={removeTitleId}
-          aria-describedby={removeDescId}
-          data-slot="credential-remove-dialog"
+          labelledBy={removeTitleId}
+          describedBy={removeDescId}
+          slot="credential-remove-dialog"
           className="bg-surface border-separator flex max-w-md flex-col gap-3 rounded-[var(--field-radius)] border p-5 shadow-lg"
+          onCancel={() => setRemovingId(null)}
         >
           <h3 id={removeTitleId} className="text-title text-foreground m-0">
             删除{credentialWord}“{removingRow.service} · {removingRow.account}”？
@@ -388,7 +388,7 @@ export function CredentialsPage({
               删除
             </Button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </section>
   );

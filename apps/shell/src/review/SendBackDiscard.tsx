@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
 
 import "./review.css";
+import { ModalDialog } from "./ModalDialog.tsx";
 
 export async function submitTaskSendBack(
   client: Pick<CommandClient, "issue">,
@@ -181,13 +182,13 @@ export function DiscardDialog({
       : "";
 
   return (
-    <div
+    <ModalDialog
       role="alertdialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      aria-describedby={descId}
-      data-slot="discard-dialog"
+      labelledBy={titleId}
+      describedBy={descId}
+      slot="discard-dialog"
       className="bg-surface border-separator flex max-w-md flex-col gap-3 rounded-[var(--field-radius)] border p-5 shadow-lg"
+      onCancel={onCancel}
     >
       <h2 id={titleId} className="text-title text-foreground m-0">
         放弃 {changeId}？
@@ -231,6 +232,6 @@ export function DiscardDialog({
           放弃任务
         </Button>
       </div>
-    </div>
+    </ModalDialog>
   );
 }
