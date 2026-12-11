@@ -53,6 +53,30 @@ describe("tt.sock bounds on the unsandboxed lane host", () => {
     expect(report).toMatchObject({ ok: true, value: { applied: true } });
   });
 
+  test("asks cannot hold the connections reports need: 16 ask ids x 8 waiters still let a report through", async () => {
+    const { socketPath } = await rigWithTt((call) =>
+      call.op === "ask" ? "deferred" : { ok: true, value: { applied: true } },
+    );
+    const asks = Array.from({ length: 128 }, (_, n) =>
+      send(socketPath, ttCall("ask", { question: `q${n % 16}` }, { callId: callId(1 + (n % 16)) })),
+    );
+    // At most 64 connections may wait on asks: the other 64 are answered and closed.
+    let closed = 0;
+    await new Promise<void>((resolve) => {
+      for (const ask of asks)
+        void ask.then((reply) => {
+          closed += 1;
+          if (closed === 64) resolve();
+          return reply;
+        });
+    });
+    const report = await send(
+      socketPath,
+      ttCall("report", { kind: "progress", summary: "heard" }, { callId: callId(99) }),
+    );
+    expect(report).toMatchObject({ ok: true, value: { applied: true } });
+  }, 5_000);
+
   test("one call id holds at most 8 waiting connections; further duplicates are answered unavailable", async () => {
     const { rig, socketPath, calls } = await rigWithTt(() => "deferred");
     const replies = Array.from({ length: 20 }, () => send(socketPath, ttCall("ask", { question: "same" })));

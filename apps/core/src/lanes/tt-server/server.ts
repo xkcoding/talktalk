@@ -2,8 +2,9 @@
 // INV-DISPATCH-009). The socket path is the capability: only this lane's profile may connect.
 // One `tt.call` per connection (a second line closes it). Host memory is bounded: at most 128
 // connections are open (counting those yet to send their call), one call id holds at most 8
-// waiting connections, at most 64 calls wait unanswered and at most 48 of them asks, so asks never
-// starve reports (a new call evicts the oldest of its kind nobody waits for, else `unavailable`),
+// waiting connections, at most 64 connections in all wait on asks (half the connection cap, so
+// asks never hold the connections reports, artifacts and repeats need), at most 64 calls wait
+// unanswered and at most 48 of them asks, so asks never starve reports (a new call evicts the oldest of its kind nobody waits for, else `unavailable`),
 // an unanswered call expires after its bound, and a connection that sends no call within 10 s is
 // closed. The lane host rejects locally, and journals the refusal for the
 // core's audit, every op outside report/ask/artifact.add (owner commands included), a call for
@@ -93,6 +94,8 @@ const MAX_PENDING_ASKS = 48;
 const MAX_CONNECTIONS = 128;
 /** Connections waiting on one call id (repeats of a call share its reply). */
 const MAX_WAITERS_PER_CALL = 8;
+/** Connections waiting on asks, all call ids together: the other half stays free for the rest. */
+const MAX_ASK_WAITERS = MAX_CONNECTIONS / 2;
 /** A connection must send its one call within this bound. */
 const CALL_LINE_MS = 10_000;
 /** An unanswered report or artifact call is answered `unavailable` after this bound. */
@@ -192,6 +195,14 @@ export class TtServer {
     return count;
   }
 
+  /** Connections now waiting on unanswered asks. */
+  #askWaiters(): number {
+    let count = 0;
+    for (const pending of this.#calls.values())
+      if (pending.reply === undefined && pending.call.op === "ask") count += pending.waiters.size;
+    return count;
+  }
+
   async #call(frames: SocketFrames, line: string): Promise<void> {
     const parsed = parseFrame(TtCall, line);
     if (!parsed.ok) return frames.close();
@@ -213,6 +224,7 @@ export class TtServer {
     const call = refusal.call;
     const known = this.#calls.get(call.callId);
     if (known?.reply !== undefined) return answer(frames, call.callId, known.reply);
+    if (call.op === "ask" && this.#askWaiters() >= MAX_ASK_WAITERS) return answer(frames, call.callId, busy());
     if (known !== undefined) {
       if (known.waiters.size >= MAX_WAITERS_PER_CALL) return answer(frames, call.callId, busy());
       known.waiters.add(frames);
