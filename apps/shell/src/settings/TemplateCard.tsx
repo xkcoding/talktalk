@@ -1,6 +1,6 @@
 import { Button } from "@heroui/react";
 import type { CommandArgs, ProtocolError } from "@talktalk/protocol";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import type { AgentProjectionRow } from "./agent-model.ts";
 import {
@@ -61,7 +61,9 @@ interface TemplateFormProps extends TemplateCardProps {
   /** The newest version the core sent; differs from `template.version` only while the form is a draft. */
   readonly latestVersion: number;
   readonly onEdit: () => void;
-  readonly onSaved: () => void;
+  /** The edit count when a save was sent; the draft is cleared only if nothing changed since. */
+  readonly editCount: () => number;
+  readonly onSaved: (editCountAtSave: number) => void;
   readonly onReload: () => void;
 }
 
@@ -70,6 +72,7 @@ function TemplateForm({
   template,
   latestVersion,
   onEdit,
+  editCount,
   onSaved,
   onReload,
   agents,
@@ -123,6 +126,7 @@ function TemplateForm({
     if (stale || saving || conflict) return;
     setSaving(true);
     try {
+      const countAtSave = editCount();
       const saved = await onSaveTemplate({
         template: {
           templateId: template.id,
@@ -152,7 +156,7 @@ function TemplateForm({
           },
         },
       });
-      if (saved !== false) onSaved();
+      if (saved !== false) onSaved(countAtSave);
     } finally {
       setSaving(false);
     }
@@ -359,6 +363,8 @@ function TemplateForm({
 export function TemplateCard(props: TemplateCardProps) {
   const [loaded, setLoaded] = useState(props.template);
   const [dirty, setDirty] = useState(false);
+  // Edits made while a save is outstanding stay a draft after its acknowledgement (round 2, new #2).
+  const edits = useRef(0);
   if (props.template.version !== loaded.version && !dirty) setLoaded(props.template);
   const reload = () => {
     setDirty(false);
@@ -370,8 +376,14 @@ export function TemplateCard(props: TemplateCardProps) {
       {...props}
       template={loaded}
       latestVersion={props.template.version}
-      onEdit={() => setDirty(true)}
-      onSaved={() => setDirty(false)}
+      onEdit={() => {
+        edits.current += 1;
+        setDirty(true);
+      }}
+      editCount={() => edits.current}
+      onSaved={(countAtSave) => {
+        if (countAtSave === edits.current) setDirty(false);
+      }}
       onReload={reload}
     />
   );
