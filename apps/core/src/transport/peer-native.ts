@@ -9,6 +9,7 @@ export function macPeerAPI(): PeerAPI & { close(): void } {
   const library = dlopen("/usr/lib/libSystem.B.dylib", {
     getpeereid: { args: [i32, pointer, pointer], returns: i32 },
     getsockopt: { args: [i32, i32, i32, pointer, pointer], returns: i32 },
+    // Null operation only: no variadic arguments. Audit-token ABI needs a reviewed native shim.
     sandbox_check: { args: [i32, pointer, i32], returns: i32 },
   });
   return {

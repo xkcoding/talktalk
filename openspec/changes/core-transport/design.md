@@ -117,3 +117,33 @@ closing the first 16 subscriptions. A single oversized projection returns
 non-retryable `frame_too_large/projection_limit`. Only a transient change-queue
 overflow requests a fresh snapshot; permanent limits must not create reconnect
 loops. Server error delivery respects the fatal flag for scoped refusals.
+
+## Residual risk: PID reuse
+
+Review finding 10 takes the owner's explicitly permitted documentation fallback;
+**PID reuse is not fixed by this change**. The socket's repeated UID/PID reads
+identify the original connecting process numerically, while `sandbox_check(pid,
+NULL, 0)` classifies the process currently associated with that PID. If the
+original process exits and its PID is reused between these operations, equal
+numbers do not prove equal process identity. The same limitation applies to the
+helper registration's host PID. Startup self-tests and repeated reads detect
+unavailable or changing values, but do not eliminate this same-number race.
+
+The preferred mechanism is `LOCAL_PEERTOKEN` plus classification bound to that
+audit token. Apple's [WebKit SandboxSPI declaration](https://github.com/WebKit/WebKit/blob/main/Source/WTF/wtf/spi/darwin/SandboxSPI.h)
+exposes `sandbox_check_by_audit_token` as a variadic function with `audit_token_t`
+passed by value. The installed Bun FFI type surface (`bun-types/ffi.d.ts`) and
+[Bun FFI documentation](https://bun.sh/docs/runtime/ffi) provide scalar/pointer
+arguments, not that aggregate-by-value ABI. No supported fixed-signature binding
+was identified in the reviewed interface. Do not reinterpret the token as a
+pointer, guess ABI register layout, or call variadic arguments through `bun:ffi`.
+The existing S4-probed null-operation PID call passes only the fixed argument
+prefix; that evidence is specific to the reviewed macOS/Bun build, not proof of
+general variadic support or race freedom.
+
+Path denial remains the primary lane barrier, followed by token audience, kernel
+UID/PID and sandbox classification; unknown results still fail closed. The residual
+race must remain visible in security/acceptance reports. Removing it requires a
+reviewed native fixed-signature shim for audit-token classification and renewed
+real-sandbox acceptance; neither a new language/toolchain nor that shim is added
+under this owner-authorized fallback.

@@ -11,6 +11,7 @@ export interface PeerAPI {
   sandbox(pid: number): number;
 }
 
+// Repeated numeric identity checks do not eliminate PID reuse; see the C5 design residual risk.
 export function inspectPeer(api: PeerAPI, fd: number): Peer | undefined {
   try {
     const uid = api.uid(fd);
