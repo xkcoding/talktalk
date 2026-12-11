@@ -1,5 +1,8 @@
 # Core transport acceptance
 
+The final cross-review result and current gate counts are in [REVIEW.md](REVIEW.md).
+The initial delivery results below are historical evidence.
+
 ## Native gate (task 3.1)
 
 2026-12-11, macOS arm64, Bun 1.4.4 (the installed runtime; dependency types are 1.4.5).

@@ -21,8 +21,8 @@ Use ADR 0003 §2.4 isolation: temporary HOME/control roots, fake token and peer 
 ## 3. Integration and delivery gates
 
 - [x] 3.1 Exercise the native owner/helper socket server using a temporary root and real Unix clients; manual: verify actual 0700/0600 modes and macOS kernel peer IDs, and review S4/C7 evidence that a sandboxed peer is rejected even with a known test token and cannot connect through denied paths. If peer classification is indeterminate, keep the release gate red; no UID-only fallback.
-- [ ] 3.2 Run owned deterministic tests, snapshot/store integration and read-only invariant consistency; verify: `bun test apps/core/src/transport packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Attach passed/total rejection, race and receipt counts; distinguish native/S4 evidence from fake results.
-- [ ] 3.3 Run final repository gates and attach actual summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. Do not change another lane's files to mask unrelated failures.
+- [x] 3.2 Run owned deterministic tests, snapshot/store integration and read-only invariant consistency; verify: `bun test apps/core/src/transport packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Attach passed/total rejection, race and receipt counts; distinguish native/S4 evidence from fake results.
+- [x] 3.3 Run final repository gates and attach actual summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. Do not change another lane's files to mask unrelated failures.
 
 ## 4. Cross-review regressions
 
@@ -45,4 +45,4 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 5.1 Emit redacted, bounded rejection records for token/scope confusion without raw tokens or claimed identity leakage. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [x] 5.2 Enforce server-owned helper connection fencing and retain the hello deadline across slow laneWelcome. Verify: `bun test apps/core/src/transport/fencing.test.ts apps/core/src/transport/ingress.test.ts`.
 - [x] 5.3 Verify native no-INET listeners, stale takeover, real-registry live revocation, slow-consumer drain/caps and continued service for healthy clients. Verify: `bun test apps/core/src/transport/native.test.ts`.
-- [ ] 5.4 Re-run all reopened task commands and final gates; report each review finding and exit code. Verify: `bun test apps/core/src/transport --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
+- [x] 5.4 Re-run all reopened task commands and final gates; report each review finding and exit code. Verify: `bun test apps/core/src/transport --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
