@@ -47,10 +47,13 @@ export const auditSink: LaneRecordSink = (_ctx, laneId, record) => ({
  * Makes `store.commit` answer `store_busy` (nothing committed) for a `lane.record` command whenever
  * `busy(args)` says so: the transient failure a lane record apply must retry, never skip.
  */
+const argsOf = (args: unknown): Readonly<Record<string, unknown>> =>
+  typeof args === "object" && args !== null && !Array.isArray(args) ? { ...args } : {};
+
 export function injectStoreBusy(store: Store, busy: (args: Readonly<Record<string, unknown>>) => boolean): void {
   const commit = store.commit.bind(store);
   const injected: Store["commit"] = async (command, handler) =>
-    command.name === "lane.record" && busy(command.args)
+    command.name === "lane.record" && busy(argsOf(command.args))
       ? { ok: false, error: failure("store_busy", "injected: database is busy"), duplicate: false }
       : commit(command, handler);
   Object.assign(store, { commit: injected });
