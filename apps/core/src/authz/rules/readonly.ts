@@ -32,6 +32,16 @@ export interface VettedProgram {
   readonly prefixAllowed: boolean;
   /** At most this many operands (`uniq in out` writes its second operand). */
   readonly maxOperands?: number;
+  /** Exactly this many file operands (`diff a b`). */
+  readonly exactOperands?: number;
+  /**
+   * What the operands are (round 5 F4): `files` whose contents the program reads (each must be a
+   * regular file, at least one, never `-`: no stdin), `metadata` targets it only inspects (any type),
+   * or `text` it only prints or transforms as strings.
+   */
+  readonly input: "files" | "metadata" | "text";
+  /** The first operand is a pattern, not a file, unless `-e` / `--regexp` gave one (grep). */
+  readonly patternFirst?: boolean;
 }
 
 const program = (prefix: readonly string[], spec: Partial<Omit<VettedProgram, "prefix">> = {}): VettedProgram => ({
@@ -43,17 +53,18 @@ const program = (prefix: readonly string[], spec: Partial<Omit<VettedProgram, "p
   fileOptions: [],
   descends: false,
   prefixAllowed: false,
+  input: "files",
   ...spec,
 });
 
 export const VETTED_PROGRAMS: readonly VettedProgram[] = [
-  program(["ls"], { flags: "1aAbBcCdfFgGhHiklLmnopqrRsStTuUvx", prefixAllowed: true }),
-  program(["pwd"], { flags: "LP", prefixAllowed: true }),
+  program(["ls"], { flags: "1aAbBcCdfFgGhHiklLmnopqrRsStTuUvx", prefixAllowed: true, input: "metadata" }),
+  program(["pwd"], { flags: "LP", prefixAllowed: true, input: "text" }),
   program(["cat"], { flags: "bensStuv" }),
   program(["head"], { flags: "qv", valued: "nc" }),
   program(["tail"], { flags: "fFqrv", valued: "nbc" }),
   program(["wc"], { flags: "clmwL" }),
-  program(["stat"], { flags: "FLlnqrsx", valued: "ft" }),
+  program(["stat"], { flags: "FLlnqrsx", valued: "ft", input: "metadata" }),
   program(["file"], { flags: "bcdhiIkLNnprsvz0", valued: "eFfmP", fileOptions: ["f", "m"] }),
   program(["grep"], {
     flags: "EFGHILPUVZabchilnoqsvwxyz",
@@ -70,21 +81,27 @@ export const VETTED_PROGRAMS: readonly VettedProgram[] = [
     longValued: ["--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context"],
     fileOptions: ["f", "--file"],
     descends: true,
+    patternFirst: true,
   }),
-  program(["diff"], { flags: "abBdEiNqstTuwy", valued: "UCI", long: ["--brief", "--unified"], descends: true }),
-  program(["realpath"], { flags: "eLPmqsz" }),
-  program(["basename"], { flags: "az", valued: "s" }),
-  program(["dirname"], { flags: "z" }),
+  program(["diff"], {
+    flags: "abBdEiNqstTuwy",
+    valued: "UCI",
+    long: ["--brief", "--unified"],
+    descends: true,
+    exactOperands: 2,
+  }),
+  program(["realpath"], { flags: "eLPmqsz", input: "metadata" }),
+  program(["basename"], { flags: "az", valued: "s", input: "text" }),
+  program(["dirname"], { flags: "z", input: "text" }),
   // Round 4: no -o (writes), -T (temp files), --files0-from (a file list), --compress-program (runs one).
   program(["sort"], { flags: "bdfgiMhnRrsuVcCz", valued: "kt" }),
   program(["uniq"], { flags: "cdiuDz", valued: "fsw", maxOperands: 1 }),
   program(["cut"], { flags: "nsz", valued: "bcfd" }),
-  program(["tr"], { flags: "cdsC" }),
-  program(["echo"], { flags: "neE" }),
-  program(["printf"]),
-  program(["true"]),
+  program(["echo"], { flags: "neE", input: "text" }),
+  program(["printf"], { input: "text" }),
+  program(["true"], { input: "text" }),
   // test(1) operators (-f, -nt, -eq, …) are read as flag clusters; they inspect metadata or strings only.
-  program(["test"], { flags: "abcdefghklnopqrstuwxzGLOS" }),
+  program(["test"], { flags: "abcdefghklnopqrstuwxzGLOS", input: "metadata" }),
 ];
 
 const startsWith = (argv: readonly string[], prefix: readonly string[]): boolean =>
@@ -97,6 +114,8 @@ export interface Parsed {
   readonly values: readonly string[];
   /** An option whose value names a file was used (`grep -f list`, `file -m magic:.env`). */
   readonly namesFile: boolean;
+  /** The operands whose contents the program reads (`input: "files"`; grep's pattern excluded). */
+  readonly files: readonly string[];
 }
 
 /** Parse `argv` with its program's grammar; `undefined` if no program matches or an option is outside it. */
@@ -106,9 +125,11 @@ export function parseVetted(argv: readonly string[]): Parsed | undefined {
   const operands: string[] = [];
   const values: string[] = [];
   let namesFile = false;
+  let patternGiven = false;
   const value = (option: string, text: string) => {
     values.push(text);
     if (spec.fileOptions.includes(option)) namesFile = true;
+    if (option === "e" || option === "--regexp") patternGiven = true;
   };
   const rest = argv.slice(spec.prefix.length);
   for (let i = 0; i < rest.length; i += 1) {
@@ -139,7 +160,9 @@ export function parseVetted(argv: readonly string[]): Parsed | undefined {
     operands.push(arg);
   }
   if (spec.maxOperands !== undefined && operands.length > spec.maxOperands) return undefined;
-  return { spec, operands, values, namesFile };
+  const files =
+    spec.input !== "files" ? [] : spec.patternFirst === true && !patternGiven ? operands.slice(1) : operands;
+  return { spec, operands, values, namesFile, files };
 }
 
 /** A template prefix entry is acceptable iff it is a prefix-allowed program and parses with its grammar. */

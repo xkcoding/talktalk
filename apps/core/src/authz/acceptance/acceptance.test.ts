@@ -19,8 +19,16 @@ for (const file of Object.keys(CORPUS_FILES)) {
   for (let path = file; path !== "/" && path !== ""; path = path.slice(0, path.lastIndexOf("/")) || "/")
     existing.add(path);
 }
+const typeOf = (path: string) =>
+  CORPUS_FILES[path] !== undefined
+    ? ("file" as const)
+    : path === "/" || existing.has(path)
+      ? ("dir" as const)
+      : undefined;
 const fs: FsPort = {
   realpath: (path) => (path === "/" || existing.has(path) ? path : undefined),
+  lstat: typeOf,
+  stat: typeOf,
   readFile: (path) => (CORPUS_FILES[path] === undefined ? undefined : new TextEncoder().encode(CORPUS_FILES[path])),
 };
 

@@ -1,11 +1,22 @@
-// The filesystem reads the normalizer needs (design.md D3, D4): real paths and file contents of the
-// worktree, read by the core outside the sandbox; nothing is ever executed.
-import { readFileSync, realpathSync, statSync } from "node:fs";
+// The filesystem queries the normalizer needs (design.md D3, D4), run by the core outside the sandbox;
+// nothing is ever executed. Round 5 F1: classification uses only real paths and file types (lstat /
+// stat, no content); `readFile` is used only for the content digest of a bound `<runner> <file>`
+// script, and refuses files larger than MAX_DIGEST_BYTES.
+import { lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
+
+export type FileType = "file" | "dir" | "symlink" | "fifo" | "socket" | "char" | "block" | "other";
+
+/** The largest file the digest reads; a larger one has no digest (owner). */
+export const MAX_DIGEST_BYTES = 8 * 1024 * 1024;
 
 export interface FsPort {
   /** Real path of an existing path, or `undefined` if it does not exist. Throws on other errors. */
   realpath(path: string): string | undefined;
-  /** Contents of a readable regular file, or `undefined`. */
+  /** Type of the path itself (a symlink is `symlink`), or `undefined` if it does not exist. */
+  lstat(path: string): FileType | undefined;
+  /** Type of what the path resolves to, or `undefined` if it does not exist. */
+  stat(path: string): FileType | undefined;
+  /** Contents of a readable regular file of at most MAX_DIGEST_BYTES, or `undefined`. Digest only. */
   readFile(path: string): Uint8Array | undefined;
 }
 
@@ -17,6 +28,24 @@ export interface NormalizeContext {
 
 const code = (error: unknown): unknown => (error instanceof Error ? Reflect.get(error, "code") : undefined);
 
+function typeOf(stats: Stats): FileType {
+  if (stats.isFile()) return "file";
+  if (stats.isDirectory()) return "dir";
+  if (stats.isSymbolicLink()) return "symlink";
+  if (stats.isFIFO()) return "fifo";
+  if (stats.isSocket()) return "socket";
+  if (stats.isCharacterDevice()) return "char";
+  return stats.isBlockDevice() ? "block" : "other";
+}
+
+const typed = (read: () => Stats): FileType | undefined => {
+  try {
+    return typeOf(read());
+  } catch {
+    return undefined;
+  }
+};
+
 export const nodeFs: FsPort = {
   realpath(path) {
     try {
@@ -26,9 +55,12 @@ export const nodeFs: FsPort = {
       throw error;
     }
   },
+  lstat: (path) => typed(() => lstatSync(path)),
+  stat: (path) => typed(() => statSync(path)),
   readFile(path) {
     try {
-      return statSync(path).isFile() ? readFileSync(path) : undefined;
+      const stats = statSync(path);
+      return stats.isFile() && stats.size <= MAX_DIGEST_BYTES ? readFileSync(path) : undefined;
     } catch {
       return undefined;
     }

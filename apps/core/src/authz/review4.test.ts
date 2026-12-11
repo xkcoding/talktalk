@@ -24,6 +24,7 @@ describe("round 4: exact argv and grants only for vetted programs", () => {
       ["pytest", "tests/test_a.py"],
       ["mkdir", "build"],
       ["tool", "README.md"],
+      ["tr", "a-z", "A-Z"],
     ].map((argv) => ({ argv, text: argv.join(" ") })),
   )("round 4: `$text` (not on the vetted list) is never allowed by exact argv and never grantable", ({ argv }) => {
     const wt = realWorktree(FILES);
@@ -39,7 +40,6 @@ describe("round 4: exact argv and grants only for vetted programs", () => {
       ["sort", "-r", "README.md"],
       ["uniq", "-c", "README.md"],
       ["cut", "-d", ",", "-f", "1", "README.md"],
-      ["tr", "a-z", "A-Z"],
       ["echo", "-n", "hi"],
       ["printf", "%s", "hi"],
       ["true"],

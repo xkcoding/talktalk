@@ -29,6 +29,13 @@ function show(action: Action): string {
 
 const list = (actions: readonly Action[]): string => actions.map(show).join("; ");
 
+/** How a vetted program's operands are checked (round 5 F4). */
+const OPERANDS = {
+  files: "regular files only (lstat; no symlink, FIFO, device, `-`); at least one",
+  metadata: "any type (metadata only)",
+  text: "strings",
+} as const;
+
 export function renderRules(rules: readonly Rule[]): string {
   const header = [
     "# Authorization rule table",
@@ -102,12 +109,13 @@ export function renderRules(rules: readonly Rule[]): string {
     "only names and metadata below a directory or never descend (`ls`, `find`, `du`, `tree`, `cat`, `wc`, …)",
     "are exempt (`normalize/normalize.ts`). No walk of the tree is attempted; this is the fail-closed choice.",
     "",
-    "| Program | Prefix entry | Short flags | Short options with a value | Long options | Options naming a file | Directory operands |",
-    "|---|---|---|---|---|---|---|",
+    "| Program | Prefix entry | Operands | Short flags | Short options with a value | Long options | Options naming a file | Directory operands |",
+    "|---|---|---|---|---|---|---|---|",
     ...VETTED_PROGRAMS.map((entry) =>
       [
         `\`${entry.prefix.join(" ")}\``,
         entry.prefixAllowed ? "allowed" : "not allowed",
+        OPERANDS[entry.input],
         entry.flags === "" ? "—" : `\`${entry.flags}\``,
         entry.valued === "" ? "—" : `\`${entry.valued}\``,
         [...entry.long, ...entry.longValued].map((option) => `\`${option}\``).join(", ") || "—",

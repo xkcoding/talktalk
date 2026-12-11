@@ -9,11 +9,11 @@ import type { Action, ActionKind } from "../action.ts";
 import { inside } from "../paths.ts";
 import { pathCandidates } from "../rules/argv.ts";
 import { interpreterTarget, programName, SHELLS, SYSTEM_BIN } from "../rules/interpreters.ts";
-import { parseVetted } from "../rules/readonly.ts";
 import { contentDigest } from "./digest.ts";
 import { bothPaths, canonical, type FsPort, type NormalizeContext } from "./fs.ts";
 import { commandRequest } from "./method.ts";
 import { tokenize } from "./tokenize.ts";
+import { readOnly, recursiveRead } from "./vetted.ts";
 
 const text = (max: number) => s.string({ min: 1, max });
 const destination = { host: text(255), port: s.int({ min: 1, max: 65_535 }), protocol: text(32) };
@@ -131,60 +131,6 @@ function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext)
     readOnly: !interpreter && readOnly(argv, cwd, ctx),
     recursiveRead: !interpreter && recursiveRead(argv, cwd, ctx),
   };
-}
-
-/**
- * Programs that never read file contents below a directory: they read only names and metadata there
- * (ls, find, du, tree, …) or do not descend at all (cat, head, wc, … on a directory just fail).
- */
-const NEVER_DESCEND = new Set(
-  "ls pwd stat du df find tree realpath basename dirname mkdir rmdir touch test file wc cat head tail".split(" "),
-);
-/** Programs that search recursively when given no path (ripgrep, the silver searcher, ack, ugrep). */
-const RECURSIVE_BY_DEFAULT = new Set(["rg", "ag", "ack", "ug"]);
-
-/**
- * May read file contents below a directory (follow-up to round 3; the simpler fail-closed choice: no
- * walk of the tree). A recursive flag (`-r`, `-R` in any short cluster, `--recursive`, `-d recurse`,
- * `--directories=recurse`), any operand that is a directory, or a program that recurses by default.
- * Over-inclusive on purpose (`sort -rn` counts): it only removes Allow for task and exact-argv allow.
- */
-function recursiveRead(argv: readonly string[], cwd: string, ctx: NormalizeContext): boolean {
-  const name = programName(argv[0] ?? "");
-  if (NEVER_DESCEND.has(name)) return false;
-  // A vetted program's grammar knows its recursion: only descending into a directory operand counts.
-  const parsed = parseVetted(argv);
-  if (parsed !== undefined) {
-    return (
-      parsed.spec.descends && parsed.operands.some((operand) => notRegularFile(canonical(operand, cwd, ctx.fs), ctx))
-    );
-  }
-  if (RECURSIVE_BY_DEFAULT.has(name)) return true;
-  const args = argv.slice(1);
-  const flag = args.some(
-    (arg, i) =>
-      arg === "--recursive" ||
-      arg.startsWith("--directories=rec") ||
-      (arg === "-d" && args[i + 1] === "recurse") ||
-      (/^-[A-Za-z]+$/.test(arg) && /[rR]/.test(arg)),
-  );
-  return flag || pathCandidates(argv).some((operand) => notRegularFile(canonical(operand, cwd, ctx.fs), ctx));
-}
-
-/** Exists but is not a regular file (a directory, a device): a program that descends would read below it. */
-const notRegularFile = (path: string, ctx: NormalizeContext): boolean =>
-  ctx.fs.realpath(path) !== undefined && ctx.fs.readFile(path) === undefined;
-
-/**
- * A read-only invocation (rules/readonly.ts): every option in its program's grammar, none naming a
- * file (round 3 F1), and no directory operand for a program that descends (round 2 N3).
- */
-function readOnly(argv: readonly string[], cwd: string, ctx: NormalizeContext): boolean {
-  const parsed = parseVetted(argv);
-  if (parsed === undefined || parsed.namesFile) return false;
-  return (
-    !parsed.spec.descends || !parsed.operands.some((operand) => notRegularFile(canonical(operand, cwd, ctx.fs), ctx))
-  );
 }
 
 const SEVERITY: readonly ActionKind[] = ["delete", "move", "create", "write"];
