@@ -17,4 +17,19 @@ export {
   type TaskStateKey,
   type TaskStatusKey,
 } from "./board-model.ts";
+export {
+  collectDispatchCoverageGaps,
+  dispatchControlKey,
+  evaluateDispatchReadiness,
+  submitTaskDispatch,
+  type DispatchAgentId,
+  type DispatchAgentOption,
+  type DispatchBlockReason,
+  type DispatchCheckItem,
+  type DispatchPreflightResult,
+  type DispatchRepoOption,
+  type DispatchSelection,
+  type DispatchTemplateOption,
+} from "./dispatch-model.ts";
+export { DispatchSheet, type DispatchSheetProps } from "./DispatchSheet.tsx";
 export { LanesBoard, MiddleTruncatedText, type LanesBoardProps } from "./LanesBoard.tsx";
