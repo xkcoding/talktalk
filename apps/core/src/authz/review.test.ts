@@ -20,3 +20,18 @@ describe("review #1 shell unwrapping", () => {
     expect(wt.action(["/bin/bash", "-lc", "git status"]).argv).toEqual(["git", "status"]);
   });
 });
+
+describe("review #2 backslash-newline", () => {
+  test.each([
+    { name: "inside double quotes", command: 'cat ".en\\\nv"' },
+    { name: "unquoted", command: "cat .en\\\nv" },
+  ])("review #2: a line continuation $name is removed as the shell does, so `.env` is credential", ({ command }) => {
+    const wt = realWorktree({ ".env": "PLACEHOLDER=1\n" });
+    expect(wt.action(command).argv).toEqual(["cat", ".env"]);
+    expect(wt.decide(command, { prefixAllowlist: [["cat"]] })).toMatchObject({ outcome: "owner", tier: 3 });
+  });
+
+  test("review #2: inside single quotes backslash-newline stays literal", () => {
+    expect(realWorktree().action("echo 'a\\\nb'").argv).toEqual(["echo", "a\\\nb"]);
+  });
+});
