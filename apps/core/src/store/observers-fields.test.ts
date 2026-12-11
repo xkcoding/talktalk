@@ -163,6 +163,26 @@ test("an observer that updates the next row's fields on every transition stops a
   expect(query(path, "SELECT version FROM fixture_tasks WHERE id = 'task_0'")).toEqual([{ version: 1 }]);
 });
 
+test("the round cap blames the observer whose writes made the last transitions, not a read-only one", async () => {
+  const chain: TransitionObserver = (ctx, t) => {
+    const next = `task_${Number(t.id.slice("task_".length)) + 1}`;
+    return update(next, ctx.get("task", next)?.version ?? 0, { fields: { from: t.id } });
+  };
+  const { log } = logged();
+  let armed = false;
+  const { store } = observed([
+    ["log", log],
+    ["chain", (ctx, t) => (armed ? chain(ctx, t) : undefined)],
+  ]);
+  for (const n of [0, 1, 2, 3, 4]) await commitWrites(store, insert(`task_${n}`, "queued", { generation: 1 }));
+  armed = true;
+  const outcome = await commitWrites(store, update("task_0", 1, { fields: { generation: 2 } }));
+  expect(outcome).toMatchObject({
+    ok: false,
+    error: { code: "observer_failed", details: { observer: "chain", cause: "observer_depth" } },
+  });
+});
+
 test("changed fields compare JSON values per top-level key: added, removed or different", () => {
   const before = { same: { a: 1, b: [1, { c: 2 }] }, gone: 0, moved: "x", nil: null };
   const after = { same: { b: [1, { c: 2 }], a: 1 }, moved: "y", nil: null, added: false };

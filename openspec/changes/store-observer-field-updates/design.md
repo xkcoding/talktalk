@@ -70,6 +70,10 @@ update when `state` changed, `reason` changed, or `fieldsChanged` is non-empty.
   the three-round cap, the "a row changes at most once per transaction" rule, leave-one-out
   attribution, deletion safety and the recovery fallback (`observer_failed` → class rule without the
   hook) apply without modification.
+- One attribution fix (review finding 2): `observer_depth` used to name every registered observer.
+  Field-only chains make the cap easy to reach next to read-only observers, so it now names the
+  round-3 observers whose row changes produced the transitions left over (a row changes at most once
+  per transaction, so `entity:id` identifies its writer); all round-3 observers only if none matches.
 - Record kinds stay outside the observer contract (D4 of `core-store-extensions`).
 
 ## Risks / Trade-offs
