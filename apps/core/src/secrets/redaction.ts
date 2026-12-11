@@ -2,7 +2,7 @@ import { scanPatterns, sensitiveKey, type Span } from "./redaction-patterns.ts";
 export type { Span } from "./redaction-patterns.ts";
 import { SecretValue } from "./secret-value.ts";
 
-export const REDACTION_VERSION = "credentials-v3";
+export const REDACTION_VERSION = "credentials-v4";
 export const REDACTED = "[redacted]";
 export const MAX_REDACTION_BYTES = 1_048_576;
 export type SafeResult<T> =

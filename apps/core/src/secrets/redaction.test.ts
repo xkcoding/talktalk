@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { BENIGN_CORPUS, SECRET_CORPUS } from "./corpus.ts";
+import { BENIGN_CORPUS, BENIGN_FRAME_CORPUS, SECRET_CORPUS } from "./corpus.ts";
 import { MAX_REDACTION_BYTES, REDACTED, Redactor } from "./redaction.ts";
 import { SecretValue } from "./secret-value.ts";
 
@@ -106,5 +106,19 @@ test.each(["authToken", "dbPassword", "sessionToken", "privateKey", "auth-token"
   (key) => {
     const r = new Redactor();
     expect(r.data({ [key]: "synthetic-r2-value" })).toEqual({ ok: true, value: { [key]: REDACTED } });
+  },
+);
+
+test.each(BENIGN_FRAME_CORPUS)("routing and benign key fields pass unchanged", (frame) => {
+  expect(new Redactor().data(frame)).toEqual({ ok: true, value: frame });
+});
+
+test.each(["apiKey", "privateKey", "secretKey", "accessKey", "signingKey", "API_KEY", "X_KEY"])(
+  "explicit secret key %s stays redacted in text and data",
+  (key) => {
+    const r = new Redactor();
+    expect(r.data({ [key]: "synthetic-key-value" })).toEqual({ ok: true, value: { [key]: REDACTED } });
+    expect(r.text(`${key}=synthetic-key-value`)).toBe(`${key}=${REDACTED}`);
+    r.dispose();
   },
 );

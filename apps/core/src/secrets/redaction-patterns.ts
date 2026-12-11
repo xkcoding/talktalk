@@ -13,6 +13,9 @@ export const ASSIGNMENT_LABELS = [
     "db|password",
     "session|token",
     "private|key",
+    "secret|key",
+    "access|key",
+    "signing|key",
   ].flatMap((parts) =>
     ["", "_", "-"]
       .map((separator) => parts.replace("|", separator))
@@ -29,7 +32,9 @@ export const sensitiveKey = (key: string): boolean => {
     .replaceAll("-", "_")
     .toLowerCase();
   return (
-    LABELS.has(key.toLowerCase()) || /^[a-z_][a-z0-9_]*_(?:token|secret|password|passwd|api_key|key)$/.test(normalized)
+    LABELS.has(key.toLowerCase()) ||
+    /^[A-Z_][A-Z0-9_]*_KEY$/.test(key) ||
+    /^[a-z_][a-z0-9_]*_(?:token|secret|password|passwd|api_key)$/.test(normalized)
   );
 };
 export interface Span {

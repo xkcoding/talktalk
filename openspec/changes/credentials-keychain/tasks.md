@@ -13,20 +13,20 @@ Ordinary tests inject an in-memory Keychain before any FFI load, use the isolati
 ## 2. Redaction and owner input
 
 - [x] 2.1 Implement versioned pattern and exact-value redaction with overlap/idempotence/unsafe-key handling; add synthetic secret and benign corpus plus sink coverage documentation. Verify: `bun test apps/core/src/secrets/redaction.test.ts --randomize --rerun-each 10`.
-- [x] 2.2 Implement bounded logical-stream redaction for deltas/stdout/stderr, every byte split, UTF-8 boundaries, incomplete EOF and malformed input; prove no raw suffix escapes. Verify: `bun test apps/core/src/secrets/stream-redaction.test.ts --randomize --rerun-each 10`.
+- [ ] 2.2 Implement bounded logical-stream redaction for deltas/stdout/stderr, every byte split, UTF-8 boundaries, incomplete EOF and malformed input; prove no raw suffix escapes. Verify: `bun test apps/core/src/secrets/stream-redaction.test.ts --randomize --rerun-each 10`.
 - [x] 2.3 Implement paste detection and ephemeral save-offer state, explicit confirmed Keychain save, cancel/timeout/disconnect disposal and local-only false-positive inspection; test that persisted messages are always redacted. Verify: `bun test apps/core/src/secrets/paste.test.ts --randomize --rerun-each 10`.
 
 ## 3. Entitlements and forward injection
 
 - [x] 3.1 Implement the versioned template entitlement gate, safe unique env names, reserved-name rejection and all-or-nothing value resolution; add revocation and scope-mismatch tests. Verify: `bun test apps/core/src/secrets/entitlement.test.ts --randomize --rerun-each 10`.
 - [x] 3.2 Implement the one-use memory-only handoff API and injected pre-spawn fence/redactor-registration contract; test successful, partial, revoked, host-loss and verification-purpose cases with fake hosts/sinks. Document C7/C11 integration obligations without editing their files. Verify: `bun test apps/core/src/secrets/injection.test.ts --randomize --rerun-each 10`.
-- [x] 3.3 Verify all declared sink families with synthetic canaries and negative controls for file/argv/log/general-wire leaks and foreign-login reads; produce corpus recall/false-positive counts. Verify: `bun test apps/core/src/secrets/sink-safety.test.ts --randomize --rerun-each 10`.
+- [ ] 3.3 Verify all declared sink families with synthetic canaries and negative controls for file/argv/log/general-wire leaks and foreign-login reads; produce corpus recall/false-positive counts. Verify: `bun test apps/core/src/secrets/sink-safety.test.ts --randomize --rerun-each 10`.
 
 ## 4. Integration and delivery gates
 
 - [ ] 4.1 Add a local opt-in native smoke runner and document setup/cleanup under secrets; manual: after explicit owner permission, use only a dedicated throwaway test Keychain and synthetic value to verify create/read/replace/delete plus denied access and signing-identity behaviour, save redacted evidence, and clean the test resources. Never use the login keychain; default tests must not invoke the runner.
-- [x] 4.2 Run the full owned test set and read-only invariant consistency check; verify: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Report native smoke separately as passed/failed/unrun.
-- [x] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict`, `bun run check`, `bun run check:fast`, `bun run ratchet` and `committed --config committed.toml origin/main..HEAD`. A red repository gate is not done. Per the owner decision below, this lane completes 4.3 with repository-gate evidence; full native acceptance remains with the coordinator under unticked task 4.1.
+- [ ] 4.2 Run the full owned test set and read-only invariant consistency check; verify: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Report native smoke separately as passed/failed/unrun.
+- [ ] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict`, `bun run check`, `bun run check:fast`, `bun run ratchet` and `committed --config committed.toml origin/main..HEAD`. A red repository gate is not done. Per the owner decision below, this lane completes 4.3 with repository-gate evidence; full native acceptance remains with the coordinator under unticked task 4.1.
 
 
 ## Owner clarification (2026-12-10)
@@ -64,3 +64,11 @@ imports and the storage/entitlement type cycle are repaired in separate commits.
 Task 4.3 is verified: the full gate, ratchet, OpenSpec strict and branch
 commit-message validation all exit 0. The fast gate also exits 0. Evidence is
 recorded in ACCEPTANCE.md. Task 4.1 stays coordinator-owned and unrun.
+
+
+## Routing-key regression
+
+Reopened 2.1, 2.2, 3.3, 4.2 and 4.3 for the camelCase bare-key false positive.
+Routing and benign key fields must survive text, parsed frames, sinks and stream
+splits unchanged; explicit secret-key words and uppercase env names stay masked.
+Restore each tick only after its verification. Task 4.1 remains unchecked.

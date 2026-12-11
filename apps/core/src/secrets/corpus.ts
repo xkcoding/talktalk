@@ -63,7 +63,34 @@ export const SECRET_CORPUS = [
   { name: "r2-cli-camel", text: '--authToken "synthetic-r2-value"', secret: "synthetic-r2-value" },
   { name: "r2-cli-kebab", text: "--private-key=synthetic-r2-value", secret: "synthetic-r2-value" },
 ] as const;
+export const BENIGN_FRAME_CORPUS = [
+  {
+    type: "command",
+    requestKey: "rk_synthetic_route",
+    dedupeKey: "dedupe_synthetic_route",
+    serialKey: "serial_synthetic_route",
+    payload: {
+      publicKey: "public-identifier",
+      cacheKey: "cache-identifier",
+      primaryKey: "primary-identifier",
+      sortKey: "sort-identifier",
+      idempotencyKey: "idempotency-identifier",
+    },
+  },
+] as const;
+export const BENIGN_KEY_CORPUS = [
+  "requestKey",
+  "publicKey",
+  "cacheKey",
+  "primaryKey",
+  "sortKey",
+  "idempotencyKey",
+  "dedupeKey",
+  "serialKey",
+].map((key) => `${key}=benign-identifier`);
 export const BENIGN_CORPUS = [
+  ...BENIGN_KEY_CORPUS,
+  ...BENIGN_FRAME_CORPUS.map((frame) => JSON.stringify(frame)),
   "The key is stored in Keychain.",
   "task_00000000000000000000000001",
   "Authorization requires owner consent.",

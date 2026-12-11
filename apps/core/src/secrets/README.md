@@ -85,12 +85,17 @@ release without loading either framework. The opt-in native smoke is separate.
 
 ## Versioned redaction and sink coverage
 
-`credentials-v3` declares provider-key prefixes (sk/gh/github_pat/AKIA/AIza),
+`credentials-v4` declares provider-key prefixes (sk/gh/github_pat/AKIA/AIza),
 arbitrary-scheme authorization headers, Cookie/Set-Cookie lines, private-key blocks,
 and credential assignments with env suffixes, JSON keys and escaped/incomplete
 quotes, camelCase/kebab keys, `:=`/`=>`, subscript assignments and CLI flag
-values. `corpus.ts` contains 49 synthetic cases (46 pattern, 3 exact-value) and 9 labeled benign controls. This is bounded corpus
-recall, not universal secret detection. Exact registrations are retained separately
+values. Bare `_KEY` suffixes apply only to SCREAMING_SNAKE env names. Explicit
+`apiKey`, `privateKey`, `secretKey`, `accessKey` and `signingKey` words remain
+sensitive, including their snake/kebab variants. Routing keys and other benign
+camelCase `Key` fields pass unchanged unless their values match a secret.
+`corpus.ts` contains 49 synthetic cases (46 pattern, 3 exact-value), 18 benign
+text controls and one parsed benign frame. This is bounded corpus recall,
+not universal secret detection. Exact registrations are retained separately
 per use/rotation; release only when the corresponding recipient can no longer emit
 that value. Marker text is reserved and not rescanned inside `[redacted]`.
 
