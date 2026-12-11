@@ -36,3 +36,18 @@ in the native lane. Both tasks remain unchecked; their required observations wer
 
 No native Codex or downloaded executable was run. The cached Codex binary remains deleted.
 Only C8 source/artifacts were edited. No push, merge, rebase, amend or pull request was performed.
+
+## Repository gate summaries
+
+`bun run check:fast`: exit 0.
+
+| step                  | status | time  | note                                                                             |
+| --------------------- | ------ | ----- | -------------------------------------------------------------------------------- |
+| format                | PASS   | 0.3s  | 1238 changed file(s)                                                             |
+| lint                  | PASS   | 4.0s  | lint config changed: whole repo                                                  |
+| css-motion            | SKIP   | 0.0s  | no changed CSS                                                                   |
+| typecheck             | PASS   | 1.5s  | 6 project(s)                                                                     |
+| tests                 | PASS   | 37.8s | talktalk, @talktalk/core, @talktalk/shell, @talktalk/protocol, @talktalk/testkit |
+| tests --rerun-each 10 | PASS   | 4.9s  | 30 new/changed test file(s)                                                      |
+
+check:fast: all green
