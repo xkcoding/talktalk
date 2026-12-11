@@ -154,9 +154,17 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     });
   }
 
+  // A subscription waits for a replacement snapshot until one lands. A rejected subscription gets
+  // none; if it still holds rows from an earlier snapshot (asOf set) they stay stale until it is
+  // released, so its subject never reads as fresh. A rejection with nothing cached shows no rows.
+  function awaitsSnapshot(sub: SubRecord): boolean {
+    if (sub.state.hasSnapshot) return false;
+    return !sub.rejected || sub.state.asOf !== null;
+  }
+
   function hasPendingSnapshots(): boolean {
     for (const sub of subscriptions.values()) {
-      if (!sub.rejected && !sub.state.hasSnapshot) return true;
+      if (awaitsSnapshot(sub)) return true;
     }
     return false;
   }
@@ -193,16 +201,13 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     const frame = decoded.value;
 
     if (frame.type === "welcome") {
-      let activeCount = 0;
       for (const sub of subscriptions.values()) {
-        if (sub.rejected) continue;
         sub.state = markReconnectPending(sub.state);
-        activeCount += 1;
       }
       const next = reduceConnection(connection, {
         type: "welcome",
         protocolVersion: frame.protocolVersion,
-        pendingSnapshots: activeCount > 0,
+        pendingSnapshots: hasPendingSnapshots(),
         nowMs: clock.nowMs(),
         nowIso: clock.now(),
       });

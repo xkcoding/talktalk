@@ -255,4 +255,72 @@ describe("shared golden transcripts via mockIPC channel fake", () => {
 
     await client.close();
   });
+
+  test("rejected replacement subscribe keeps the cached rows stale with the banner", async () => {
+    let subscribeAttempts = 0;
+    const rejected = Promise.withResolvers<string>();
+    const fake = installFakeTauriChannel({
+      onSubscribe: () => {
+        subscribeAttempts += 1;
+        if (subscribeAttempts === 1) return null;
+        throw { code: "frame_too_large", message: "subscribe frame exceeds 1 MiB", retryable: false };
+      },
+    });
+    cleanup = () => fake.cleanup();
+
+    let nowMs = 1_765_368_000_000;
+    const client = createShellChannelClient({
+      ids: makeTranscriptIds(),
+      clock: { nowMs: () => nowMs, now: () => new Date(nowMs).toISOString() },
+      onTransportError: (err) => rejected.resolve(err.code),
+    });
+    await client.connect();
+    const sub = client.subscribeTopics(["tasks"]);
+    const welcomeFrame = {
+      type: "welcome",
+      coreVersion: "0.1.0",
+      protocolVersion: { major: 1, minor: 0 },
+      bootId: "boot_01J00000000000000000000001",
+      serverTime: "2026-12-10T12:00:00.000Z",
+    };
+    const goldenSnapshot = loadGoldenTranscript("basic.ndjson").find((e) => e.frame["type"] === "snapshot");
+    expect(goldenSnapshot).toBeDefined();
+
+    // Cache a snapshot with one row.
+    fake.emit({ kind: "state", state: "connected" });
+    fake.emit({ kind: "frame", frame: welcomeFrame });
+    fake.emit({ kind: "frame", frame: { ...goldenSnapshot?.frame, subscriptionId: sub.id } });
+    expect(client.isStale()).toBe(false);
+    expect(sub.getState().rows.size).toBe(1);
+
+    // Disconnect, reconnect, and the replacement subscribe is rejected (non-retryable).
+    fake.emit({ kind: "state", state: "reconnecting", cause: "closed" });
+    nowMs += 1_200;
+    fake.emit({ kind: "state", state: "connected" });
+    fake.emit({ kind: "frame", frame: welcomeFrame });
+    expect(await rejected.promise).toBe("frame_too_large");
+    expect(subscribeAttempts).toBe(2);
+    expect(sub.getError()?.code).toBe("frame_too_large");
+
+    // The old rows are still on screen and no replacement snapshot will come: they stay stale.
+    expect(sub.getState().hasSnapshot).toBe(false);
+    expect(sub.getState().rows.size).toBe(1);
+    expect(client.isStale()).toBe(true);
+    expect(client.getConnection().staleSince).not.toBeNull();
+    expect(visibleCoreBanner(client.getConnection(), nowMs)?.status).toBe("core.reconnecting");
+
+    // A later reconnect does not resend the rejected payload and still leaves the rows stale.
+    fake.emit({ kind: "state", state: "reconnecting", cause: "closed" });
+    fake.emit({ kind: "state", state: "connected" });
+    fake.emit({ kind: "frame", frame: welcomeFrame });
+    await Promise.resolve();
+    expect(subscribeAttempts).toBe(2);
+    expect(client.isStale()).toBe(true);
+
+    // Releasing the subject clears the stale state for the rest of the frame.
+    sub.unsubscribe();
+    expect(client.isStale()).toBe(false);
+
+    await client.close();
+  });
 });
