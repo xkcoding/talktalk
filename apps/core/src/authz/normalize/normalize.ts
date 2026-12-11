@@ -11,7 +11,7 @@ import { pathCandidates } from "../rules/argv.ts";
 import { interpreterTarget, programName, SHELLS } from "../rules/interpreters.ts";
 import { parseVetted } from "../rules/readonly.ts";
 import { contentDigest } from "./digest.ts";
-import { canonical, type FsPort, type NormalizeContext } from "./fs.ts";
+import { bothPaths, canonical, type FsPort, type NormalizeContext } from "./fs.ts";
 import { gitHelpers } from "./git.ts";
 import { tokenize } from "./tokenize.ts";
 
@@ -113,7 +113,7 @@ function commandArgv(
 
 /** Everything in a command that may name a path, option-attached values included, resolved against cwd. */
 function operandPaths(argv: readonly string[], cwd: string, fs: FsPort): string[] {
-  return [...new Set(pathCandidates(argv).map((arg) => canonical(arg, cwd, fs)))];
+  return [...new Set(pathCandidates(argv).flatMap((arg) => bothPaths(arg, cwd, fs)))];
 }
 
 function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext): Action {
@@ -174,7 +174,7 @@ function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
         change.movePath === undefined ? [change.path] : [change.path, change.movePath],
       );
       // Order kept, nothing merged: a move is the ordered (source, destination) pair (review #10).
-      const paths = raw.map((path) => canonical(path, cwd, ctx.fs));
+      const paths = raw.flatMap((path) => bothPaths(path, cwd, ctx.fs));
       return { ok: true, action: { ...base, kind, paths } };
     }
     case "network": {
@@ -194,7 +194,7 @@ function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
         action: {
           ...base,
           kind: "sandbox_widen",
-          paths: (request.paths ?? []).map((path) => canonical(path, cwd, ctx.fs)),
+          paths: (request.paths ?? []).flatMap((path) => bothPaths(path, cwd, ctx.fs)),
         },
       };
     case "exec_policy_amendment":

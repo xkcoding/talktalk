@@ -1,6 +1,7 @@
 // Reproducers from the second cross-review round of authz-mandates (Codex: #3 #6 #7 #9 #10 #11
 // partial, N1–N8 new), run end to end (normalize → decide) on a real worktree.
 import { describe, expect, test } from "bun:test";
+import { symlinkSync } from "node:fs";
 
 import { emptyBook, saveTemplate } from "./templates/template.ts";
 import { AT, scope, tid } from "./testing/builders.ts";
@@ -97,5 +98,30 @@ describe("round 2 N1 git helpers in repository config", () => {
   test("round 2 N1 (control): a config without helpers keeps `git status` allowed by prefix", () => {
     const wt = realWorktree({ ".git/config": "[core]\n\tbare = false\n[user]\n\tname = x\n" });
     expect(wt.decide(status, { prefixAllowlist: [["git", "status"]] }).outcome).toBe("allow");
+  });
+});
+
+describe("round 2 N4 lexical and canonical paths", () => {
+  test("round 2 N4: `cat .env` where .env links to data/secret is credential, tier 3", () => {
+    const wt = realWorktree({ "data/secret": "x\n" });
+    symlinkSync(`${wt.root}/data/secret`, `${wt.root}/.env`);
+    const decision = wt.decide(["cat", ".env"], { prefixAllowlist: [["cat"]] });
+    expect(decision).toMatchObject({ outcome: "owner", tier: 3 });
+    expect(decision.reasons).toContain("credential");
+  });
+
+  test("round 2 N4: writing CLAUDE.md where it links to notes.md is trust_config, tier 3", () => {
+    const wt = realWorktree({ "notes.md": "n\n" });
+    symlinkSync(`${wt.root}/notes.md`, `${wt.root}/CLAUDE.md`);
+    const request = { type: "file_change", cwd: wt.root, changes: [{ path: "CLAUDE.md", kind: "update" }] };
+    const decision = wt.decide(request);
+    expect(decision).toMatchObject({ outcome: "owner", tier: 3 });
+    expect(decision.reasons).toContain("trust_config");
+  });
+
+  test("round 2 N4 (control): a link named notes pointing at .env stays credential", () => {
+    const wt = realWorktree({ ".env": "x\n" });
+    symlinkSync(`${wt.root}/.env`, `${wt.root}/notes`);
+    expect(wt.decide(["cat", "notes"], { prefixAllowlist: [["cat"]] }).reasons).toContain("credential");
   });
 });

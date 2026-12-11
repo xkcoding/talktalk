@@ -57,3 +57,23 @@ export function canonical(path: string, cwd: string, fs: FsPort): string {
   }
   return current;
 }
+
+/** The absolute path as written, `.` and `..` folded lexically (no symlink resolution). */
+export function lexical(path: string, cwd: string): string {
+  const parts: string[] = [];
+  for (const part of (path.startsWith("/") ? path : `${cwd}/${path}`).split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== "" && part !== ".") parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+}
+
+/**
+ * Both names of a path (round 2 N4): as written and canonical. A link named `.env` pointing at
+ * `data/secret` must still be classified as `.env`, and its target as the target.
+ */
+export function bothPaths(path: string, cwd: string, fs: FsPort): string[] {
+  const written = lexical(path, cwd);
+  const real = canonical(path, cwd, fs);
+  return written === real ? [real] : [written, real];
+}

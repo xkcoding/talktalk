@@ -65,7 +65,10 @@ describe("canonical paths", () => {
   test("a file change through a symlink resolves to the outside path", () => {
     const { worktree, outside, ctx } = tree();
     const result = normalize({ type: "file_change", cwd: worktree, changes: [{ path: "link/x", kind: "add" }] }, ctx);
-    expect(result).toMatchObject({ ok: true, action: { kind: "create", paths: [path.join(outside, "x")] } });
+    expect(result).toMatchObject({
+      ok: true,
+      action: { kind: "create", paths: [path.join(worktree, "link/x"), path.join(outside, "x")] },
+    });
   });
 
   test("a `..` escape resolves to the outside path, including after a symlink", () => {
@@ -76,7 +79,10 @@ describe("canonical paths", () => {
     );
     const viaLink = normalize({ type: "command", command: "cat link/../secret", cwd: worktree }, ctx);
     expect(dotdot).toMatchObject({ ok: true, action: { kind: "write", paths: [path.join(outside, "y")] } });
-    expect(viaLink).toMatchObject({ ok: true, action: { paths: [path.join(path.dirname(outside), "secret")] } });
+    expect(viaLink).toMatchObject({
+      ok: true,
+      action: { paths: [path.join(worktree, "secret"), path.join(path.dirname(outside), "secret")] },
+    });
   });
 
   test("mixed changes take the most severe kind and list every path", () => {
@@ -116,7 +122,7 @@ describe("request kinds", () => {
     const { worktree, ctx } = tree();
     expect(normalize({ type: "permissions", cwd: worktree, paths: ["/etc"] }, ctx)).toMatchObject({
       ok: true,
-      action: { kind: "sandbox_widen", paths: [realpathSync("/etc")] },
+      action: { kind: "sandbox_widen", paths: [...new Set(["/etc", realpathSync("/etc")])] },
     });
   });
 
