@@ -7,7 +7,6 @@
 // core's audit, every op outside report/ask/artifact.add (owner commands included), a call for
 // another attempt or generation, and an artifact outside the worktree; it forwards the rest to
 // the core once per client call id and answers every waiting caller with the same reply.
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -30,6 +29,7 @@ import {
 
 import { frameHandlers, type SocketFrames } from "../frames.ts";
 import type { LaneHost } from "../host/lane-host.ts";
+import { snapshotArtifact, type Snapshot } from "./artifact.ts";
 
 export interface TtServerOptions {
   /** `<laneRuntime>/<laneId>/tt.sock`. */
@@ -46,6 +46,8 @@ export interface TtServerOptions {
   readonly artifactDir: string;
   /** Largest artifact snapshotted (default 16 MiB); a larger one is refused. */
   readonly maxArtifactBytes?: number;
+  /** Tests: see SnapshotOptions.onComponent. */
+  readonly onArtifactComponent?: (depth: number) => void;
   /** Diagnostics: a waiting caller hung up before its reply (e.g. `tt ask` timed out). */
   readonly onHangUp?: (callId: CallId) => void;
 }
@@ -55,13 +57,6 @@ type Reply = { readonly ok: true; readonly value: unknown } | { readonly ok: fal
 type Call = Infer<typeof TtCall>;
 type Refusal = { readonly ok: false; readonly reason: string; readonly error: ProtocolError };
 const refuse = (reason: string, error: ProtocolError): Refusal => ({ ok: false, reason, error });
-
-interface Snapshot {
-  /** `<artifactDir>/<sha256>`: written by the lane host, unreachable from the lane. */
-  readonly file: string;
-  readonly sha256: string;
-  readonly bytes: number;
-}
 
 const MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
 
@@ -266,51 +261,22 @@ export class TtServer {
       : snapshot;
   }
 
-  /**
-   * An immutable identity for the artifact (consumer contract, design D6): open the worktree path
-   * without following a final symlink, require a regular file with one link within the size cap,
-   * require that the opened file is the one the path resolves to inside the worktree (same dev and
-   * inode), and copy its bytes, read through the open descriptor, to `<artifactDir>/<sha256>`. A
-   * swap of the path after this point changes nothing the core will read.
-   */
+  /** artifact.add: a snapshot of the file the path names inside the worktree (tt-server/artifact.ts). */
   #snapshot(relative: string): { readonly ok: true; readonly snapshot: Snapshot } | Refusal {
-    const candidate = path.join(this.#options.worktree, relative);
-    const max = this.#options.maxArtifactBytes ?? MAX_ARTIFACT_BYTES;
-    let fd: number;
-    try {
-      fd = fs.openSync(candidate, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-    } catch {
-      return outsideWorktree(); // missing, or a symlink (never followed)
-    }
-    try {
-      const opened = fs.fstatSync(fd);
-      if (!opened.isFile()) return artifactRefusal("not_regular_file", "is not a regular file");
-      if (opened.nlink !== 1) return artifactRefusal("not_single_link", "has more than one hard link");
-      if (opened.size > max) return artifactRefusal("too_large", `is larger than ${max} bytes`);
-      let real: string;
-      try {
-        real = fs.realpathSync(candidate);
-      } catch {
-        return outsideWorktree();
-      }
-      const resolved = fs.statSync(real);
-      if (!real.startsWith(`${this.#options.worktree}/`) || resolved.dev !== opened.dev || resolved.ino !== opened.ino)
-        return outsideWorktree();
-      const bytes = Buffer.alloc(max + 1);
-      let length = 0;
-      for (let read = -1; read !== 0 && length <= max; length += read)
-        read = fs.readSync(fd, bytes, length, max + 1 - length, length);
-      if (length > max) return artifactRefusal("too_large", `is larger than ${max} bytes`);
-      const content = bytes.subarray(0, length);
-      const sha256 = createHash("sha256").update(content).digest("hex");
-      const file = path.join(this.#options.artifactDir, sha256);
-      fs.mkdirSync(this.#options.artifactDir, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(`${file}.tmp`, content, { mode: 0o600 });
-      fs.renameSync(`${file}.tmp`, file);
-      return { ok: true, snapshot: { file, sha256, bytes: length } };
-    } finally {
-      fs.closeSync(fd);
-    }
+    const result = snapshotArtifact(relative, {
+      worktree: this.#options.worktree,
+      artifactDir: this.#options.artifactDir,
+      maxBytes: this.#options.maxArtifactBytes ?? MAX_ARTIFACT_BYTES,
+      ...(this.#options.onArtifactComponent === undefined ? {} : { onComponent: this.#options.onArtifactComponent }),
+    });
+    if (result.ok) return result;
+    if (result.reason === "path_outside_worktree") return outsideWorktree();
+    const what = {
+      not_regular_file: "is not a regular file",
+      not_single_link: "has more than one hard link",
+      too_large: "is larger than the artifact size cap",
+    }[result.reason];
+    return artifactRefusal(result.reason, what);
   }
 
   /** The call with every argument string redacted; refused when the redacted form no longer decodes. */

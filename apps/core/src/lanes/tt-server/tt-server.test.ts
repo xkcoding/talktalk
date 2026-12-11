@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { PROTOCOL_VERSION, type CallId } from "@talktalk/protocol";
+import { isPlainObject, PROTOCOL_VERSION, type CallId } from "@talktalk/protocol";
 
 import { drive } from "../../kernel/fakes.ts";
 import type { TtFrame, TtReply } from "../endpoint/endpoint.ts";
@@ -53,6 +53,7 @@ export function send(socketPath: string, frame: object): Promise<Record<string, 
 async function rigWithTt(
   handler: (call: TtFrame) => TtReply | "deferred" = () => ({ ok: true, value: { applied: true } }),
   redact?: (line: string) => string,
+  onArtifactComponent?: (worktree: string, depth: number) => void,
 ) {
   const calls: TtFrame[] = [];
   const rig = await hostRig({
@@ -77,6 +78,9 @@ async function rigWithTt(
     worktree,
     artifactDir,
     maxArtifactBytes: 1024,
+    ...(onArtifactComponent === undefined
+      ? {}
+      : { onArtifactComponent: (depth: number) => onArtifactComponent(worktree, depth) }),
   });
   const ready = nextEvent(rig.endpoint, (event) => event.kind === "connected");
   rig.connect();
@@ -289,5 +293,42 @@ describe("artifact.add hands the core an immutable snapshot, never a mutable pat
     expect(reply).toMatchObject({ ok: false, error: { code: "invalid_args" } });
     expect(await audited).toBe(reason);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("artifact.add walks the worktree by descriptor, refusing a symlink in any component", () => {
+  test("a file reached through a symlinked directory, even one inside the worktree, is refused", async () => {
+    const { rig, socketPath, calls, worktree } = await rigWithTt();
+    fs.mkdirSync(path.join(worktree, "real"));
+    fs.writeFileSync(path.join(worktree, "real", "note.txt"), "inside\n");
+    fs.symlinkSync(path.join(worktree, "real"), path.join(worktree, "link"));
+    const audited = refusalAudits(rig);
+    const reply = await send(socketPath, ttCall("artifact.add", { path: "link/note.txt" }));
+    expect(reply).toMatchObject({ ok: false, error: { code: "invalid_args" } });
+    expect(await audited).toBe("path_outside_worktree");
+    expect(calls).toEqual([]);
+  });
+
+  test("swapping an ancestor for a symlink to an outside directory mid-walk never yields outside bytes", async () => {
+    const outside = tempDir("outside");
+    fs.writeFileSync(path.join(outside, "secret.txt"), "outside credential\n");
+    const swap = (worktree: string, depth: number) => {
+      if (depth !== 1) return; // after `switch/` was opened, before `secret.txt` is
+      fs.renameSync(path.join(worktree, "switch"), path.join(worktree, "switch-old"));
+      fs.symlinkSync(outside, path.join(worktree, "switch"));
+    };
+    const { socketPath, calls, worktree, artifactDir } = await rigWithTt(
+      () => ({ ok: true, value: { artifactId: "artifact_01JF0000000000000000000001" } }),
+      undefined,
+      swap,
+    );
+    fs.mkdirSync(path.join(worktree, "switch"));
+    fs.writeFileSync(path.join(worktree, "switch", "secret.txt"), "inside\n");
+    await send(socketPath, ttCall("artifact.add", { path: "switch/secret.txt" }));
+    const forwarded = calls[0]?.args;
+    const snapshot = isPlainObject(forwarded) ? forwarded["snapshot"] : undefined;
+    const file = isPlainObject(snapshot) ? String(snapshot["file"]) : "";
+    expect(file.startsWith(artifactDir)).toBe(true);
+    expect(fs.readFileSync(file, "utf8")).toBe("inside\n");
   });
 });
