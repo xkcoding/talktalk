@@ -25,7 +25,7 @@ export interface RepoTemplatesPageProps {
   readonly initialFixRoundsInput?: number;
   readonly initialPendingInjection?: SecretInjectionEntry | null;
   readonly onAddRepo?: () => void;
-  readonly onSaveTemplate: (args: CommandArgs<"template.save">) => Promise<void> | void;
+  readonly onSaveTemplate: (args: CommandArgs<"template.save">) => Promise<boolean | void> | boolean | void;
   readonly onConfirmChecks?: (args: CommandArgs<"repo.confirmChecks">) => Promise<void> | void;
 }
 

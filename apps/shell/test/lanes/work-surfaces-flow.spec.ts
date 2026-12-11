@@ -11,7 +11,14 @@ import { expect, test, type Page } from "@playwright/test";
 type Frame = Record<string, unknown>;
 type OwnerStep = {
   readonly open?: string;
-  readonly click?: { readonly testId?: string; readonly role?: "button" | "checkbox"; readonly name?: string };
+  readonly click?: {
+    readonly testId?: string;
+    readonly role?: "button" | "checkbox" | "tab";
+    readonly name?: string;
+    /** Press even when disabled (the step then proves the press sends nothing). */
+    readonly force?: boolean;
+  };
+  readonly fill?: { readonly field: string; readonly value: string };
   readonly expect?: {
     readonly text?: string;
     readonly status?: string;
@@ -19,6 +26,8 @@ type OwnerStep = {
     readonly testId?: string;
     readonly noTestId?: string;
     readonly attr?: readonly [string, string];
+    readonly field?: string;
+    readonly value?: string;
   };
 };
 type Entry = { readonly dir: "core" | "client"; readonly frame: Frame } | ({ readonly dir: "owner" } & OwnerStep);
@@ -105,6 +114,8 @@ async function runOwnerStep(page: Page, step: OwnerStep): Promise<void> {
     const { testId, role, name } = step.click;
     if (testId !== undefined) {
       await page.getByTestId(testId).click();
+    } else if (role === "tab") {
+      await page.getByRole("tab", { name: name ?? "", exact: true }).click();
     } else if (role === "checkbox") {
       // react-aria keeps the input visually hidden; the owner clicks its label.
       const box = page.getByRole("checkbox", { name: name ?? "", exact: true });
@@ -113,11 +124,17 @@ async function runOwnerStep(page: Page, step: OwnerStep): Promise<void> {
     } else {
       // Button names carry the key hint after the word (允许一次 ⌘ ↵); match the word.
       const escaped = (name ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      await page.getByRole("button", { name: new RegExp(`^${escaped}`) }).click();
+      await page
+        .getByRole("button", { name: new RegExp(`^${escaped}`) })
+        .click(step.click.force === true ? { force: true } : {});
     }
+  }
+  if (step.fill !== undefined) {
+    await page.getByLabel(step.fill.field, { exact: true }).fill(step.fill.value);
   }
   const e = step.expect;
   if (e === undefined) return;
+  if (e.field !== undefined) await expect(page.getByLabel(e.field, { exact: true })).toHaveValue(e.value ?? "");
   if (e.text !== undefined) await expect(page.getByText(e.text)).toBeVisible();
   if (e.noTestId !== undefined) await expect(page.getByTestId(e.noTestId)).toHaveCount(0);
   if (e.status !== undefined) {
@@ -162,7 +179,7 @@ async function replay(page: Page, name: string): Promise<void> {
   expect(commands.length).toBe(expectedCommands.length);
 }
 
-for (const transcript of ["dispatch.ndjson", "approval.ndjson", "acceptance.ndjson"]) {
+for (const transcript of ["dispatch.ndjson", "approval.ndjson", "acceptance.ndjson", "template-reconcile.ndjson"]) {
   test(`work-surfaces-flow · ${transcript}`, async ({ page }) => {
     await installShim(page);
     await page.goto("/?demo=work-surfaces-flow");

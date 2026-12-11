@@ -27,13 +27,51 @@ interface TemplateCardProps {
   readonly validationError: ProtocolError | null;
   readonly initialFixRoundsInput?: number;
   readonly initialPendingInjection?: SecretInjectionEntry | null;
-  readonly onSaveTemplate: (args: CommandArgs<"template.save">) => Promise<void> | void;
+  /** Resolves `false` when the core refused the save; anything else counts as saved. */
+  readonly onSaveTemplate: (args: CommandArgs<"template.save">) => Promise<boolean | void> | boolean | void;
   readonly onConfirmChecks?: (args: CommandArgs<"repo.confirmChecks">) => Promise<void> | void;
 }
 
-export function TemplateCard({
+const AREA_CLASS =
+  "bg-background border-separator text-caption text-foreground rounded-[var(--radius)] border px-2.5 py-1.5 font-mono";
+
+/** One rule list: a labelled two-row text area (one entry per line). */
+function AreaField(props: {
+  readonly label: string;
+  readonly value: string;
+  readonly disabled: boolean;
+  readonly onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-caption text-muted">{props.label}</span>
+      <textarea
+        aria-label={props.label}
+        rows={2}
+        value={props.value}
+        disabled={props.disabled}
+        onChange={(event) => props.onChange(event.currentTarget.value)}
+        className={AREA_CLASS}
+      />
+    </div>
+  );
+}
+
+interface TemplateFormProps extends TemplateCardProps {
+  /** The newest version the core sent; differs from `template.version` only while the form is a draft. */
+  readonly latestVersion: number;
+  readonly onEdit: () => void;
+  readonly onSaved: () => void;
+  readonly onReload: () => void;
+}
+
+function TemplateForm({
   repo,
   template,
+  latestVersion,
+  onEdit,
+  onSaved,
+  onReload,
   agents,
   credentials,
   worktreeRoot,
@@ -43,32 +81,49 @@ export function TemplateCard({
   initialPendingInjection = null,
   onSaveTemplate,
   onConfirmChecks,
-}: TemplateCardProps) {
+}: TemplateFormProps) {
+  const conflict = latestVersion !== template.version;
   const [defaultAgentId, setDefaultAgentId] = useState(agents[0]?.id ?? "");
-  const [readPathsText, setReadPathsText] = useState(template.scope.readPaths.join("\n"));
-  const [writePathsText, setWritePathsText] = useState(template.scope.writePaths.join("\n"));
-  const [execAllowText, setExecAllowText] = useState(formatArgvLines(template.scope.exec.allow));
-  const [execDenyText, setExecDenyText] = useState(formatArgvLines(template.scope.exec.deny));
-  const [prefixText, setPrefixText] = useState(formatArgvLines(template.scope.prefixAllowlist));
-  const [hostsText, setHostsText] = useState(template.scope.network.hosts.join("\n"));
-  const [methodsText, setMethodsText] = useState(template.scope.network.methods.join(", "));
-  const [secrets, setSecrets] = useState<readonly SecretInjectionEntry[]>(template.scope.secrets);
-  const [fixRoundsState, setFixRoundsState] = useState(() =>
+  const [readPathsText, setReadPathsTextRaw] = useState(template.scope.readPaths.join("\n"));
+  const [writePathsText, setWritePathsTextRaw] = useState(template.scope.writePaths.join("\n"));
+  const [execAllowText, setExecAllowTextRaw] = useState(formatArgvLines(template.scope.exec.allow));
+  const [execDenyText, setExecDenyTextRaw] = useState(formatArgvLines(template.scope.exec.deny));
+  const [prefixText, setPrefixTextRaw] = useState(formatArgvLines(template.scope.prefixAllowlist));
+  const [hostsText, setHostsTextRaw] = useState(template.scope.network.hosts.join("\n"));
+  const [methodsText, setMethodsTextRaw] = useState(template.scope.network.methods.join(", "));
+  const [secrets, setSecretsRaw] = useState<readonly SecretInjectionEntry[]>(template.scope.secrets);
+  const [fixRoundsState, setFixRoundsStateRaw] = useState(() =>
     clampFixRounds(initialFixRoundsInput ?? template.budget.maxFixRounds),
   );
-  const [maxTurns, setMaxTurns] = useState(template.budget.maxTurns);
+  const [maxTurns, setMaxTurnsRaw] = useState(template.budget.maxTurns);
   const [saving, setSaving] = useState(false);
+  // Any edit makes the form a draft over `template.version` (finding 5).
+  const withEdit =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      onEdit();
+    };
+  const setReadPathsText = withEdit(setReadPathsTextRaw);
+  const setWritePathsText = withEdit(setWritePathsTextRaw);
+  const setExecAllowText = withEdit(setExecAllowTextRaw);
+  const setExecDenyText = withEdit(setExecDenyTextRaw);
+  const setPrefixText = withEdit(setPrefixTextRaw);
+  const setHostsText = withEdit(setHostsTextRaw);
+  const setMethodsText = withEdit(setMethodsTextRaw);
+  const setSecrets = withEdit(setSecretsRaw);
+  const setFixRoundsState = withEdit(setFixRoundsStateRaw);
+  const setMaxTurns = withEdit(setMaxTurnsRaw);
 
   const rootId = useId();
   const agentId = useId();
-  const prefixId = useId();
   const fixId = useId();
 
   const handleSave = async () => {
-    if (stale || saving) return;
+    if (stale || saving || conflict) return;
     setSaving(true);
     try {
-      await onSaveTemplate({
+      const saved = await onSaveTemplate({
         template: {
           templateId: template.id,
           repoId: repo.id,
@@ -97,6 +152,7 @@ export function TemplateCard({
           },
         },
       });
+      if (saved !== false) onSaved();
     } finally {
       setSaving(false);
     }
@@ -136,6 +192,21 @@ export function TemplateCard({
       <p className="text-caption text-muted m-0" data-slot="template-versioning-note">
         每次保存都会生成新版本；已在执行中的任务保留启动时的模板版本，不受本次修改影响。
       </p>
+
+      {conflict && (
+        <div
+          role="alert"
+          data-testid="template-draft-conflict"
+          className="bg-background border-separator text-caption text-foreground flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border px-3 py-2"
+        >
+          <span>
+            模板已更新到 v{latestVersion}，你的修改基于 v{template.version}，不能保存。载入新版本后再修改。
+          </span>
+          <Button type="button" size="sm" variant="tertiary" onPress={onReload}>
+            载入新版本
+          </Button>
+        </div>
+      )}
 
       {validationError !== null && (
         <div
@@ -181,80 +252,18 @@ export function TemplateCard({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <span className="text-caption text-muted">允许读取路径</span>
-          <textarea
-            aria-label="允许读取路径"
-            rows={2}
-            value={readPathsText}
-            disabled={stale}
-            onChange={(event) => setReadPathsText(event.currentTarget.value)}
-            className="bg-background border-separator text-caption text-foreground rounded-[var(--radius)] border px-2.5 py-1.5 font-mono"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-caption text-muted">允许写入路径</span>
-          <textarea
-            aria-label="允许写入路径"
-            rows={2}
-            value={writePathsText}
-            disabled={stale}
-            onChange={(event) => setWritePathsText(event.currentTarget.value)}
-            className="bg-background border-separator text-caption text-foreground rounded-[var(--radius)] border px-2.5 py-1.5 font-mono"
-          />
-        </div>
+        <AreaField label="允许读取路径" value={readPathsText} disabled={stale} onChange={setReadPathsText} />
+        <AreaField label="允许写入路径" value={writePathsText} disabled={stale} onChange={setWritePathsText} />
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex flex-col gap-1">
-          <span className="text-caption text-muted">命令允许列表</span>
-          <textarea
-            aria-label="命令允许列表"
-            rows={2}
-            value={execAllowText}
-            disabled={stale}
-            onChange={(event) => setExecAllowText(event.currentTarget.value)}
-            className="bg-background border-separator text-caption text-foreground rounded-[var(--radius)] border px-2.5 py-1.5 font-mono"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-caption text-muted">命令拒绝列表</span>
-          <textarea
-            aria-label="命令拒绝列表"
-            rows={2}
-            value={execDenyText}
-            disabled={stale}
-            onChange={(event) => setExecDenyText(event.currentTarget.value)}
-            className="bg-background border-separator text-caption text-foreground rounded-[var(--radius)] border px-2.5 py-1.5 font-mono"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor={prefixId} className="text-caption text-muted">
-            前缀白名单（解释器不可加入）
-          </label>
-          <textarea
-            id={prefixId}
-            rows={2}
-            value={prefixText}
-            disabled={stale}
-            onChange={(event) => setPrefixText(event.currentTarget.value)}
-            className="bg-background border-separator text-caption text-foreground rounded-[var(--radius)] border px-2.5 py-1.5 font-mono"
-          />
-        </div>
+        <AreaField label="命令允许列表" value={execAllowText} disabled={stale} onChange={setExecAllowText} />
+        <AreaField label="命令拒绝列表" value={execDenyText} disabled={stale} onChange={setExecDenyText} />
+        <AreaField label="前缀白名单（解释器不可加入）" value={prefixText} disabled={stale} onChange={setPrefixText} />
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <span className="text-caption text-muted">允许访问的主机</span>
-          <textarea
-            aria-label="允许访问的主机"
-            rows={2}
-            value={hostsText}
-            disabled={stale}
-            onChange={(event) => setHostsText(event.currentTarget.value)}
-            className="bg-background border-separator text-caption text-foreground rounded-[var(--radius)] border px-2.5 py-1.5 font-mono"
-          />
-        </div>
+        <AreaField label="允许访问的主机" value={hostsText} disabled={stale} onChange={setHostsText} />
         <div className="flex flex-col gap-1">
           <span className="text-caption text-muted">允许的请求方法</span>
           <input
@@ -330,7 +339,7 @@ export function TemplateCard({
           variant="primary"
           size="sm"
           isPending={saving}
-          {...(stale ? { "aria-disabled": true } : {})}
+          {...(stale || conflict ? { "aria-disabled": true } : {})}
           onPress={() => {
             void handleSave();
           }}
@@ -339,5 +348,31 @@ export function TemplateCard({
         </Button>
       </div>
     </article>
+  );
+}
+
+/**
+ * A template's editor. The form is built from one version; a newer version from the core replaces
+ * it while the form is untouched, and while it is a draft the card shows the conflict and refuses
+ * to save until the owner loads the new version (finding 5: never save stale scope or injections).
+ */
+export function TemplateCard(props: TemplateCardProps) {
+  const [loaded, setLoaded] = useState(props.template);
+  const [dirty, setDirty] = useState(false);
+  if (props.template.version !== loaded.version && !dirty) setLoaded(props.template);
+  const reload = () => {
+    setDirty(false);
+    setLoaded(props.template);
+  };
+  return (
+    <TemplateForm
+      key={loaded.version}
+      {...props}
+      template={loaded}
+      latestVersion={props.template.version}
+      onEdit={() => setDirty(true)}
+      onSaved={() => setDirty(false)}
+      onReload={reload}
+    />
   );
 }
