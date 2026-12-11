@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { ERROR_CODES, errorFrom } from "@talktalk/protocol";
 import { createElement } from "react";
@@ -126,6 +126,15 @@ function extractRenderedCopy(html: string): string[] {
   }
   return items;
 }
+
+// The stale stamp renders local wall-clock time; the 更新于 14:02 assertion needs a fixed zone.
+const originalTz = process.env["TZ"] ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+beforeAll(() => {
+  process.env["TZ"] = "UTC";
+});
+afterAll(() => {
+  process.env["TZ"] = originalTz;
+});
 
 describe("Chinese-only copy rules (voice.md)", () => {
   test("fails on fixture strings with English sentence, missing space, straight quote, and 'outbox'", () => {

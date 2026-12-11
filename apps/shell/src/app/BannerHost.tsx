@@ -20,13 +20,23 @@ export interface BannerItem<K extends StatusKey = StatusKey> {
   readonly action?: BannerAction;
 }
 
+function twoDigits(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/**
+ * `更新于 HH:mm` in the owner's local time zone (24 h). `asOf` is an ISO instant from the core;
+ * a bare `HH:MM` is already local wall-clock time and is shown as is.
+ */
 export function formatStaleClock(asOf: string | null | undefined): string | null {
-  if (asOf === null || asOf === undefined || asOf.length === 0) return null;
-  const isoMatch = /T(\d{2}:\d{2})/.exec(asOf);
-  if (isoMatch?.[1] !== undefined) return `更新于 ${isoMatch[1]}`;
-  const hmMatch = /^(\d{2}:\d{2})$/.exec(asOf.trim());
+  if (asOf === null || asOf === undefined) return null;
+  const trimmed = asOf.trim();
+  const hmMatch = /^(\d{2}:\d{2})$/.exec(trimmed);
   if (hmMatch?.[1] !== undefined) return `更新于 ${hmMatch[1]}`;
-  return null;
+  if (!trimmed.includes("T")) return null;
+  const instant = new Date(trimmed);
+  if (Number.isNaN(instant.getTime())) return null;
+  return `更新于 ${twoDigits(instant.getHours())}:${twoDigits(instant.getMinutes())}`;
 }
 
 /** Pick the single highest-priority banner per pane (registry kind priority; core.* breaks ties). */

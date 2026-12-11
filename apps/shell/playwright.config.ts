@@ -21,6 +21,9 @@ export default defineConfig({
         ...devices["Desktop Safari"],
         deviceScaleFactor: 2,
         viewport: { width: 1280, height: 900 },
+        // Stale stamps render local wall-clock time; pin the zone so text and baselines do not
+        // depend on the machine running the suite.
+        timezoneId: "UTC",
       },
     },
   ],
