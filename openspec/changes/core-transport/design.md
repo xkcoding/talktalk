@@ -81,3 +81,13 @@ After owner sign-off and C0/C1 merge, implement local server modules and test th
 ## Open Questions
 
 No new transport preference is required; Q17 is already accepted. S4 must resolve the peer-check implementation. C0/C1 must accept the explicit snapshot/tombstone/change-identity interface before apply; otherwise return a concrete interface amendment rather than editing their owned files.
+
+## Review correction: helper read isolation
+
+Helper records use the internal store topic `internal.transport.helpers`.
+`HelperRegistry.read` selects the registration from `Store.snapshot` on the read
+connection; it never enters the writer or changes store health. Committed record
+notifications revoke sessions, including terminal observer deletes. This is not a
+C0 topic: ingress topic authorization rejects it, and no generic verifier record
+projection exists. Source: `store/reads.ts`, `registry.recordKindsForTopic`, and
+C0 `invalidTopics`. The earlier no-topic registration prevented read-only lookup.

@@ -114,3 +114,12 @@ Acceptance SHALL report passed/total auth, handshake, reconnect, receipt and sna
 - **WHEN** randomized deterministic tests exercise all boundary cases with 15 concurrent synthetic lane identities and repeated reconnects
 - **THEN** every identity remains isolated, every recovered topic equals the store snapshot, and changed tests pass 10 repetitions
 - **AND** the report cites baseline parallel.allAgentSessions.maxPerDay = 15, statusPolls.manualPolls = 55 and statusPolls.scheduledStatusCommands = 637, without equating those sessions to a measured lane concurrency limit or claiming achieved workflow savings
+
+### Requirement: Helper validation is read-only
+
+Helper authentication and per-frame revalidation SHALL use committed read-only snapshots, not writer transactions.
+
+#### Scenario: Store write failure
+- **WHEN** the store enters read_only mode while an unchanged helper registration remains committed
+- **THEN** the helper remains authenticated and may reconnect without acquiring a write transaction
+- **AND** the internal verifier topic cannot be subscribed to through the wire protocol

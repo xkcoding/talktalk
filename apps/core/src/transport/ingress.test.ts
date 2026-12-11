@@ -248,3 +248,12 @@ test("laneWelcome receives metadata without raw token or token property", async 
   expect(observed).toMatchObject({ laneId: h.laneHello.laneId, connEpoch: 1 });
   h.connection.close();
 });
+
+test("internal helper snapshots cannot be subscribed to over the wire", async () => {
+  const h = harness();
+  await h.hello();
+  await h.send({ type: "subscribe", subscriptionId: h.ports.ids.id("sub"), topics: ["internal.transport.helpers"] });
+  expect(h.subscriptions).toHaveLength(0);
+  expect(h.sent.at(-1)).toMatchObject({ type: "error", error: { code: "invalid_args" } });
+  h.connection.close();
+});

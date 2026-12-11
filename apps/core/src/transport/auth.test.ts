@@ -197,3 +197,89 @@ test("owner control file is 0600, stable across restart, rotates explicitly and 
   symlinkSync(run, alias);
   expect(() => new OwnerTokenFile(alias, uid, ports.random).load()).toThrow();
 });
+
+test("read_only store preserves authenticated helpers without writer transactions", async () => {
+  const fixture = fixtureRegistry();
+  registerTransport(fixture.registry);
+  let fault = false,
+    begins = 0;
+  const f = fakeStore(1, {
+    fixture,
+    hooks: {
+      beforeBegin: () => {
+        begins += 1;
+      },
+      beforeCommit: () => {
+        if (fault) throw Object.assign(new Error("fixture disk full"), { code: "SQLITE_FULL" });
+      },
+    },
+  });
+  const helpers = new HelperRegistry(f.store);
+  const row = setup().registration;
+  await helpers.put(row);
+  const auth = new Authenticator(501, ownerToken, helpers, f.ports);
+  const input = {
+    endpoint: "helper" as const,
+    peer,
+    token: helperToken,
+    laneId: row.laneId,
+    hostPid: 80,
+    disconnect: () => {},
+  };
+  const first = await auth.authenticate(input);
+  expect(first).toBeDefined();
+  fault = true;
+  await commitWrites(f.store, createTask("failure"));
+  expect(f.store.health).toBe("read_only");
+  const before = begins;
+  let second;
+  try {
+    expect(await first?.valid()).toBe(true);
+    second = await auth.authenticate(input);
+    expect(second).toBeDefined();
+    expect(begins).toBe(before);
+    expect(f.store.snapshot(["tasks"]).records).toEqual([]);
+  } finally {
+    first?.close();
+    second?.close();
+    f.store.close();
+  }
+});
+
+test("committed helper revocation closes only its live real-registry session", async () => {
+  const fixture = fixtureRegistry();
+  registerTransport(fixture.registry);
+  const f = fakeStore(1, { fixture });
+  const helpers = new HelperRegistry(f.store);
+  const row = setup().registration;
+  await helpers.put(row);
+  await helpers.put({ ...row, laneId: "other" });
+  const closed = Promise.withResolvers<void>();
+  const auth = new Authenticator(501, ownerToken, helpers, f.ports);
+  const input = {
+    endpoint: "helper" as const,
+    peer,
+    token: helperToken,
+    laneId: row.laneId,
+    hostPid: 80,
+    disconnect: () => closed.resolve(),
+  };
+  const first = await auth.authenticate(input);
+  const other = await auth.authenticate({
+    ...input,
+    laneId: "other",
+    disconnect: () => {
+      throw new Error("other lane closed");
+    },
+  });
+  try {
+    await helpers.revoke(row.laneId);
+    await closed.promise;
+    expect(await first?.valid()).toBe(false);
+    expect(await other?.valid()).toBe(true);
+  } finally {
+    first?.close();
+    other?.close();
+    f.store.close();
+  }
+});

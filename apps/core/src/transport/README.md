@@ -34,7 +34,8 @@ Call `registerTransport(registry)` before opening the store. `HelperRegistry.put
 is a trusted C7/C16 spawn-time operation: provide the lane/task/attempt/generation,
 kernel host PID/UID, expiry, and `tokenVerifier("helper", rawToken)`. Generate the
 32-byte raw token via `newToken(ports.random)` and pass it only in memory to the
-trusted host. The private record kind has no topic. Terminal task transitions
+trusted host. The private record kind uses `internal.transport.helpers` for read-only snapshots
+and committed revocation notifications; C0 rejects that topic on every wire endpoint. Terminal task transitions
 delete matching registrations in the same transaction; explicit replacement and
 `revoke` notify active sessions. Authenticator also rechecks authority on ingress.
 

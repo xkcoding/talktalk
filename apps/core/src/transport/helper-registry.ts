@@ -6,6 +6,7 @@ import type { Store } from "../store/store.ts";
 import type { JsonObject, RecordRow } from "../store/types.ts";
 
 const HELPER_KIND = "transport.helper";
+const HELPER_TOPIC = "internal.transport.helpers";
 
 export interface HelperRegistration {
   readonly laneId: string;
@@ -20,7 +21,7 @@ export interface HelperRegistration {
 
 export function registerTransport(registry: Registry): void {
   registry.registerMigrations("transport", [{ version: 1, sql: recordTableSql("transport_helpers") }]);
-  registry.registerRecordKind({ kind: HELPER_KIND, table: "transport_helpers" });
+  registry.registerRecordKind({ kind: HELPER_KIND, table: "transport_helpers", topic: HELPER_TOPIC });
   registry.registerTransitionObserver("transport.revoke", (ctx, transition) => {
     if (transition.entity !== "task" || (transition.to !== null && !isTerminal("task", transition.to)))
       return undefined;
@@ -65,27 +66,22 @@ export interface Helpers {
   watch(callback: () => void): () => void;
 }
 
-/** No topic on verifier records: neither raw tokens nor verifiers enter projection streams. */
+/** Internal store topic only; C0 wire topic authorization never permits verifier projections. */
 export class HelperRegistry implements Helpers {
   readonly #store: Store;
-  readonly #listeners = new Set<() => void>();
   constructor(store: Store) {
     this.#store = store;
   }
 
   read(laneId: string): Promise<HelperRegistration | undefined> {
-    return this.#store.transact("transport.lookup", "code:transport", (_scope, ctx) => ({
-      value: decode(ctx.record(HELPER_KIND, laneId)),
-    }));
+    const row = this.#store
+      .snapshot([HELPER_TOPIC])
+      .records.find((record) => record.kind === HELPER_KIND && record.id === laneId);
+    return Promise.resolve(decode(row));
   }
 
   watch(callback: () => void): () => void {
-    this.#listeners.add(callback);
-    const stop = this.#store.subscribe(["tasks"], callback);
-    return () => {
-      this.#listeners.delete(callback);
-      stop();
-    };
+    return this.#store.subscribe([HELPER_TOPIC], callback);
   }
 
   async put(registration: HelperRegistration): Promise<void> {
@@ -118,7 +114,6 @@ export class HelperRegistry implements Helpers {
       },
     );
     if (!outcome.ok) throw new Error("helper_registration_failed");
-    for (const listener of this.#listeners) listener();
   }
 
   async revoke(laneId: string): Promise<void> {
@@ -140,6 +135,5 @@ export class HelperRegistry implements Helpers {
       },
     );
     if (!outcome.ok) throw new Error("helper_revocation_failed");
-    for (const listener of this.#listeners) listener();
   }
 }
