@@ -6,12 +6,11 @@ import { labelOf, RISKS } from "../status/registry.ts";
 import { RiskChip } from "../status/RiskChip.tsx";
 import { StatusIndicator } from "../status/StatusIndicator.tsx";
 import { ApprovalDetails, ApprovalReceipt, formatGrantDetails, KeyHint, StaleAction } from "./ApprovalCardParts.tsx";
+import { reconcileApprovalDraft, resolveApprovalOwnerAction } from "./controller.ts";
 import {
   allowsTaskScope,
   approvalReasonCode,
   approvalStatusKey,
-  buildApprovalAnswerCommand,
-  buildApprovalResendCommand,
   effectiveApprovalTier,
   formatApprovalActionPreview,
   formatClockHm,
@@ -22,7 +21,6 @@ import {
   type ApprovalCardProjection,
   type ApprovalCommand,
   type Tier12Decision,
-  type Tier3Decision,
 } from "./types.ts";
 
 import "./approval.css";
@@ -54,26 +52,26 @@ export function ApprovalCard({
   cardRef,
   onActivate,
 }: ApprovalCardProps) {
-  const { approval, attentionId, agentName, agentMono, laneLabel, changeId, impactLine } = projection;
-  const [internalExpanded, setInternalExpanded] = useState(defaultExpanded);
-  const [noteText, setNoteText] = useState("");
+  const { approval, agentName, agentMono, laneLabel, changeId, impactLine } = projection;
+  const [draft, setDraft] = useState(() => ({
+    state: approval.state,
+    note: "",
+    expanded: defaultExpanded,
+  }));
   const [chosenDecision, setChosenDecision] = useState<Tier12Decision | undefined>(pendingDecision);
-  const [prevState, setPrevState] = useState(approval.state);
   const detailsId = useId();
   const summaryDescId = useId();
   const noteInputRef = useRef<HTMLInputElement>(null);
 
-  if (prevState !== approval.state) {
-    setPrevState(approval.state);
-    if (approval.state === "superseded" || approval.state === "expired") {
-      setNoteText("");
-      if (controlledExpanded === undefined) setInternalExpanded(false);
-    }
+  if (draft.state !== approval.state) {
+    setDraft(reconcileApprovalDraft(draft, approval.state));
   }
 
-  const expanded = controlledExpanded ?? internalExpanded;
+  const expanded = controlledExpanded ?? draft.expanded;
+  const noteText = draft.note;
+  const setNoteText = (note: string) => setDraft((prev) => ({ ...prev, note }));
   const setExpanded = (next: boolean) => {
-    if (controlledExpanded === undefined) setInternalExpanded(next);
+    if (controlledExpanded === undefined) setDraft((prev) => ({ ...prev, expanded: next }));
     onExpandedChange?.(next);
   };
 
@@ -104,20 +102,20 @@ export function ApprovalCard({
   const failedReason = approvalReasonCode("delivery_failed", approval.reason);
 
   const issueDecision = (decision: Tier12Decision, noteOverride?: string) => {
-    if (stale || isBusy || approval.state !== "pending") return;
+    const cmd = resolveApprovalOwnerAction(projection, decision, {
+      stale,
+      busy: isBusy,
+      ...(noteOverride !== undefined ? { note: noteOverride } : {}),
+    });
+    if (cmd === null) return;
     setChosenDecision(decision);
-    if (tier === 3) {
-      if (decision === "allow_for_task") return;
-      const tier3Decision: Tier3Decision = decision;
-      onCommand(buildApprovalAnswerCommand(attentionId, 3, tier3Decision, noteOverride));
-      return;
-    }
-    onCommand(buildApprovalAnswerCommand(attentionId, tier, decision, noteOverride));
+    onCommand(cmd);
   };
 
   const issueResend = () => {
-    if (stale || approval.state !== "delivery_failed") return;
-    onCommand(buildApprovalResendCommand(approval.id));
+    const cmd = resolveApprovalOwnerAction(projection, "resend", { stale, busy: isBusy });
+    if (cmd === null) return;
+    onCommand(cmd);
   };
 
   return (

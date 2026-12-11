@@ -1,5 +1,11 @@
 export { ApprovalCard, type ApprovalCardProps } from "./ApprovalCard.tsx";
 export {
+  initialApprovalDraft,
+  reconcileApprovalDraft,
+  resolveApprovalOwnerAction,
+  type ApprovalDraftState,
+} from "./controller.ts";
+export {
   allowsTaskScope,
   APPROVAL_STATE_KEYS,
   approvalReasonCode,
