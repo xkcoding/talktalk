@@ -40,7 +40,8 @@ old item's closure with its successor creation. Both write orders pass for both 
 - **2.5:** the checkout has the aggregate count of 27, but no historical question transcripts.
   A repo-local redacted export is needed to implement and verify the historical U2 replay. The
   synthetic tests are not presented as historical replay evidence.
-- **3.3:** all 19 notifying states are printed and completeness-tested. The owner must review
-  `apps/core/src/attention/wording-catalogue.md`; no wording approval has been received.
 
-These three tasks remain unticked. No push, merge, PR or archive was performed.
+Task **3.3**: owner approved 2026-12-11, as-is, for all 19 states in
+`apps/core/src/attention/wording-catalogue.md`. The completeness test passes.
+
+Tasks 1.3a and 2.5 remain unticked. No push, merge, PR or archive was performed.
