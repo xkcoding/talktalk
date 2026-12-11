@@ -54,9 +54,11 @@ export async function rigWithTt(
   onArtifactComponent?: (worktree: string, depth: number) => void,
 ) {
   const calls: TtFrame[] = [];
+  const onCall: (() => void)[] = [];
   const rig = await hostRig({
     tt: async (_laneId, call) => {
       calls.push(call);
+      for (const listener of onCall.splice(0)) listener();
       return handler(call);
     },
     ...(redact === undefined ? {} : { redact }),
@@ -83,7 +85,18 @@ export async function rigWithTt(
   const ready = nextEvent(rig.endpoint, (event) => event.kind === "connected");
   rig.connect();
   await ready;
-  return { rig, server, socketPath, calls, worktree, artifactDir };
+  /**
+   * Sends each frame once the previous one reached the core, as a real lane's calls arrive: a
+   * burst of simultaneous connects would exceed the pre-call connection cap by design.
+   */
+  const sendEach = async (frames: readonly object[]) => {
+    for (const frame of frames) {
+      const reached = new Promise<void>((resolve) => onCall.push(resolve));
+      void send(socketPath, frame);
+      await reached;
+    }
+  };
+  return { rig, server, socketPath, calls, worktree, artifactDir, sendEach };
 }
 
 export const refusalAudits = (rig: HostRig) =>

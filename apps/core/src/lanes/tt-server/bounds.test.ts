@@ -4,7 +4,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { isPlainObject } from "@talktalk/protocol";
 
 import { drive } from "../../kernel/fakes.ts";
-import { LANE_A } from "../testing/support.ts";
+import { LANE_A, range } from "../testing/support.ts";
 import { CALL, callId, removeTtRoots, rigWithTt, send, ttCall } from "../testing/tt.ts";
 
 afterAll(removeTtRoots);
@@ -13,14 +13,15 @@ describe("tt.sock bounds on the unsandboxed lane host", () => {
   test("at most 64 calls wait unanswered; the next one is answered unavailable and not forwarded", async () => {
     const forwarded: { at?: { n: number; resolve: () => void } } = {};
     const until = (n: number) => new Promise<void>((resolve) => (forwarded.at = { n, resolve }));
-    const { socketPath, calls } = await rigWithTt(() => {
+    const { socketPath, calls, sendEach } = await rigWithTt(() => {
       if (forwarded.at !== undefined && calls.length >= forwarded.at.n) forwarded.at.resolve();
       return "deferred";
     });
     const sixtyFour = until(64);
-    for (let n = 1; n <= 48; n += 1) void send(socketPath, ttCall("ask", { question: `q${n}` }, { callId: callId(n) }));
-    for (let n = 49; n <= 64; n += 1)
-      void send(socketPath, ttCall("report", { kind: "progress", summary: `r${n}` }, { callId: callId(n) }));
+    await sendEach([
+      ...range(1, 48).map((n) => ttCall("ask", { question: `q${n}` }, { callId: callId(n) })),
+      ...range(49, 64).map((n) => ttCall("report", { kind: "progress", summary: `r${n}` }, { callId: callId(n) })),
+    ]);
     await sixtyFour;
     const next = send(
       socketPath,
@@ -34,12 +35,12 @@ describe("tt.sock bounds on the unsandboxed lane host", () => {
   test("asks cannot starve reports: past 48 waiting asks an ask is refused while a report still goes through", async () => {
     const forwarded: { at?: { n: number; resolve: () => void } } = {};
     const until = (n: number) => new Promise<void>((resolve) => (forwarded.at = { n, resolve }));
-    const { socketPath, calls } = await rigWithTt((call) => {
+    const { socketPath, calls, sendEach } = await rigWithTt((call) => {
       if (forwarded.at !== undefined && calls.length >= forwarded.at.n) forwarded.at.resolve();
       return call.op === "ask" ? "deferred" : { ok: true, value: { applied: true } };
     });
     const asks = until(48);
-    for (let n = 1; n <= 48; n += 1) void send(socketPath, ttCall("ask", { question: `q${n}` }, { callId: callId(n) }));
+    await sendEach(range(1, 48).map((n) => ttCall("ask", { question: `q${n}` }, { callId: callId(n) })));
     await asks;
     const extra = send(socketPath, ttCall("ask", { question: "one more" }, { callId: callId(49) }));
     expect(await Promise.race([extra, until(49).then(() => "forwarded" as const)])).toMatchObject({
@@ -101,23 +102,29 @@ describe("tt.sock bounds on the unsandboxed lane host", () => {
     expect(calls).toHaveLength(1);
   }, 5_000);
 
-  test("at most 128 connections are open at once, counting those that have not sent their call", async () => {
+  test("idle connections cannot take the report slots: after 128 idle connects a report still succeeds", async () => {
     const { socketPath } = await rigWithTt();
-    const open: { end(): void }[] = [];
+    // Each idle connection resolves when the client sees it open, or as soon as the server closes it.
+    const idle: { end(): void }[] = [];
+    let refused = 0;
     for (let n = 0; n < 128; n += 1)
-      open.push(
-        await new Promise<{ end(): void }>((resolve) => {
-          void Bun.connect({ unix: socketPath, socket: { open: (socket) => resolve(socket), data: () => undefined } });
-        }),
-      );
-    const refused = await new Promise<string>((resolve) => {
-      void Bun.connect({
-        unix: socketPath,
-        socket: { data: () => undefined, close: () => resolve("closed"), error: () => resolve("closed") },
-      }).catch(() => resolve("connect_failed"));
-    });
-    expect(refused).toBe("closed");
-    for (const socket of open) socket.end();
+      await new Promise<void>((resolve) => {
+        void Bun.connect({
+          unix: socketPath,
+          socket: {
+            open: (socket) => (idle.push(socket), resolve()),
+            data: () => undefined,
+            close: () => ((refused += 1), resolve()),
+          },
+        });
+      });
+    const report = await send(
+      socketPath,
+      ttCall("report", { kind: "progress", summary: "heard" }, { callId: callId(7) }),
+    );
+    expect(report).toMatchObject({ ok: true, value: { applied: true } });
+    expect(refused).toBeGreaterThan(0); // beyond the pre-call cap idle connections are closed at once
+    for (const socket of idle) socket.end();
   }, 5_000);
 
   test("a call left unanswered past its bound is answered unavailable and forgotten", async () => {

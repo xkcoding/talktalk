@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { isPlainObject } from "@talktalk/protocol";
 
-import { tempDir } from "../testing/support.ts";
+import { range, tempDir } from "../testing/support.ts";
 import { callId, refusalAudits, removeTtRoots, rigWithTt, send, ttCall } from "../testing/tt.ts";
 
 afterAll(removeTtRoots);
@@ -118,12 +118,13 @@ describe("artifact.add is admitted before anything is copied", () => {
   test("an artifact call refused by the waiting-call cap leaves no snapshot behind", async () => {
     const full: { resolve?: () => void } = {};
     const sixtyFour = new Promise<void>((resolve) => (full.resolve = resolve));
-    const { socketPath, calls, worktree, artifactDir } = await rigWithTt(() => {
+    const { socketPath, calls, worktree, artifactDir, sendEach } = await rigWithTt(() => {
       if (calls.length >= 64) full.resolve?.();
       return "deferred";
     });
-    for (let n = 1; n <= 64; n += 1)
-      void send(socketPath, ttCall("report", { kind: "progress", summary: `r${n}` }, { callId: callId(n) }));
+    await sendEach(
+      range(1, 64).map((n) => ttCall("report", { kind: "progress", summary: `r${n}` }, { callId: callId(n) })),
+    );
     await sixtyFour;
     fs.writeFileSync(path.join(worktree, "late.txt"), "late\n");
     const reply = await send(socketPath, ttCall("artifact.add", { path: "late.txt" }, { callId: callId(65) }));

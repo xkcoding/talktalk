@@ -262,7 +262,7 @@ The lane host SHALL serve `<laneRuntime>/<laneId>/tt.sock`, reachable only from 
 - **THEN** `tt.sock` is removed and a later `tt` call fails with a lane-closed error
 
 #### Scenario: Lane floods tt.sock
-- **WHEN** a lane process keeps more than 64 `tt` calls (or 48 asks) waiting for the core, repeats one call id on more than 8 connections, opens more than 128 connections, sends a second call on one connection, or leaves a call unanswered past its bound
+- **WHEN** a lane process keeps more than 64 `tt` calls (or 48 asks) waiting for the core, repeats one call id on more than 8 connections, opens more than 128 connections or more than 32 that send no call, sends a second call on one connection, or leaves a call unanswered past its bound
 - **THEN** the excess call or repeat is answered unavailable and not forwarded, the excess connection or second call is closed, a report still goes through while asks are at their cap, and the expired call is answered unavailable and forgotten; the lane host's memory stays bounded
 
 #### Scenario: Repeated call is processed once

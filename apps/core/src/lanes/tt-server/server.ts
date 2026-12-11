@@ -1,7 +1,9 @@
 // The lane's `tt.sock` server (design D6, spec "Lane tt socket", "tt carries no owner capability",
 // INV-DISPATCH-009). The socket path is the capability: only this lane's profile may connect.
 // One `tt.call` per connection (a second line closes it). Host memory is bounded: at most 128
-// connections are open (counting those yet to send their call), one call id holds at most 8
+// connections are open, at most 32 of them yet to send their call (a new connection closes the
+// oldest such one, so idle connections can never keep a report from connecting; each still has
+// its 10 s deadline), one call id holds at most 8
 // waiting connections, at most 64 connections in all wait on asks (half the connection cap, so
 // asks never hold the connections reports, artifacts and repeats need), at most 64 calls wait
 // unanswered and at most 48 of them asks, so asks never starve reports (a new call evicts the oldest of its kind nobody waits for, else `unavailable`),
@@ -92,6 +94,8 @@ const MAX_PENDING_CALLS = 64;
 const MAX_PENDING_ASKS = 48;
 /** Open tt.sock connections, including those that have not sent their call yet. */
 const MAX_CONNECTIONS = 128;
+/** Connections that have not sent their call line yet. */
+const MAX_PRE_CALL = 32;
 /** Connections waiting on one call id (repeats of a call share its reply). */
 const MAX_WAITERS_PER_CALL = 8;
 /** Connections waiting on asks, all call ids together: the other half stays free for the rest. */
@@ -173,16 +177,35 @@ export class TtServer {
   /** One call per connection, within CALL_LINE_MS; anything more closes the connection. */
   #connections = 0;
 
+  /** Connections that have not sent their call yet, oldest first. */
+  readonly #preCall = new Set<SocketFrames>();
+
   #accept(frames: SocketFrames): void {
+    if (this.#preCall.size >= MAX_PRE_CALL) {
+      const oldest = this.#preCall.values().next().value;
+      if (oldest !== undefined) {
+        this.#preCall.delete(oldest);
+        oldest.close();
+      }
+    }
     if (this.#connections >= MAX_CONNECTIONS) return frames.close();
     this.#connections += 1;
-    frames.onClose(() => (this.#connections -= 1));
+    this.#preCall.add(frames);
     let used = false;
+    const called = () => {
+      if (used) return false;
+      used = true;
+      this.#preCall.delete(frames);
+      return true;
+    };
+    frames.onClose(() => {
+      this.#connections -= 1;
+      called();
+    });
     const deadline = this.#host.options.scheduler.after(CALL_LINE_MS, () => frames.close());
     frames.onClose(deadline);
     frames.onLine((line) => {
-      if (used) return frames.close();
-      used = true;
+      if (!called()) return frames.close();
       deadline();
       void this.#call(frames, line);
     });
