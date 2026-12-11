@@ -32,7 +32,7 @@ Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table a
 
 - [x] 4.1 Port `StatusIndicator`, `RiskChip`, `CountBadge`, `StatusCapsule` from `design/prototypes/heroui/src/status/` with closed props, reading the generated registry; port `<Icon>` and `useConfirm`. Verify: `bun run typecheck` fails on a fixture passing `color`, `icon`, `label` or `className` to `StatusIndicator`; `bun test apps/shell/test/status` covers the 15 s sending label, the 60 s freeze, aggregation order and the 400 ms morph budget.
 - [x] 4.2 Reduced-motion behaviour (spinner breathes, morphs jump, no travel). Verify: `bunx playwright test -c apps/shell/playwright.config.ts motion` asserts under `reducedMotion: "reduce"` that only opacity animates and the glyph path changes in one write.
-- [ ] 4.3 Lint fixtures for the new product scan (task 1.3) all fail as expected and the real sources pass. Verify: `bun run lint && bun --cwd=design run lint`.
+- [x] 4.3 Lint fixtures for the new product scan (task 1.3) all fail as expected and the real sources pass. Verify: `bun run lint && bun --cwd=design run lint`.
 
 ## 5. Frame, banner, stale presentation, copy
 
