@@ -57,6 +57,7 @@ fn session_reports_socket_path_too_long_once_without_creating_files()
                     factor: 2,
                     cap_ms: 20,
                     failures_until_disconnected: 1,
+                    ..BackoffConfig::default()
                 },
             },
             Arc::new(move |ev| {
@@ -109,6 +110,7 @@ fn missing_control_directory_reports_core_not_installed_and_creates_nothing()
                     factor: 2,
                     cap_ms: 30,
                     failures_until_disconnected: 1,
+                    ..BackoffConfig::default()
                 },
             },
             Arc::new(move |ev| {

@@ -21,6 +21,7 @@ pub struct BackoffConfig {
     pub factor: u32,
     pub cap_ms: u64,
     pub failures_until_disconnected: u32,
+    pub welcome_timeout_ms: u64,
 }
 
 impl Default for BackoffConfig {
@@ -30,6 +31,7 @@ impl Default for BackoffConfig {
             factor: 2,
             cap_ms: 5_000,
             failures_until_disconnected: 3,
+            welcome_timeout_ms: 5_000,
         }
     }
 }
@@ -185,6 +187,51 @@ fn version_mismatch() -> AttemptOutcome {
     }
 }
 
+enum WelcomeRead {
+    Line(BufReader<tokio::net::unix::OwnedReadHalf>, String),
+    Closed,
+    Timeout,
+    Stop,
+}
+
+async fn read_welcome_or_cancel(
+    mut reader: BufReader<tokio::net::unix::OwnedReadHalf>,
+    close_rx: &watch::Receiver<bool>,
+    timeout: Duration,
+) -> WelcomeRead {
+    if *close_rx.borrow() {
+        return WelcomeRead::Stop;
+    }
+    let (done_tx, mut done_rx) = mpsc::channel::<WelcomeRead>(2);
+
+    let tx_close = done_tx.clone();
+    let mut close_watch = close_rx.clone();
+    let close_task = tokio::spawn(async move {
+        if (*close_watch.borrow() || close_watch.changed().await.is_ok()) && *close_watch.borrow() {
+            let _ = tx_close.send(WelcomeRead::Stop).await;
+        }
+    });
+
+    let read_task = tokio::spawn(async move {
+        let mut line_buf = Vec::new();
+        let res = match read_capped_line(&mut reader, &mut line_buf).await {
+            Ok(Some(line)) => WelcomeRead::Line(reader, line),
+            _ => WelcomeRead::Closed,
+        };
+        let _ = done_tx.send(res).await;
+    });
+
+    let result = match tokio::time::timeout(timeout, done_rx.recv()).await {
+        Ok(Some(outcome)) => outcome,
+        Ok(None) => WelcomeRead::Closed,
+        Err(_) => WelcomeRead::Timeout,
+    };
+    close_task.abort();
+    read_task.abort();
+    let _ = read_task.await;
+    result
+}
+
 async fn run_single_attempt(
     config: &SessionConfig,
     outbound_rx: &Arc<Mutex<mpsc::Receiver<String>>>,
@@ -192,6 +239,9 @@ async fn run_single_attempt(
     sink: &EventSink,
     last_state: &mut Option<StateTuple>,
 ) -> AttemptOutcome {
+    if *close_rx.borrow() {
+        return AttemptOutcome::Stop;
+    }
     let token = match config.paths.read_token_for_connect() {
         Ok(tok) => tok,
         Err(err) if err.code == "socket_path_too_long" => {
@@ -202,9 +252,15 @@ async fn run_single_attempt(
         }
         Err(err) => return retry(false, true, &err.code),
     };
-    let stream = match UnixStream::connect(&config.paths.socket_path).await {
-        Ok(s) => s,
-        Err(err) => {
+    let handshake_timeout = Duration::from_millis(config.backoff.welcome_timeout_ms.max(1));
+    let stream = match tokio::time::timeout(
+        handshake_timeout,
+        UnixStream::connect(&config.paths.socket_path),
+    )
+    .await
+    {
+        Ok(Ok(s)) => s,
+        Ok(Err(err)) => {
             let no_listener = matches!(
                 err.kind(),
                 std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
@@ -219,6 +275,7 @@ async fn run_single_attempt(
                 },
             );
         }
+        Err(_) => return retry(false, false, "connect_timeout"),
     };
     let (read_half, mut write_half) = stream.into_split();
     let hello = ClientFrame::Hello {
@@ -233,36 +290,47 @@ async fn run_single_attempt(
     let Ok(hello_line) = serde_json::to_string(&hello) else {
         return retry(false, false, "internal");
     };
-    if write_line(&mut write_half, &hello_line).await.is_err() {
+    if !matches!(
+        tokio::time::timeout(handshake_timeout, write_line(&mut write_half, &hello_line)).await,
+        Ok(Ok(()))
+    ) {
         return retry(false, false, "write_error");
     }
 
-    let mut reader = BufReader::new(read_half);
-    let mut line_buf = Vec::new();
-    let welcome = match read_capped_line(&mut reader, &mut line_buf).await {
-        Ok(Some(line)) => match validate_inbound_frame(&line) {
-            Ok(CoreFrame::Welcome {
+    let (reader, line) = match read_welcome_or_cancel(
+        BufReader::new(read_half),
+        close_rx,
+        handshake_timeout,
+    )
+    .await
+    {
+        WelcomeRead::Line(reader, line) => (reader, line),
+        WelcomeRead::Stop => return AttemptOutcome::Stop,
+        WelcomeRead::Timeout => return retry(false, false, "welcome_timeout"),
+        WelcomeRead::Closed => return retry(false, false, "handshake_closed"),
+    };
+
+    let welcome = match validate_inbound_frame(&line) {
+        Ok(CoreFrame::Welcome {
+            core_version,
+            protocol_version,
+            boot_id,
+            server_time,
+        }) => {
+            if !protocol_version.is_compatible() {
+                return version_mismatch();
+            }
+            CoreFrame::Welcome {
                 core_version,
                 protocol_version,
                 boot_id,
                 server_time,
-            }) => {
-                if !protocol_version.is_compatible() {
-                    return version_mismatch();
-                }
-                CoreFrame::Welcome {
-                    core_version,
-                    protocol_version,
-                    boot_id,
-                    server_time,
-                }
             }
-            Ok(CoreFrame::Error { error, .. }) if error.code == "protocol_mismatch" => {
-                return version_mismatch();
-            }
-            _ => return retry(false, false, "handshake_failed"),
-        },
-        _ => return retry(false, false, "handshake_closed"),
+        }
+        Ok(CoreFrame::Error { error, .. }) if error.code == "protocol_mismatch" => {
+            return version_mismatch();
+        }
+        _ => return retry(false, false, "handshake_failed"),
     };
 
     emit_state(sink, last_state, "connected", None, None);

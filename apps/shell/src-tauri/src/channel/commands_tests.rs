@@ -97,6 +97,7 @@ fn rejects_unknown_malformed_and_oversize_frames_without_writing_socket()
                     factor: 2,
                     cap_ms: 40,
                     failures_until_disconnected: 2,
+                    ..BackoffConfig::default()
                 },
                 sink,
             )
@@ -247,6 +248,7 @@ fn inbound_malformed_core_frame_is_never_delivered_to_webview()
                     factor: 2,
                     cap_ms: 50,
                     failures_until_disconnected: 2,
+                    ..BackoffConfig::default()
                 },
                 sink,
             )

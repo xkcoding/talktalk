@@ -69,6 +69,7 @@ fn inv_shell_001_ipc_payloads_never_leak_token_or_paths() -> Result<(), Box<dyn 
                     factor: 2,
                     cap_ms: 40,
                     failures_until_disconnected: 2,
+                    ..BackoffConfig::default()
                 },
                 Arc::new(move |ev| {
                     if let Ok(val) = serde_json::to_value(&ev)
