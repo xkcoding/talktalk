@@ -7,7 +7,7 @@ export type Placement = "dot" | "icon" | "label" | "row";
 /** Spinner stops rotating after 60 s in view (states.md §4). */
 export const LONG_TASK_MS = 60_000;
 
-export const GLYPH_SIZE: Readonly<Record<Placement, number>> = {
+const GLYPH_SIZE: Readonly<Record<Placement, number>> = {
   dot: 12,
   icon: 16,
   label: 14,

@@ -21,7 +21,7 @@ import { RiskChip } from "./RiskChip.tsx";
 import { StatusIndicator, StatusNowProvider } from "./StatusIndicator.tsx";
 
 export const CATALOGUE_PLACEMENTS: readonly Placement[] = ["dot", "icon", "label", "row"];
-export const CATALOGUE_ENTITY_IDS: readonly EntityId[] = [
+const CATALOGUE_ENTITY_IDS: readonly EntityId[] = [
   "bot",
   "conversation",
   "task",

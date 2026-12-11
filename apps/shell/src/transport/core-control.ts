@@ -43,7 +43,7 @@ export function createTauriCoreControl(invoker: TauriInvoker = invoke): CoreCont
   };
 }
 
-export interface StartActionState {
+interface StartActionState {
   readonly busy: boolean;
   readonly inactive: boolean;
   readonly inactiveReason: string | null;

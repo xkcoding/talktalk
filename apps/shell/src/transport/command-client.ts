@@ -16,7 +16,7 @@ import {
 
 import { formatCommandError, type FormattedCommandError } from "./errors.ts";
 
-export type ResultMessage = Infer<typeof Result>;
+type ResultMessage = Infer<typeof Result>;
 
 export interface OutboundCommandFrame {
   readonly type: "command";
@@ -25,7 +25,7 @@ export interface OutboundCommandFrame {
   readonly args: unknown;
 }
 
-export interface CommandSender {
+interface CommandSender {
   sendCommand(frame: OutboundCommandFrame): void;
 }
 

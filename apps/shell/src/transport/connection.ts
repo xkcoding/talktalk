@@ -2,7 +2,7 @@ import { isCompatible, transition, type ProtocolVersion } from "@talktalk/protoc
 
 import { STATUS, type ReasonOf } from "../status/registry.ts";
 
-export type CoreStatusKey = "core.connected" | "core.reconnecting" | "core.disconnected";
+type CoreStatusKey = "core.connected" | "core.reconnecting" | "core.disconnected";
 
 export interface CoreConnectionState {
   readonly status: CoreStatusKey;

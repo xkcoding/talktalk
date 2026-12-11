@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { isIconName, type IconName } from "../icons/registry.ts";
 
-export interface ModulePaneContext {
+interface ModulePaneContext {
   readonly stale: boolean;
   readonly asOf: string | null;
 }
@@ -15,9 +15,7 @@ export interface ShellModule {
   readonly render: (ctx: ModulePaneContext) => ReactNode;
 }
 
-export type RegisterResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "unknown_icon" | "duplicate_id" };
+type RegisterResult = { readonly ok: true } | { readonly ok: false; readonly reason: "unknown_icon" | "duplicate_id" };
 
 export interface ModuleRegistry {
   register(mod: ShellModule): RegisterResult;

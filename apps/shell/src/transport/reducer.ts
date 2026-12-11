@@ -49,7 +49,7 @@ function rowVersion(row: Row): number {
   return "version" in row && typeof row.version === "number" ? row.version : 0;
 }
 
-export function reduceSnapshot(state: TopicState, frame: SnapshotMessage): ReduceResult {
+function reduceSnapshot(state: TopicState, frame: SnapshotMessage): ReduceResult {
   if (frame.chunk.index !== state.nextChunkIndex) {
     return {
       action: "resubscribe",
@@ -84,7 +84,7 @@ export function reduceSnapshot(state: TopicState, frame: SnapshotMessage): Reduc
   };
 }
 
-export function reduceChanged(state: TopicState, frame: ChangedMessage): ReduceResult {
+function reduceChanged(state: TopicState, frame: ChangedMessage): ReduceResult {
   if (!state.hasSnapshot) {
     return { action: "ignored", state };
   }

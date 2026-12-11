@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
 import { canMorph, iconSpring, STROKE_PX as ICON_STROKE_PX, strokeFor } from "../../src/icons/index.ts";
+import { useConfirm } from "../../src/icons/useConfirm.ts";
+import { CountBadge } from "../../src/status/Counts.tsx";
+import { formatCount } from "../../src/status/format.ts";
 import {
   aggregate,
   badgeCount,
@@ -16,6 +22,11 @@ import {
   type StatusKey,
 } from "../../src/status/index.ts";
 import { iconMorph } from "../../src/theme/motion.ts";
+
+function ConfirmProbe({ rest, done }: { readonly rest: "copy" | "sun"; readonly done: "check" | "moon" }) {
+  const state = useConfirm(rest, done);
+  return createElement("span", null, state.icon);
+}
 
 describe("INV-SHELL-003 registry-driven status and icon components", () => {
   test("approval.sending and question.sending switch to slow label at 15 s", () => {
@@ -109,6 +120,14 @@ describe("INV-SHELL-003 registry-driven status and icon components", () => {
     expect(counter("tasks", 2)).toBe("2 个任务");
     expect(badgeCount("unread", 120)).toBe("99+");
     expect(badgeCount("unread", 9)).toBe("9");
+    expect(formatCount(12_000)).toBe("1.2 万");
+    expect(formatCount(12)).toBe("12");
+    expect(renderToStaticMarkup(createElement(CountBadge, { counter: "unread", n: 0 }, "铃"))).toBe("铃");
+    expect(renderToStaticMarkup(createElement(CountBadge, { counter: "unread", n: 120 }, "铃"))).toContain("99+");
+
+    // useConfirm rejects non-reverting pairs and starts at the rest icon for valid pairs.
+    expect(renderToStaticMarkup(createElement(ConfirmProbe, { rest: "copy", done: "check" }))).toContain("copy");
+    expect(() => renderToStaticMarkup(createElement(ConfirmProbe, { rest: "sun", done: "moon" }))).toThrow();
   });
 
   test("INV-SHELL-003: StatusIndicator rejects color, icon, label, and className at typecheck", () => {

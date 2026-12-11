@@ -1,16 +1,16 @@
 import type { EntityId } from "@talktalk/protocol";
 
-export interface VisibleSubject {
+interface VisibleSubject {
   readonly entity: EntityId;
   readonly id: string;
 }
 
-export interface VisibleSubjectsSnapshot {
+interface VisibleSubjectsSnapshot {
   readonly focused: boolean;
   readonly visible: readonly VisibleSubject[];
 }
 
-export interface VisibleSubjectsStore {
+interface VisibleSubjectsStore {
   getSnapshot(): VisibleSubjectsSnapshot;
   subscribe(listener: () => void): () => void;
 }

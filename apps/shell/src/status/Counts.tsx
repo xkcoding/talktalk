@@ -7,10 +7,10 @@ import { StatusIndicator } from "./StatusIndicator.tsx";
 
 import "./status.css";
 
-export interface CountBadgeProps {
+interface CountBadgeProps {
   readonly counter: CounterId;
   readonly n: number;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
 }
 
 export function CountBadge({ counter: id, n, children }: CountBadgeProps) {

@@ -3,7 +3,17 @@ import path from "node:path";
 
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 
-import type { DownstreamBridgeEvent } from "../../src/transport/channel.ts";
+type DownstreamBridgeEvent =
+  | {
+      readonly kind: "state";
+      readonly state: "connected" | "reconnecting" | "disconnected";
+      readonly reason?: string;
+      readonly cause?: string;
+    }
+  | {
+      readonly kind: "frame";
+      readonly frame: unknown;
+    };
 
 export interface TranscriptEntry {
   readonly dir: "core" | "client";

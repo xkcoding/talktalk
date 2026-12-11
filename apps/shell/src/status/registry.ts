@@ -9,16 +9,12 @@ import {
   type CounterId,
   type EntityId,
   type Glyph,
-  type GlyphName,
-  type Kind,
   type KindId,
-  type MotionId,
   type ReasonCode,
   type ReasonOf,
   type RiskId,
   type Spec,
   type StatusKey,
-  type Where,
 } from "../../../../design/system/status.ts";
 
 export {
@@ -32,16 +28,12 @@ export {
   type CounterId,
   type EntityId,
   type Glyph,
-  type GlyphName,
-  type Kind,
   type KindId,
-  type MotionId,
   type ReasonCode,
   type ReasonOf,
   type RiskId,
   type Spec,
   type StatusKey,
-  type Where,
 };
 
 export function specOf(key: StatusKey): Spec {

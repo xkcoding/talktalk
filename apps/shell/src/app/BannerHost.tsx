@@ -2,7 +2,7 @@ import { Button, Tooltip } from "@heroui/react";
 
 import { KINDS, specOf, StatusIndicator, type ReasonCode, type ReasonOf, type StatusKey } from "../status/index.ts";
 
-export interface BannerAction {
+interface BannerAction {
   readonly label: string;
   readonly busy?: boolean;
   readonly inactive?: boolean;

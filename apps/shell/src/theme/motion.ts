@@ -1,14 +1,14 @@
-import { curves, durations, iconMorph, reducedMotion, springs } from "../../../../design/system/motion.ts";
+import { curves, durations, iconMorph, springs } from "../../../../design/system/motion.ts";
 
-export { curves, durations, iconMorph, reducedMotion, springs };
+export { curves, durations, iconMorph, springs };
 
 export type ColorScheme = "light" | "dark";
 export type MotionMode = "auto" | "reduced" | "full";
 
-export const PRODUCT_THEME_LIGHT = "warm-coral";
-export const PRODUCT_THEME_DARK = "warm-coral-dark";
+const PRODUCT_THEME_LIGHT = "warm-coral";
+const PRODUCT_THEME_DARK = "warm-coral-dark";
 
-export function themeNameFor(scheme: ColorScheme): string {
+function themeNameFor(scheme: ColorScheme): string {
   return scheme === "dark" ? PRODUCT_THEME_DARK : PRODUCT_THEME_LIGHT;
 }
 

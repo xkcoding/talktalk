@@ -19,7 +19,7 @@ import {
 } from "./connection.ts";
 import { initialTopicState, markReconnectPending, reduceTopicFrame, type TopicState } from "./reducer.ts";
 
-export type DownstreamBridgeEvent =
+type DownstreamBridgeEvent =
   | {
       readonly kind: "state";
       readonly state: "connected" | "reconnecting" | "disconnected";
@@ -31,12 +31,12 @@ export type DownstreamBridgeEvent =
       readonly frame: unknown;
     };
 
-export interface ShellClock {
+interface ShellClock {
   nowMs(): number;
   now(): string;
 }
 
-export interface ShellSubscription {
+interface ShellSubscription {
   readonly id: SubscriptionId;
   readonly topics: readonly Topic[];
   getState(): TopicState;
