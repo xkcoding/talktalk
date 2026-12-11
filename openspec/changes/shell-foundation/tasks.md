@@ -21,7 +21,7 @@ Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table a
 
 ## 3. Client state and commands (TypeScript)
 
-- [ ] 3.0 Implement the visible subjects registry (`registerVisibleItems`, focus, read-only store) under `apps/shell/src/app/`. Verify: `bun test apps/shell/test/app/visible-subjects.test.ts` covers register, unmount release, overlapping panes and the empty set.
+- [x] 3.0 Implement the visible subjects registry (`registerVisibleItems`, focus, read-only store) under `apps/shell/src/app/`. Verify: `bun test apps/shell/test/app/visible-subjects.test.ts` covers register, unmount release, overlapping panes and the empty set.
 - [ ] 3.1 Implement the snapshot/change reducer (`seq`, `version`, gap detection, wholesale replace on snapshot). Verify: `bun test apps/shell/test/transport/reducer.test.ts` covers live change, duplicate, reorder, gap (re-subscribe) and rollback invisibility, with property tests (fast-check, fixed seeds) that the final rows equal the last snapshot plus applied changes.
 - [ ] 3.2 Implement `CommandClient` (stable `commandId` from an injected IdGen, pending map, resend once on reconnect, busy control state, typed error mapping). Verify: `bun test apps/shell/test/transport/command-client.test.ts` including 50 generated flap sequences against a fake core that counts accepted ids: duplicates 0, lost 0, new ids 0 (INV-SHELL-002).
 - [ ] 3.3 Implement the `core.*` connection reducer with the 1 s banner delay (`showAfterMs`), version handshake outcome and stale derivation, driven by an injected Clock. Verify: `bun test apps/shell/test/transport/connection.test.ts` covers restore under 1 s (no banner), 1 s (banner), failure (disconnected), major mismatch (no subscribe, no command sent).

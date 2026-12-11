@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@heroui/styles": "3.2.8",
+    "@talktalk/protocol": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
