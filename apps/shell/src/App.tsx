@@ -38,6 +38,14 @@ const DevApprovalDemo =
       })
     : null;
 
+const DevLanesDemo =
+  import.meta.env.VITE_CATALOGUE === "1"
+    ? lazy(async () => {
+        const mod = await import("./lanes/LanesDemo.tsx");
+        return { default: mod.LanesDemo };
+      })
+    : null;
+
 function createLiveIds() {
   return {
     next(): string {
@@ -155,6 +163,13 @@ export function App() {
       return (
         <Suspense fallback={null}>
           <DevApprovalDemo mode={demo} />
+        </Suspense>
+      );
+    }
+    if (DevLanesDemo !== null && demo === "lanes-board") {
+      return (
+        <Suspense fallback={null}>
+          <DevLanesDemo />
         </Suspense>
       );
     }
