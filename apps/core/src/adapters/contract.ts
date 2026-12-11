@@ -17,7 +17,7 @@ import {
   type SendPreconditions,
   type TaskId,
   type Timestamp,
-} from "../../../../packages/protocol/src/index.ts";
+} from "@talktalk/protocol";
 
 export type ActionKind = (typeof ACTION_KINDS)[number];
 

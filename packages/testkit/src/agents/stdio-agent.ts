@@ -4,7 +4,8 @@
 //   child → parent  agent lines, plus {"$fake":"delay","ms"} / {"$fake":"redeliver","offset"} /
 //                   {"$fake":"fail","failure"}; the parent answers a delay with {"$fake":"tick"}.
 // Delays wait for the parent's virtual scheduler, never for a timer.
-import { FRAME_LIMITS, FrameDecoder } from "../../../../packages/protocol/src/index.ts";
+import { FRAME_LIMITS, FrameDecoder } from "@talktalk/protocol";
+
 import { ScriptEngine } from "./engine.ts";
 import { CONTROL_KEY, isObj, parseScript, validateScript } from "./script.ts";
 

@@ -2,7 +2,8 @@
 // identity, unsupported-mode emulation, agent self-report acceptance, implicit real I/O, leaked
 // fixture secrets and automatic resend of an unknown once effect; plus events whose origin is not
 // the session. Dialect-independent: the driver supplies its wire methods per capability.
-import { encodeRequestKey, type RequestKey, type RpcId } from "../../../../packages/protocol/src/index.ts";
+import { encodeRequestKey, type RequestKey, type RpcId } from "@talktalk/protocol";
+
 import {
   EVENT_TYPES,
   requestStateOk,

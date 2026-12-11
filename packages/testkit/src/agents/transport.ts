@@ -2,7 +2,8 @@
 // offsets to agent lines in arrival order (as the lane host's journal does) and report the exit.
 import path from "node:path";
 
-import { FRAME_LIMITS, FrameDecoder, type LaneId } from "../../../../packages/protocol/src/index.ts";
+import { FRAME_LIMITS, FrameDecoder, type LaneId } from "@talktalk/protocol";
+
 import { isolation } from "../index.ts";
 import type { SourceRef } from "./contract.ts";
 import { ScriptEngine } from "./engine.ts";

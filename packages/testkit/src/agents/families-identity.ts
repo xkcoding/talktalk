@@ -1,7 +1,8 @@
 // Conformance families for request identity and settlement: id types and epochs in the key, the
 // request key kept on refused answers, idempotent redelivery of a resolved request, and an answer
 // whose write outcome is unknown (ambiguous, never resent).
-import type { RequestKey } from "../../../../packages/protocol/src/index.ts";
+import type { RequestKey } from "@talktalk/protocol";
+
 import type { AgentSession, EventOf } from "./contract.ts";
 import { outcome, type Scenario } from "./families.ts";
 import { requestKeyOfNext, type Run } from "./scenarios.ts";

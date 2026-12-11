@@ -1,7 +1,8 @@
 // Fake driver and session for the fake dialect, in two modes over one engine and one normalizer:
 // `in-process` (no byte I/O) and `stdio` (a local Bun child). Neither mode makes a policy decision:
 // it encodes the caller's supplied decision and reports what it observed.
-import { parseRequestKey, type EffectId, type RequestKey } from "../../../../packages/protocol/src/index.ts";
+import { parseRequestKey, type EffectId, type RequestKey } from "@talktalk/protocol";
+
 import {
   checkOrigin,
   decisionAllowed,

@@ -4,7 +4,8 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { encodeRequestKey } from "../../../../packages/protocol/src/index.ts";
+import { encodeRequestKey } from "@talktalk/protocol";
+
 import { isolation } from "../index.ts";
 import { auditRun, fixtureSecrets, type AuditInput, type CriticalError } from "./audit.ts";
 import type { AgentEvent } from "./contract.ts";

@@ -1,7 +1,8 @@
 // Fake-dialect normalization edge cases: unknown never becomes success, nothing is dropped silently.
 import { describe, expect, test } from "bun:test";
 
-import { ACTION_KINDS } from "../../../../packages/protocol/src/index.ts";
+import { ACTION_KINDS } from "@talktalk/protocol";
+
 import { RecordingWritePort } from "./ports.ts";
 import { startRun } from "./scenarios.ts";
 import { delay, emit, emitRequest, emitResult, expectDecision, expectTurnStart, script } from "./script.ts";

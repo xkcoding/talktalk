@@ -1,7 +1,8 @@
 // Event variants, request identity, source identity and effect context (task 1.3).
 import { describe, expect, test } from "bun:test";
 
-import type { RequestKey } from "../../../../packages/protocol/src/index.ts";
+import type { RequestKey } from "@talktalk/protocol";
+
 import { EVENT_TYPES, requestKeyOf, type EffectContext, type EventType, type RequestRef } from "./contract.ts";
 import { runScenario, SCENARIOS } from "./families.ts";
 import { RecordingWritePort, testIdentity } from "./ports.ts";

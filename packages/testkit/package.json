@@ -10,6 +10,9 @@
   "scripts": {
     "test": "bun test"
   },
+  "dependencies": {
+    "@talktalk/protocol": "workspace:*"
+  },
   "devDependencies": {
     "@types/bun": "catalog:"
   }

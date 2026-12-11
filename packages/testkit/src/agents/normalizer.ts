@@ -1,6 +1,6 @@
-// Fake dialect → normalized events (README.md "Fake dialect"). Shared by both fake modes; it keeps
-// the session's observable state (active turn, open items, open requests) and decides nothing.
-import { ACTION_KINDS, type Clock, type EffectId, type RequestKey } from "../../../../packages/protocol/src/index.ts";
+// Fake dialect → normalized events (README "Fake dialect"); tracks observable state, decides nothing.
+import { ACTION_KINDS, type Clock, type EffectId, type RequestKey } from "@talktalk/protocol";
+
 import {
   requestKeyOf,
   type AgentEvent,

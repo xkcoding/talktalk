@@ -7,8 +7,8 @@ except `contract.ts`.
 
 The canonical file is `apps/core/src/adapters/contract.ts`; `contract.ts` here is a byte-identical
 copy because packages may not import apps (dependency-cruiser `packages-never-import-apps`).
-`contract.test.ts` fails when the two differ. Both import `@talktalk/protocol` by path
-(`../../../../packages/protocol/src/index.ts`) until the workspace dependency is declared.
+`contract.test.ts` fails when the two differ. Both import `@talktalk/protocol` through the
+workspace dependency.
 
 | Part                                             | What it fixes                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

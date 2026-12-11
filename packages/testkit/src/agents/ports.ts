@@ -9,7 +9,8 @@ import {
   type IdPrefix,
   type Id,
   type Scheduler,
-} from "../../../../packages/protocol/src/index.ts";
+} from "@talktalk/protocol";
+
 import type {
   AgentEvent,
   AttemptRef,

@@ -1,6 +1,7 @@
 // Session runs for tests: one driver, deterministic ports, an event log and the caller's contexts.
 // `startWith` takes any AgentDriver (a real adapter's driver too); `startRun` uses the fake driver.
-import { isRequestKey, newId, type RequestKey } from "../../../../packages/protocol/src/index.ts";
+import { isRequestKey, newId, type RequestKey } from "@talktalk/protocol";
+
 import type {
   AgentDriver,
   AgentSession,

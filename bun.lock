@@ -57,6 +57,9 @@
     "packages/testkit": {
       "name": "@talktalk/testkit",
       "version": "0.0.0",
+      "dependencies": {
+        "@talktalk/protocol": "workspace:*",
+      },
       "devDependencies": {
         "@types/bun": "catalog:",
       },

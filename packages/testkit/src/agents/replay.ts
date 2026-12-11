@@ -3,7 +3,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { encodeRequestKey, encodeUlid } from "../../../../packages/protocol/src/index.ts";
+import { encodeRequestKey, encodeUlid } from "@talktalk/protocol";
+
 import type { AgentEvent, OpResult, SessionIdentity, WriteAccepted } from "./contract.ts";
 import { startRun, type Run } from "./scenarios.ts";
 import { isObj, validateScript, type Frame, type Script, type ScriptFailure, type Step } from "./script.ts";
