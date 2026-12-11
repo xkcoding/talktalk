@@ -91,9 +91,8 @@ function reduceChanged(state: TopicState, frame: ChangedMessage): ReduceResult {
   if (frame.seq <= state.lastSeq) {
     return { action: "ignored", state };
   }
-  if (frame.seq > state.lastSeq + 1) {
-    return { action: "resubscribe", state: markReconnectPending(state) };
-  }
+  // Per C0 (packages/protocol/src/client/store.ts): seq is a global audit sequence shared
+  // across topics, so gaps on one topic (e.g. 37 -> 41) are normal and applied in order.
   const key = rowKey(frame.entity, frame.id);
   const existing = state.rows.get(key);
   if (frame.row !== null && existing !== undefined && rowVersion(frame.row) < rowVersion(existing)) {

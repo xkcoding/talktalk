@@ -99,15 +99,29 @@ describe("snapshot/change topic reducer", () => {
     expect(res.state.rows.get(rowKey("task", newer.id))).toEqual(newer);
   });
 
-  test("requests resubscribe on seq gap instead of applying skipped change", () => {
+  test("applies per-topic seq gap (37 -> 41 with 38-40 on other topics) without resubscribing (C0 contract)", () => {
+    const row1 = makeTaskRow("1", 1, "running");
+    const snap = reduceTopicFrame(initialTopicState(), makeSnapshot(37, [row1]));
+    expect(snap.action).toBe("applied");
+
+    const updated = makeTaskRow("1", 2, "verifying");
+    const gap = reduceTopicFrame(snap.state, makeChanged(41, updated.id, updated));
+    expect(gap.action).toBe("applied");
+    expect(gap.state.hasSnapshot).toBe(true);
+    expect(gap.state.lastSeq).toBe(41);
+    expect(gap.state.rows.get(rowKey("task", updated.id))).toEqual(updated);
+  });
+
+  test("requests resubscribe on out-of-order snapshot chunk index", () => {
     const row1 = makeTaskRow("1", 1, "running");
     const snap = reduceTopicFrame(initialTopicState(), makeSnapshot(10, [row1]));
+    const pending = markReconnectPending(snap.state);
 
-    const gap = reduceTopicFrame(snap.state, makeChanged(12, row1.id, makeTaskRow("1", 2, "done")));
-    expect(gap.action).toBe("resubscribe");
-    expect(gap.state.hasSnapshot).toBe(false);
+    const badChunk = reduceTopicFrame(pending, makeSnapshot(12, [row1], { index: 1, last: true }));
+    expect(badChunk.action).toBe("resubscribe");
+    expect(badChunk.state.hasSnapshot).toBe(false);
     // Previous rows stay visible (stale) until the fresh snapshot arrives.
-    expect(gap.state.rows.get(rowKey("task", row1.id))).toEqual(row1);
+    expect(badChunk.state.rows.get(rowKey("task", row1.id))).toEqual(row1);
   });
 
   test("replaces rows wholesale on reconnect snapshot (rollback invisibility)", () => {
@@ -125,7 +139,7 @@ describe("snapshot/change topic reducer", () => {
     expect([...chunk1.state.rows.keys()]).toEqual([rowKey("task", committed.id)]);
   });
 
-  test("property (fixed seed): final rows always equal last snapshot plus contiguous applied changes", () => {
+  test("property (fixed seed): final rows always equal last snapshot plus monotonic applied changes", () => {
     const eventArb = fc.oneof(
       fc.record({
         kind: fc.constant("snapshot" as const),
@@ -141,7 +155,7 @@ describe("snapshot/change topic reducer", () => {
       }),
       fc.record({
         kind: fc.constant("change" as const),
-        delta: fc.constantFrom(-1, 0, 1, 1, 1, 2),
+        delta: fc.constantFrom(-1, 0, 1, 1, 2, 4),
         suffix: fc.constantFrom("1", "2", "3", "4"),
         version: fc.integer({ min: 1, max: 12 }),
         remove: fc.boolean(),
@@ -172,9 +186,6 @@ describe("snapshot/change topic reducer", () => {
             const res = reduceTopicFrame(state, makeChanged(seq, id, row));
             if (!expectedReady || seq <= expectedSeq) {
               expect(res.action).toBe("ignored");
-            } else if (seq > expectedSeq + 1) {
-              expect(res.action).toBe("resubscribe");
-              expectedReady = false;
             } else {
               expect(res.action).toBe("applied");
               const key = rowKey("task", id);
