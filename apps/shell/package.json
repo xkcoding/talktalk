@@ -12,6 +12,7 @@
   "dependencies": {
     "@heroui/styles": "3.2.8",
     "@talktalk/protocol": "workspace:*",
+    "@tauri-apps/api": "2.13.0",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
