@@ -1,6 +1,6 @@
 # Authorization rule table
 
-Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.3`). Do not edit by hand:
+Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.4`). Do not edit by hand:
 `bun test apps/core/src/authz/rules` fails when this file and the table differ; regenerate with
 `TT_WRITE_RULES=1 bun test apps/core/src/authz/rules`, then format it with `bunx oxfmt`.
 

@@ -2,7 +2,7 @@
 // script actions"; RC8; cross-review #6, #8): SHA-256 over the sorted list of `[key, sha256(content)]`
 // for every executable input the runner will run — the script and every code-loader file, the
 // `package.json` script body with its `pre`/`post` lifecycle scripts, the whole Makefile / justfile
-// with the recipe and its prerequisites (includes are unresolved),
+// with the recipe and its prerequisites (read by the closed subset in recipes.ts; round 2 N7),
 // `bunfig.toml` with its preloads (absent is recorded as absent; round 2 N6; a `.npmrc` or yarnrc,
 // which can name a shell or a runner binary, leaves the digest null; round 2 N5),
 // and, recursively, every worktree program or interpreter target those bodies run. Only worktree
@@ -14,6 +14,7 @@ import { inside } from "../paths.ts";
 import { interpreterTarget, type InterpreterTarget } from "../rules/interpreters.ts";
 import { bunfigPreloads } from "./bunfig.ts";
 import { canonical, type NormalizeContext } from "./fs.ts";
+import { readRecipes } from "./recipes.ts";
 import { splitCommands } from "./split.ts";
 
 type Entries = Map<string, string>;
@@ -136,47 +137,6 @@ function addPackageScript(
   return true;
 }
 
-interface Recipe {
-  readonly header: string;
-  readonly body: readonly string[];
-  readonly deps: readonly string[];
-}
-
-/** Explicit rules of a Makefile / justfile: name → header line, recipe lines, prerequisites. */
-function parseRecipes(text: string, runner: "make" | "just"): { recipes: Map<string, Recipe>; first?: string } {
-  const recipes = new Map<string, Recipe>();
-  let first: string | undefined;
-  let current: { names: string[]; header: string; deps: string[]; body: string[] } | undefined;
-  const flush = () => {
-    for (const name of current?.names ?? []) {
-      if (current !== undefined) recipes.set(name, { header: current.header, body: current.body, deps: current.deps });
-    }
-  };
-  const rule = runner === "make" ? /^([^\s:#=][^:=]*?)\s*::?(?!=)(.*)$/ : /^@?([A-Za-z_][\w-]*)[^:]*:(?!=)(.*)$/;
-  for (const line of text.split("\n")) {
-    const indented = runner === "make" ? line.startsWith("\t") : /^[ \t]/.test(line);
-    if (indented && current !== undefined) {
-      current.body.push(line);
-      continue;
-    }
-    const match = rule.exec(line);
-    if (match === null) {
-      if (line.trim().length > 0) {
-        flush();
-        current = undefined;
-      }
-      continue;
-    }
-    flush();
-    const names = (match[1] ?? "").trim().split(/\s+/);
-    const deps = (match[2] ?? "").split(/[\s;]+/).filter((dep) => /^[\w./-]+$/.test(dep));
-    current = { names, header: line, deps, body: [] };
-    first ??= names.find((name) => !name.startsWith(".") && !name.includes("%"));
-  }
-  flush();
-  return first === undefined ? { recipes } : { recipes, first };
-}
-
 const RECIPE_FILES = { make: ["GNUmakefile", "makefile", "Makefile"], just: ["justfile", "Justfile", ".justfile"] };
 
 function addRecipe(
@@ -189,12 +149,10 @@ function addRecipe(
   const names = target.file === null ? RECIPE_FILES[target.runner] : [target.file];
   const found = names.map((name) => readText(name, cwd, ctx)).find((file) => file !== undefined);
   if (found === undefined) return false;
-  // Included files (make) and imported modules (just) are not followed: unresolved (review #7).
-  if (/^\s*(-?include|sinclude|import|mod)\s/m.test(found.text)) return false;
-  // A custom shell is a program whose content the file does not show (`SHELL := ./x.sh`, `set shell`).
-  if (/^\s*(export\s+)?(SHELL|\.SHELLFLAGS)\s*[:?+!]*=|^\s*set\s+(shell|windows-shell)\b/m.test(found.text))
-    return false;
-  const { recipes, first } = parseRecipes(found.text, target.runner);
+  // Includes, a custom shell and every other syntax outside the closed reader: unresolved (#7, N7).
+  const read = readRecipes(found.text, target.runner);
+  if (read === undefined) return false;
+  const { recipes, first } = read;
   const start = target.target ?? first;
   if (start === undefined || !recipes.has(start)) return false;
   const key = relative(found.file, ctx.worktree);

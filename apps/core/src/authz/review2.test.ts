@@ -8,17 +8,9 @@ import { normalize } from "./normalize/normalize.ts";
 import { decide } from "./pipeline/decide.ts";
 import { emptyBook, saveTemplate } from "./templates/template.ts";
 import { AT, grant, scope, tid } from "./testing/builders.ts";
-import { realWorktree, type RealWorktree } from "./testing/worktree.ts";
+import { grantedThenChanged, realWorktree } from "./testing/worktree.ts";
 
 const PREFIXES = [["grep"], ["cat"], ["diff"], ["ls"], ["git", "status"]];
-
-/** Grant the command as it is now (it must be grantable), apply `change`, decide it again under that grant. */
-function grantedThenChanged(wt: RealWorktree, command: readonly string[], change: () => void) {
-  const matcher = matcherFor(wt.action(command));
-  if (matcher === undefined) throw new Error(`${command.join(" ")} is not grantable before the change`);
-  change();
-  return decide({ action: wt.normalize(command), mandate: wt.mandate({}, [grant(matcher)]) });
-}
 
 describe("round 2 #3 #9 N3 vetted read-only invocations", () => {
   test("round 2 #9: `grep -nf.env README.md` names .env and goes to the owner as credential, tier 3", () => {

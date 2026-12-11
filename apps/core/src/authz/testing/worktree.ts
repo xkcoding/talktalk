@@ -5,12 +5,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { Action } from "../action.ts";
+import { matcherFor } from "../grants/match.ts";
 import type { Grant, Mandate } from "../mandate/model.ts";
 import { nodeFs, type NormalizeContext } from "../normalize/fs.ts";
 import { normalize, type Normalized } from "../normalize/normalize.ts";
 import { decide, type Decision } from "../pipeline/decide.ts";
 import type { TemplateScopeValue } from "../templates/model.ts";
-import { mandate, scope, template } from "./builders.ts";
+import { grant, mandate, scope, template } from "./builders.ts";
 
 export interface RealWorktree {
   readonly root: string;
@@ -56,4 +57,16 @@ export function realWorktree(files: Readonly<Record<string, string>> = {}): Real
       return decide({ action, mandate: held(overrides, grants) });
     },
   };
+}
+
+/**
+ * Grant the command as it is now, apply `change`, and decide it again under that grant. Throws when no
+ * grant is possible before the change (round 2 test survivors: a test that meant to exercise a grant
+ * must not pass silently because the digest was null all along).
+ */
+export function grantedThenChanged(wt: RealWorktree, command: readonly string[], change: () => void): Decision {
+  const matcher = matcherFor(wt.action(command));
+  if (matcher === undefined) throw new Error(`${command.join(" ")} is not grantable before the change`);
+  change();
+  return decide({ action: wt.normalize(command), mandate: wt.mandate({}, [grant(matcher)]) });
 }

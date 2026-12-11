@@ -176,21 +176,39 @@ function packageManagerTarget(name: string, args: readonly string[]): Interprete
   return scriptOrFile(args, false, name);
 }
 
+/** Recipe-runner options that change neither the file nor what runs (round 2 N7: a closed grammar). */
+const RECIPE_FLAGS = {
+  make: new Set(["-s", "--silent", "--quiet", "-k", "--keep-going", "--no-print-directory"]),
+  just: new Set(["-q", "--quiet"]),
+};
+const RECIPE_FILE_OPTIONS = { make: ["-f", "--file", "--makefile"], just: ["-f", "--justfile"] };
+
+/**
+ * A make / just invocation read by a closed grammar: the flags above, one file option (`-f X`, `-fX`
+ * for make, `--file=X`), and one target. Any other option (`-C`, `-I`, `-e`, `-j`, `--shell`), a
+ * command-line variable (`SHELL=./x.sh`), or a second file is unresolved (round 2 N7).
+ */
 function recipeTarget(name: string, args: readonly string[]): InterpreterTarget {
   const runner = name === "just" ? "just" : "make";
-  let file: string | null = null;
+  const files: string[] = [];
   const targets: string[] = [];
+  const fileOptions = RECIPE_FILE_OPTIONS[runner];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] ?? "";
-    if (arg === "-f" || arg === "--file" || arg === "--justfile") {
-      file = args[i + 1] ?? null;
-      i += 1;
-    } else if (arg.startsWith("-") || arg.includes("=")) {
-      if (arg === "-C" || arg === "--directory") return { type: "unresolvable", why: `${runner} -C` };
-    } else targets.push(arg);
+    const long = fileOptions.find((option) => option.startsWith("--") && arg.startsWith(`${option}=`));
+    if (fileOptions.includes(arg)) {
+      const value = args[(i += 1)];
+      if (value === undefined) return { type: "unresolvable", why: `${runner} ${arg} without a file` };
+      files.push(value);
+    } else if (long !== undefined) files.push(arg.slice(long.length + 1));
+    else if (runner === "make" && /^-f./.test(arg)) files.push(arg.slice(2));
+    else if (RECIPE_FLAGS[runner].has(arg)) continue;
+    else if (arg.startsWith("-") || arg.includes("=")) return { type: "unresolvable", why: `${runner} ${arg}` };
+    else targets.push(arg);
   }
+  if (files.length > 1) return { type: "unresolvable", why: `${runner} with several files` };
   if (targets.length > 1) return { type: "unresolvable", why: `${runner} with several targets` };
-  return { type: "recipe", runner, file, target: targets[0] ?? null };
+  return { type: "recipe", runner, file: files[0] ?? null, target: targets[0] ?? null };
 }
 
 /**
