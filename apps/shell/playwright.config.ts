@@ -29,7 +29,7 @@ export default defineConfig({
       "VITE_CATALOGUE=1 bun run build -- --outDir node_modules/.cache/shell-preview && bun run preview -- --outDir node_modules/.cache/shell-preview",
     cwd: import.meta.dirname,
     url: `http://127.0.0.1:${PORT}/`,
-    reuseExistingServer: !process.env["CI"],
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });
