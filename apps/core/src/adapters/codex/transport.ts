@@ -176,6 +176,16 @@ export class CodexTransport {
     return receipt;
   }
 
+  /** Fixed protocol error only; caller supplies the host-fenced effect for this exact request. */
+  async rejectUnknown(id: RpcId, ctx: EffectContext): Promise<Result> {
+    if (this.#closed()) return refuse("transport_lost", "connection_closed");
+    if (this.#servers.get(id) !== "pending") return refuse("invalid_origin", "server_request_not_pending");
+    this.#servers.set(id, "sending");
+    const receipt = await this.#write({ id, error: { code: -32601, message: "Method not supported" } }, ctx);
+    if (this.#servers.has(id)) this.#servers.set(id, receipt.ok ? "sent" : "unknown");
+    return receipt;
+  }
+
   /** Resolution/clear is observed by the dialect. A duplicate reply can never reuse this entry. */
   resolveServer(id: RpcId): void {
     this.#servers.delete(id);

@@ -10,6 +10,7 @@ import { decisionPorts } from "./decisions.ts";
 import { JournalRpc } from "./journal-rpc.ts";
 import { CodexLifecycle } from "./lifecycle.ts";
 import { CodexPolicy } from "./policy.ts";
+import { CodexProtocolGuard } from "./protocol-guard.ts";
 import { CodexRecovery } from "./recovery.ts";
 import type { RequestSnapshot } from "./request-state.ts";
 import { CodexRequests } from "./requests.ts";
@@ -198,6 +199,13 @@ export async function recoveryFixture(identity = testIdentity(), store = new Rec
     recovery,
     rpc,
     transport,
+    protocol: new CodexProtocolGuard({
+      scheduler,
+      transport,
+      context: () => effectContext(identity),
+      onError: (origin) => lifecycle.protocolError(origin),
+      diagnostic: () => {},
+    }),
     matchesAuthorizedAnswer: () => Promise.resolve(control.answersCurrent),
   });
   const live = session;

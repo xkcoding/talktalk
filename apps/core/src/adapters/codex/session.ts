@@ -15,6 +15,7 @@ import type { Envelope } from "./envelope.ts";
 import { validJournalSource, type JournalRpc } from "./journal-rpc.ts";
 import type { LifecycleCheckpoint } from "./lifecycle-state.ts";
 import type { CodexLifecycle } from "./lifecycle.ts";
+import type { CodexProtocolGuard } from "./protocol-guard.ts";
 import type { CodexRecovery } from "./recovery.ts";
 import { terminalRequest } from "./request-observations.ts";
 import { sameSession, type RequestSnapshot } from "./request-state.ts";
@@ -31,6 +32,7 @@ interface SessionComponents {
   readonly recovery: CodexRecovery;
   readonly rpc: JournalRpc;
   readonly transport: CodexTransport;
+  readonly protocol: CodexProtocolGuard;
   /** C13 compares the supplied answer with the current persisted authorized payload, including question arrays. */
   readonly matchesAuthorizedAnswer: (answer: RequestAnswer, ctx: EffectContext) => Promise<boolean>;
 }
@@ -63,16 +65,23 @@ export class CodexSession implements AgentSession {
   observe(envelope: Envelope, source: SourceRef): void {
     const frame = structuredClone(envelope),
       origin = structuredClone(source);
+    if (!validJournalSource(origin, this.identity)) {
+      this.#end();
+      return;
+    }
     this.#parts.lifecycle.fenceIsolation(frame, origin);
+    const accepted = this.#parts.protocol.observe(frame, origin);
+    if (!accepted && frame.kind === "request") return;
+    const projected = !accepted && frame.kind === "notification" ? { ...frame, params: {} } : frame;
     this.#tail = this.#tail
       .then(async () => {
         if (this.#closed) return undefined;
-        const persisted = await this.#parts.requests.consume(frame, origin);
+        const persisted = await this.#parts.requests.consume(projected, origin);
         if (!persisted.ok) {
           await this.close();
           return undefined;
         }
-        this.#parts.lifecycle.observe(frame, origin);
+        this.#parts.lifecycle.observe(projected, origin);
         for (const event of persisted.value) {
           if (event.type === "request.resolved") {
             const entry = this.#parts.requests.lookup(event.requestKey);

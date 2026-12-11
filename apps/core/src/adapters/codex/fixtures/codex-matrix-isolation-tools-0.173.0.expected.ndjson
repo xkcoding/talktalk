@@ -1,0 +1,1 @@
+{"result":{"ok":false,"refusal":{"code":"not_ready","reason":"mcp_isolation_failed"}},"calls":[{"method":"hooks/list","params":{"threadId":"thread"}},{"method":"mcpServerStatus/list","params":{"cursor":null,"limit":100,"threadId":"thread"}}]}

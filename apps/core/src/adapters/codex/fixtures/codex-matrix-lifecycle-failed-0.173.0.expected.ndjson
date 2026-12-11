@@ -1,0 +1,1 @@
+{"state":"idle","openItems":[],"busy":false,"events":[{"type":"turn.completed","turnId":"turn","status":"failed","error":"codex_turn_failed"}]}

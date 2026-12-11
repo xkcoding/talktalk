@@ -1,0 +1,1 @@
+{"state":"idle","openItems":["item"],"busy":false,"events":[{"type":"item.started","turnId":"turn","itemId":"item","kind":"commandExecution"},{"type":"turn.completed","turnId":"turn","status":"completed"}]}

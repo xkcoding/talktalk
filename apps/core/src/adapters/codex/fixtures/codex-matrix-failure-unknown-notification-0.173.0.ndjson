@@ -1,0 +1,2 @@
+{"formatVersion":1,"agent":"codex","cliVersion":"0.173.0","protocolFingerprint":"23f51e34ed4a5098ff7a9dcc50dc2016105bcb151bc2932f885d0ad306c9f551","scenario":"matrix-failure-unknown-notification","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":false}}
+{"ordinal":1,"connEpoch":1,"direction":"agent-to-client","frame":{"method":"unsupported/new","params":{}}}

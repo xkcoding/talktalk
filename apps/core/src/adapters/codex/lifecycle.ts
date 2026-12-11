@@ -376,6 +376,10 @@ export class CodexLifecycle {
       vendor,
     });
   }
+  protocolError(source: SourceRef): void {
+    this.#fail(source, "unsupported_server_request");
+  }
+
   #fail(source: SourceRef, detail: string): void {
     this.#state.closed = true;
     this.#state.broken = true;

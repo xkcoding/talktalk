@@ -1,4 +1,4 @@
-import type { RpcId } from "@talktalk/protocol";
+import { FRAME_LIMITS, type RpcId } from "@talktalk/protocol";
 
 import {
   refuse,
@@ -91,6 +91,10 @@ export class JournalRpc implements LifecycleRpc {
     }
     if (source.journalOffset <= this.#offset) return;
     this.#offset = source.journalOffset;
+    if (new TextEncoder().encode(line).length > FRAME_LIMITS.lane) {
+      this.#transport.close("invalid_frame");
+      return;
+    }
     const frame = decodeEnvelope(line);
     if (frame !== undefined) {
       if (frame.kind === "response" || frame.kind === "error") {
@@ -100,7 +104,7 @@ export class JournalRpc implements LifecycleRpc {
     }
     this.#transport.receive(new TextEncoder().encode(`${line}\n`));
     // Register server IDs first: an isolation handler may synchronously decline the request.
-    if (frame !== undefined) this.#observe(frame, source);
+    if (frame !== undefined && !this.#transport.closed) this.#observe(frame, source);
   }
 
   submit<M extends Method>(method: M, params: RpcParams[M], ctx: EffectContext): RpcSubmission {
