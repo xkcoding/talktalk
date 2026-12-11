@@ -20,7 +20,8 @@ must fail on the pre-change code (R11); the failure is quoted in the commit body
 
 ## 4. Review and gates
 
-- [ ] 4.1 Confirm C10 can implement its `ci_green` scenario on this interface. Verify: manual: the lead confirms the `attention-notifications` observer can create its candidate from a `fieldsChanged: ["pr"]` transition plus `ctx.get` and its candidate-key dedupe, or asks for the `fromFields` follow-up (design.md Open Questions)
+- [x] 4.1 Confirm C10 can implement its `ci_green` scenario on this interface. Verify: manual: the lead confirms the `attention-notifications` observer can create its candidate from a `fieldsChanged: ["pr"]` transition plus `ctx.get` and its candidate-key dedupe, or asks for the `fromFields` follow-up (design.md Open Questions)
+  - Lead confirmed 2026-12-11: C10 builds on `fieldsChanged` and dedupes by its candidate key via `ctx.record`; no `fromFields` needed.
 - [x] 4.2 Run the repository gates. Verify: `bun test apps/core/src/store --rerun-each 10 && openspec validate --all --strict && bun run check && committed --config committed.toml origin/main..HEAD`
 
 ## 5. Review rework (Codex review findings 1–4)
@@ -31,3 +32,5 @@ must fail on the pre-change code (R11); the failure is quoted in the commit body
 - [x] 5.4 Compare fields only when an observer is registered, against the in-memory merge so unchanged keys are skipped by reference (finding 4). Verify: `bun test apps/core/src/store/observers-fields-cost.test.ts`
 - [x] 5.5 Make the no-op test pin receipts, audit rows and published events and end with a firing field change, so it fails on the pre-change store. Verify: `bun test apps/core/src/store/observers-fields.test.ts -t "changes nothing"`
 - [x] 5.6 Re-run the repository gates. Verify: `bun test apps/core/src/store --rerun-each 10 && openspec validate --all --strict && bun run check && committed --config committed.toml origin/main..HEAD`
+- [x] 5.7 Compare a touched value as it will be stored (JSON round trip before `canonicalJson`), so a sparse array patch fires exactly when the stored JSON changes (review round 2). Verify: `bun test apps/core/src/store/observers-fields.test.ts -t "sparse array"`
+- [x] 5.8 Re-run the repository gates after 5.7. Verify: `bun test apps/core/src/store --rerun-each 10 && openspec validate --all --strict && bun run check && committed --config committed.toml origin/main..HEAD`
