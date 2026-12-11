@@ -44,6 +44,8 @@ export interface EndpointOptions {
   readonly tt?: TtHandler;
   /** A connection that sends no hello within this bound is closed. */
   readonly helloBoundMs?: number;
+  /** Records a connection may queue behind an uncommitted one before it is closed (default 1024). */
+  readonly maxQueuedRecords?: number;
 }
 
 export type WriteOutcome =
@@ -157,6 +159,8 @@ export class LaneEndpoint {
       laneId,
       sink: this.#options.sink,
       scheduler: this.#options.ports.scheduler,
+      ...(this.#options.maxQueuedRecords === undefined ? {} : { maxQueued: this.#options.maxQueuedRecords }),
+      overflow: () => port.close(),
       committed: (applied, outcome) => {
         this.#acked.set(laneId, Math.max(this.acked(laneId), outcome.offset));
         port.send({ type: "lane.ack", offset: outcome.offset });

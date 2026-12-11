@@ -26,14 +26,20 @@ const typeOf = (frame: unknown): unknown =>
   typeof frame === "object" && frame !== null ? Reflect.get(frame, "type") : undefined;
 
 /** An endpoint with one welcomed lane-host connection whose `lane.record` commits `busy` may refuse. */
-async function welcomed(busy: (offset: number) => boolean) {
+async function welcomed(busy: (offset: number) => boolean, maxQueuedRecords?: number) {
   const controlDir = path.join(tempDir("ack"), "ctl");
   const lane = { laneId: LANE_A, tokenHash: hashToken(TOKEN_A), hostPid: null, hostStart: null, agentRealPath: null };
   writeLaneRecord(controlDir, lane);
   const ports = fakePorts();
   const store = await openLaneStore(path.join(controlDir, "core.db"), ports);
   injectStoreBusy(store, (args) => busy(Number(args["offset"])));
-  const endpoint = new LaneEndpoint({ store, controlDir, ports, sink: auditSink });
+  const endpoint = new LaneEndpoint({
+    store,
+    controlDir,
+    ports,
+    sink: auditSink,
+    ...(maxQueuedRecords === undefined ? {} : { maxQueuedRecords }),
+  });
   const [host, core] = framePair();
   endpoint.accept(core);
   const acks: number[] = [];
@@ -94,3 +100,13 @@ test("INV-DISPATCH-007 a connection that closes while a record is unavailable ac
   expect(attempts).toBe(2);
   store.close();
 });
+
+test("INV-DISPATCH-007 records queued behind an unavailable commit are bounded: past the cap the stream is closed", async () => {
+  const { store, host, acks } = await welcomed((offset) => offset === 1, 4);
+  const closed = new Promise<void>((resolve) => host.onClose(resolve));
+  for (let offset = 0; offset < 10; offset += 1) host.send({ type: "lane.record", record: record(offset) });
+  await closed; // the lane host reconnects and replays from its acknowledged offset
+  expect(acks.filter((offset) => offset > 0)).toEqual([]); // nothing past the blocked record
+  expect(applications(store, LANE_A, [1, 2])).toEqual([0, 0]);
+  store.close();
+}, 3_000);

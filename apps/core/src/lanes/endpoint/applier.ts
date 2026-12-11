@@ -3,7 +3,9 @@
 // received before it on this connection committed: an `unavailable` commit (store busy or
 // read-only) is retried with backoff and blocks the records behind it, because the lane host treats
 // an acknowledgement as cumulative. A closed connection drops the rest without acknowledging; the
-// lane host resends them after the next welcome.
+// lane host resends them after the next welcome. The queue behind a blocked head is bounded: past
+// `maxQueued` records the applier stops and asks the caller to close the stream (backpressure by
+// disconnect: the records stay in the lane host's durable journal and are replayed on reconnect).
 import type { LaneId } from "@talktalk/protocol";
 
 import type { Scheduler } from "../../kernel/ports.ts";
@@ -13,12 +15,17 @@ import { applyLaneRecord, type ApplyOutcome, type LaneRecordSink } from "./apply
 
 const RETRY_FIRST_MS = 250;
 const RETRY_CAP_MS = 5_000;
+const MAX_QUEUED = 1_024;
 
 export interface RecordApplierOptions {
   readonly store: Store;
   readonly laneId: LaneId;
   readonly sink: LaneRecordSink;
   readonly scheduler: Scheduler;
+  /** Records waiting behind the head before the stream is closed (default 1024). */
+  readonly maxQueued?: number;
+  /** The queue overflowed: close the connection (called once; nothing more is applied). */
+  readonly overflow?: () => void;
   /** A committed (applied, duplicate or refused) record, in offset order; sends its ack. */
   readonly committed: (record: JournalRecord, outcome: Exclude<ApplyOutcome, { kind: "unavailable" }>) => void;
 }
@@ -39,6 +46,12 @@ export class RecordApplier {
 
   /** Queues a record behind every record received before it. */
   submit(record: JournalRecord): void {
+    if (this.#closed) return;
+    if (this.#pending >= (this.#options.maxQueued ?? MAX_QUEUED)) {
+      this.close();
+      this.#options.overflow?.();
+      return;
+    }
     this.#pending += 1;
     this.#chain = this.#chain
       .then(() => this.#apply(record))
