@@ -1,7 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default window: core defaults only (channel commands and core-control port).",
+  "description": "Default window: core defaults plus owner-channel commands restricted to main.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "allow-channel-connect",
+    "allow-channel-subscribe",
+    "allow-channel-command",
+    "allow-channel-close"
+  ]
 }

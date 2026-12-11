@@ -4,7 +4,33 @@ import path from "node:path";
 
 const TAURI_DIR = path.resolve(import.meta.dir, "../src-tauri");
 const FORBIDDEN_PLUGIN_PREFIXES = ["shell:", "fs:", "process:", "opener:", "http:", "dialog:"];
-const ALLOWED_PERMISSIONS = new Set(["core:default"]);
+const ALLOWED_PERMISSIONS = new Set([
+  "core:default",
+  "allow-channel-connect",
+  "allow-channel-subscribe",
+  "allow-channel-command",
+  "allow-channel-close",
+]);
+
+function extractRegisteredCommands(mainRs: string): string[] {
+  const match = /generate_handler!\s*\[([\s\S]*?)\]/u.exec(mainRs);
+  if (match?.[1] === undefined) return [];
+  return match[1]
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .map((entry) => entry.split("::").at(-1) ?? entry);
+}
+
+function extractManifestCommands(buildRs: string): string[] {
+  const match = /AppManifest::new\(\)[\s\S]*?\.commands\(\s*&\[([\s\S]*?)\]\s*\)/u.exec(buildRs);
+  if (match?.[1] === undefined) return [];
+  return Array.from(match[1].matchAll(/"([a-z0-9_]+)"/gu), (m) => m[1] ?? "").filter((s) => s.length > 0);
+}
+
+function commandPermissionId(command: string): string {
+  return `allow-${command.replaceAll("_", "-")}`;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -96,6 +122,41 @@ describe("Tauri capabilities and CSP audit", () => {
       ]);
     },
   );
+
+  test("every registered IPC command is declared in build.rs AppManifest and granted only to main webview", () => {
+    const mainRs = readFileSync(path.join(TAURI_DIR, "src/main.rs"), "utf8");
+    const buildRs = readFileSync(path.join(TAURI_DIR, "build.rs"), "utf8");
+    const registered = extractRegisteredCommands(mainRs).toSorted();
+    const manifest = extractManifestCommands(buildRs).toSorted();
+
+    expect(registered.length).toBeGreaterThan(0);
+    expect(manifest).toEqual(registered);
+
+    const capDir = path.join(TAURI_DIR, "capabilities");
+    const files = readdirSync(capDir).filter((name) => name.endsWith(".json"));
+    const grantedToMain = new Set<string>();
+    const grantedOutsideMain: string[] = [];
+
+    for (const file of files) {
+      const doc: unknown = JSON.parse(readFileSync(path.join(capDir, file), "utf8"));
+      if (!isRecord(doc)) continue;
+      const windows = Array.isArray(doc["windows"])
+        ? doc["windows"].filter((w): w is string => typeof w === "string")
+        : [];
+      const permissions = Array.isArray(doc["permissions"]) ? doc["permissions"].map(permissionId) : [];
+      const onlyMain = windows.length === 1 && windows[0] === "main";
+      for (const perm of permissions) {
+        if (!perm.startsWith("allow-channel-")) continue;
+        if (onlyMain) grantedToMain.add(perm);
+        else grantedOutsideMain.push(`${file}:${perm}:${windows.join(",")}`);
+      }
+    }
+
+    expect(grantedOutsideMain).toEqual([]);
+    for (const cmd of registered) {
+      expect(grantedToMain.has(commandPermissionId(cmd))).toBe(true);
+    }
+  });
 
   test("audit rejects extra connect-src origins", () => {
     const bad = "default-src 'self'; script-src 'self'; connect-src 'self' ipc: https://example.com";
