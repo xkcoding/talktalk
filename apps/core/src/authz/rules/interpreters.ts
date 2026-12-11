@@ -15,8 +15,19 @@ export const TOOLCHAIN_RUN = ["cargo", "go"] as const;
 /** Programs that run another command given in their arguments. */
 export const WRAPPERS = ["env", "xargs", "nohup", "time", "nice", "timeout", "command", "exec", "watch"] as const;
 const FIND_EXEC = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
-/** Options of a runtime whose value is code or a module, not a file. */
-const INLINE_FLAGS = new Set(["-c", "-e", "--eval", "-p", "--print", "-m", "-r", "--require", "-E"]);
+/** Options of a runtime whose value is code or a module name, not a file: never resolvable. */
+const INLINE_FLAGS = new Set(["-c", "-e", "--eval", "-p", "--print", "-m", "-E", "-M", "-I"]);
+/** Options whose value is a file of code loaded before the script (review #6): bound by the digest. */
+const CODE_LOADERS: Readonly<Record<string, ReadonlySet<string>>> = {
+  node: new Set(["-r", "--require", "--import", "--loader", "--experimental-loader"]),
+  bun: new Set(["-r", "--preload", "--require"]),
+};
+/** Value-less runtime options that do not change which code runs. Any other option is unresolved. */
+const SAFE_FLAGS = new Set(
+  "--no-warnings --enable-source-maps --trace-warnings --trace-uncaught --no-deprecation --smol -u -B -O -OO -s -S -I -q -b -w -W -x -v -n -l".split(
+    " ",
+  ),
+);
 const NPM_SCRIPT_ALIASES = new Set(["test", "t", "tst", "start", "stop", "restart"]);
 const PM_EXEC = new Set(["exec", "x", "dlx", "create"]);
 /** Built-in yarn / pnpm commands; any other first word runs the `package.json` script of that name. */
@@ -27,12 +38,12 @@ const PM_BUILTINS = new Set(
 );
 
 export type InterpreterTarget =
-  /** A script file named by the argv (resolved against cwd). */
-  | { readonly type: "file"; readonly file: string }
+  /** Script files named by the argv, loaders included (resolved against cwd); every one must resolve. */
+  | { readonly type: "files"; readonly files: readonly string[]; readonly runner?: "bun" }
   /** argv[0] is a path that resolves inside the worktree (set by the normalizer, which resolves it). */
   | { readonly type: "program"; readonly file: string }
   /** A `package.json` script, or (for `bun run`) a file of that name when no script matches. */
-  | { readonly type: "package_script"; readonly name: string; readonly fileFallback: boolean }
+  | { readonly type: "package_script"; readonly name: string; readonly fileFallback: boolean; readonly runner: string }
   /** A Makefile / justfile recipe; `target` null means the default (first) target. */
   | {
       readonly type: "recipe";
@@ -53,6 +64,38 @@ export function programName(argv0: string): string {
 const has = (list: readonly string[], name: string): boolean => list.includes(name);
 const operands = (args: readonly string[]): string[] => args.filter((arg) => !arg.startsWith("-"));
 
+/**
+ * The files a runtime loads: code-loader option values, then the script. Inline code, an option that
+ * is neither a loader nor known to be harmless, or no script (stdin) is unresolvable (review #6).
+ */
+function runtimeFiles(name: string, args: readonly string[], runner?: "bun"): InterpreterTarget {
+  const files: string[] = [];
+  const loaders = CODE_LOADERS[name] ?? new Set<string>();
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (!arg.startsWith("-") || arg === "--") {
+      const script = arg === "--" ? args[i + 1] : arg;
+      if (script === undefined) break;
+      return runner === undefined
+        ? { type: "files", files: [...files, script] }
+        : { type: "files", files: [...files, script], runner };
+    }
+    const [option = arg, attached] =
+      arg.startsWith("--") && arg.includes("=")
+        ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]
+        : [arg, undefined];
+    if (INLINE_FLAGS.has(option) || /^-[a-zA-Z]*c$/.test(option))
+      return { type: "unresolvable", why: `${name} with inline code` };
+    if (loaders.has(option)) {
+      const value = attached ?? args[(i += 1)];
+      if (value === undefined || value.length === 0)
+        return { type: "unresolvable", why: `${name} ${option} without a file` };
+      files.push(value);
+    } else if (!SAFE_FLAGS.has(arg)) return { type: "unresolvable", why: `${name} option ${option}` };
+  }
+  return { type: "unresolvable", why: `${name} reads stdin` };
+}
+
 function runtimeTarget(name: string, args: readonly string[]): InterpreterTarget {
   if (name === "bun") {
     const [sub, ...rest] = args;
@@ -60,26 +103,22 @@ function runtimeTarget(name: string, args: readonly string[]): InterpreterTarget
       const redirected = rest.some((arg) =>
         PM_REDIRECTS.some((option) => arg === option || arg.startsWith(`${option}=`)),
       );
-      return redirected ? { type: "unresolvable", why: "bun run in another package" } : scriptOrFile(rest, true);
+      if (redirected || rest[0]?.startsWith("-") === true) return { type: "unresolvable", why: "bun run with options" };
+      return scriptOrFile(rest, true, "bun");
     }
-    if (sub === undefined || sub === "test" || sub === "x" || sub === "repl" || sub.startsWith("-")) {
+    if (sub === undefined || sub === "test" || sub === "x" || sub === "repl") {
       return { type: "unresolvable", why: `bun ${sub ?? ""}`.trim() };
     }
     if (has(["install", "i", "add", "remove", "update", "link", "pm", "create", "init", "build"], sub)) {
       return { type: "unresolvable", why: `bun ${sub}` };
     }
-    return { type: "file", file: sub };
+    return runtimeFiles("bun", args, "bun");
   }
   if (name === "deno") {
     const [sub, ...rest] = args;
-    const file = sub === "run" ? operands(rest)[0] : undefined;
-    return file === undefined ? { type: "unresolvable", why: "deno" } : { type: "file", file };
+    return sub === "run" ? runtimeFiles("deno", rest) : { type: "unresolvable", why: "deno" };
   }
-  if (args.some((arg) => INLINE_FLAGS.has(arg) || /^-[a-zA-Z]*c$/.test(arg))) {
-    return { type: "unresolvable", why: `${name} with inline code` };
-  }
-  const file = operands(args)[0];
-  return file === undefined ? { type: "unresolvable", why: `${name} reads stdin` } : { type: "file", file };
+  return runtimeFiles(name, args);
 }
 
 function programTextTarget(name: string, args: readonly string[]): InterpreterTarget {
@@ -92,15 +131,15 @@ function programTextTarget(name: string, args: readonly string[]): InterpreterTa
   }
   const [file] = files;
   return files.length === 1 && file !== undefined && file.length > 0
-    ? { type: "file", file }
+    ? { type: "files", files }
     : { type: "unresolvable", why: `${name} program text` };
 }
 
-function scriptOrFile(args: readonly string[], fileFallback: boolean): InterpreterTarget {
+function scriptOrFile(args: readonly string[], fileFallback: boolean, runner: string): InterpreterTarget {
   const name = operands(args)[0];
   return name === undefined
     ? { type: "unresolvable", why: "no script name" }
-    : { type: "package_script", name, fileFallback };
+    : { type: "package_script", name, fileFallback, runner };
 }
 
 /** Options that make a package manager run another package's scripts (the digest would be of the wrong one). */
@@ -125,13 +164,18 @@ function packageManagerTarget(name: string, args: readonly string[]): Interprete
   if (args.some((arg) => PM_REDIRECTS.some((option) => arg === option || arg.startsWith(`${option}=`)))) {
     return { type: "unresolvable", why: `${name} running another package` };
   }
-  if (sub === "run" || sub === "run-script") return scriptOrFile(rest, false);
+  if (sub === "run" || sub === "run-script") return scriptOrFile(rest, false, name);
   if (PM_EXEC.has(sub)) return { type: "unresolvable", why: `${name} ${sub}` };
   if (NPM_SCRIPT_ALIASES.has(sub)) {
-    return { type: "package_script", name: sub === "t" || sub === "tst" ? "test" : sub, fileFallback: false };
+    return {
+      type: "package_script",
+      name: sub === "t" || sub === "tst" ? "test" : sub,
+      fileFallback: false,
+      runner: name,
+    };
   }
   if (name === "npm" || PM_BUILTINS.has(sub)) return undefined;
-  return { type: "package_script", name: sub, fileFallback: false };
+  return { type: "package_script", name: sub, fileFallback: false, runner: name };
 }
 
 function recipeTarget(name: string, args: readonly string[]): InterpreterTarget {

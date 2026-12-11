@@ -1,22 +1,29 @@
 // Content digests for interpreter actions (design.md D4; spec "Content digest for interpreter and
-// script actions"; RC8): SHA-256 over the sorted list of `[key, sha256(content)]` for every worktree
-// file the argv names or the runner resolves — the script file, the `package.json` script body, the
-// Makefile / justfile recipe (with the recipes it depends on) and every worktree file those bodies
-// name. Only worktree files count. Anything that cannot be resolved gives `null`, which never matches
-// a grant, so the action goes to the owner. Nothing is executed.
+// script actions"; RC8; cross-review #6, #8): SHA-256 over the sorted list of `[key, sha256(content)]`
+// for every executable input the runner will run — the script and every code-loader file, the
+// `package.json` script body with its `pre`/`post` lifecycle scripts, the Makefile / justfile recipe,
+// runner config that can inject code (`bunfig.toml`, `.yarnrc*`; absent ones are recorded as absent),
+// and, recursively, every worktree program or interpreter target those bodies run. Only worktree
+// files count. Anything that cannot be resolved exactly gives `null`, which never matches a grant, so
+// the action goes to the owner. Nothing is executed.
 import { createHash } from "node:crypto";
 
 import { inside } from "../paths.ts";
-import type { InterpreterTarget } from "../rules/interpreters.ts";
+import { interpreterTarget, type InterpreterTarget } from "../rules/interpreters.ts";
 import { canonical, type NormalizeContext } from "./fs.ts";
+import { splitCommands } from "./split.ts";
 
 type Entries = Map<string, string>;
+
+const ABSENT = "absent";
+/** Nested scripts (a script that runs another script, …) deeper than this are unresolved. */
+const MAX_DEPTH = 4;
 
 const sha256 = (content: Uint8Array | string): string => createHash("sha256").update(content).digest("hex");
 const relative = (file: string, worktree: string): string =>
   file === worktree ? "." : file.slice(worktree.length + 1);
 
-/** Read a worktree file into `entries`; false when it is outside the worktree or unreadable. */
+/** Read a required worktree file into `entries`; false when it is outside the worktree or unreadable. */
 function addFile(entries: Entries, name: string, cwd: string, ctx: NormalizeContext): boolean {
   const file = canonical(name, cwd, ctx.fs);
   if (!inside(file, ctx.worktree)) return false;
@@ -26,15 +33,50 @@ function addFile(entries: Entries, name: string, cwd: string, ctx: NormalizeCont
   return true;
 }
 
-/** A body is bound by its text; every worktree file it names (as a program or operand) is bound too. */
-function addBody(entries: Entries, key: string, body: string, cwd: string, ctx: NormalizeContext): void {
-  entries.set(key, sha256(body));
-  for (const raw of body.split(/[\s;&|()<>]+/)) {
-    const token = raw.replace(/^['"]|['"]$/g, "");
-    if (token.length > 0 && !token.startsWith("-") && !token.includes("$") && !token.includes("://")) {
-      addFile(entries, token, cwd, ctx);
-    }
+/** Runner config that may inject code: its content, or `absent`, so creating it later changes the digest. */
+function addOptional(entries: Entries, name: string, cwd: string, ctx: NormalizeContext): void {
+  const file = canonical(name, cwd, ctx.fs);
+  if (!inside(file, ctx.worktree)) return;
+  const content = ctx.fs.readFile(file);
+  entries.set(relative(file, ctx.worktree), content === undefined ? ABSENT : sha256(content));
+}
+
+const present = (name: string, cwd: string, ctx: NormalizeContext): boolean =>
+  ctx.fs.realpath(canonical(name, cwd, ctx.fs)) !== undefined;
+
+/** The executable inputs of one simple command inside a script body. */
+function commandInputs(
+  argv: readonly string[],
+  cwd: string,
+  ctx: NormalizeContext,
+  entries: Entries,
+  depth: number,
+): boolean {
+  const argv0 = argv[0] ?? "";
+  if (argv0.includes("/")) {
+    const program = canonical(argv0, cwd, ctx.fs);
+    if (inside(program, ctx.worktree)) return addFile(entries, argv0, cwd, ctx);
+  } else {
+    // Package managers put node_modules/.bin on PATH: a bare name may be a worktree program.
+    const bin = `node_modules/.bin/${argv0}`;
+    if (present(bin, cwd, ctx) && !addFile(entries, bin, cwd, ctx)) return false;
   }
+  const target = interpreterTarget(argv);
+  return target === undefined || resolveTarget(entries, target, cwd, ctx, depth + 1);
+}
+
+/** A body is bound by its text and by the executable inputs of every command in it. */
+function bodyInputs(
+  key: string,
+  body: string,
+  cwd: string,
+  ctx: NormalizeContext,
+  entries: Entries,
+  depth: number,
+): boolean {
+  entries.set(key, sha256(body));
+  const commands = splitCommands(body);
+  return commands !== undefined && commands.every((argv) => commandInputs(argv, cwd, ctx, entries, depth));
 }
 
 function readText(name: string, cwd: string, ctx: NormalizeContext): { file: string; text: string } | undefined {
@@ -44,17 +86,54 @@ function readText(name: string, cwd: string, ctx: NormalizeContext): { file: str
   return content === undefined ? undefined : { file, text: new TextDecoder().decode(content) };
 }
 
-function packageScript(name: string, cwd: string, ctx: NormalizeContext): string | undefined {
-  const pkg = readText("package.json", cwd, ctx);
-  if (pkg === undefined) return undefined;
+function packageScripts(text: string): Readonly<Record<string, unknown>> | undefined {
   try {
-    const parsed: unknown = JSON.parse(pkg.text);
+    const parsed: unknown = JSON.parse(text);
     const scripts: unknown = typeof parsed === "object" && parsed !== null ? Reflect.get(parsed, "scripts") : undefined;
-    const body: unknown = typeof scripts === "object" && scripts !== null ? Reflect.get(scripts, name) : undefined;
-    return typeof body === "string" ? body : undefined;
+    return typeof scripts === "object" && scripts !== null ? Object.fromEntries(Object.entries(scripts)) : {};
   } catch {
     return undefined;
   }
+}
+
+/** A package script with its `pre`/`post` lifecycle scripts and the runner config that can inject code. */
+function addPackageScript(
+  entries: Entries,
+  target: Extract<InterpreterTarget, { type: "package_script" }>,
+  cwd: string,
+  ctx: NormalizeContext,
+  depth: number,
+): boolean {
+  // `.npmrc` can set script-shell / node-options: the code that runs is not readable from the script.
+  if (
+    (target.runner === "npm" || target.runner === "pnpm") &&
+    (present(".npmrc", cwd, ctx) || present(".npmrc", ctx.worktree, ctx))
+  ) {
+    return false;
+  }
+  for (const config of target.runner === "yarn"
+    ? [".yarnrc.yml", ".yarnrc"]
+    : target.runner === "bun"
+      ? ["bunfig.toml"]
+      : []) {
+    addOptional(entries, config, cwd, ctx);
+  }
+  const pkg = readText("package.json", cwd, ctx);
+  const scripts = pkg === undefined ? undefined : packageScripts(pkg.text);
+  const body = scripts?.[target.name];
+  if (typeof body !== "string") {
+    return (
+      target.fileFallback &&
+      resolveTarget(entries, { type: "files", files: [target.name], runner: "bun" }, cwd, ctx, depth)
+    );
+  }
+  for (const name of [`pre${target.name}`, target.name, `post${target.name}`]) {
+    const script = scripts?.[name];
+    const key = `package.json#scripts.${name}`;
+    if (typeof script !== "string") entries.set(key, ABSENT);
+    else if (!bodyInputs(key, script, cwd, ctx, entries, depth)) return false;
+  }
+  return true;
 }
 
 interface Recipe {
@@ -105,6 +184,7 @@ function addRecipe(
   target: Extract<InterpreterTarget, { type: "recipe" }>,
   cwd: string,
   ctx: NormalizeContext,
+  depth: number,
 ): boolean {
   const names = target.file === null ? RECIPE_FILES[target.runner] : [target.file];
   const found = names.map((name) => readText(name, cwd, ctx)).find((file) => file !== undefined);
@@ -120,27 +200,31 @@ function addRecipe(
     const recipe = recipes.get(name);
     if (seen.has(name) || recipe === undefined) continue;
     seen.add(name);
-    addBody(entries, `${key}#${name}`, [recipe.header, ...recipe.body].join("\n"), cwd, ctx);
+    if (!bodyInputs(`${key}#${name}`, [recipe.header, ...recipe.body].join("\n"), cwd, ctx, entries, depth))
+      return false;
     pending.push(...recipe.deps);
   }
   return true;
 }
 
-function resolveTarget(entries: Entries, target: InterpreterTarget, cwd: string, ctx: NormalizeContext): boolean {
+function resolveTarget(
+  entries: Entries,
+  target: InterpreterTarget,
+  cwd: string,
+  ctx: NormalizeContext,
+  depth = 0,
+): boolean {
+  if (depth > MAX_DEPTH) return false;
   switch (target.type) {
-    case "file":
+    case "files":
+      if (target.runner === "bun") addOptional(entries, "bunfig.toml", cwd, ctx);
+      return target.files.every((file) => addFile(entries, file, cwd, ctx));
     case "program":
       return addFile(entries, target.file, cwd, ctx);
-    case "package_script": {
-      const body = packageScript(target.name, cwd, ctx);
-      if (body !== undefined) {
-        addBody(entries, `package.json#scripts.${target.name}`, body, cwd, ctx);
-        return true;
-      }
-      return target.fileFallback && addFile(entries, target.name, cwd, ctx);
-    }
+    case "package_script":
+      return addPackageScript(entries, target, cwd, ctx, depth);
     case "recipe":
-      return addRecipe(entries, target, cwd, ctx);
+      return addRecipe(entries, target, cwd, ctx, depth);
     case "unresolvable":
       break;
   }

@@ -59,9 +59,9 @@ describe("content digest", () => {
   });
 
   test("digest: a justfile recipe is bound to its body", () => {
-    const wt = worktree({ justfile: "check:\n    bun test\n" });
+    const wt = worktree({ justfile: "check:\n    bun scripts/c.ts\n", "scripts/c.ts": "1\n" });
     const before = wt.digest("just check");
-    wt.write("justfile", "check:\n    bun test --bail\n");
+    wt.write("justfile", "check:\n    bun scripts/c.ts --bail\n");
     expect(wt.digest("just check")).not.toBe(before);
   });
 
