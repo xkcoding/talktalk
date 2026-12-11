@@ -7,7 +7,7 @@ Ordinary tests inject an in-memory Keychain before any FFI load, use the isolati
 ## 1. References and Keychain port
 
 - [x] 1.1 Confirm protocol credential states/refs/errors and C0's INV-CRED-001 clarification plus INV-CRED-002/003/004 registration; manual: lead checks merged interfaces and owner acceptance of the dedicated transient secret paths; no shared-file edit in C3.
-- [ ] 1.2 Implement the opaque value handle, app-scoped Keychain port and in-memory fake with stable refs, replace/reconcile, denial/absence/uncertainty categories; document the API locally. Verify: `bun test apps/core/src/secrets/keychain-port.test.ts --randomize --rerun-each 10`.
+- [x] 1.2 Implement the opaque value handle, app-scoped Keychain port and in-memory fake with stable refs, replace/reconcile, denial/absence/uncertainty categories; document the API locally. Verify: `bun test apps/core/src/secrets/keychain-port.test.ts --randomize --rerun-each 10`.
 - [x] 1.3 Implement lazy Security.framework FFI behind that port, native resource release and error conversion; add fake-native failure tests without loading native Keychain in default tests. Verify: `bun test apps/core/src/secrets/keychain-ffi.test.ts --randomize --rerun-each 10`.
 
 ## 2. Redaction and owner input
