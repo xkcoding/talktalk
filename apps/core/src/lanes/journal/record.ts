@@ -6,7 +6,9 @@ import { isIdOf, type EffectId } from "@talktalk/protocol";
 
 export const META_EVENTS = [
   "process.started",
+  "process.start_failed",
   "process.exited",
+  "write.failed",
   "tree.killed",
   "lane.stopped",
   "tt.refused",

@@ -15,7 +15,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 
 ## 2. Lane host process
 
-- [ ] 2.1 Implement the lane host entry (detached start in a new session, authentication with the per-lane token, lease handling, connection epoch per agent process) in `apps/core/src/lanes/host/`; verify with `bun test apps/core/src/lanes/host` (wrong token and foreign lane id refused and audited; epoch increases across agent restarts).
+- [x] 2.1 Implement the lane host entry (detached start in a new session, authentication with the per-lane token, lease handling, connection epoch per agent process) in `apps/core/src/lanes/host/`; verify with `bun test apps/core/src/lanes/host` (wrong token and foreign lane id refused and audited; epoch increases across agent restarts).
 - [ ] 2.2 Implement fenced writes (current lease, `maxEpoch` per outbox row, written/refused/failed results, `out` journal records); verify with `bun test apps/core/src/lanes/host --test-name-pattern "INV-LANE-002"`.
 - [ ] 2.3 Implement liveness probe, process-exited and lane-lost facts, and lane stop; verify with `bun test apps/core/src/lanes/host --test-name-pattern "probe|stop|exit"` using the stdio fake agent from `packages/testkit`.
 - [ ] 2.4 Integration: kill the core-side test harness with SIGKILL while a fake-agent lane runs, restart it, and assert unchanged lane host and agent pids and exactly-once catch-up; verify with `bun test apps/core/src/lanes --test-name-pattern "INV-DISPATCH-007 survives core kill"`.

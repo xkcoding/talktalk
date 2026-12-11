@@ -1,0 +1,204 @@
+// The lane host (design D1–D4; overview §2.6.1): owns the agent's stdio, journals every agent line
+// and every core write before acting on it, forwards durable records to the core connection that
+// holds the current lease, and relays fenced writes. It decides nothing and never restarts the
+// agent on its own; it holds no owner token.
+import { FRAME_LIMITS, FrameDecoder, parseFrame, PROTOCOL_VERSION, type LaneId } from "@talktalk/protocol";
+
+import type { Clock, Scheduler } from "../../kernel/ports.ts";
+import type { FramePort } from "../frames.ts";
+import type { DurableJournal } from "../journal/durable.ts";
+import type { JournalPayload, JournalRecord } from "../journal/record.ts";
+import { CoreFrame, type FrameOf } from "../wire.ts";
+import type { AgentLauncher, AgentProcess, ExitStatus } from "./agent.ts";
+import { WriteFence } from "./fence.ts";
+import { Forwarder } from "./forwarder.ts";
+
+export interface LaneHostOptions {
+  readonly laneId: LaneId;
+  /** The per-lane host token, received at spawn; presented in every hello. */
+  readonly token: string;
+  readonly hostPid: number;
+  readonly journal: DurableJournal;
+  readonly forwarder: Forwarder;
+  readonly launcher: AgentLauncher;
+  readonly clock: Pick<Clock, "wallMs" | "monotonicMs">;
+  readonly scheduler: Scheduler;
+  /** Redacts one agent line before it is journaled (credentials: patterns + injected values). */
+  readonly redact: (line: string) => string;
+  /** Diagnostics (refs and counts only, never agent content). */
+  readonly log?: (event: string, detail?: Readonly<Record<string, unknown>>) => void;
+}
+
+type Frame<T extends CoreFrame["type"]> = FrameOf<CoreFrame, T>;
+type Handler = (frame: CoreFrame, link: Link) => void | Promise<void>;
+
+/** One authenticated-or-pending core connection. */
+interface Link {
+  readonly port: FramePort;
+  lease: number;
+}
+
+interface Agent {
+  readonly process: AgentProcess;
+  readonly connEpoch: number;
+  running: boolean;
+  /** Resolves after every stdout line and the exit record are journaled. */
+  readonly done: Promise<ExitStatus>;
+}
+
+export class LaneHost {
+  readonly options: LaneHostOptions;
+  readonly fence = new WriteFence();
+  readonly #handlers = new Map<string, Handler>();
+  #agent: Agent | undefined;
+  #link: Link | undefined;
+
+  constructor(options: LaneHostOptions) {
+    this.options = options;
+    this.on("lane.welcome", (frame, link) => this.#welcome(frame, link));
+    this.on("lane.ack", (frame) => void this.options.forwarder.acknowledge(frame.offset));
+    this.on("ping", (frame, link) => link.port.send({ type: "pong", nonce: frame.nonce }));
+    this.on("lane.probe", (frame, link) => link.port.send(this.status(frame.nonce)));
+  }
+
+  /** Registers the handler of one core frame type (used by the write, tt and stop modules). */
+  on<T extends CoreFrame["type"]>(type: T, handler: (frame: Frame<T>, link: Link) => void | Promise<void>): void {
+    const isType = (frame: CoreFrame): frame is Frame<T> => frame.type === type;
+    this.#handlers.set(type, (frame, link) => (isType(frame) ? handler(frame, link) : undefined));
+  }
+
+  get agent(): Agent | undefined {
+    return this.#agent;
+  }
+
+  get connEpoch(): number {
+    return this.#agent?.connEpoch ?? this.options.journal.journal.lastConnEpoch;
+  }
+
+  /** The lease of the current core connection; 0 before the first welcome. */
+  get lease(): number {
+    return this.fence.lease;
+  }
+
+  status(nonce: number | null) {
+    const agent = this.#agent;
+    return {
+      type: "lane.status",
+      nonce,
+      laneId: this.options.laneId,
+      connEpoch: this.connEpoch,
+      journalHead: this.options.journal.head,
+      agentPid: agent?.process.pid ?? null,
+      agentRunning: agent?.running ?? false,
+      journalAvailable: this.options.journal.available,
+    } as const;
+  }
+
+  /** Journals a record, then forwards it. Resolves once it is durable and handed to the forwarder. */
+  async record(payload: JournalPayload): Promise<JournalRecord> {
+    const record = await this.options.journal.record(payload, Math.max(1, this.connEpoch));
+    this.options.forwarder.push(record);
+    return record;
+  }
+
+  /** Sends to the current core connection, if any. */
+  sendToCore(frame: object): void {
+    this.#link?.port.send(frame);
+  }
+
+  /** Starts a new agent process with the next connection epoch. Refused while one is running. */
+  async startAgent(): Promise<AgentProcess> {
+    if (this.#agent?.running === true) throw new Error("agent_running");
+    const connEpoch = this.options.journal.journal.lastConnEpoch + 1;
+    const process = this.options.launcher.launch(connEpoch);
+    const agent: Agent = { process, connEpoch, running: true, done: Promise.resolve({ code: null, signal: null }) };
+    this.#agent = agent;
+    await this.options.journal
+      .record({ dir: "meta", event: "process.started", detail: { pid: process.pid } }, connEpoch)
+      .then((record) => this.options.forwarder.push(record));
+    Object.assign(agent, { done: this.#pump(agent) });
+    this.options.log?.("agent.started", { pid: process.pid, connEpoch });
+    return process;
+  }
+
+  async #pump(agent: Agent): Promise<ExitStatus> {
+    const decoder = new FrameDecoder(FRAME_LIMITS.lane);
+    let failure: string | undefined;
+    for await (const chunk of agent.process.stdout) {
+      if (failure !== undefined) continue;
+      for (const event of decoder.push(chunk)) {
+        if (event.kind === "error") {
+          failure = event.error.code;
+          break;
+        }
+        await this.record({ dir: "in", line: this.options.redact(event.line) });
+      }
+    }
+    const status = await agent.process.exited;
+    agent.running = false;
+    const detail = {
+      code: status.code,
+      signal: status.signal,
+      ...(failure === undefined ? {} : { streamError: failure }),
+    };
+    await this.record({ dir: "meta", event: "process.exited", detail });
+    this.options.log?.("agent.exited", { pid: agent.process.pid, ...detail });
+    return status;
+  }
+
+  /**
+   * A new core connection. The host sends its hello; nothing is forwarded on it until the core's
+   * welcome. Attaching supersedes the previous connection, which is closed.
+   */
+  attach(port: FramePort): void {
+    const previous = this.#link;
+    const link: Link = { port, lease: 0 };
+    this.#link = link;
+    if (previous !== undefined) this.#detach(previous);
+    port.onLine((line) => void this.#dispatch(line, link));
+    port.onClose(() => this.#detach(link));
+    port.send({
+      type: "lane.hello",
+      laneId: this.options.laneId,
+      laneToken: this.options.token,
+      protocolVersion: PROTOCOL_VERSION,
+      hostPid: this.options.hostPid,
+      agentPid: this.#agent?.running === true ? this.#agent.process.pid : null,
+      connEpoch: Math.max(1, this.connEpoch),
+      journalHead: this.options.journal.head,
+    });
+  }
+
+  get attached(): boolean {
+    return this.#link !== undefined && this.#link.lease > 0 && !this.#link.port.closed;
+  }
+
+  #welcome(frame: Frame<"lane.welcome">, link: Link): void {
+    if (link !== this.#link) return;
+    link.lease = this.fence.grant();
+    const sink = { send: (record: JournalRecord) => link.port.send({ type: "lane.record", record }) };
+    this.#sinks.set(link, sink);
+    this.options.forwarder.attach(sink, frame.ackedOffset);
+    if (!this.options.journal.available) link.port.send(this.status(null));
+  }
+
+  #detach(link: Link): void {
+    const sink = this.#sinks.get(link);
+    if (sink !== undefined) this.options.forwarder.detach(sink);
+    if (!link.port.closed) link.port.close();
+    if (this.#link === link) this.#link = undefined;
+  }
+
+  readonly #sinks = new WeakMap<Link, { send(record: JournalRecord): void }>();
+
+  async #dispatch(line: string, link: Link): Promise<void> {
+    const parsed = parseFrame(CoreFrame, line);
+    if (!parsed.ok) {
+      this.options.log?.("core.frame_refused", { code: parsed.error.code });
+      return;
+    }
+    // Before the welcome only the welcome itself is accepted.
+    if (link.lease === 0 && parsed.frame.type !== "lane.welcome") return;
+    await this.#handlers.get(parsed.frame.type)?.(parsed.frame, link);
+  }
+}

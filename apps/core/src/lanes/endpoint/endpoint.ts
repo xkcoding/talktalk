@@ -1,0 +1,288 @@
+// Core side of the lane-host channel (design "Interfaces provided" to C5/C11): C5 owns the
+// `lanes.sock` listener and peer checks and hands each connection to `accept`. A lane host is
+// accepted only for a lane the core started and only with that lane's token; refusals are audited.
+// Journal records are applied in offset order, each exactly once, and acknowledged after commit.
+import {
+  isCompatible,
+  parseFrame,
+  PROTOCOL_VERSION,
+  type CallId,
+  type EffectId,
+  type LaneId,
+  type ProtocolError,
+} from "@talktalk/protocol";
+
+import type { Ports } from "../../kernel/ports.ts";
+import type { Store } from "../../store/store.ts";
+import type { FramePort } from "../frames.ts";
+import { readLaneRecord, tokenMatches } from "../records.ts";
+import { HostFrame, type FrameOf } from "../wire.ts";
+import { applyLaneRecord, type LaneRecordSink } from "./apply.ts";
+import { Pending } from "./pending.ts";
+
+type Hello = FrameOf<HostFrame, "lane.hello">;
+export type LaneStatusFrame = FrameOf<HostFrame, "lane.status">;
+export type TtFrame = FrameOf<HostFrame, "lane.tt">;
+export type TtReply =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly error: ProtocolError };
+
+/** Handles a `tt` call forwarded by a lane host (C11/C13); must be idempotent per call id. */
+export type TtHandler = (laneId: LaneId, call: TtFrame) => Promise<TtReply>;
+
+export interface EndpointOptions {
+  readonly store: Store;
+  readonly controlDir: string;
+  readonly ports: Pick<Ports, "scheduler" | "ids">;
+  readonly sink: LaneRecordSink;
+  readonly tt?: TtHandler;
+  /** A connection that sends no hello within this bound is closed. */
+  readonly helloBoundMs?: number;
+}
+
+export type WriteOutcome =
+  | { readonly written: true }
+  | { readonly written: false; readonly code: string }
+  | { readonly written: false; readonly code: "no_lane_host" };
+
+export type EndpointEvent =
+  | { readonly kind: "connected" | "closed"; readonly laneId: LaneId; readonly hello: Hello }
+  | {
+      readonly kind: "applied";
+      readonly laneId: LaneId;
+      readonly record: Parameters<LaneRecordSink>[2];
+      readonly outcome: "applied" | "duplicate" | "refused";
+    }
+  | { readonly kind: "refused"; readonly laneId: string; readonly reason: string };
+
+interface Connection {
+  readonly laneId: LaneId;
+  readonly port: FramePort;
+  readonly hello: Hello;
+  chain: Promise<void>;
+}
+
+const CORE_VERSION = "0.0.0";
+
+export class LaneEndpoint {
+  readonly #options: EndpointOptions;
+  readonly #connections = new Map<LaneId, Connection>();
+  readonly #acked = new Map<LaneId, number>();
+  readonly #writes = new Pending<string, WriteOutcome>();
+  readonly #statuses = new Pending<number, LaneStatusFrame>();
+  readonly #processes = new Pending<number, readonly number[]>();
+  readonly #deliveries = new Pending<CallId, boolean>();
+  readonly #listeners = new Set<(event: EndpointEvent) => void>();
+  #nonce = 0;
+
+  constructor(options: EndpointOptions) {
+    this.#options = options;
+  }
+
+  /** Connection and apply events (C11 checks a closed lane host for loss; tests await them). */
+  onEvent(listener: (event: EndpointEvent) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #emit(event: EndpointEvent): void {
+    for (const listener of this.#listeners) listener(event);
+  }
+
+  connected(laneId: LaneId): boolean {
+    return this.#connections.has(laneId);
+  }
+
+  /** The highest offset this core process committed and acknowledged for the lane; -1 if none. */
+  acked(laneId: LaneId): number {
+    return this.#acked.get(laneId) ?? -1;
+  }
+
+  accept(port: FramePort): void {
+    const bound = this.#options.helloBoundMs ?? 5_000;
+    const state: { connection?: Connection } = {};
+    const timer = this.#options.ports.scheduler.after(bound, () => {
+      if (state.connection === undefined) port.close();
+    });
+    port.onLine((line) => {
+      if (state.connection !== undefined) {
+        this.#frame(state.connection, line);
+        return;
+      }
+      timer();
+      void this.#authenticate(port, line).then((connection) => {
+        if (connection !== undefined) state.connection = connection;
+        return connection;
+      });
+    });
+    port.onClose(() => {
+      timer();
+      const connection = state.connection;
+      if (connection === undefined || this.#connections.get(connection.laneId) !== connection) return;
+      this.#connections.delete(connection.laneId);
+      this.#emit({ kind: "closed", laneId: connection.laneId, hello: connection.hello });
+    });
+  }
+
+  async #authenticate(port: FramePort, line: string): Promise<Connection | undefined> {
+    const parsed = parseFrame(HostFrame, line);
+    if (!parsed.ok || parsed.frame.type !== "lane.hello") {
+      await this.#refuse(port, "unknown", "hello_required");
+      return undefined;
+    }
+    const hello = parsed.frame;
+    const record = readLaneRecord(this.#options.controlDir, hello.laneId);
+    const reason =
+      record === undefined
+        ? "unknown_lane"
+        : !tokenMatches(hello.laneToken, record.tokenHash)
+          ? "wrong_token"
+          : !isCompatible(hello.protocolVersion)
+            ? "protocol_mismatch"
+            : undefined;
+    if (reason !== undefined) {
+      await this.#refuse(port, hello.laneId, reason, hello.hostPid);
+      return undefined;
+    }
+    const connection: Connection = { laneId: hello.laneId, port, hello, chain: Promise.resolve() };
+    const previous = this.#connections.get(hello.laneId);
+    this.#connections.set(hello.laneId, connection);
+    previous?.port.close();
+    port.send({
+      type: "lane.welcome",
+      coreVersion: CORE_VERSION,
+      protocolVersion: PROTOCOL_VERSION,
+      ackedOffset: this.acked(hello.laneId),
+    });
+    this.#emit({ kind: "connected", laneId: hello.laneId, hello });
+    return connection;
+  }
+
+  async #refuse(port: FramePort, laneId: string, reason: string, hostPid?: number): Promise<void> {
+    const code =
+      reason === "protocol_mismatch" ? "protocol_mismatch" : reason === "hello_required" ? reason : "unauthorized";
+    port.send({ type: "error", error: { code, message: `lane host refused: ${reason}`, retryable: false } });
+    port.close();
+    await this.#options.store.commit(
+      {
+        commandId: this.#options.ports.ids.id("cmd"),
+        name: "lane.auth_refused",
+        args: { laneId, reason },
+        actor: "module:lanes",
+      },
+      () => ({
+        result: null,
+        audit: [
+          {
+            entity: "lane",
+            id: laneId,
+            to: "refused",
+            reason,
+            decider: "code:lanes.endpoint.authenticate",
+            refs: hostPid === undefined ? {} : { hostPid },
+          },
+        ],
+      }),
+    );
+    this.#emit({ kind: "refused", laneId, reason });
+  }
+
+  #frame(connection: Connection, line: string): void {
+    const parsed = parseFrame(HostFrame, line);
+    if (!parsed.ok) return;
+    const frame = parsed.frame;
+    switch (frame.type) {
+      case "lane.record":
+        connection.chain = connection.chain.then(() => this.#apply(connection, frame.record));
+        return;
+      case "lane.writeResult":
+        this.#writes.settle(
+          `${frame.outboxId}:${frame.claimEpoch}`,
+          frame.written ? { written: true } : { written: false, code: frame.error?.code ?? "internal" },
+        );
+        return;
+      case "lane.status":
+        if (frame.nonce !== null) this.#statuses.settle(frame.nonce, frame);
+        return;
+      case "lane.processes":
+        this.#processes.settle(frame.requestId, frame.pids);
+        return;
+      case "lane.ttDelivery":
+        this.#deliveries.settle(frame.callId, frame.delivered);
+        return;
+      case "lane.tt":
+        void this.#tt(connection, frame);
+        return;
+      default:
+        return;
+    }
+  }
+
+  async #apply(connection: Connection, record: Parameters<LaneRecordSink>[2]): Promise<void> {
+    const outcome = await applyLaneRecord(this.#options.store, connection.laneId, record, this.#options.sink);
+    if (outcome.kind === "unavailable") return;
+    this.#acked.set(connection.laneId, Math.max(this.acked(connection.laneId), outcome.offset));
+    connection.port.send({ type: "lane.ack", offset: outcome.offset });
+    this.#emit({ kind: "applied", laneId: connection.laneId, record, outcome: outcome.kind });
+  }
+
+  async #tt(connection: Connection, call: TtFrame): Promise<void> {
+    const handler = this.#options.tt;
+    const reply: TtReply =
+      handler === undefined
+        ? { ok: false, error: { code: "unavailable", message: "no tt handler", retryable: true } }
+        : await handler(connection.laneId, call).catch((): TtReply => ({
+            ok: false,
+            error: { code: "internal", message: "tt handler failed", retryable: false },
+          }));
+    connection.port.send({ type: "lane.ttReply", callId: call.callId, ...reply });
+  }
+
+  /** Sends a fenced write; resolves with the lane host's written / refused / failed result. */
+  write(laneId: LaneId, write: { outboxId: EffectId; claimEpoch: number; line: string }): Promise<WriteOutcome> {
+    const connection = this.#connections.get(laneId);
+    if (connection === undefined) return Promise.resolve({ written: false, code: "no_lane_host" });
+    const done = this.#writes.wait(`${write.outboxId}:${write.claimEpoch}`, connection.port);
+    connection.port.send({ type: "lane.write", ...write });
+    return done.then((outcome) => outcome ?? { written: false, code: "no_lane_host" });
+  }
+
+  /** Probes a lane host; `undefined` when it does not answer within `boundMs` (lost or not connected). */
+  probe(laneId: LaneId, boundMs: number): Promise<LaneStatusFrame | undefined> {
+    const connection = this.#connections.get(laneId);
+    if (connection === undefined) return Promise.resolve(undefined);
+    const nonce = (this.#nonce += 1);
+    const done = this.#statuses.wait(nonce, connection.port, { scheduler: this.#options.ports.scheduler, ms: boundMs });
+    connection.port.send({ type: "lane.probe", nonce });
+    return done;
+  }
+
+  /** Lists (`list`) or kills (`kill`) the agent's command processes; `undefined` without a lane host. */
+  processes(laneId: LaneId, op: "list" | "kill"): Promise<readonly number[] | undefined> {
+    const connection = this.#connections.get(laneId);
+    if (connection === undefined) return Promise.resolve(undefined);
+    const requestId = (this.#nonce += 1);
+    const done = this.#processes.wait(requestId, connection.port);
+    connection.port.send({ type: "lane.processes?", requestId, op });
+    return done;
+  }
+
+  /** Delivers the reply to a waiting `tt` call (e.g. the owner's answer to `tt ask`). */
+  deliver(laneId: LaneId, callId: CallId, reply: TtReply): Promise<"delivered" | "no_waiter" | "no_lane_host"> {
+    const connection = this.#connections.get(laneId);
+    if (connection === undefined) return Promise.resolve("no_lane_host");
+    const done = this.#deliveries.wait(callId, connection.port);
+    connection.port.send({ type: "lane.ttReply", callId, ...reply });
+    return done.then((delivered) => (delivered === undefined ? "no_lane_host" : delivered ? "delivered" : "no_waiter"));
+  }
+
+  /** Sends a frame without a reply (closeTt, stop, startAgent). False without a lane host. */
+  send(
+    laneId: LaneId,
+    frame: { readonly type: "lane.closeTt" | "lane.stop" | "lane.startAgent"; readonly reason?: string },
+  ): boolean {
+    const connection = this.#connections.get(laneId);
+    connection?.port.send(frame);
+    return connection !== undefined;
+  }
+}
