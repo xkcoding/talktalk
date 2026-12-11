@@ -1,0 +1,133 @@
+// The per-lane filtering proxy (task 4.4) against loopback stand-in upstreams.
+import { describe, expect, test } from "bun:test";
+
+import { CODEX_HOSTS, startLaneProxy, type UpstreamProxy } from "./proxy.ts";
+
+/** A stand-in upstream proxy: answers CONNECT with 200 (or `status`), then echoes the tunnel. */
+function standInUpstream(status = "200 Connection established") {
+  const heads: string[] = [];
+  const server = Bun.listen<{ head: string; open: boolean }>({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      open(socket) {
+        socket.data = { head: "", open: false };
+      },
+      data(socket, chunk) {
+        if (socket.data.open) {
+          socket.write(chunk);
+          return;
+        }
+        socket.data.head += Buffer.from(chunk).toString("latin1");
+        if (!socket.data.head.includes("\r\n\r\n")) return;
+        heads.push(socket.data.head);
+        socket.data.open = true;
+        socket.write(`HTTP/1.1 ${status}\r\n\r\n`);
+      },
+    },
+  });
+  return { port: server.port, heads, stop: () => server.stop(true) };
+}
+
+/** Opens a CONNECT through the proxy; resolves with the status line and, if 200, the echo of "ping". */
+function connectThrough(proxyPort: number, request: string): Promise<{ status: string; echo: string }> {
+  return new Promise((resolve) => {
+    let text = "";
+    let sentPing = false;
+    void Bun.connect({
+      hostname: "127.0.0.1",
+      port: proxyPort,
+      socket: {
+        open: (socket) => void socket.write(request),
+        data(socket, chunk) {
+          text += Buffer.from(chunk).toString("latin1");
+          const end = text.indexOf("\r\n\r\n");
+          if (end < 0) return;
+          const status = text.slice(0, text.indexOf("\r\n"));
+          if (!status.includes(" 200 ")) return resolve({ status, echo: "" });
+          if (!sentPing) {
+            sentPing = true;
+            socket.write("ping");
+          }
+          const body = text.slice(end + 4);
+          if (body.length >= 4) {
+            resolve({ status, echo: body }); // before end(): end() runs the close handler synchronously
+            socket.end();
+          }
+        },
+        close: () => resolve({ status: text.slice(0, text.indexOf("\r\n")), echo: "" }),
+      },
+    });
+  });
+}
+
+const connect = (host: string, port = 443) => `CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n\r\n`;
+
+function proxyWith(allow: readonly string[], upstream: UpstreamProxy) {
+  const log: string[] = [];
+  const proxy = startLaneProxy({ allow, upstream, log: (entry) => log.push(JSON.stringify(entry)) });
+  return { proxy, log };
+}
+
+describe("lane proxy", () => {
+  test("an allowlisted model host is tunnelled through the upstream proxy", async () => {
+    const upstream = standInUpstream();
+    const { proxy, log } = proxyWith(CODEX_HOSTS, { host: "127.0.0.1", port: upstream.port });
+    expect(await connectThrough(proxy.port, connect("chatgpt.com"))).toEqual({
+      status: "HTTP/1.1 200 Connection established",
+      echo: "ping",
+    });
+    expect(upstream.heads.map((head) => head.split("\r\n")[0])).toEqual(["CONNECT chatgpt.com:443 HTTP/1.1"]);
+    expect(log).toEqual([JSON.stringify({ decision: "allow", host: "chatgpt.com", port: "443" })]);
+    proxy.stop();
+    upstream.stop();
+  });
+
+  test.each([
+    ["a host outside the allowlist", connect("example.com")],
+    ["an allowlisted host on another port", connect("chatgpt.com", 80)],
+    ["a plain HTTP request", "GET http://chatgpt.com/ HTTP/1.1\r\nHost: chatgpt.com\r\n\r\n"],
+    ["a look-alike host", connect("chatgpt.com.evil.example")],
+  ])("%s is refused and never reaches the upstream", async (_name, request) => {
+    const upstream = standInUpstream();
+    const { proxy } = proxyWith(CODEX_HOSTS, { host: "127.0.0.1", port: upstream.port });
+    expect((await connectThrough(proxy.port, request)).status).toBe("HTTP/1.1 403 Forbidden");
+    expect(upstream.heads).toEqual([]);
+    proxy.stop();
+    upstream.stop();
+  });
+
+  test("a mandate host is allowed in addition to the model hosts, every other host refused", async () => {
+    const upstream = standInUpstream();
+    const { proxy } = proxyWith([...CODEX_HOSTS, "registry.npmjs.org"], { host: "127.0.0.1", port: upstream.port });
+    expect((await connectThrough(proxy.port, connect("registry.npmjs.org"))).status).toContain(" 200 ");
+    expect((await connectThrough(proxy.port, connect("auth.openai.com"))).status).toContain(" 200 ");
+    expect((await connectThrough(proxy.port, connect("pypi.org"))).status).toBe("HTTP/1.1 403 Forbidden");
+    proxy.stop();
+    upstream.stop();
+  });
+
+  test("upstream credentials reach the upstream but are never logged", async () => {
+    const upstream = standInUpstream();
+    const credential = `Basic ${Buffer.from(["owner", crypto.randomUUID()].join(":")).toString("base64")}`;
+    const { proxy, log } = proxyWith(CODEX_HOSTS, {
+      host: "127.0.0.1",
+      port: upstream.port,
+      authorization: credential,
+    });
+    await connectThrough(proxy.port, connect("chatgpt.com"));
+    expect(upstream.heads[0]).toContain(`Proxy-Authorization: ${credential}\r\n`);
+    expect(log.join("\n")).not.toContain(credential);
+    proxy.stop();
+    upstream.stop();
+  });
+
+  test("an upstream that refuses the tunnel yields 502 to the lane", async () => {
+    const upstream = standInUpstream("407 Proxy Authentication Required");
+    const { proxy, log } = proxyWith(CODEX_HOSTS, { host: "127.0.0.1", port: upstream.port });
+    expect((await connectThrough(proxy.port, connect("chatgpt.com"))).status).toBe("HTTP/1.1 502 Bad Gateway");
+    expect(log.at(-1)).toBe(JSON.stringify({ decision: "upstream_refused", host: "chatgpt.com", port: "443" }));
+    proxy.stop();
+    upstream.stop();
+  });
+});

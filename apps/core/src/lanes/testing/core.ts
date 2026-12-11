@@ -30,9 +30,11 @@ export async function startTestCore(options: {
   readonly root: string;
   readonly ports?: Ports;
   readonly tt?: TtHandler;
+  /** Default `<root>/ctl`. */
+  readonly controlDir?: string;
 }): Promise<TestCore> {
   const ports = options.ports ?? fakePorts();
-  const controlDir = path.join(options.root, "ctl");
+  const controlDir = options.controlDir ?? path.join(options.root, "ctl");
   fs.mkdirSync(path.join(controlDir, "run"), { recursive: true, mode: 0o700 });
   const store = await openLaneStore(path.join(controlDir, "core.db"), ports);
   const endpoint = new LaneEndpoint({
