@@ -80,3 +80,7 @@ check: all green
 Rust verification used worktree-local copies of the installed Cargo cache with `CARGO_NET_OFFLINE=true` and `RUSTUP_AUTO_INSTALL=0`; no dependency downloads were needed. Design gates were skipped because `design/node_modules` is absent; this run does not claim design-gate coverage.
 
 `committed --config committed.toml origin/main..HEAD`: exit 0. The downloaded `.codex-pin-0.173.0` binary is absent.
+
+## Final disposition
+
+All requested second-review fixes have regression evidence and task-scoped commits. The requested adapter repeat suite, strict OpenSpec validation, fast gate, full gate and commit-message validation each exited 0. Only verification artifacts changed after the final code gate runs. Tasks are 33 checked and 2 deferred: the 1.3 integration-owned manual sub-check and 4.2 native acceptance. Neither is claimed as completed by these offline results.

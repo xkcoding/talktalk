@@ -69,6 +69,6 @@ only their previously agreed deferrals. Each fix first records a failing asserti
 - [x] 6.6 N6: close pending requests durably on session end and preserve queued journal ordering during rejection. Verify: `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
 - [x] 6.7 N7: require driver-minted readiness at runtime/lifecycle boundaries and verify versions before inventory. Verify: `bun test apps/core/src/adapters/codex/driver.test.ts --rerun-each 10`.
 - [x] 6.8 S8: recognize strictReviewRequired as an isolation violation. Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts --rerun-each 10`.
-- [ ] 6.9 Re-run corrected replay, all owned tests, OpenSpec and repository gates; report exit codes. Verify: `bun test apps/core/src/adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
+- [x] 6.9 Re-run corrected replay, all owned tests, OpenSpec and repository gates; report exit codes. Verify: `bun test apps/core/src/adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
 
 - [x] 6.10 Complete the typed JournalRpc skills/list path found by N2 type verification. Verify: `bun run typecheck`.
