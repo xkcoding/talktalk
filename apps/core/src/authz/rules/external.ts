@@ -3,6 +3,7 @@
 import type { Action } from "../action.ts";
 import { covered } from "../paths.ts";
 import { ghCommand, gitCommand, hasFlag, optionValue, positionals, program } from "./argv.ts";
+import { programName } from "./interpreters.ts";
 import { exec, file, kind, net, type Rule, type RuleContext } from "./rule.ts";
 
 const S5_EXTERNAL = "docs/security.md S5 (externally visible); design.md D2";
@@ -39,19 +40,34 @@ function ghWrite(action: Action): boolean {
   return writes === "all-but-read" ? !GH_READS.has(gh.sub) : writes.includes(gh.sub);
 }
 
+/** A curl short cluster that holds a body option before any option that takes a value (`-sd`, `-Fx=1`). */
+function curlBodyCluster(arg: string): boolean {
+  if (!/^-[A-Za-z]/.test(arg) || arg.startsWith("--")) return false;
+  for (const letter of arg.slice(1)) {
+    if ("dFT".includes(letter)) return true;
+    if ("XHAemuoxwKbcEr".includes(letter)) return false;
+  }
+  return false;
+}
+
+/**
+ * curl/wget sending a body or using a write method. Round 4: any body, data, form or upload option is
+ * external whatever `-X` says. Applies to the command of an exec action and of a network approval.
+ */
 function httpWrite(action: Action): boolean {
-  const name = program(action);
+  const argv0 = action.argv[0];
+  if (argv0 === undefined || (action.kind !== "exec" && action.kind !== "network")) return false;
+  const name = programName(argv0);
   const args = action.argv.slice(1);
   if (name === "curl") {
     const method = optionValue(args, "-X", "--request")?.toUpperCase();
     if (method !== undefined && !READ_METHODS.has(method)) return true;
-    return args.some((arg) => /^(-d|-F|-T|--data.*|--form.*|--upload-file|--json)$/.test(arg) || /^-[dFT]./.test(arg));
+    return args.some((arg) => /^--(data|form|json|upload-file)/.test(arg) || curlBodyCluster(arg));
   }
   if (name === "wget") {
     const method = optionValue(args, "--method", "--method")?.toUpperCase();
     return (
-      hasFlag(args, undefined, "--post-data", "--post-file", "--body-data", "--body-file") ||
-      (method !== undefined && !READ_METHODS.has(method))
+      args.some((arg) => /^--(post|body)-(data|file)/.test(arg)) || (method !== undefined && !READ_METHODS.has(method))
     );
   }
   return false;
@@ -145,13 +161,17 @@ export const EXTERNAL_RULES: readonly Rule[] = [
     id: "external.http-write",
     effect: "classify",
     reasons: ["external"],
-    matches: "`curl` / `wget` with a method other than GET/HEAD or a request body",
-    source: S5_EXTERNAL,
+    matches:
+      "`curl` / `wget` (run as a command or carried by a network approval) with a method other than GET/HEAD, or any body, data, form, JSON or upload option whatever `-X` says",
+    source: `${S5_EXTERNAL}; round 4`,
     match: httpWrite,
     fixtures: {
       positive: [
         exec("curl -X POST https://api.example.com/x"),
         exec("curl -d a=1 https://api.example.com"),
+        exec("curl -X GET -d a=1 https://api.example.com"),
+        exec("curl -sd a=1 https://api.example.com"),
+        { ...net("api.example.com", 443, "GET"), argv: ["curl", "--json={}", "https://api.example.com"] },
         exec("wget --post-data=a https://x.example"),
       ],
       negative: [exec("curl -sS https://api.example.com/health"), exec("wget https://x.example/file")],

@@ -11,7 +11,7 @@ import { describeMatcher, matchGrant, matcherFor } from "../grants/match.ts";
 import { decodeMandate, mandateAuthorizes, type GrantMatcher, type Mandate } from "../mandate/model.ts";
 import { inside } from "../paths.ts";
 import { classify, hasS5, risksOf, secretScanner, type Classification } from "../rules/classify.ts";
-import { hasOptions, parseVetted, vettedPrefix } from "../rules/readonly.ts";
+import { vettedPrefix } from "../rules/readonly.ts";
 import type { Rule, RuleContext } from "../rules/rule.ts";
 import { fixtureContext, RULE_SET_VERSION, RULES, ruleSetProblems } from "../rules/table.ts";
 
@@ -97,12 +97,9 @@ function scopeRule(action: Action, mandate: Mandate, classification: Classificat
       if (action.interpreter) return undefined; // interpreters: only a grant with the same digest (INV-AUTHZ-002)
       // A content read below a directory is never allowed automatically (follow-up to round 3).
       if (action.recursiveRead !== false) return undefined;
-      // Round 3 F1/F3 (owner decision 2026-12-11): an exact argv allows only when no option can name a
-      // file — options all inside the program's grammar with none naming a file, or no options at all.
-      if (
-        (action.readOnly === true || (parseVetted(action.argv) === undefined && !hasOptions(action.argv))) &&
-        scope.exec.allow.some((argv) => equal(action.argv, argv))
-      ) {
+      // Rounds 3–4 (owner decision 2026-12-11): an exact argv allows only a vetted program
+      // (rules/readonly.ts) whose options all parse with its grammar, none naming a file.
+      if (action.readOnly === true && scope.exec.allow.some((argv) => equal(action.argv, argv))) {
         return "mandate.exec.allow";
       }
       if (

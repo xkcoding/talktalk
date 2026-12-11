@@ -1,6 +1,8 @@
-// Option grammars of common read-only programs, and the prefix allowlist (overview §12 Q12; cross-review
-// #3, #4, rounds 2 and 3; owner decision 2026-12-11). Reviewed by the owner with the rule table
-// (rules/RULES.md, task 3.2).
+// Option grammars of the vetted programs, and the prefix allowlist (overview §12 Q12; cross-review #3, #4,
+// rounds 2–4; owner decision 2026-12-11). Reviewed by the owner with the rule table (rules/RULES.md,
+// task 3.2). These are the only programs an exact template argv or an owner grant can ever allow
+// without a content digest: each never runs repository code, loads no repository config or plugin,
+// and writes nothing under the options below. Every other program asks the owner every time.
 //
 // The grammars say exactly which arguments are files, so classification sees `grep -nf.env` as
 // naming `.env`, and which options name a file the program reads (`grep -f`, `file -f`, `file -m`).
@@ -28,6 +30,8 @@ export interface VettedProgram {
   readonly descends: boolean;
   /** May be a template prefix entry: reads no file contents and runs no helper under any option above. */
   readonly prefixAllowed: boolean;
+  /** At most this many operands (`uniq in out` writes its second operand). */
+  readonly maxOperands?: number;
 }
 
 const program = (prefix: readonly string[], spec: Partial<Omit<VettedProgram, "prefix">> = {}): VettedProgram => ({
@@ -71,6 +75,16 @@ export const VETTED_PROGRAMS: readonly VettedProgram[] = [
   program(["realpath"], { flags: "eLPmqsz" }),
   program(["basename"], { flags: "az", valued: "s" }),
   program(["dirname"], { flags: "z" }),
+  // Round 4: no -o (writes), -T (temp files), --files0-from (a file list), --compress-program (runs one).
+  program(["sort"], { flags: "bdfgiMhnRrsuVcCz", valued: "kt" }),
+  program(["uniq"], { flags: "cdiuDz", valued: "fsw", maxOperands: 1 }),
+  program(["cut"], { flags: "nsz", valued: "bcfd" }),
+  program(["tr"], { flags: "cdsC" }),
+  program(["echo"], { flags: "neE" }),
+  program(["printf"]),
+  program(["true"]),
+  // test(1) operators (-f, -nt, -eq, …) are read as flag clusters; they inspect metadata or strings only.
+  program(["test"], { flags: "abcdefghklnopqrstuwxzGLOS" }),
 ];
 
 const startsWith = (argv: readonly string[], prefix: readonly string[]): boolean =>
@@ -124,6 +138,7 @@ export function parseVetted(argv: readonly string[]): Parsed | undefined {
     }
     operands.push(arg);
   }
+  if (spec.maxOperands !== undefined && operands.length > spec.maxOperands) return undefined;
   return { spec, operands, values, namesFile };
 }
 
@@ -132,7 +147,3 @@ export const vettedPrefix = (entry: readonly string[]): boolean => {
   const parsed = parseVetted(entry);
   return parsed !== undefined && parsed.spec.prefixAllowed && !parsed.namesFile;
 };
-
-/** Any argument after the program that looks like an option (`-x`, `--x`, `--`); `-` alone is stdin. */
-export const hasOptions = (argv: readonly string[]): boolean =>
-  argv.slice(1).some((arg) => arg.startsWith("-") && arg !== "-");

@@ -9,13 +9,19 @@ import type { Grant, GrantMatcher } from "../mandate/model.ts";
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, i) => item === b[i]);
 
+/**
+ * An exec action a grant may cover: an interpreter with a content digest, or a vetted read-only
+ * invocation (rules/readonly.ts; no option naming a file) that reads nothing below a directory.
+ * Round 4 (owner decision 2026-12-11): every other program asks the owner every time.
+ */
+const execGrantable = (action: Action): boolean =>
+  action.interpreter ? action.contentDigest !== null : action.readOnly === true && action.recursiveRead === false;
+
 /** The exact matcher a grant for `action` would hold, or `undefined` if no grant could ever match it. */
 export function matcherFor(action: Action): GrantMatcher | undefined {
   switch (action.kind) {
     case "exec":
-      if (action.interpreter && action.contentDigest === null) return undefined;
-      // A content read below a directory is never grantable (follow-up to round 3); absent fails closed.
-      if (!action.interpreter && action.recursiveRead !== false) return undefined;
+      if (!execGrantable(action)) return undefined;
       return {
         type: "exec",
         argv: action.argv,
@@ -46,6 +52,7 @@ export function matches(matcher: GrantMatcher, action: Action): boolean {
   switch (matcher.type) {
     case "exec":
       if (action.kind !== "exec" || action.cwd !== matcher.cwd || !sameList(action.argv, matcher.argv)) return false;
+      if (!execGrantable(action)) return false;
       return action.interpreter
         ? action.contentDigest !== null && matcher.digest === action.contentDigest
         : matcher.digest === null;

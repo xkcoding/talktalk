@@ -152,6 +152,13 @@ const RECURSIVE_BY_DEFAULT = new Set(["rg", "ag", "ack", "ug"]);
 function recursiveRead(argv: readonly string[], cwd: string, ctx: NormalizeContext): boolean {
   const name = programName(argv[0] ?? "");
   if (NEVER_DESCEND.has(name)) return false;
+  // A vetted program's grammar knows its recursion: only descending into a directory operand counts.
+  const parsed = parseVetted(argv);
+  if (parsed !== undefined) {
+    return (
+      parsed.spec.descends && parsed.operands.some((operand) => notRegularFile(canonical(operand, cwd, ctx.fs), ctx))
+    );
+  }
   if (RECURSIVE_BY_DEFAULT.has(name)) return true;
   const args = argv.slice(1);
   const flag = args.some(

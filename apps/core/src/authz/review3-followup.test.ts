@@ -65,14 +65,20 @@ describe("follow-up: recursive or directory content reads are never grantable", 
   test.each(
     [
       ["ls", "-R", "src"],
-      ["find", ".", "-name", "x"],
+      ["sort", "-r", "README.md"],
       ["grep", "-n", "x", "README.md"],
       ["wc", "-l", "README.md"],
     ].map((argv) => ({ argv, text: argv.join(" ") })),
-  )("follow-up (control): `$text` reads no content below a directory and stays grantable", ({ argv }) => {
+  )("follow-up (control): vetted `$text` reads no content below a directory and stays grantable", ({ argv }) => {
     const wt = realWorktree(FILES);
     const action = wt.action(argv);
     expect(action.recursiveRead).toBe(false);
     expect(matcherFor(action)).toBeDefined();
   });
+});
+
+test("follow-up (control): `find . -name x` reads only names (round 4: not vetted, so still not grantable)", () => {
+  const action = realWorktree(FILES).action(["find", ".", "-name", "x"]);
+  expect(action.recursiveRead).toBe(false);
+  expect(matcherFor(action)).toBeUndefined();
 });

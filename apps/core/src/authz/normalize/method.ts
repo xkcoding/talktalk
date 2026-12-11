@@ -144,5 +144,7 @@ export function commandRequest(argv: readonly string[]): CommandRequest {
   }
   const all = [...files, ...state.uploads];
   if (state.urls === 0) return { files: all };
+  // Round 4: a body with `-X GET`/`HEAD` is not a read; leave the method unknown (never grantable).
+  if (state.body !== undefined && (state.explicit === "GET" || state.explicit === "HEAD")) return { files: all };
   return { method: state.explicit ?? state.body ?? (state.head ? "HEAD" : "GET"), files: all };
 }

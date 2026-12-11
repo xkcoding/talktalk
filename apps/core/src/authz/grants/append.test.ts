@@ -13,7 +13,8 @@ import { matcherFor, matches } from "./match.ts";
 
 const T1 = tid("task", 1);
 const T2 = tid("task", 2);
-const curl = execAction(["curl", "-sS", "https://api.example.com/health"]);
+// Round 4: only vetted programs are grantable without a digest; `cat` outside the worktree is tier 1.
+const curl = execAction(["cat", "/tmp/notes.txt"]);
 
 async function dispatched(): Promise<Store> {
   const { store } = authzStore();
@@ -89,6 +90,7 @@ describe("INV-AUTHZ-010 grants come from the owner's Allow for task on tier 1-2 
     { name: "an inherent external push", action: execAction(["git", "push", "origin", "x"]) },
     { name: "an interpreter without a digest", action: execAction(["make", "deploy"], { interpreter: true }) },
     { name: "a sandbox widening", action: { ...curl, kind: "sandbox_widen", argv: [] } },
+    { name: "a program not on the vetted list", action: execAction(["curl", "-sS", "https://api.example.com/x"]) },
   ])(
     "INV-AUTHZ-010: Allow for task on $name is rejected with a typed error and nothing changes",
     async ({ action }) => {

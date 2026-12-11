@@ -57,10 +57,16 @@ describe("allow only inside scope with an exact match (INV-AUTHZ-007)", () => {
   });
 
   test("an action with no reasons that matches no rule goes to the owner with reason scope at tier 1", () => {
+    // Round 4: a program off the vetted list is never grantable, so Allow for task is not offered.
     expect(run(execAction(["make-believe-tool"]))).toMatchObject({
       outcome: "owner",
       reasons: ["scope"],
       tier: 1,
+      options: ["allow_once", "deny"],
+    });
+    expect(run(execAction(["cat", "/tmp/notes.txt"]))).toMatchObject({
+      outcome: "owner",
+      reasons: ["scope"],
       options: ["allow_once", "allow_for_task", "deny"],
     });
   });
@@ -84,8 +90,10 @@ describe("deny rules", () => {
 
 describe("INV-AUTHZ-001 the S5 hard list always reaches the owner", () => {
   test("INV-AUTHZ-001: `git push` is owner with reason external even when allowed, granted and denied by the mandate", () => {
+    // A stored grant for the exact argv (matcherFor no longer creates one for git).
+    const stored = grant({ type: "exec", argv: push.argv, cwd: push.cwd, digest: null });
     const held = mandateWith({ exec: { allow: [push.argv], deny: [push.argv] }, prefixAllowlist: [["git", "push"]] }, [
-      exactGrant(push),
+      stored,
     ]);
     expect(run(push, held)).toMatchObject({
       outcome: "owner",
