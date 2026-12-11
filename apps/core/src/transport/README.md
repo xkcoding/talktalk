@@ -41,3 +41,25 @@ token is a log record. An invalid peer/token is always the same public rejection
 `sandbox_check(pid, NULL, 0)` classification; unknown, failed or changing peer
 identity rejects. The syscall fake matrix is not native acceptance. Task 3.1
 separately verifies real kernel peers and cites the real S4 sandbox evidence.
+
+## Durable commands and snapshots
+
+Register domain handlers with `CommandReceipts.register`. Handlers receive the
+store transaction context and must enforce the current domain authorization and
+preconditions. Ingress derives `actor: owner` from the authenticated connection.
+The store fingerprints canonical name/args/actor, commits the receipt, changes and
+outbox atomically, and publishes committed changes before `run` returns a wire
+result. Closing a connection cannot cancel this commit. Resubmitting the same ID
+returns its original `seq/at` with `duplicate: true`; different intent conflicts.
+No transport path executes or resends an outbox effect. `credential.set` cannot be
+registered here: C16 composes its separate nonpersistent credential handoff.
+
+`projection` flattens validated state rows; record owners provide explicit row and
+tombstone projections, including derived rows such as attention counters. Multiple
+rows may share a seq. `SnapshotStream` uses change identities, preserves the cut,
+and sends bounded chunks ending with `chunk.last`. `Subscriptions` owns connection
+and subscription generations; resetting starts a fresh view and fences the old
+callbacks. Dynamic task topics map to base store topics and are filtered by row
+membership. Incomplete snapshots remain client-side pending state until reconnect.
+Slow consumers exceeding 1024 changes or 8 MiB receive `unavailable` with
+`details.resnapshotRequired: true` and must start a fresh complete snapshot.
