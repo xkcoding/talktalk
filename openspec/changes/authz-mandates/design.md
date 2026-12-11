@@ -85,3 +85,7 @@ New tables (templates, mandates, grants) via `core-store` migrations; no existin
 ## Open Questions
 
 - Initial content of the prefix allowlist beyond the Q12 list (`git status`, `git diff`, `git log`, `ls`, `cat` inside the worktree); the owner can edit it per template, so this does not change the spec.
+
+## Deviations recorded during apply
+
+- **Prefix allowlist is fail-closed (cross-review #3).** D7 rejected only interpreters on template save, which made the allowlist a denylist: an unlisted code-running program (`awk`) could be saved and allowed by prefix. A prefix entry is now accepted only if it extends a vetted read-only invocation (`apps/core/src/authz/rules/readonly.ts`), and an action is allowed by prefix only while it uses none of that entry's write- or code-capable options (`git diff --output`, `--ext-diff`, …). The vetted list is in `rules/RULES.md` for the owner's review (task 3.2); everything else needs an exact argv.

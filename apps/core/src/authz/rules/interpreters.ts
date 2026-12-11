@@ -8,6 +8,8 @@ export const RUNTIMES = ["python", "node", "bun", "deno", "ruby", "perl", "php",
 export const PACKAGE_RUNNERS = ["npx", "bunx", "pnpx"] as const;
 export const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun"] as const;
 export const RECIPE_RUNNERS = ["make", "gmake", "just"] as const;
+/** Text tools whose argument is a program (awk `system()`, sed `e`): inline text, or a `-f` script file. */
+export const PROGRAM_TEXT_TOOLS = ["awk", "gawk", "mawk", "nawk", "sed", "gsed"] as const;
 /** Toolchains whose `run` subcommand builds and runs a whole package (never resolvable to files). */
 export const TOOLCHAIN_RUN = ["cargo", "go"] as const;
 /** Programs that run another command given in their arguments. */
@@ -75,6 +77,20 @@ function runtimeTarget(name: string, args: readonly string[]): InterpreterTarget
   return file === undefined ? { type: "unresolvable", why: `${name} reads stdin` } : { type: "file", file };
 }
 
+function programTextTarget(name: string, args: readonly string[]): InterpreterTarget {
+  const files: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (arg === "-f" || arg === "--file") files.push(args[(i += 1)] ?? "");
+    else if (arg.startsWith("--file=")) files.push(arg.slice("--file=".length));
+    else if (/^-f./.test(arg)) files.push(arg.slice(2));
+  }
+  const [file] = files;
+  return files.length === 1 && file !== undefined && file.length > 0
+    ? { type: "file", file }
+    : { type: "unresolvable", why: `${name} program text` };
+}
+
 function scriptOrFile(args: readonly string[], fileFallback: boolean): InterpreterTarget {
   const name = operands(args)[0];
   return name === undefined
@@ -123,6 +139,7 @@ export function interpreterTarget(argv: readonly string[]): InterpreterTarget | 
   if (name === "bun") return runtimeTarget(name, args);
   if (has(PACKAGE_MANAGERS, name)) return packageManagerTarget(name, args);
   if (has(RUNTIMES, name)) return runtimeTarget(name, args);
+  if (has(PROGRAM_TEXT_TOOLS, name)) return programTextTarget(name, args);
   if (has(PACKAGE_RUNNERS, name)) return { type: "unresolvable", why: name };
   if (has(RECIPE_RUNNERS, name)) return recipeTarget(name, args);
   if (has(TOOLCHAIN_RUN, name) && args[0] === "run") return { type: "unresolvable", why: `${name} run` };
@@ -149,6 +166,7 @@ export function interpreterPrefix(prefix: readonly string[]): boolean {
     PACKAGE_RUNNERS,
     PACKAGE_MANAGERS,
     RECIPE_RUNNERS,
+    PROGRAM_TEXT_TOOLS,
     TOOLCHAIN_RUN,
     WRAPPERS,
     ["find"],

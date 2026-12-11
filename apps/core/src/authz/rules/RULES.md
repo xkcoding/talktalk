@@ -44,8 +44,37 @@ Never allowed by prefix; a grant matches only identical argv, cwd and content di
 - Package runners (no digest): npx, bunx, pnpx
 - Package managers `run`/`run-script`, `test`/`start`, yarn/pnpm script shorthand (digest of the script body and named files); `exec`/`x`/`dlx`/`create` (no digest): npm, pnpm, yarn, bun
 - Recipe runners (digest of the recipe and its prerequisites): make, gmake, just
+- Program-text tools (inline program: no digest; `-f FILE`: digest of the file): awk, gawk, mawk, nawk, sed, gsed
 - `run` subcommand (no digest): cargo, go
 - Wrappers (no digest; the hard list also classifies the command after env, nice, timeout, nohup, command, exec, time): env, xargs, nohup, time, nice, timeout, command, exec, watch
 - `find` with `-exec`, `-execdir`, `-ok`, `-okdir`; `git -c` / `--config-env` (no digest)
 - Any program given by a path that resolves inside the worktree (digest of the program file)
-- Prefix-allowlist entries naming any of these programs, or a program by path, are rejected on template save.
+
+## Vetted prefix allowlist (`rules/readonly.ts`)
+
+Fail-closed (review #3, a deviation from design.md D7 which only rejected interpreters): a template
+prefix entry is accepted only if it extends one of these read-only prefixes, and an action is allowed
+by prefix only while it uses none of the listed options. Every other command needs an exact argv.
+
+| Prefix          | Forbidden options (write files or run code) |
+| --------------- | ------------------------------------------- |
+| `ls`            | —                                           |
+| `cat`           | —                                           |
+| `head`          | —                                           |
+| `tail`          | —                                           |
+| `wc`            | —                                           |
+| `pwd`           | —                                           |
+| `stat`          | —                                           |
+| `file`          | `-C`, `--compile`                           |
+| `grep`          | —                                           |
+| `diff`          | —                                           |
+| `realpath`      | —                                           |
+| `basename`      | —                                           |
+| `dirname`       | —                                           |
+| `git status`    | —                                           |
+| `git diff`      | `--output`, `--ext-diff`, `--textconv`      |
+| `git log`       | `--output`, `--ext-diff`, `--textconv`      |
+| `git show`      | `--output`, `--ext-diff`, `--textconv`      |
+| `git rev-parse` | —                                           |
+| `git ls-files`  | —                                           |
+| `git blame`     | —                                           |

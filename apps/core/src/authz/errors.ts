@@ -9,6 +9,7 @@ export type AuthzErrorCode =
   | "not_grantable"
   | "template_invalid"
   | "interpreter_in_prefix_allowlist"
+  | "prefix_not_vetted"
   | "credential_confirmation_required";
 
 export interface AuthzError {
@@ -26,6 +27,7 @@ const PROTOCOL_CODES: Readonly<Record<AuthzErrorCode, ErrorCode>> = {
   not_grantable: "not_permitted",
   template_invalid: "invalid_args",
   interpreter_in_prefix_allowlist: "invalid_args",
+  prefix_not_vetted: "invalid_args",
   credential_confirmation_required: "not_permitted",
 };
 

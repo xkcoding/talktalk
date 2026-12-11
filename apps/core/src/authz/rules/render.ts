@@ -3,12 +3,14 @@ import type { Action } from "../action.ts";
 import {
   PACKAGE_MANAGERS,
   PACKAGE_RUNNERS,
+  PROGRAM_TEXT_TOOLS,
   RECIPE_RUNNERS,
   RUNTIMES,
   SHELLS,
   TOOLCHAIN_RUN,
   WRAPPERS,
 } from "./interpreters.ts";
+import { VETTED_PREFIXES } from "./readonly.ts";
 import type { Rule } from "./rule.ts";
 import { RULE_SET_VERSION } from "./table.ts";
 
@@ -66,11 +68,24 @@ export function renderRules(rules: readonly Rule[]): string {
     `- Package runners (no digest): ${PACKAGE_RUNNERS.join(", ")}`,
     `- Package managers \`run\`/\`run-script\`, \`test\`/\`start\`, yarn/pnpm script shorthand (digest of the script body and named files); \`exec\`/\`x\`/\`dlx\`/\`create\` (no digest): ${PACKAGE_MANAGERS.join(", ")}`,
     `- Recipe runners (digest of the recipe and its prerequisites): ${RECIPE_RUNNERS.join(", ")}`,
+    `- Program-text tools (inline program: no digest; \`-f FILE\`: digest of the file): ${PROGRAM_TEXT_TOOLS.join(", ")}`,
     `- \`run\` subcommand (no digest): ${TOOLCHAIN_RUN.join(", ")}`,
     `- Wrappers (no digest; the hard list also classifies the command after env, nice, timeout, nohup, command, exec, time): ${WRAPPERS.join(", ")}`,
     "- `find` with `-exec`, `-execdir`, `-ok`, `-okdir`; `git -c` / `--config-env` (no digest)",
     "- Any program given by a path that resolves inside the worktree (digest of the program file)",
-    "- Prefix-allowlist entries naming any of these programs, or a program by path, are rejected on template save.",
+    "",
+    "## Vetted prefix allowlist (`rules/readonly.ts`)",
+    "",
+    "Fail-closed (review #3, a deviation from design.md D7 which only rejected interpreters): a template",
+    "prefix entry is accepted only if it extends one of these read-only prefixes, and an action is allowed",
+    "by prefix only while it uses none of the listed options. Every other command needs an exact argv.",
+    "",
+    "| Prefix | Forbidden options (write files or run code) |",
+    "|---|---|",
+    ...VETTED_PREFIXES.map(
+      (entry) =>
+        `| \`${entry.prefix.join(" ")}\` | ${entry.forbid.map((option) => `\`${option}\``).join(", ") || "—"} |`,
+    ),
     "",
   ];
   return [...header, ...rows.map((row) => `| ${row} |`), ...interpreters].join("\n");

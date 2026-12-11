@@ -7,6 +7,7 @@ import { OWNER, type AuditEntry } from "../../store/types.ts";
 import type { AuthzError } from "../errors.ts";
 import { boundsProblem } from "../mandate/model.ts";
 import { interpreterPrefix } from "../rules/interpreters.ts";
+import { readOnlyInvocation } from "../rules/readonly.ts";
 import type { CredentialConfirmation, Template, TemplateScopeValue, TemplateTaskKind } from "./model.ts";
 
 export type TemplateBook = ReadonlyMap<string, Template>;
@@ -58,15 +59,24 @@ function shapeProblem(draft: TemplateDraft): AuthzError | undefined {
   return undefined;
 }
 
+/** Fail-closed (review #3): every prefix entry must be a vetted read-only invocation. */
 function prefixProblem(scope: TemplateScopeValue): AuthzError | undefined {
-  const index = scope.prefixAllowlist.findIndex(interpreterPrefix);
+  const index = scope.prefixAllowlist.findIndex((entry) => readOnlyInvocation(entry) === undefined);
   if (index === -1) return undefined;
-  const entry = (scope.prefixAllowlist[index] ?? []).join(" ");
-  return {
-    code: "interpreter_in_prefix_allowlist",
-    field: `scope.prefixAllowlist[${index}]`,
-    message: `"${entry}" can run other code; interpreters are never allowed by prefix (INV-AUTHZ-002)`,
-  };
+  const prefix = scope.prefixAllowlist[index] ?? [];
+  const entry = prefix.join(" ");
+  const field = `scope.prefixAllowlist[${index}]`;
+  return interpreterPrefix(prefix)
+    ? {
+        code: "interpreter_in_prefix_allowlist",
+        field,
+        message: `"${entry}" can run other code; interpreters are never allowed by prefix (INV-AUTHZ-002)`,
+      }
+    : {
+        code: "prefix_not_vetted",
+        field,
+        message: `"${entry}" is not a vetted read-only invocation (rules/readonly.ts); allow its exact argv instead`,
+      };
 }
 
 function confirmationFor(
