@@ -164,7 +164,7 @@ function EntityGrid({ entity }: { readonly entity: EntityId }) {
                 <td className="text-caption py-1.5 pr-2 font-mono">{stateNameOf(key)}</td>
                 <td className="text-caption text-muted py-1.5 pr-2 font-mono">{spec.kind}</td>
                 <td className="text-caption text-muted py-1.5 pr-2 font-mono">{spec.where.join(" ") || "—"}</td>
-                <td className="text-caption text-muted py-1.5 pr-2" title={spec.notifyWhen}>
+                <td className="text-caption text-muted py-1.5 pr-2">
                   {spec.notify ? (spec.notifyWhen !== undefined ? "条件" : "是") : "—"}
                 </td>
                 <td className="text-caption text-muted py-1.5 pr-2 font-mono leading-[16px]">

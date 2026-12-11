@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { BannerHost } from "../src/app/BannerHost.tsx";
+import { FrameDemo } from "../src/app/FrameDemo.tsx";
 import { AppFrame, createModuleRegistry } from "../src/app/index.ts";
 import { StaleActionButton } from "../src/app/StaleActionButton.tsx";
 import {
@@ -25,6 +26,7 @@ import {
   type StatusKey,
 } from "../src/status/index.ts";
 import { RiskChip } from "../src/status/RiskChip.tsx";
+import { StateCatalogue } from "../src/status/StateCatalogue.tsx";
 import { createTauriCoreControl } from "../src/transport/core-control.ts";
 import { formatCommandError } from "../src/transport/errors.ts";
 
@@ -285,6 +287,34 @@ describe("Chinese-only copy rules (voice.md)", () => {
     ];
 
     const violations = allRegistryStrings.flatMap((s) => checkCopy(s));
+    expect(violations).toEqual([]);
+  });
+
+  test("rendered StateCatalogue and every FrameDemo screen pass voice.md", () => {
+    const screens: readonly (readonly [string, string])[] = [
+      ["StateCatalogue", renderToStaticMarkup(createElement(StateCatalogue))],
+      ...["no-module", "one-module", "unknown-icon", "connection"].map(
+        (mode) => [`FrameDemo:${mode}`, renderToStaticMarkup(createElement(FrameDemo, { mode }))] as const,
+      ),
+    ];
+
+    const copyByScreen = new Map(screens.map(([name, html]) => [name, extractRenderedCopy(html)]));
+    const catalogueCopy = copyByScreen.get("StateCatalogue") ?? [];
+    // Sentinels prove the screens' own headings, notes and aria-labels were captured.
+    for (const sentinel of ["躬行 · 状态目录", "状态种类", "实体", "经过的状态", "计时规则", "下一步"]) {
+      expect(catalogueCopy).toContain(sentinel);
+    }
+    expect(copyByScreen.get("FrameDemo:one-module")).toContain("第 1 项任务记录");
+    expect(copyByScreen.get("FrameDemo:connection")).toContain("壳层基础变更");
+
+    // The catalogue's placement column lists registry keys (`W H R`); spec: keys may stay Latin.
+    const placementKeys = new Set<string>(Object.values(STATUS).flatMap((spec) => spec.where));
+    const isKeyList = (text: string): boolean => text.split(/\s+/u).every((token) => placementKeys.has(token));
+    const violations = screens.flatMap(([name]) =>
+      (copyByScreen.get(name) ?? [])
+        .filter((text) => !isKeyList(text))
+        .flatMap((text) => checkCopy(text).map((v) => `${name}: ${v.rule}: ${v.detail}: ${v.text}`)),
+    );
     expect(violations).toEqual([]);
   });
 });

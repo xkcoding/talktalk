@@ -1,5 +1,5 @@
 import { StaticGlyph } from "../icons/MorphGlyph.tsx";
-import { KINDS, MOTIONS, type KindId } from "./registry.ts";
+import { KINDS, type KindId } from "./registry.ts";
 
 import "./status.css";
 
@@ -25,10 +25,7 @@ export function KindLegend() {
             <span style={{ color: `var(${kind.cssVar})` }} className="text-ui">
               {kind.glyph !== null ? <StaticGlyph name={kind.glyph} size={16} /> : "—"}
             </span>
-            <span
-              className="flex flex-col"
-              title={`${MOTIONS[kind.motion].motion}（减少动态效果：${MOTIONS[kind.motion].reduced}）`}
-            >
+            <span className="flex flex-col">
               <span className="text-ui">
                 <span className="font-mono font-medium" style={{ color: `var(${kind.cssVar})` }}>
                   {id}
