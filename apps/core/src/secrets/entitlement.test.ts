@@ -106,3 +106,19 @@ test.each(["missing", "revoked", "exception"])("partial resolution is discarded 
   expect(reads).toBe(mode === "revoked" ? 1 : 2);
   f.backend.dispose();
 });
+
+test.each(["templateId", "mandateId", "envName"] as const)("review 8: different %s never reaches storage", (field) => {
+  const f = entitlementFixture();
+  const changed =
+    field === "envName"
+      ? {
+          ...f.entitlement,
+          bindings: f.entitlement.bindings.map((binding) => ({ ...binding, envName: `OTHER_${binding.envName}` })),
+        }
+      : field === "templateId"
+        ? { ...f.entitlement, templateId: "template_00000000000000000000000002" as const }
+        : { ...f.entitlement, mandateId: "mandate_00000000000000000000000002" as const };
+  expect(resolveLaneSecrets(f.request, f.keychain, () => changed).ok).toBe(false);
+  expect(f.backend.calls).toHaveLength(0);
+  f.backend.dispose();
+});
