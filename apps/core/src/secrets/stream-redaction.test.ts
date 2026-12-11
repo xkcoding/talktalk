@@ -144,3 +144,23 @@ test.each([...ASSIGNMENT_LABELS, "DB_PASSWORD", "GITHUB_TOKEN", "SERVICE_API_KEY
     }
   },
 );
+
+test("review 3: exact values overlapping pattern labels survive every split safely", () => {
+  for (const label of ASSIGNMENT_LABELS) {
+    for (let length = 1; length < label.length; length += 1) {
+      const exact = `x-${label.slice(0, length)}`;
+      const text = `x-${label}=synthetic-overlap-value; `;
+      for (let split = 0; split <= text.length; split += 1) {
+        const { stream, redactor } = make();
+        const value = SecretValue.fromText(exact);
+        redactor.register(value);
+        value.dispose();
+        const safe =
+          output(stream.push(text.slice(0, split))) + output(stream.push(text.slice(split))) + output(stream.end());
+        expect(safe.includes(exact)).toBe(false);
+        expect(safe.includes("synthetic-overlap-value")).toBe(false);
+        redactor.dispose();
+      }
+    }
+  }
+});

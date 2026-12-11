@@ -1,5 +1,16 @@
 import { scanPatterns } from "./redaction-patterns.ts";
-import { MAX_REDACTION_BYTES, REDACTED, Redactor, type SafeResult } from "./redaction.ts";
+import { MAX_REDACTION_BYTES, REDACTED, Redactor, type SafeResult, type Span } from "./redaction.ts";
+
+/** Later context can move the boundary into an earlier exact match. Find a fixed point. */
+function stableCutoff(cutoff: number, spans: readonly Span[]): number {
+  let previous: number;
+  do {
+    previous = cutoff;
+    for (const span of spans)
+      if ((span.contextStart ?? span.start) < cutoff && span.end > cutoff) cutoff = span.contextStart ?? span.start;
+  } while (cutoff !== previous);
+  return cutoff;
+}
 
 /** One instance per logical stream, across every delta and stdout/stderr read. */
 export class StreamRedactor {
@@ -29,8 +40,7 @@ export class StreamRedactor {
       );
       const last = this.#buffer.charCodeAt(cutoff - 1);
       if (last >= 0xd800 && last <= 0xdbff) cutoff -= 1;
-      for (const span of this.#redactor.spans(this.#buffer))
-        if ((span.contextStart ?? span.start) < cutoff && span.end > cutoff) cutoff = span.contextStart ?? span.start;
+      cutoff = stableCutoff(cutoff, this.#redactor.spans(this.#buffer));
       const prefix = this.#buffer.slice(0, cutoff);
       if (!prefix.isWellFormed()) return this.#fail("malformed_input");
       const safe = this.#redactor.text(prefix);
@@ -51,8 +61,7 @@ export class StreamRedactor {
         scanPatterns(this.#buffer, true).pending,
         this.#redactor.incompleteExactStart(this.#buffer),
       );
-      for (const span of this.#redactor.spans(this.#buffer))
-        if ((span.contextStart ?? span.start) < cutoff && span.end > cutoff) cutoff = span.contextStart ?? span.start;
+      cutoff = stableCutoff(cutoff, this.#redactor.spans(this.#buffer));
       const safe = this.#redactor.text(this.#buffer.slice(0, cutoff)) + (cutoff < this.#buffer.length ? REDACTED : "");
       this.#buffer = "";
       this.#closed = true;
