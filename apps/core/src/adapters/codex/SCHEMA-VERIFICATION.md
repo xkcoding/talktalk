@@ -24,6 +24,12 @@ network-sourced executable runs require fresh explicit owner approval. Task 1.3 
 until the lead verifies the owning integration's CI/pin-maintenance invocation and negative control;
 local schema results do not replace that manual gate.
 
+Lead disposition, 2026-12-11: all C8-owned work for task 1.3 is complete. The lead reports that
+`git grep` on `origin/main` found no `check-drift` invocation in `.github`, `scripts` or
+`package.json`. The CI/pin-maintenance invocation and negative control are NOT supplied yet;
+they belong to the integrating change (C16 or a CI follow-up). The owner approved deferring this
+manual sub-check to that integration. Task 1.3 stays unchecked; no root CI change is authorized.
+
 Verification: the schema suite passed 230/230 randomized executions. Temporarily restoring serial
 reads made the overlap test fail with `Expected length: 16; Received length: 1`; the bounded reader
 was restored. `bun run check:fast` passed format, lint, typecheck, affected tests and ten-repeat tests
