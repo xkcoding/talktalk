@@ -1,4 +1,3 @@
-import type { Cancel } from "@talktalk/protocol";
 // The per-lane filtering proxy (design D5a, spec "Per-lane filtering proxy"). Seatbelt filters by
 // address and port, not hostname, so the lane profile allows exactly one loopback port, this
 // proxy's, and the proxy (run by the lane host, outside the sandbox) admits only HTTPS CONNECT to
@@ -8,6 +7,9 @@ import type { Cancel } from "@talktalk/protocol";
 // of 8 KiB each, 256 KiB buffered before a tunnel exists, a 10 s deadline for the handshake, and
 // at most 128 upstream sockets; an upstream socket is tracked from the moment it is dialled and is
 // closed with its client (hang-up, deadline, buffer limit), established or not.
+import { timingSafeEqual } from "node:crypto";
+
+import type { Cancel } from "@talktalk/protocol";
 import type { Socket } from "bun";
 
 import { systemPorts, type Scheduler } from "../../kernel/ports.ts";
@@ -31,6 +33,12 @@ export interface LaneProxyOptions {
   readonly port?: number;
   /** Runs the handshake deadline (default: the system scheduler). */
   readonly scheduler?: Scheduler;
+  /**
+   * This attempt's proxy credential: every CONNECT must carry `Proxy-Authorization: Basic
+   * base64("lane:<credential>")` (the agent's proxy URL holds it) or is refused 407. A process that
+   * outlived its attempt (design D9) cannot use a later lane's proxy on the same port.
+   */
+  readonly credential?: string;
   readonly log: (decision: { readonly decision: string; readonly host?: string; readonly port?: string }) => void;
 }
 
@@ -47,6 +55,8 @@ const HANDSHAKE_MS = 10_000;
 const MAX_CONNECTIONS = 128;
 const FORBIDDEN = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 const BAD_GATEWAY = "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+const PROXY_AUTH_REQUIRED =
+  'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="talktalk-lane"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n';
 const GATEWAY_TIMEOUT = "HTTP/1.1 504 Gateway Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
 type Client = {
@@ -67,6 +77,13 @@ type Upstream = { client: Socket<Client>; open: boolean; head: Buffer };
 /** One exact, lower-case, fully qualified host name: at least two labels, no wildcard, no port. */
 const HOST_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
+/** True when the CONNECT head carries this attempt's credential (compared in constant time). */
+function authorized(head: string, expected: Buffer): boolean {
+  const line = head.split("\r\n").find((entry) => /^proxy-authorization:/i.test(entry));
+  const given = Buffer.from(line === undefined ? "" : line.slice(line.indexOf(":") + 1).trim());
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
 /** Exact match only: an allow entry never admits its subdomains (spec "Per-lane filtering proxy"). */
 function allowedHost(allow: ReadonlySet<string>, host: string): boolean {
   return allow.has(host.toLowerCase());
@@ -77,6 +94,10 @@ export function startLaneProxy(options: LaneProxyOptions): LaneProxy {
     if (!HOST_NAME.test(entry)) throw new Error(`lane proxy: invalid allow entry ${JSON.stringify(entry)}`);
   const allow = new Set(options.allow);
   const scheduler = options.scheduler ?? systemPorts().scheduler;
+  const expected =
+    options.credential === undefined
+      ? undefined
+      : Buffer.from(`Basic ${Buffer.from(`lane:${options.credential}`).toString("base64")}`);
   let connections = 0;
   /** Upstream sockets dialled and not yet closed (including connects still in flight). */
   let upstreams = 0;
@@ -219,6 +240,10 @@ export function startLaneProxy(options: LaneProxyOptions): LaneProxy {
         const match = /^CONNECT ([A-Za-z0-9.-]+):(\d{1,5}) HTTP\/1\.[01]$/.exec(line);
         if (match === null) return deny(socket, "not_connect");
         const [, host = "", port = ""] = match;
+        if (expected !== undefined && !authorized(state.head.subarray(0, end).toString("latin1"), expected)) {
+          options.log({ decision: "credential_refused", host, port });
+          return void socket.end(PROXY_AUTH_REQUIRED);
+        }
         if (port !== "443" || !allowedHost(allow, host)) return deny(socket, "host_not_allowed", host, port);
         options.log({ decision: "allow", host, port });
         state.admitted = true;

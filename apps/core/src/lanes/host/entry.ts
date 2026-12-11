@@ -75,8 +75,11 @@ export async function startSandboxedLaneHost(
   exit?: () => void,
 ): Promise<RunningLaneHost> {
   const ports = systemPorts();
+  // Per attempt: a process that outlives this lane cannot use a later lane's proxy (design D9).
+  const proxyCredential = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex");
   const proxy = startLaneProxy({
     allow: [...CODEX_HOSTS, ...launch.allowHosts],
+    credential: proxyCredential,
     ...(launch.upstream === undefined ? {} : { upstream: launch.upstream }),
     log: () => undefined,
   });
@@ -89,6 +92,7 @@ export async function startSandboxedLaneHost(
     laneTmp: profile.laneTmp,
     gitConfig: profile.gitConfig,
     proxyPort: proxy.port,
+    proxyCredential,
     ttSocket: path.join(profile.laneRuntimeDir, "tt.sock"),
     taskId: envelope.taskId,
     attemptId: envelope.attemptId,
@@ -107,7 +111,7 @@ export async function startSandboxedLaneHost(
   return runLaneHost({
     envelope,
     launcher,
-    redact: lineRedactor(envelope.secrets),
+    redact: lineRedactor({ ...envelope.secrets, TALKTALK_PROXY_CREDENTIAL: proxyCredential }),
     clock: ports.clock,
     scheduler: ports.scheduler,
     hostPid: process.pid,

@@ -41,7 +41,7 @@ describe("launch settings", () => {
 });
 
 describeOnMacOS("sandboxed lane host on macOS", () => {
-  test("the pinned agent runs sandboxed with the lane proxy in its environment, and cannot read the token", async () => {
+  test("the pinned agent runs sandboxed with the lane proxy (and its credential) in its environment, and cannot read the token", async () => {
     const root = shortRoot();
     roots.push(root);
     const { launch, input } = launchFor(root);
@@ -90,7 +90,8 @@ describeOnMacOS("sandboxed lane host on macOS", () => {
     );
     expect(reported).toEqual({
       ownerFile: "denied",
-      proxy: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/),
+      // The per-attempt proxy credential is in the URL, and redacted before the journal.
+      proxy: expect.stringMatching(/^http:\/\/lane:\[redacted\]@127\.0\.0\.1:\d+$/),
       tt: path.join(input.laneRuntimeDir, "tt.sock"),
     });
     const profile = fs.readFileSync(path.join(input.controlDir, "lanes", LANE_A, "profile.sb"), "utf8");

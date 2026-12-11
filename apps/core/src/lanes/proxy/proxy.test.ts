@@ -287,3 +287,46 @@ describe("lane proxy releases every upstream socket with its client", () => {
     upstream.stop();
   }, 5_000);
 });
+
+const basic = (secret: string) => `Basic ${Buffer.from(`lane:${secret}`).toString("base64")}`;
+const withAuth = (value: string) =>
+  `CONNECT chatgpt.com:443 HTTP/1.1\r\nHost: chatgpt.com:443\r\nProxy-Authorization: ${value}\r\n\r\n`;
+
+describe("the lane proxy serves only its own attempt (a survivor cannot use a later lane's proxy)", () => {
+  const credential = ["fake", "proxy", crypto.randomUUID()].join("-");
+
+  test.each([
+    ["no credential", connect("chatgpt.com")],
+    ["another attempt's credential", withAuth(basic("another-attempt"))],
+  ])("a CONNECT with %s is refused 407 and never reaches the upstream", async (_name, request) => {
+    const upstream = standInUpstream();
+    const log: string[] = [];
+    const proxy = startLaneProxy({
+      allow: CODEX_HOSTS,
+      upstream: { host: "127.0.0.1", port: upstream.port },
+      credential,
+      log: (entry) => log.push(JSON.stringify(entry)),
+    });
+    expect((await connectThrough(proxy.port, request)).status).toBe("HTTP/1.1 407 Proxy Authentication Required");
+    expect(upstream.heads).toEqual([]);
+    expect(log.join("\n")).not.toContain(credential);
+    proxy.stop();
+    upstream.stop();
+  });
+
+  test("a CONNECT with this attempt's credential is tunnelled, and the credential is not passed upstream", async () => {
+    const upstream = standInUpstream();
+    const proxy = startLaneProxy({
+      allow: CODEX_HOSTS,
+      upstream: { host: "127.0.0.1", port: upstream.port },
+      credential,
+      log: () => undefined,
+    });
+    expect((await connectThrough(proxy.port, withAuth(basic(credential)))).status).toBe(
+      "HTTP/1.1 200 Connection established",
+    );
+    expect(upstream.heads.join("")).not.toContain(basic(credential));
+    proxy.stop();
+    upstream.stop();
+  });
+});

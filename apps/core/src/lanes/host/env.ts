@@ -15,6 +15,8 @@ export interface LaneEnvInput {
   /** Lane git config (`gc.auto=0`, `maintenance.auto=false`). */
   readonly gitConfig: string;
   readonly proxyPort: number;
+  /** This attempt's proxy credential (proxy/proxy.ts), carried in the proxy URL's user info. */
+  readonly proxyCredential?: string;
   readonly ttSocket: string;
   readonly taskId: string;
   readonly attemptId: string;
@@ -29,7 +31,8 @@ const SYSTEM_PATH = ["/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbi
 export const LANE_GITCONFIG = "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n";
 
 export function laneEnv(input: LaneEnvInput): Record<string, string> {
-  const proxy = `http://127.0.0.1:${input.proxyPort}`;
+  const user = input.proxyCredential === undefined ? "" : `lane:${encodeURIComponent(input.proxyCredential)}@`;
+  const proxy = `http://${user}127.0.0.1:${input.proxyPort}`;
   const path = [
     `${input.developerDir}/usr/bin`,
     ...(input.ttShimDir === undefined ? [] : [input.ttShimDir]),

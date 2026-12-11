@@ -202,6 +202,10 @@ Every proxy host SHALL be matched exactly: an allowed host never admits its subd
 - **WHEN** a command in the lane sends `CONNECT attacker.H1:443` or `CONNECT x.chatgpt.com:443` through the lane proxy
 - **THEN** the proxy refuses it and nothing reaches the upstream proxy
 
+#### Scenario: Another attempt's proxy
+- **WHEN** a CONNECT reaches a lane proxy without that attempt's proxy credential
+- **THEN** the proxy answers 407 and nothing reaches the upstream proxy
+
 #### Scenario: Stalled or flooded tunnel
 - **WHEN** a lane process streams data through an admitted CONNECT whose upstream handshake stalls
 - **THEN** the proxy closes the client once 256 KiB are buffered, and answers 504 when the tunnel is not established within 10 s
@@ -326,6 +330,14 @@ The lane host SHALL record every lane process it sees (design D9 "Lane membershi
 #### Scenario: Double fork and setsid
 - **WHEN** a command forks an intermediate that calls `setsid`, forks a survivor and exits, after a membership sweep saw the intermediate
 - **THEN** stop and `stopAllLaneHosts` kill the survivor although no live parent, group or session links it to the agent
+
+#### Scenario: Lane host died before uninstall
+- **WHEN** `stopAllLaneHosts` runs while a lane's host is dead and a recorded member of that lane is alive
+- **THEN** the member is killed, a process now holding a recorded pid as a different process is left alone, and the lane is listed as stopped
+
+#### Scenario: Pid reused before the signal
+- **WHEN** a recorded member exits and its pid is reused, or a recorded group leader is gone and its group id now names another group
+- **THEN** no fatal signal reaches the new process, and a process stopped for confirmation is resumed
 
 #### Scenario: Journal full during stop
 - **WHEN** the core stops lane L while the journal cannot be written
