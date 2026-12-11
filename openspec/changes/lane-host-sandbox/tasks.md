@@ -5,7 +5,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 ## 0. Prerequisites
 
 - [x] 0.1 Confirm the S4 rule set this change implements is the one signed at step 05 (variant A, Codex-home rules, Mach allowlist, git rules, per-lane proxy, lane env); verify with `test -f spikes/s4-sandboxed-codex/REPORT.md && grep -c '^r ' spikes/s4-sandboxed-codex/src/probe.sh` printing 48.
-- [ ] 0.2 Confirm `protocol` exports the lane-host and `tt` schemas and the invariant ids INV-LANE-001..004, INV-DISPATCH-007, INV-DISPATCH-009, INV-SEC-001 are registered; verify with `bun test packages/protocol` and `grep -E 'INV-LANE-00[1-4]|INV-DISPATCH-00[79]|INV-SEC-001' packages/protocol/invariants.json`.
+- [x] 0.2 Confirm `protocol` exports the lane-host and `tt` schemas and the invariant ids INV-LANE-001..004, INV-DISPATCH-007, INV-DISPATCH-009, INV-SEC-001 are registered; verify with `bun test packages/protocol` and `grep -E 'INV-LANE-00[1-4]|INV-DISPATCH-00[79]|INV-SEC-001' packages/protocol/invariants.json`.
 
 ## 1. Journal and acknowledged offsets
 
