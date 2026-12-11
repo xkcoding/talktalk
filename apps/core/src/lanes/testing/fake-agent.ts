@@ -45,7 +45,7 @@ async function main(): Promise<void> {
       const command = parse(line);
       if (command?.["cmd"] === "emit" && Array.isArray(command["lines"])) {
         for (const text of command["lines"]) process.stdout.write(`${String(text)}\n`);
-      } else if (command?.["cmd"] === "env") out({ env: process.env });
+      } else if (command?.["cmd"] === "env") out({ env: process.env, argv: process.argv.slice(2), cwd: process.cwd() });
       else if (command?.["cmd"] === "spawn") {
         const child = Bun.spawn(["/bin/sleep", "600"], {
           detached: command["newGroup"] === true,
