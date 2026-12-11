@@ -8,7 +8,13 @@ import { ClientFrame, CoreFrame, decodeCommand } from "@talktalk/protocol";
 // Playwright spec performs. Every core and client frame must decode with the C0 schemas, so the
 // flow drives the shell with frames the core could really send.
 const DIR = path.join(import.meta.dirname, "transcripts");
-const FILES = ["dispatch.ndjson", "approval.ndjson", "acceptance.ndjson", "template-reconcile.ndjson"];
+const FILES = [
+  "dispatch.ndjson",
+  "approval.ndjson",
+  "acceptance.ndjson",
+  "template-reconcile.ndjson",
+  "settings-rejections.ndjson",
+];
 
 function lines(file: string): Record<string, unknown>[] {
   return readFileSync(path.join(DIR, file), "utf8")

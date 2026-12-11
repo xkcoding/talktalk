@@ -6,6 +6,7 @@ import { RISKS, StatusIndicator, type StatusKey } from "../status/index.ts";
 import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
 
 import "./settings.css";
+import { outcomeError, type SettingsOutcome } from "./outcome.ts";
 
 export type CredentialProjectionRow = Infer<typeof CredentialRow>;
 export type CredentialStatusKey = Extract<StatusKey, `credential.${string}`>;
@@ -39,8 +40,8 @@ export interface CredentialsPageProps {
   readonly initialEnterId?: CredentialId | null;
   readonly initialRemoveId?: CredentialId | null;
   readonly onAddCredential?: () => void;
-  readonly onSetCredential: (args: CommandArgs<"credential.set">) => Promise<void> | void;
-  readonly onRemoveCredential: (args: CommandArgs<"credential.remove">) => Promise<void> | void;
+  readonly onSetCredential: (args: CommandArgs<"credential.set">) => Promise<SettingsOutcome> | SettingsOutcome;
+  readonly onRemoveCredential: (args: CommandArgs<"credential.remove">) => Promise<SettingsOutcome> | SettingsOutcome;
 }
 
 const EMPTY_TEMPLATE_NAMES: Readonly<Record<string, string>> = {};
@@ -69,6 +70,9 @@ export function CredentialsPage({
   onRemoveCredential,
 }: CredentialsPageProps) {
   const [enteringId, setEnteringId] = useState<CredentialId | null>(initialEnterId);
+  // The core's refusal of the last write or removal; the sheet or dialog stays open with it.
+  const [setError, setSetError] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<CredentialId | null>(initialRemoveId);
   const [busy, setBusy] = useState(false);
 
@@ -111,6 +115,7 @@ export function CredentialsPage({
 
   const handleCancelEnter = () => {
     clearInputRef(secretInputRef);
+    setSetError(null);
     setEnteringId(null);
   };
 
@@ -125,14 +130,17 @@ export function CredentialsPage({
     inFlightRef.current = true;
     setBusy(true);
     try {
-      await onSetCredential({
-        credentialId: enteringRow.id,
-        service: enteringRow.service,
-        account: enteringRow.account,
-        kind: enteringRow.kind,
-        value: rawValue,
-      });
-      setEnteringId(null);
+      const error = outcomeError(
+        await onSetCredential({
+          credentialId: enteringRow.id,
+          service: enteringRow.service,
+          account: enteringRow.account,
+          kind: enteringRow.kind,
+          value: rawValue,
+        }),
+      );
+      setSetError(error);
+      if (error === null) setEnteringId(null);
     } finally {
       clearInputRef(secretInputRef);
       inFlightRef.current = false;
@@ -145,8 +153,9 @@ export function CredentialsPage({
     inFlightRef.current = true;
     setBusy(true);
     try {
-      await onRemoveCredential({ credentialId: removingRow.id });
-      setRemovingId(null);
+      const error = outcomeError(await onRemoveCredential({ credentialId: removingRow.id }));
+      setRemoveError(error);
+      if (error === null) setRemovingId(null);
     } finally {
       inFlightRef.current = false;
       setBusy(false);
@@ -309,6 +318,11 @@ export function CredentialsPage({
             />
             <span className="text-caption text-muted">保存到钥匙串后只显示状态，不再显示这个值。</span>
           </div>
+          {setError !== null && (
+            <p role="alert" data-testid="credential-set-error" className="text-ui text-foreground m-0">
+              没有保存：{setError}值没有保留，请重新输入。
+            </p>
+          )}
           <div className="flex items-center justify-end gap-2">
             <Button type="button" variant="tertiary" size="sm" isDisabled={busy} onPress={handleCancelEnter}>
               取消
@@ -345,6 +359,11 @@ export function CredentialsPage({
           <p id={removeDescId} className="text-ui text-muted m-0">
             钥匙串里的值会被删除；依赖模板（{dependentsText(removingRow)}）之后的派发不再注入该项。这一步不能撤销。
           </p>
+          {removeError !== null && (
+            <p role="alert" data-testid="credential-remove-error" className="text-ui text-foreground m-0">
+              没有删除：{removeError}
+            </p>
+          )}
           <div ref={cancelWrapRef} className="flex items-center justify-end gap-2 pt-1">
             <Button
               type="button"

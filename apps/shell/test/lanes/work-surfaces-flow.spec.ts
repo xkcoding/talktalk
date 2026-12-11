@@ -141,6 +141,7 @@ async function runOwnerStep(page: Page, step: OwnerStep): Promise<void> {
     const scope = e.row !== undefined ? page.getByTestId("lanes-row").filter({ hasText: e.row }) : page;
     await expect(scope.locator(`[data-status="${e.status}"]`).first()).toBeVisible();
   }
+  if (e.testId !== undefined && e.attr === undefined) await expect(page.getByTestId(e.testId)).toBeVisible();
   if (e.testId !== undefined && e.attr !== undefined) {
     await expect(page.getByTestId(e.testId)).toHaveAttribute(e.attr[0], e.attr[1]);
   }
@@ -179,7 +180,13 @@ async function replay(page: Page, name: string): Promise<void> {
   expect(commands.length).toBe(expectedCommands.length);
 }
 
-for (const transcript of ["dispatch.ndjson", "approval.ndjson", "acceptance.ndjson", "template-reconcile.ndjson"]) {
+for (const transcript of [
+  "dispatch.ndjson",
+  "approval.ndjson",
+  "acceptance.ndjson",
+  "template-reconcile.ndjson",
+  "settings-rejections.ndjson",
+]) {
   test(`work-surfaces-flow · ${transcript}`, async ({ page }) => {
     await installShim(page);
     await page.goto("/?demo=work-surfaces-flow");
