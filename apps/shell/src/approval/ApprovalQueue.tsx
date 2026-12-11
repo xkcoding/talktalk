@@ -160,16 +160,16 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
   useEffect(() => {
     if (activeItem === null) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      // Shortcuts act on the active card only: focus inside it, or nothing focused. Focus on a peek,
-      // a receipt or anything outside the queue is not consent for the active request.
+      // ↑ ↓ work with focus anywhere in the queue (or nothing focused). Every other shortcut acts on
+      // the active card only: focus on a peek or a receipt is not consent for the active request.
       const target = event.target;
-      const activeSlot = containerRef.current?.querySelector('[data-testid="approval-active-slot"]') ?? null;
+      const nothingFocused = target === null || target === document.body || target === document.documentElement;
+      const root = containerRef.current;
+      const activeSlot = root?.querySelector('[data-testid="approval-active-slot"]') ?? null;
+      const inQueue = nothingFocused || (root !== null && target instanceof Node && root.contains(target));
       const onActiveCard =
-        target === null ||
-        target === document.body ||
-        target === document.documentElement ||
-        (activeSlot !== null && target instanceof Node && activeSlot.contains(target));
-      if (!onActiveCard) return;
+        nothingFocused || (activeSlot !== null && target instanceof Node && activeSlot.contains(target));
+      if (!inQueue) return;
 
       const typing = isTextInput(target);
       const action = matchApprovalShortcut(event, {
@@ -178,6 +178,7 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
         canAllowForTask: allowsTaskScope(activeItem.approval),
       });
       if (action === null) return;
+      if (action !== "queue_prev" && action !== "queue_next" && !onActiveCard) return;
 
       if (action === "escape") {
         if (typing && target instanceof HTMLElement) {

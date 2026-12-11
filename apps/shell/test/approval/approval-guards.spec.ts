@@ -69,3 +69,13 @@ test("note field: plain ↩ denies with the note, once", async ({ page }) => {
   expect(log).toHaveLength(1);
   expect(log[0]).toMatchObject({ kind: "answer", decision: "deny", note: "先别推送" });
 });
+
+test("round 2 new #6: ↑/↓ move through the queue while a peek has focus", async ({ page }) => {
+  await page.goto("/?demo=approval-queue&variant=hold");
+  await page.waitForSelector('[data-testid="approval-queue"]');
+  await expect(page.getByTestId("approval-card")).toContainText("approval-relay");
+  await page.getByTestId("approval-peek").first().focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("approval-card")).toContainText("cleanup-legacy");
+  expect(await commandLog(page)).toEqual([]);
+});
