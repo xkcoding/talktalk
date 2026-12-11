@@ -19,18 +19,8 @@ export const ASSIGNMENT_LABELS = [
       .concat(parts.replace(/\|([a-z])/, (_match, letter: string) => letter.toUpperCase())),
   ),
 ] as const;
-export const HEADER_LABELS = ["authorization", "proxy-authorization", "cookie", "set-cookie"] as const;
-export const PROVIDER_PREFIXES = [
-  "sk-",
-  "ghp_",
-  "gho_",
-  "ghu_",
-  "ghs_",
-  "ghr_",
-  "github_pat_",
-  "AKIA",
-  "AIza",
-] as const;
+const HEADER_LABELS = ["authorization", "proxy-authorization", "cookie", "set-cookie"] as const;
+const PROVIDER_PREFIXES = ["sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "AKIA", "AIza"] as const;
 const LABELS = new Set<string>([...ASSIGNMENT_LABELS, ...HEADER_LABELS]);
 export const sensitiveKey = (key: string): boolean => {
   const normalized = key

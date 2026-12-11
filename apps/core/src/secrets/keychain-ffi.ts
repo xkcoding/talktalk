@@ -20,7 +20,7 @@ export interface NativeApi {
   close(): void;
 }
 
-export function nativeFailure(status: number, writing: boolean): Result<never> {
+function nativeFailure(status: number, writing: boolean): Result<never> {
   if (status === -25300) return failure("not_set");
   if (status === -25299) return failure("conflict");
   if ([-25293, -25308, -128, -25291].includes(status)) return failure("keychain_denied");

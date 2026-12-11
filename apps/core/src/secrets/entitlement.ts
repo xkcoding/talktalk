@@ -149,7 +149,7 @@ export function checkFence(request: LaneSecretRequest, fence: AuthorizationFence
   }
 }
 
-export function freezeRequest(request: LaneSecretRequest): LaneSecretRequest {
+function freezeRequest(request: LaneSecretRequest): LaneSecretRequest {
   return Object.freeze({
     ...request,
     bindings: Object.freeze(

@@ -32,7 +32,7 @@ function coveredByMarker(text: string, span: Span): boolean {
   const at = text.lastIndexOf(REDACTED, span.start);
   return at >= 0 && span.start >= at && span.end <= at + REDACTED.length;
 }
-export const patternSpans = (text: string): Span[] => scanPatterns(text).spans;
+const patternSpans = (text: string): Span[] => scanPatterns(text).spans;
 
 /** Only range metadata escapes scanning; no matched value is included in diagnostics. */
 export class Redactor {

@@ -8,12 +8,12 @@ import {
 import { failure, success, type KeychainPort, type Result } from "./keychain-port.ts";
 import { Redactor } from "./redaction.ts";
 
-export interface HostRegistration {
+interface HostRegistration {
   readonly identity: LaneSecretRequest;
   /** Release only after every stream that could emit these values has closed. */
   readonly closeStreams: () => void;
 }
-export type StartStatus = "started" | "refused" | "unknown";
+type StartStatus = "started" | "refused" | "unknown";
 export interface TrustedSecretHost {
   /** The production adapter uses an inherited anonymous pipe; install every redactor before ACK. */
   register(secrets: ResolvedSecrets): HostRegistration;
