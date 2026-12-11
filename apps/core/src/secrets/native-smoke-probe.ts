@@ -24,7 +24,7 @@ export async function nativeSmokeProbe(build: string): Promise<void> {
     native = nativeKeychain((_operation, ref) => ref.credentialId === REF.credentialId, input.keychain);
     const action = input.action;
     if (action === "read") {
-      const result = native.port.read(REF);
+      const result = native.port.read(REF, { kind: "owner", confirmationId: "synthetic-smoke-confirmation" });
       if (!result.ok) console.log(JSON.stringify({ build, ok: false, reason: result.reason }));
       else {
         const expected = value;

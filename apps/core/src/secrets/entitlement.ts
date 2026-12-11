@@ -200,7 +200,7 @@ export function resolveLaneSecrets(
   try {
     for (const binding of stable.bindings) {
       if (!checkFence(stable, fence)) return failure("not_permitted");
-      const read = keychain.read(binding.ref);
+      const read = keychain.read(binding.ref, { kind: "lane", request: stable });
       if (!read.ok) return read;
       entries.push({ binding, value: read.value });
     }

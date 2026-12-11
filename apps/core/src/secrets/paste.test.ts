@@ -62,7 +62,7 @@ test("INV-CRED-001 paste persists redacted and saves only an explicitly confirme
   );
   expect(f.backend.calls).toHaveLength(0);
   expect(f.offers.save({ connection: "owner", offerId: id, confirmed: true, operation: "create", ref }).ok).toBe(true);
-  const read = f.port.read(ref);
+  const read = f.port.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" });
   expect(read.ok).toBe(true);
   if (read.ok) {
     expect(read.value.use((bytes) => new TextDecoder().decode(bytes) === "synthetic-paste-value")).toBe(true);

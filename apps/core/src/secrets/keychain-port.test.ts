@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { inspect } from "node:util";
 
+import { entitlementFixture } from "./entitlement-fixture.ts";
+import { entitled, resolveLaneSecrets } from "./entitlement.ts";
 import { MemoryKeychain } from "./keychain-fake.ts";
 import { credentialRef, credentialStatus, ScopedKeychain } from "./keychain-port.ts";
 import { SecretValue } from "./secret-value.ts";
@@ -37,7 +39,7 @@ test("stable create/replace/reconcile/remove does not claim provider validity", 
   expect(credentialStatus(keychain.create(ref, first)).state).toBe("checking");
   expect(keychain.create(ref, first)).toEqual({ ok: false, reason: "conflict" });
   expect(keychain.replace(ref, replacement).ok).toBe(true);
-  const read = keychain.read(ref);
+  const read = keychain.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" });
   expect(read.ok).toBe(true);
   if (read.ok) {
     expect(read.value.use((bytes) => new TextDecoder().decode(bytes) === "synthetic-replacement")).toBe(true);
@@ -45,7 +47,9 @@ test("stable create/replace/reconcile/remove does not claim provider validity", 
   }
   expect(keychain.reconcile(ref)).toEqual({ ok: true, value: "present" });
   expect(keychain.remove(ref).ok).toBe(true);
-  expect(credentialStatus(keychain.read(ref)).state).toBe("not_set");
+  expect(
+    credentialStatus(keychain.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" })).state,
+  ).toBe("not_set");
   expect(keychain.replace(ref, replacement)).toEqual({ ok: false, reason: "not_set" });
   first.dispose();
   replacement.dispose();
@@ -71,15 +75,63 @@ test("INV-CRED-001 denies unauthorized and foreign lookups without consulting st
   const secret = value();
   expect(keychain.create(ref, secret)).toEqual({ ok: false, reason: "not_permitted" });
   allowed = true;
-  expect(keychain.read({ ...ref, account: "cred_00000000000000000000000002" }).ok).toBe(false);
-  expect(keychain.read({ ...ref, credentialId: "cred_invalid" }).ok).toBe(false);
+  expect(
+    keychain.read(
+      { ...ref, account: "cred_00000000000000000000000002" },
+      { kind: "owner", confirmationId: "synthetic-owner-confirmation" },
+    ).ok,
+  ).toBe(false);
+  expect(
+    keychain.read(
+      { ...ref, credentialId: "cred_invalid" },
+      { kind: "owner", confirmationId: "synthetic-owner-confirmation" },
+    ).ok,
+  ).toBe(false);
   expect(backend.calls).toHaveLength(0);
   backend.failNext("keychain_denied");
-  expect(credentialStatus(keychain.read(ref))).toEqual({
+  expect(
+    credentialStatus(keychain.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" })),
+  ).toEqual({
     state: "keychain_denied",
     signal: "banner",
     validation: "unavailable",
   });
+  secret.dispose();
+  backend.dispose();
+});
+
+test("review 5: reads carry the current request to the storage authorization gate", () => {
+  const f = entitlementFixture();
+  let current = f.entitlement;
+  const port = new ScopedKeychain(
+    f.backend,
+    (operation, stable, context) =>
+      operation === "read" &&
+      context?.kind === "lane" &&
+      context.request.bindings.some((binding) => binding.ref.account === stable.account) &&
+      entitled(context.request, current),
+  );
+  const read = resolveLaneSecrets(f.request, port, () => f.entitlement);
+  expect(read.ok).toBe(true);
+  if (read.ok) read.value.dispose();
+  f.backend.calls.length = 0;
+  current = { ...current, state: "revoked" };
+  expect(resolveLaneSecrets(f.request, port, () => f.entitlement).ok).toBe(false);
+  expect(f.backend.calls).toHaveLength(0);
+  current = { ...f.entitlement, templateVersion: 2 };
+  expect(resolveLaneSecrets(f.request, port, () => f.entitlement).ok).toBe(false);
+  expect(f.backend.calls).toHaveLength(0);
+  f.backend.dispose();
+});
+
+test("review 5: reconcile only checks metadata without reading a secret", () => {
+  const backend = new MemoryKeychain();
+  const port = new ScopedKeychain(backend, () => true);
+  const secret = value();
+  port.create(ref, secret);
+  backend.calls.length = 0;
+  expect(port.reconcile(ref)).toEqual({ ok: true, value: "present" });
+  expect(backend.calls.map((call) => call.operation)).toEqual(["exists"]);
   secret.dispose();
   backend.dispose();
 });

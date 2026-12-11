@@ -39,11 +39,14 @@ account to the immutable credential ID. Display service/account labels remain
 metadata owned by the caller, so renaming a provider does not change its lookup.
 `ScopedKeychain` requires an injected authorization gate on every operation. The
 trusted caller binds owner confirmations to the exact reference and operation;
-only the injection entitlement resolver may authorize template reads. A gate
-exception denies access. Never use an unconditional gate outside tests.
+reads require `ReadContext`: an owner confirmation ID or the immutable lane request.
+The context is passed to the independent gate, which must resolve its current
+confirmation/entitlement from trusted state, check ref/env, destination and versions,
+and reject revoked/stale authority. Request metadata is not proof of authority.
+Missing contexts and gate exceptions deny access. Never use an unconditional gate outside tests.
 
 Create refuses duplicates. Replace updates in place. Reconcile checks the stable
-reference and discards the read value; it reports presence, not whether a specific
+reference using a metadata-only `SecItemCopyMatching` query without `kSecReturnData`; it reports presence, not whether a specific
 uncertain replacement committed. Neither it nor any failure automatically retries.
 Metadata persistence is outside this module and must store references/status only.
 Read returns an owned `SecretValue` that the caller must dispose. Input values

@@ -86,7 +86,7 @@ test.each(["missing", "revoked", "exception"])("partial resolution is discarded 
       reads += 1;
       if (reads === 2 && mode === "exception") throw new Error("raw-native-error");
       if (reads === 2 && mode === "missing") f.backend.failNext("not_set");
-      const result = f.keychain.read(ref);
+      const result = f.keychain.read(ref, { kind: "lane", request: f.request });
       if (reads === 1 && result.ok) {
         captured = result.value;
         if (mode === "revoked") revoked = true;

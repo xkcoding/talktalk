@@ -101,7 +101,7 @@ test("INV-CRED-002 foreign-service reads never reach storage; forbidden-access c
   if (!binding) throw new Error("missing_fixture");
   const foreign = { ...binding.ref };
   Reflect.set(foreign, "service", "other-application-login");
-  expect(f.keychain.read(foreign).ok).toBe(false);
+  expect(f.keychain.read(foreign, { kind: "lane", request: f.request }).ok).toBe(false);
   expect(f.backend.calls).toHaveLength(0);
   assertNoForeignReads([]);
   expect(() => assertNoForeignReads(["foreign-login-read"])).toThrow();

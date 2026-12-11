@@ -86,3 +86,8 @@ The v2 redaction grammar includes environment-name credential suffixes, quoted J
 keys, arbitrary authorization schemes and nested quote escaping. Static and stream
 scanners share that grammar; unterminated quoted values mask to line end. New tests
 must demonstrate each review counterexample before the corresponding fix.
+
+
+Read authorization receives an immutable owner-confirmation or lane-request context.
+The storage gate resolves current authority independently; the context is not a grant.
+Reconciliation uses existence metadata only and never requests `kSecReturnData`.

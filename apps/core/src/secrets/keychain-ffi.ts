@@ -2,7 +2,7 @@ import { failure, success, type CredentialRef, type KeychainBackend, type Result
 import { SecretValue } from "./secret-value.ts";
 
 export type NativeRef = number;
-export type NativeOperation = "create" | "replace" | "read" | "remove";
+export type NativeOperation = "create" | "replace" | "read" | "remove" | "exists";
 /** CoreFoundation ownership is explicit: every created object and copy result is owned. */
 export interface NativeApi {
   constant(name: string): NativeRef;
@@ -37,9 +37,9 @@ export class LazyNativeKeychain implements KeychainBackend {
     this.#load = load;
   }
 
-  #perform(operation: NativeOperation, ref: CredentialRef, value?: SecretValue): Result<SecretValue | void> {
+  #perform(operation: NativeOperation, ref: CredentialRef, value?: SecretValue): Result<SecretValue | boolean | void> {
     if (this.#closed) return failure("unavailable");
-    const writing = operation !== "read";
+    const writing = operation !== "read" && operation !== "exists";
     const owned: NativeRef[] = [];
     let api: NativeApi;
     try {
@@ -65,6 +65,7 @@ export class LazyNativeKeychain implements KeychainBackend {
       if (operation === "read") {
         entries.push([k("kSecReturnData"), k("kCFBooleanTrue")], [k("kSecMatchLimit"), k("kSecMatchLimitOne")]);
       }
+      if (operation === "exists") entries.push([k("kSecMatchLimit"), k("kSecMatchLimitOne")]);
       let attributes: NativeRef | undefined;
       if (value) {
         const data = value.use((bytes) => own(api.data(bytes)));
@@ -85,10 +86,13 @@ export class LazyNativeKeychain implements KeychainBackend {
         case "remove":
           status = api.delete(query);
           break;
+        case "exists":
         case "read": {
           const copied = api.copy(query);
           if (copied.ref) own(copied.ref); // Release even a failure's unexpected output.
+          if (operation === "exists" && copied.status === -25300) return success(false);
           if (copied.status !== 0) return nativeFailure(copied.status, false);
+          if (operation === "exists") return success(true);
           if (!copied.ref) return failure("unavailable");
           const bytes = api.bytes(copied.ref);
           try {
@@ -122,6 +126,10 @@ export class LazyNativeKeychain implements KeychainBackend {
     const result = this.#perform("read", ref);
     if (!result.ok) return result;
     return result.value instanceof SecretValue ? success(result.value) : failure("unavailable");
+  }
+  exists(ref: CredentialRef): Result<boolean> {
+    const result = this.#perform("exists", ref);
+    return result.ok ? success(result.value === true) : result;
   }
   close(): void {
     this.#closed = true;

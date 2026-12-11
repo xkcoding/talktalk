@@ -67,6 +67,9 @@ export class MemoryKeychain implements KeychainBackend {
       return success(undefined);
     });
   }
+  exists(ref: CredentialRef): Result<boolean> {
+    return this.#run("exists", ref, () => success(this.#items.has(ref.account)));
+  }
   dispose(): void {
     for (const item of this.#items.values()) item.dispose();
     this.#items.clear();

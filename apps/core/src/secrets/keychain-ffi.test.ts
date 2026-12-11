@@ -56,9 +56,12 @@ test("native loader is lazy and unauthorized access cannot load it", () => {
   const f = fixture();
   expect(f.loads()).toBe(0);
   const denied = new ScopedKeychain(f.backend, () => false);
-  expect(denied.read(ref)).toEqual({ ok: false, reason: "not_permitted" });
+  expect(denied.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" })).toEqual({
+    ok: false,
+    reason: "not_permitted",
+  });
   expect(f.loads()).toBe(0);
-  const read = f.port.read(ref);
+  const read = f.port.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" });
   expect(read.ok).toBe(true);
   if (read.ok) read.value.dispose();
   expect(f.copied()?.every((byte) => byte === 0)).toBe(true);
@@ -66,7 +69,10 @@ test("native loader is lazy and unauthorized access cannot load it", () => {
   f.backend.close();
   f.backend.close();
   expect(f.calls.filter((call) => call === "close")).toHaveLength(1);
-  expect(f.port.read(ref)).toEqual({ ok: false, reason: "unavailable" });
+  expect(f.port.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" })).toEqual({
+    ok: false,
+    reason: "unavailable",
+  });
 });
 
 test.each([
@@ -99,17 +105,35 @@ test.each(["string", "data", "dictionary", "add"])("native write failure at %s r
 
 test.each(["copy", "bytes"])("read failure at %s releases query and output", (failAt) => {
   const f = fixture(0, failAt);
-  expect(f.port.read(ref)).toEqual({ ok: false, reason: "unavailable" });
+  expect(f.port.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" })).toEqual({
+    ok: false,
+    reason: "unavailable",
+  });
   expect(f.owned.size).toBe(0);
   f.backend.close();
 });
 
 test("read error with an output reference releases it; remove submits once", () => {
   const f = fixture(-25308);
-  expect(f.port.read(ref)).toEqual({ ok: false, reason: "keychain_denied" });
+  expect(f.port.read(ref, { kind: "owner", confirmationId: "synthetic-owner-confirmation" })).toEqual({
+    ok: false,
+    reason: "keychain_denied",
+  });
   expect(f.owned.size).toBe(0);
   expect(f.port.remove(ref)).toEqual({ ok: false, reason: "keychain_denied" });
   expect(f.calls).toEqual(["copy", "delete"]);
   expect(f.owned.size).toBe(0);
   f.backend.close();
+});
+
+test("review 5: native reconcile never obtains decrypted bytes", () => {
+  const f = fixture();
+  expect(f.port.reconcile(ref)).toEqual({ ok: true, value: "present" });
+  expect(f.calls).toEqual(["copy"]);
+  expect(f.copied()).toBeUndefined();
+  expect(f.owned.size).toBe(0);
+  f.backend.close();
+  const missing = fixture(-25300);
+  expect(missing.port.reconcile(ref)).toEqual({ ok: true, value: "absent" });
+  missing.backend.close();
 });

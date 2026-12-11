@@ -1,4 +1,5 @@
 import { isIdOf, type CredentialId } from "../../../../packages/protocol/src/ids.ts";
+import type { LaneSecretRequest } from "./entitlement.ts";
 import { SecretValue } from "./secret-value.ts";
 
 export const KEYCHAIN_SERVICE = "dev.talktalk.credentials";
@@ -16,15 +17,38 @@ export const failure = (reason: Failure): Result<never> => ({ ok: false, reason 
 export const success = <T>(value: T): Result<T> => ({ ok: true, value });
 export type Operation = "create" | "replace" | "read" | "remove" | "reconcile";
 /** Trusted integration: owner confirmation for CRUD, or current entitlement for reads only. */
-export type Authorize = (operation: Operation, ref: CredentialRef) => boolean;
+export type ReadContext =
+  | { readonly kind: "owner"; readonly confirmationId: string }
+  | { readonly kind: "lane"; readonly request: LaneSecretRequest };
+/** Context identifies the request; the trusted authorizer must check its CURRENT authority. */
+export type Authorize = (operation: Operation, ref: CredentialRef, context?: ReadContext) => boolean;
+
+function freezeContext(context: ReadContext): ReadContext {
+  if (context.kind === "owner") {
+    if (!context.confirmationId) throw new Error("missing_confirmation");
+    return Object.freeze({ ...context });
+  }
+  if (context.kind !== "lane") throw new Error("invalid_context");
+  return Object.freeze({
+    kind: "lane",
+    request: Object.freeze({
+      ...context.request,
+      bindings: Object.freeze(
+        context.request.bindings.map(({ ref, envName }) => Object.freeze({ ref: Object.freeze({ ...ref }), envName })),
+      ),
+    }),
+  });
+}
 
 export interface KeychainBackend {
   create(ref: CredentialRef, value: SecretValue): Result<void>;
   replace(ref: CredentialRef, value: SecretValue): Result<void>;
   read(ref: CredentialRef): Result<SecretValue>;
   remove(ref: CredentialRef): Result<void>;
+  exists(ref: CredentialRef): Result<boolean>;
 }
-export interface KeychainPort extends KeychainBackend {
+export interface KeychainPort extends Omit<KeychainBackend, "read" | "exists"> {
+  read(ref: CredentialRef, context: ReadContext): Result<SecretValue>;
   reconcile(ref: CredentialRef): Result<"present" | "absent">;
 }
 
@@ -42,12 +66,19 @@ export class ScopedKeychain implements KeychainPort {
     this.authorize = authorize;
   }
 
-  #run<T>(operation: Operation, ref: CredentialRef, action: (stable: CredentialRef) => Result<T>): Result<T> {
+  #run<T>(
+    operation: Operation,
+    ref: CredentialRef,
+    action: (stable: CredentialRef) => Result<T>,
+    context?: ReadContext,
+  ): Result<T> {
     // Copy before asking the gate; a mutable caller object cannot change the native lookup later.
     const stable = Object.freeze({ ...ref });
     const writing = operation === "create" || operation === "replace" || operation === "remove";
     try {
-      if (!validRef(stable) || !this.authorize(operation, stable)) return failure("not_permitted");
+      if (operation === "read" && !context) return failure("not_permitted");
+      const access = context ? freezeContext(context) : undefined;
+      if (!validRef(stable) || !this.authorize(operation, stable, access)) return failure("not_permitted");
     } catch {
       return failure("not_permitted");
     }
@@ -65,18 +96,16 @@ export class ScopedKeychain implements KeychainPort {
   replace(ref: CredentialRef, value: SecretValue): Result<void> {
     return this.#run("replace", ref, (stable) => this.backend.replace(stable, value));
   }
-  read(ref: CredentialRef): Result<SecretValue> {
-    return this.#run("read", ref, (stable) => this.backend.read(stable));
+  read(ref: CredentialRef, context: ReadContext): Result<SecretValue> {
+    return this.#run("read", ref, (stable) => this.backend.read(stable), context);
   }
   remove(ref: CredentialRef): Result<void> {
     return this.#run("remove", ref, (stable) => this.backend.remove(stable));
   }
   reconcile(ref: CredentialRef): Result<"present" | "absent"> {
     return this.#run("reconcile", ref, (stable) => {
-      const result = this.backend.read(stable);
-      if (!result.ok) return result.reason === "not_set" ? success("absent") : result;
-      result.value.dispose();
-      return success("present");
+      const result = this.backend.exists(stable);
+      return result.ok ? success(result.value ? "present" : "absent") : result;
     });
   }
 }
