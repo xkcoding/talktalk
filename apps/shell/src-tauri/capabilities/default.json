@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default window: core defaults only.",
+  "description": "Default window: core defaults only (channel commands and core-control port).",
   "windows": ["main"],
   "permissions": ["core:default"]
 }
