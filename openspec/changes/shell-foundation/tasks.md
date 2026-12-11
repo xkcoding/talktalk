@@ -26,7 +26,7 @@ Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table a
 - [x] 3.2 Implement `CommandClient` (stable `commandId` from an injected IdGen, pending map, resend once on reconnect, busy control state, typed error mapping). Verify: `bun test apps/shell/test/transport/command-client.test.ts` including 50 generated flap sequences against a fake core that counts accepted ids: duplicates 0, lost 0, new ids 0 (INV-SHELL-002).
 - [x] 3.3 Implement the `core.*` connection reducer with the 1 s banner delay (`showAfterMs`), version handshake outcome and stale derivation, driven by an injected Clock. Verify: `bun test apps/shell/test/transport/connection.test.ts` covers restore under 1 s (no banner), 1 s (banner), failure (disconnected), major mismatch (no subscribe, no command sent).
 - [x] 3.4 Define the `CoreControl` port and the default adapter calling the Tauri command `core_kickstart`; unavailable command makes 启动 inactive with the reason. Verify: `bun test apps/shell/test/transport/core-control.test.ts` with a fake that answers ok, error and `unknown_command`.
-- [ ] 3.5 `channel` fake for tests built on `mockIPC` and the shared golden transcripts. Verify: the same transcripts used by task 2.1 produce identical TS client state; `bun test apps/shell/test/transport/transcripts.test.ts`.
+- [x] 3.5 `channel` fake for tests built on `mockIPC` and the shared golden transcripts. Verify: the same transcripts used by task 2.1 produce identical TS client state; `bun test apps/shell/test/transport/transcripts.test.ts`.
 
 ## 4. State and icon components
 

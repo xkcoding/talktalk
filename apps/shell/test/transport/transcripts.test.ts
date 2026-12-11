@@ -1,0 +1,89 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { rowKey, type IdSource } from "@talktalk/protocol";
+
+import { createShellChannelClient } from "../../src/transport/channel.ts";
+import { installFakeTauriChannel, loadGoldenTranscript } from "./fake-channel.ts";
+
+function makeTranscriptIds(): IdSource {
+  return {
+    next() {
+      return "01J00000000000000000000001";
+    },
+  };
+}
+
+let cleanup: (() => void) | null = null;
+
+afterEach(() => {
+  if (cleanup !== null) {
+    cleanup();
+    cleanup = null;
+  }
+});
+
+describe("shared golden transcripts via mockIPC channel fake", () => {
+  test("basic.ndjson produces identical client state in TypeScript and Rust", async () => {
+    const fake = installFakeTauriChannel();
+    cleanup = () => fake.cleanup();
+
+    const transcript = loadGoldenTranscript("basic.ndjson");
+    expect(transcript.length).toBe(6);
+
+    const client = createShellChannelClient({
+      ids: makeTranscriptIds(),
+      clock: {
+        nowMs: () => 1_765_368_000_000,
+        now: () => "2026-12-10T12:00:00.000Z",
+      },
+    });
+
+    await client.connect();
+    const sub = client.subscribeTopics(["tasks"]);
+    expect(sub.id).toBe("sub_01J00000000000000000000001");
+
+    let commandPromise: ReturnType<typeof client.sendCommand> | null = null;
+
+    for (const entry of transcript) {
+      if (entry.dir === "core") {
+        if (entry.frame["type"] === "welcome") {
+          fake.emit({ kind: "state", state: "connected" });
+        }
+        fake.emit({ kind: "frame", frame: entry.frame });
+      } else if (entry.frame["type"] === "command") {
+        commandPromise = client.sendCommand("task.cancel", {
+          taskId: "task_01J00000000000000000000001",
+        });
+      }
+    }
+
+    expect(client.getConnection().status).toBe("core.connected");
+    expect(client.isStale()).toBe(false);
+
+    const state = sub.getState();
+    expect(state.lastSeq).toBe(11);
+    expect(state.asOf).toBe("2026-12-10T12:00:05.000Z");
+    const row = state.rows.get(rowKey("task", "task_01J00000000000000000000001"));
+    expect(row).toBeDefined();
+    expect(row?.entity).toBe("task");
+    if (row?.entity === "task") {
+      expect(row.state).toBe("verifying");
+      expect(row.version).toBe(2);
+      expect(row.changeId).toBe("shell-foundation");
+    }
+
+    expect(commandPromise).not.toBeNull();
+    if (commandPromise !== null) {
+      const outcome = await commandPromise;
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.commandId).toBe("cmd_01J00000000000000000000001");
+        expect(outcome.duplicate).toBe(false);
+      }
+    }
+
+    // Outbound frames sent through mockIPC match subscribe + command.
+    expect(fake.sentFrames.length).toBe(2);
+    await client.close();
+  });
+});

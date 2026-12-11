@@ -45,16 +45,23 @@
         "rows": [
           {
             "asOf": "2026-12-10T12:00:01.000Z",
+            "attemptId": "attempt_01J00000000000000000000001",
             "changeId": "shell-foundation",
+            "coverageGaps": [],
             "entity": "task",
+            "fixRounds": {
+              "max": 2,
+              "used": 0
+            },
             "generation": 1,
             "id": "task_01J00000000000000000000001",
             "instanceId": "agent_01J00000000000000000000001",
             "kind": "change",
-            "needsOwner": false,
             "repoId": "repo_01J00000000000000000000001",
+            "reviewItemsOpen": 0,
             "since": "2026-12-10T11:59:00.000Z",
             "state": "running",
+            "title": "壳层基础",
             "version": 1
           }
         ],
@@ -70,16 +77,23 @@
         "id": "task_01J00000000000000000000001",
         "row": {
           "asOf": "2026-12-10T12:00:05.000Z",
+          "attemptId": "attempt_01J00000000000000000000001",
           "changeId": "shell-foundation",
+          "coverageGaps": [],
           "entity": "task",
+          "fixRounds": {
+            "max": 2,
+            "used": 0
+          },
           "generation": 1,
           "id": "task_01J00000000000000000000001",
           "instanceId": "agent_01J00000000000000000000001",
           "kind": "change",
-          "needsOwner": false,
           "repoId": "repo_01J00000000000000000000001",
+          "reviewItemsOpen": 0,
           "since": "2026-12-10T12:00:05.000Z",
           "state": "verifying",
+          "title": "壳层基础",
           "version": 2
         },
         "seq": 11,
