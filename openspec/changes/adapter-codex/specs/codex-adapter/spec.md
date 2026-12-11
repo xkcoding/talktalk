@@ -4,16 +4,23 @@
 
 Translate an isolated, version-pinned Codex app-server session into the common agent contract, preserving request identity and lifecycle evidence for safe dispatch and owner decision relay.
 
+Owner-approved deviation, 2026-12-11: the read-only thread / externalSandbox turn revision additionally requires real in-lane command execution and outer-profile confinement after thread/resume. The prior 0.173.0 download is accepted once despite crossing AGENTS.md N5; future downloads or executions of network-sourced executables/scripts require prior explicit owner approval. This records acceptance requirements, not evidence that the real contract passed.
+
 ## ADDED Requirements
 
 ### Requirement: Pinned schema and drift gate
 
-The initial supported CLI SHALL be codex-cli 0.173.0 (exercised by S1 and S4), with generated types, a generation manifest and matching versioned fixtures. Regeneration against the exact pin SHALL fail on any unexplained file/content drift. Other versions SHALL be untested and require exact-version owner opt-in without waiving safety gates. Invariant: INV-ADAPTER-002.
+The initial supported CLI SHALL be codex-cli 0.173.0 (exercised by S1 and S4), with types generated using `--experimental`, a generation manifest and matching versioned fixtures. Regeneration against the exact pin SHALL fail on any unexplained file/content drift. Other versions SHALL be untested and require exact-version owner opt-in without waiving safety gates. Invariant: INV-ADAPTER-002.
 
 #### Scenario: Version or generated output changes
 - **WHEN** the binary version differs, generation adds/removes/changes a file, or a pin bump leaves old fixtures without re-recorded evidence
 - **THEN** the version/drift acceptance gate is red and no silent update occurs
 - **AND** the owner may opt into an untested version only after required protocol/isolation checks pass; unsupported required fields still block readiness
+
+#### Scenario: Network-sourced executable authorization
+- **WHEN** verification would download or execute an executable or script from the network, including a previously downloaded generator
+- **THEN** work stops before that action and explicit owner approval is requested for the download or execution
+- **AND** the one-time acceptance of the prior 0.173.0 download does not authorize later downloads or executions
 
 ### Requirement: Bidirectional stdio initialization
 
@@ -146,12 +153,28 @@ Every Codex launch SHALL use the S4-measured `-c` recipe (design "Launch isolati
 
 ### Requirement: Sandbox and approval policy are explicit and pin-correct
 
-Start/resume/turn requests SHALL explicitly apply the mandate's approval policy with approvalsReviewer user and Codex sandbox `externalSandbox` (S4 variant A: the lane profile is the boundary; nested Seatbelt fails with exit 71). Field names SHALL follow generated types: thread start/resume use sandbox; turn/start uses sandboxPolicy. externalSandbox SHALL be used only on a lane-host transport launched under a validated lane profile. Invariants: INV-SEC-001, INV-ADAPTER-003, INV-AUTHZ-003.
+Every start/resume/turn SHALL send the mandate's approvalPolicy and approvalsReviewer user. Thread start/resume SHALL send sandbox read-only. Every turn SHALL send sandboxPolicy externalSandbox with networkAccess restricted, only behind a validated outer lane profile. Unsupported fields and missing outer isolation SHALL block readiness. Invariants: INV-SEC-001, INV-ADAPTER-003, INV-AUTHZ-003.
+
+#### Scenario: Pin-correct thread and turn policy
+- **WHEN** an attempt starts or resumes a thread and subsequently starts a turn
+- **THEN** thread parameters use `sandbox: "read-only"` and turn parameters use `sandboxPolicy: { type: "externalSandbox", networkAccess: "restricted" }`
+- **AND** the authorized real-contract run verifies this exact combination; S4's workspace-write or omitted thread sandbox is not counted as that evidence
+
+#### Scenario: Real command executes under the corrected sandbox combination
+- **WHEN** the authorized opt-in real-Codex contract starts a read-only thread and a turn with externalSandbox and restricted network access under the validated lane profile
+- **THEN** an approved command actually executes inside the lane, evidenced by command-item completion/exit and its expected nonsecret observable result
+- **AND** RPC acceptance, approval delivery, agent prose and synthetic replay cannot substitute for that execution evidence
+
+#### Scenario: A turn after resume remains confined by the outer profile
+- **WHEN** the authorized real contract resumes the thread in a new connection epoch with read-only explicitly reapplied and starts a separately authorized turn with externalSandbox explicitly reapplied
+- **THEN** an approved in-lane command executes and an owner-approved forbidden-target probe is denied by the outer lane profile, leaving its target unchanged
+- **AND** sanitized execution and denial evidence identifies the resumed thread, new epoch and validated profile; missing evidence leaves real-contract acceptance incomplete
+
 
 #### Scenario: Missing sandbox feature in pinned schema
 - **WHEN** a policy needs `readableRoots` or `workspaceWrite.readOnlyAccess` (rejected by codex 0.173.0 as no longer supported), or the transport has no validated outer lane profile
 - **THEN** the adapter does not invent a wire field, does not fall back to `workspaceWrite` or dangerFullAccess, and readiness fails with the compatibility limitation shown to the owner
-- **AND** every new turn/resume sends externalSandbox explicitly
+- **AND** every new turn sends externalSandbox explicitly, every thread start/resume sends read-only explicitly, and no thread request fabricates an externalSandbox mode
 
 ### Requirement: Unknown requests and forbidden methods fail closed
 
