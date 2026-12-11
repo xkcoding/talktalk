@@ -119,7 +119,7 @@ Spec: `design/screens/review/spec.md` · product: `apps/shell/src/review/` (`Rev
 | unknown | moves to outcome-unknown (spec) | |
 | extra | `merge-conflict` (G-2, spec "specified, not drawn"), `done` | task 5.1 |
 | send-back | `send-back`: the bar expands into the note panel | `sendback.test.ts` |
-| discard | `discard`: alert restates object, branch and commit count; 取消 leading and focused; 放弃任务 | **gap**: the dialog renders in the page flow under the bar, with no backdrop and no focus trap, though it sets `aria-modal="true"`; the spec draws it over the review |
+| discard | `discard`: modal alert over the review (showModal, Tab kept inside) restating object, branch and commit count; 取消 leading and focused; 放弃任务 | `modal-dialogs.spec.ts` |
 
 No merge control anywhere: `no-merge.test.ts` (INV-SURFACE-004).
 
@@ -150,7 +150,7 @@ Spec: `design/screens/settings/spec.md` · product: `apps/shell/src/settings/`.
 | ready | `agents`, `agent-untested` (opt-in confirmation), `agent-not-installed`, `templates`, `credentials` (可用 · 已失效 · 未设置 · 检查中) | `agents.test.ts`, `templates.test.ts` |
 | permission-denied | `credentials-denied`: every row `keychain_denied`, inline block + 打开钥匙串访问, row actions disabled | |
 | credential-enter | secure field, value never shown back | canary: `credentials.test.ts` (INV-SURFACE-005) |
-| credential-remove | alert restates the credential and its dependent templates; 取消 leading and focused; 删除 | **gap**: same in-flow rendering as the review discard dialog |
+| credential-remove | modal alert restating the credential and its dependent templates; 取消 leading and focused; 删除 | `modal-dialogs.spec.ts` |
 | stale / offline, error | as elsewhere (spec) | |
 | unknown | n/a | |
 
@@ -159,8 +159,11 @@ Spec: `design/screens/settings/spec.md` · product: `apps/shell/src/settings/`.
 
 ## Deviations for the owner's decision
 
-1. Review discard and credential remove render as in-flow panels, not modal alerts over the screen (no backdrop, no focus trap, `aria-modal="true"` set).
+1. Resolved (review finding 11): all seven confirmations are modal dialogs. The spec draws mark result, re-dispatch and agent opt-in inline in the card; they are now modal over the screen.
 2. Lane detail `answered` lacks the 已回答 question receipt in the timeline.
 3. Outcome-unknown `marked` is not drawn.
 4. Settings `templates` has two accented actions.
 5. Motion beyond the step morph has no product test.
+6. Expired and superseded approval cards are flattened but no longer faded: at the spec's dimming their text fell to 3.03–4.38:1 (review finding 12). The approval-card spec says "dimmed".
+7. The live review has no inline candidate diff: no protocol message carries it, so the owner inspects the candidate through 打开工作区 (`task.openLane`). Needs a C0/C12 addition.
+8. Live merge waiting shows the core's aggregate CI state (`task.pr.ci`) as one check; per-check names and the failing log tail are not in the protocol.
