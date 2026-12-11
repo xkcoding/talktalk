@@ -1,0 +1,120 @@
+/** One grammar shared by whole-value and incremental redaction. */
+export const ASSIGNMENT_LABELS = [
+  "password",
+  "passwd",
+  "secret",
+  "token",
+  ...["api|key", "access|token", "refresh|token", "client|secret"].flatMap((parts) =>
+    ["", "_", "-"].map((separator) => parts.replace("|", separator)),
+  ),
+] as const;
+export const HEADER_LABELS = ["authorization", "proxy-authorization", "cookie", "set-cookie"] as const;
+export const PROVIDER_PREFIXES = [
+  "sk-",
+  "ghp_",
+  "gho_",
+  "ghu_",
+  "ghs_",
+  "ghr_",
+  "github_pat_",
+  "AKIA",
+  "AIza",
+] as const;
+const LABELS = new Set<string>([...ASSIGNMENT_LABELS, ...HEADER_LABELS]);
+export const sensitiveKey = (key: string): boolean =>
+  LABELS.has(key.toLowerCase()) || /^[A-Z_][A-Z0-9_]*_(?:TOKEN|SECRET|PASSWORD|API_KEY|KEY)$/i.test(key);
+export interface Span {
+  readonly start: number;
+  readonly end: number;
+  readonly contextStart?: number;
+}
+export interface PatternScan {
+  readonly spans: Span[];
+  readonly pending: number;
+}
+
+function lineEnd(text: string, start: number): number {
+  const offset = text.slice(start).search(/[\r\n]/);
+  return offset < 0 ? text.length : start + offset;
+}
+/** Quotes may be plain or escaped by an enclosing JSON string. Unterminated values mask to EOL. */
+function valueEnd(text: string, start: number, header: boolean): { end: number; pending: boolean } {
+  const limit = lineEnd(text, start);
+  let quoteAt = start;
+  while (text[quoteAt] === "\\") quoteAt += 1;
+  const quote = text[quoteAt];
+  if (quote === '"' || quote === "'") {
+    const level = quoteAt - start;
+    let slashes = 0;
+    for (let i = quoteAt + 1; i < limit; i += 1) {
+      const char = text[i];
+      if (char === "\\") {
+        slashes += 1;
+        continue;
+      }
+      if (char === quote && slashes % (2 * (level + 1)) === level) return { end: i + 1, pending: false };
+      slashes = 0;
+    }
+    return { end: limit, pending: limit === text.length };
+  }
+  if (header) return { end: limit, pending: limit === text.length };
+  const delimiter = text.slice(start, limit).search(/[\s,;}\]]/);
+  const end = delimiter < 0 ? limit : start + delimiter;
+  return { end, pending: end === text.length };
+}
+
+export function scanPatterns(text: string): PatternScan {
+  const spans: Span[] = [];
+  let pending = text.length;
+  // A partial identifier can become any supported env suffix. Holding the whole token
+  // prevents finite-prefix lists from disagreeing with the accepted label grammar.
+  const partial = /[A-Za-z_][A-Za-z0-9_-]*$/.exec(text);
+  if (partial) pending = partial.index;
+  for (const label of text.matchAll(/[A-Za-z_][A-Za-z0-9_-]*/g)) {
+    if (!sensitiveKey(label[0])) continue;
+    let context = label.index;
+    while (context > 0 && /["'\\]/.test(text[context - 1] ?? "")) context -= 1;
+    let cursor = label.index + label[0].length;
+    while (text[cursor] === "\\") cursor += 1;
+    if (text[cursor] === '"' || text[cursor] === "'") cursor += 1;
+    while (text[cursor] === " " || text[cursor] === "\t") cursor += 1;
+    if (cursor === text.length) {
+      pending = Math.min(pending, context);
+      continue;
+    }
+    if (text[cursor] !== ":" && text[cursor] !== "=") continue;
+    cursor += 1;
+    while (text[cursor] === " " || text[cursor] === "\t") cursor += 1;
+    const value = valueEnd(
+      text,
+      cursor,
+      HEADER_LABELS.some((name) => name === label[0].toLowerCase()),
+    );
+    if (value.end > cursor) spans.push({ start: cursor, end: value.end, contextStart: context });
+    if (value.pending) pending = Math.min(pending, context);
+  }
+  for (const match of text.matchAll(
+    /\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{20,})/g,
+  ))
+    spans.push({ start: match.index, end: match.index + match[0].length });
+  for (const match of text.matchAll(
+    /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z]+ )?PRIVATE KEY-----|$)/g,
+  )) {
+    const end = match.index + match[0].length;
+    spans.push({ start: match.index, end, contextStart: match.index });
+    if (!/-----END (?:[A-Z]+ )?PRIVATE KEY-----$/.test(match[0])) pending = Math.min(pending, match.index);
+  }
+  for (const prefix of [...PROVIDER_PREFIXES, "-----BEGIN "]) {
+    for (let size = Math.min(prefix.length, text.length); size > 0; size -= 1) {
+      if (text.toLowerCase().endsWith(prefix.slice(0, size).toLowerCase())) {
+        pending = Math.min(pending, text.length - size);
+        break;
+      }
+    }
+  }
+  // A still-unfinished PEM header must not release its beginning before PRIVATE KEY is known.
+  const pem = text.lastIndexOf("-----BEGIN ");
+  if (pem >= 0 && !text.slice(pem).includes("\n") && !text.slice(pem + 11).includes("-----"))
+    pending = Math.min(pending, pem);
+  return { spans, pending };
+}

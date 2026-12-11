@@ -1,13 +1,10 @@
+import { scanPatterns, sensitiveKey, type Span } from "./redaction-patterns.ts";
+export type { Span } from "./redaction-patterns.ts";
 import { SecretValue } from "./secret-value.ts";
 
-export const REDACTION_VERSION = "credentials-v1";
+export const REDACTION_VERSION = "credentials-v2";
 export const REDACTED = "[redacted]";
 export const MAX_REDACTION_BYTES = 1_048_576;
-export interface Span {
-  readonly start: number;
-  readonly end: number;
-  readonly contextStart?: number;
-}
 export type SafeResult<T> =
   | { readonly ok: true; readonly value: T }
   | {
@@ -31,41 +28,11 @@ const IDENTITIES = new Set([
   "subscriptionId",
   "topic",
 ]);
-const SENSITIVE_KEY =
-  /^(?:password|passwd|secret|token|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|authorization|proxy-authorization|cookie|set-cookie)$/i;
-
 function coveredByMarker(text: string, span: Span): boolean {
   const at = text.lastIndexOf(REDACTED, span.start);
   return at >= 0 && span.start >= at && span.end <= at + REDACTED.length;
 }
-function matches(text: string, pattern: RegExp, group = 0): Span[] {
-  const spans: Span[] = [];
-  for (const match of text.matchAll(pattern)) {
-    const value = match[group];
-    if (!value) continue;
-    const start = match.index + (group === 0 ? 0 : match[0].lastIndexOf(value));
-    spans.push({ start, end: start + value.length, contextStart: match.index });
-  }
-  return spans;
-}
-
-/** These are declared formats, not a universal detector for arbitrary/encoded secrets. */
-export function patternSpans(text: string): Span[] {
-  return [
-    ...matches(
-      text,
-      /\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{20,})/g,
-    ),
-    ...matches(text, /\b(?:proxy-)?authorization\s*:\s*(?:bearer|basic)\s+([^\r\n,;]+)/gi, 1),
-    ...matches(text, /\b(?:set-cookie|cookie)\s*:\s*([^\r\n]+)/gi, 1),
-    ...matches(text, /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z]+ )?PRIVATE KEY-----|$)/g),
-    ...matches(
-      text,
-      /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|token)\s*[:=]\s*("(?:\\.|[^"\\])*"|'[^']*'|[^\s,;}\]]+)/gi,
-      1,
-    ),
-  ];
-}
+export const patternSpans = (text: string): Span[] => scanPatterns(text).spans;
 
 /** Only range metadata escapes scanning; no matched value is included in diagnostics. */
 export class Redactor {
@@ -164,7 +131,7 @@ export class Redactor {
           if (!descriptor.enumerable) continue;
           if (!("value" in descriptor)) throw new Error("malformed_input");
           const safeKey = scanString(key);
-          const safeValue = SENSITIVE_KEY.test(key) ? REDACTED : walk(descriptor.value, depth + 1);
+          const safeValue = sensitiveKey(key) ? REDACTED : walk(descriptor.value, depth + 1);
           if (identities.has(key) && (safeKey !== key || safeValue !== descriptor.value))
             throw new Error("unsafe_identity");
           if (Object.hasOwn(result, safeKey)) throw new Error("unsafe_identity");

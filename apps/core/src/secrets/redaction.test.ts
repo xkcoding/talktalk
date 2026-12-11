@@ -80,3 +80,23 @@ test("malformed objects, getters, cycles and oversized frames fail closed", () =
   expect(r.data("x".repeat(MAX_REDACTION_BYTES + 1))).toEqual({ ok: false, code: "redaction_limit" });
   expect(() => JSON.stringify(r)).toThrow("redactor_serialization_forbidden");
 });
+
+test.each([
+  "DB_PASSWORD=synthetic-tail",
+  "GITHUB_TOKEN=synthetic-tail",
+  "APP_SECRET=synthetic-tail",
+  "OPENAI_API_KEY=synthetic-tail",
+  "CUSTOM_KEY=synthetic-tail",
+  '{"password":"synthetic-tail"}',
+  "Authorization: Token synthetic-tail",
+  "Authorization: Custom synthetic-tail",
+  'password="abc synthetic-tail',
+  "password='ab\\'cd synthetic-tail'",
+  String.raw`password=\"ab\\\"cd synthetic-tail\"`,
+  String.raw`{\"password\":\"abc synthetic-tail\"}`,
+])("review 1: assignment and header variants never leave a tail", (text) => {
+  const r = new Redactor();
+  const safe = r.text(text);
+  expect(safe.includes("synthetic-tail")).toBe(false);
+  expect(r.text(safe)).toBe(safe);
+});

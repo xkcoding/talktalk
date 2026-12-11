@@ -109,3 +109,8 @@ The report SHALL count pattern/exact-value cases, split positions, all sink fami
 - **WHEN** offline tests run with an in-memory Keychain fake and randomized ordering repeated 10 times
 - **THEN** every listed corpus case and sink passes, with passed/total counts and false-positive/false-negative counts reported
 - **AND** the report cites baseline credentials.credentialItemsTotal = 13 and its 10/2/1 breakdown as historical exposure, not a denominator for synthetic recall or a claim of universal detection
+
+#### Scenario: Assignment and header syntax variants
+- **WHEN** input uses env names ending in `_TOKEN`, `_SECRET`, `_PASSWORD`, `_API_KEY` or `_KEY`, JSON-quoted keys, arbitrary authorization schemes, or escaped/unterminated quotes
+- **THEN** redaction masks the complete credential value through its closing delimiter or line end without leaving a tail
+- **AND** whole-text and streaming recognition use the same label grammar, including separator-free `apikey`, `accesstoken`, `refreshtoken` and `clientsecret`

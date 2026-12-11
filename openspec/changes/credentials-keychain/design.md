@@ -79,3 +79,10 @@ After sign-off/C0, introduce ports and fake tests before enabling FFI. Later C11
 ## Open Questions
 
 No additional owner preference is needed: Q18 already chose once-per-template confirmation. The owner reviews the explicit transient-path clarification at sign-off. Actual provider validators and external hosts are configured by the owner when first used, not guessed by this change.
+
+## Security-review refinements
+
+The v2 redaction grammar includes environment-name credential suffixes, quoted JSON
+keys, arbitrary authorization schemes and nested quote escaping. Static and stream
+scanners share that grammar; unterminated quoted values mask to line end. New tests
+must demonstrate each review counterexample before the corresponding fix.
