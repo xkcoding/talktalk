@@ -5,6 +5,12 @@ checkout has no supplied, validated real `ContractHost` bridge. The S4 spike hos
 outside this worktree and is not an authorized fallback. No new native executable was run for this
 implementation. The earlier two schema-only invocations do not authorize a real agent run.
 
+Lead disposition, 2026-12-11: C7 (`lane-host-sandbox`) is not merged. The owner approved deferring
+this real acceptance run until after C7 merges; explicit owner authorization is required at that
+time. This change supplies the runner and offline checks, not the real host bridge. Task 4.2 remains
+unchecked, and every required real observation below still applies. Both CLI modes fail closed
+when the real host entry is missing, including when the other approval inputs are supplied.
+
 ## Host handoff and approval
 
 `contract-host.ts` defines the injected host boundary. The owning integration supplies a reviewed

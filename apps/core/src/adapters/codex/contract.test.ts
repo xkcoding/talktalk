@@ -106,6 +106,17 @@ test.each([{}, { TT_REAL_AGENTS: "1", CI: "1" }, { TT_REAL_AGENTS: "1" }])(
     expect(failed).toBeInstanceOf(Error);
   },
 );
+test.each(["--check", "--record"])(
+  "CLI %s refuses a missing real host even with other approval inputs",
+  async (mode) => {
+    const failed = await contractMain([mode], {
+      TT_REAL_AGENTS: "1",
+      TT_CODEX_CONTRACT_APPROVAL: "synthetic-guard-test",
+      TT_CODEX_CONTRACT_HOST_SHA256: contractHash,
+    }).catch((error: unknown) => error);
+    expect(failed).toEqual(new Error("contract_host_and_approval_required"));
+  },
+);
 test("contract paths and independent denial target stay inside the authorized workspace", () => {
   expect(() => validateContractPlan(contractPlan, "/workspace")).not.toThrow();
   for (const patch of [
