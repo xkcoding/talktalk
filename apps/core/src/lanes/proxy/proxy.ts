@@ -39,9 +39,9 @@ export interface LaneProxy {
 
 const MAX_HEAD = 8 * 1024;
 /** Bytes a client may send after its CONNECT and before the tunnel exists. */
-export const MAX_PENDING_BYTES = 256 * 1024;
+const MAX_PENDING_BYTES = 256 * 1024;
 /** From accepting a client to an established tunnel. */
-export const HANDSHAKE_MS = 10_000;
+const HANDSHAKE_MS = 10_000;
 const MAX_CONNECTIONS = 128;
 const FORBIDDEN = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 const BAD_GATEWAY = "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";

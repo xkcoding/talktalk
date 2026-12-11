@@ -11,8 +11,8 @@ import type { Store } from "../../store/store.ts";
 import type { JournalRecord } from "../journal/record.ts";
 import { applyLaneRecord, type ApplyOutcome, type LaneRecordSink } from "./apply.ts";
 
-export const RETRY_FIRST_MS = 250;
-export const RETRY_CAP_MS = 5_000;
+const RETRY_FIRST_MS = 250;
+const RETRY_CAP_MS = 5_000;
 
 export interface RecordApplierOptions {
   readonly store: Store;

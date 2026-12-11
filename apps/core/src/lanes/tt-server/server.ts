@@ -85,7 +85,7 @@ interface Pending {
 /** Replies kept for repeated calls with the same client call id. */
 const REMEMBERED = 256;
 /** Calls waiting for the core's reply at once; the next is answered `unavailable`. */
-export const MAX_PENDING_CALLS = 64;
+const MAX_PENDING_CALLS = 64;
 /** A connection must send its one call within this bound. */
 const CALL_LINE_MS = 10_000;
 /** An unanswered report or artifact call is answered `unavailable` after this bound. */
