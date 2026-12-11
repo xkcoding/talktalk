@@ -20,7 +20,7 @@ test("bridged hello carries token null; token auth carries the token", async () 
     type: "hello",
     token: null,
     mode: "full",
-    protocolVersion: { major: 1, minor: 0 },
+    protocolVersion: { major: 1, minor: 1 },
   });
   const direct = harness({ kind: "token", token: () => "owner-token" });
   await direct.connect();

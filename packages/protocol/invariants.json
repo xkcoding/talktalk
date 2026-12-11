@@ -798,6 +798,20 @@
       "layer": "property",
       "owner": "protocol-states-and-wire",
       "slice": 1
+    },
+    {
+      "id": "INV-STORE-012",
+      "statement": "A transition observer's writes commit in the same transaction as the transition, or nothing commits; a refused or throwing observer aborts the commit.",
+      "layer": "integration",
+      "owner": "core-store-extensions",
+      "slice": 1
+    },
+    {
+      "id": "INV-PROTOCOL-008",
+      "statement": "The client drops a changed frame only when its seq is below the last applied seq, equals the snapshot seq, or repeats a change identity (seq, entity, id, rowVersion, op) already applied; rows sharing a seq are all applied.",
+      "layer": "unit",
+      "owner": "core-store-extensions",
+      "slice": 1
     }
   ]
 }

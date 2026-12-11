@@ -27,6 +27,7 @@ const SEED: Record<string, readonly string[]> = {
   "u2-decision-relay": ids("APPROVAL", range(1, 6)),
   "slice1-closed-loop-e2e": ids("SLICE1", range(1, 5)),
   "protocol-states-and-wire": ids("PROTOCOL", [1, 2, 3, 5, 6, 7]),
+  "core-store-extensions": [...ids("STORE", [12]), ...ids("PROTOCOL", [8])],
 };
 
 const CORE_10_1: Record<string, readonly string[]> = {
@@ -41,9 +42,9 @@ const CORE_10_1: Record<string, readonly string[]> = {
 
 const owners = new Map(registry.invariants.map((entry) => [entry.id, entry.owner]));
 
-test("the seed has exactly the 114 expected ids, all Slice 1", () => {
+test("the seed has exactly the 116 expected ids, all Slice 1", () => {
   const expected = Object.values(SEED).flat();
-  expect(expected).toHaveLength(114);
+  expect(expected).toHaveLength(116);
   expect(registry.invariants.map((entry) => entry.id).toSorted()).toEqual(expected.toSorted());
   expect(new Set(registry.invariants.map((entry) => entry.slice))).toEqual(new Set([1]));
 });

@@ -1,7 +1,7 @@
 // Owner channel frames (design.md D6; spec "Owner channel handshake", "Subscriptions and
 // snapshots", "Change stream", "Commands, results and receipts").
 import { ErrorSchema } from "../errors.ts";
-import { protocolVersion, seq } from "../fields.ts";
+import { protocolVersion, seq, version } from "../fields.ts";
 import { isPlainObject, s, type Infer } from "../schema.ts";
 import { ENTITY_IDS } from "../states.ts";
 import { COMMANDS, isCommandName } from "./commands.ts";
@@ -73,6 +73,29 @@ export const Snapshot = s.object({
   chunk: s.object({ index: s.int({ min: 0 }), last: s.boolean() }),
   rows: s.array(Row, { max: 100_000 }),
 });
+/** `delete` iff `row` is null (protocol 1.1). */
+export const CHANGE_OPS = ["insert", "update", "delete"] as const;
+
+function changedProblem(frame: {
+  readonly entity: string;
+  readonly id: string;
+  readonly row: { readonly entity: string; readonly id: string; readonly version: number } | null;
+  readonly op?: (typeof CHANGE_OPS)[number] | undefined;
+  readonly rowVersion?: number | undefined;
+}): string | undefined {
+  if (frame.row !== null && (frame.row.entity !== frame.entity || frame.row.id !== frame.id))
+    return "row entity and id must match the frame";
+  if (frame.op !== undefined && (frame.op === "delete") !== (frame.row === null))
+    return "op must be delete exactly when row is null";
+  if (frame.rowVersion !== undefined && frame.row !== null && frame.rowVersion !== frame.row.version)
+    return "rowVersion must equal row.version";
+  return undefined;
+}
+
+/**
+ * Several frames may share a `seq` (one transaction); the change identity
+ * `(seq, entity, id, rowVersion, op)` tells them apart (spec "Change identity", INV-PROTOCOL-008).
+ */
 export const Changed = s.refine(
   s.object({
     type: s.literal("changed"),
@@ -82,11 +105,12 @@ export const Changed = s.refine(
     id: s.string({ min: 1, max: 64 }),
     /** `null`: the row left the topic. */
     row: s.nullable(Row),
+    /** Since 1.1. */
+    op: s.optional(s.enum(CHANGE_OPS)),
+    /** Since 1.1: `row.version`, or the removed row's last version for a delete. */
+    rowVersion: s.optional(version),
   }),
-  (frame) =>
-    frame.row === null || (frame.row.entity === frame.entity && frame.row.id === frame.id)
-      ? undefined
-      : "row entity and id must match the frame",
+  changedProblem,
 );
 export const Result = s.refine(
   s.object({

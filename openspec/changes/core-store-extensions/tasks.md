@@ -30,7 +30,7 @@ change directory.
 
 ## 6. Change identity (gap 5)
 
-- [ ] 6.1 Add optional `op`/`rowVersion` to the `changed` schema with consistency checks, `changeIdentity(frame)`, the client dedupe rule of the protocol delta (INV-PROTOCOL-008), protocol version 1.1. Verify: `bun test packages/protocol/test/client-store.test.ts packages/protocol/test/owner-messages.test.ts`
+- [x] 6.1 Add optional `op`/`rowVersion` to the `changed` schema with consistency checks, `changeIdentity(frame)`, the client dedupe rule of the protocol delta (INV-PROTOCOL-008), protocol version 1.1. Verify: `bun test packages/protocol/test/client-store.test.ts packages/protocol/test/owner-messages.test.ts`
 
 ## 7. Committed view
 
