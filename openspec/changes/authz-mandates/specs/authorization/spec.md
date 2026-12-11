@@ -76,6 +76,14 @@ Every agent request SHALL be normalized to an action with kind, argv, cwd, canon
 - **WHEN** a command contains a construct the parser does not support (for example, an unterminated quote or command substitution)
 - **THEN** normalization reports a classification error and the action goes to the owner
 
+#### Scenario: Classification reads no file contents
+- **WHEN** an agent requests `grep x .env`
+- **THEN** normalization inspects only real paths and file types (lstat / stat) and reads no file content; the only content read is the digest of a bound `<runner> <file>` script, bounded in size
+
+#### Scenario: Effective environment and PATH
+- **WHEN** the command's environment holds a variable outside the allowlist (for example `GREP_OPTIONS`, `MAGIC`, `NODE_OPTIONS`) that is not one of the mandate's credential variables, or HOME / TMPDIR inside the worktree
+- **THEN** the action goes to the owner with reason `scope`, is never allowed by exact argv, prefix or grant, and offers no Allow for task; a bare program name is resolved through the effective PATH, and one that resolves into the worktree is an interpreter without a digest
+
 #### Scenario: Network approval context
 - **WHEN** a request carries a network approval context for host `registry.npmjs.org`, protocol `https`, port 443
 - **THEN** the action is kind `network` with that destination, not `exec`
@@ -105,6 +113,10 @@ The classifier SHALL attach reasons from {scope, external, irreversible, credent
 #### Scenario: Several reasons
 - **WHEN** an action writes outside the worktree and pushes to a remote
 - **THEN** its reasons include scope and external and its tier is 2
+
+#### Scenario: Credential exports anywhere
+- **WHEN** an agent requests `cat login.keychain-db` or `cat export.p12` inside the worktree, even with that exact argv allowed
+- **THEN** the action carries reason `credential` at tier 3 (keychains, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8`, keystores, `id_*` keys, `kubeconfig`, cloud credential files are credential by name wherever they are)
 
 #### Scenario: Credential use
 - **WHEN** an action runs `security find-generic-password`
@@ -154,6 +166,10 @@ An action SHALL be allowed automatically only if it has no reasons and matches t
 #### Scenario: Exact argv with an option that names a file
 - **WHEN** the template allows the exact argv `grep -f patterns.txt README.md`, or an argv with an option outside its program's grammar
 - **THEN** the decision is owner and no grant can be created: an option that names an input file selects more files or behaviour by that file's content
+
+#### Scenario: Vetted reader input
+- **WHEN** the template allows the exact argv `cat fifo`, `head -c 1 fifo`, `cat -`, `cat` with no operand, `tail -F README.md` or `sort README.md`
+- **THEN** the decision is owner and no grant can be created: a vetted reader must name at least one regular file (lstat: no symlink, FIFO, device or `-`), must not follow or spill to temporary files, and must resolve to `/bin` or `/usr/bin`; a grant stops matching once a named file is no longer a regular file
 
 #### Scenario: Program not on the vetted list
 - **WHEN** the template allows the exact argv `eslint src/a.ts` or `pytest tests/test_a.py`, programs that load repository configuration or plugins
