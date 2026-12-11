@@ -13,6 +13,7 @@ import type { Sql } from "./sql.ts";
 import {
   OUTBOX_TOPIC,
   type AuditEntry,
+  type Change,
   type ChangeEvent,
   type JsonValue,
   type OutboxStatus,
@@ -105,11 +106,39 @@ export function insertAudit(scope: WriteScope, entry: AuditEntry): number {
   return row.num("seq");
 }
 
+/** Remove a state row (version CAS), audit it from its last state to null, and emit its tombstone. */
+function applyDelete(scope: WriteScope, change: Extract<Change, { op: "delete" }>, topic: string): ChangeEvent {
+  const current = readState(scope.sql, scope.registry, change.entity, change.id);
+  if (current === undefined) throw new StoreError("handler_failed", `${change.entity}:${change.id} vanished`);
+  const table = tableOf(scope.registry, change.entity);
+  const removed = scope.sql.write(
+    "state.delete",
+    `DELETE FROM ${table} WHERE id = ? AND version = ?`,
+    change.id,
+    change.expectedVersion,
+  );
+  if (removed !== 1) throw new StoreError("stale_version", `${change.entity}:${change.id} compare-and-set failed`);
+  const seq = insertAudit(scope, {
+    entity: change.entity,
+    id: change.id,
+    from: current.state,
+    to: null,
+    reason: null,
+    decider: change.decider,
+    refs: { op: "delete", version: current.version, ...(change.refs === undefined ? {} : { refs: change.refs }) },
+  });
+  return { kind: "deleted", seq, topic, entity: change.entity, id: change.id, version: current.version };
+}
+
 function applyChanges(scope: WriteScope, writes: InternalWrites): ChangeEvent[] {
   const events: ChangeEvent[] = [];
   for (const change of writes.changes ?? []) {
-    const table = tableOf(scope.registry, change.entity);
     const topic = scope.registry.entity(change.entity)?.topic ?? change.entity;
+    if (change.op === "delete") {
+      events.push(applyDelete(scope, change, topic));
+      continue;
+    }
+    const table = tableOf(scope.registry, change.entity);
     let from: string | null = null;
     let to: string;
     let reason: string | null;
@@ -156,7 +185,7 @@ function applyChanges(scope: WriteScope, writes: InternalWrites): ChangeEvent[] 
       ...(change.refs === undefined ? {} : { refs: change.refs }),
     });
     const row = readState(scope.sql, scope.registry, change.entity, change.id);
-    if (row !== undefined) events.push({ kind: "row", seq, topic, row });
+    if (row !== undefined) events.push({ kind: "row", seq, topic, op: change.op, row });
   }
   return events;
 }

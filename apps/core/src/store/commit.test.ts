@@ -222,7 +222,7 @@ describe("publish and execute only after commit", () => {
     store.subscribe(["tasks"], (event) =>
       seen.push({
         seq: event.seq,
-        id: event.kind === "row" ? event.row.id : event.outbox.id,
+        id: event.kind === "row" ? event.row.id : "",
         visibleToOthers: count(path, "audit", "seq = ?", event.seq),
       }),
     );

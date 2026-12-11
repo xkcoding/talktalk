@@ -41,14 +41,38 @@ function deciders(writes: InternalWrites): void {
   });
 }
 
+/** `not_found` / `stale_version` for an update or delete of a row (or record) read as `current`. */
+export function versionProblem(
+  key: string,
+  change: { readonly entity?: string; readonly kind?: string; readonly id: string; readonly expectedVersion: number },
+  current: { readonly version: number } | undefined,
+): Failure | undefined {
+  const where = {
+    ...(change.kind === undefined ? { entity: change.entity ?? "" } : { kind: change.kind }),
+    id: change.id,
+  };
+  if (current === undefined) return failure("not_found", `${key} does not exist`, where);
+  if (current.version === change.expectedVersion) return undefined;
+  return failure("stale_version", `${key} is at version ${current.version}, expected ${change.expectedVersion}`, {
+    ...where,
+    expected: change.expectedVersion,
+    actual: current.version,
+  });
+}
+
 function changes(ctx: ReadContext, writes: InternalWrites): Failure | undefined {
   const seen = new Set<string>();
   for (const [i, change] of (writes.changes ?? []).entries()) {
     const key = `${change.entity}:${change.id}`;
     if (seen.has(key)) throw new StoreError("handler_failed", `changes[${i}]: ${key} changed twice in one decision`);
     seen.add(key);
-    checkFields(change.fields, `changes[${i}]`);
     const current = ctx.get(change.entity, change.id);
+    if (change.op === "delete") {
+      const refused = versionProblem(key, change, current);
+      if (refused !== undefined) return refused;
+      continue;
+    }
+    checkFields(change.fields, `changes[${i}]`);
     if (change.op === "insert") {
       if (current !== undefined) {
         return failure("stale_version", `${key} already exists`, {
@@ -68,16 +92,8 @@ function changes(ctx: ReadContext, writes: InternalWrites): Failure | undefined 
       if (problem !== undefined) return failure("invalid_args", problem, { entity: change.entity, id: change.id });
       continue;
     }
-    if (current === undefined)
-      return failure("not_found", `${key} does not exist`, { entity: change.entity, id: change.id });
-    if (current.version !== change.expectedVersion) {
-      return failure("stale_version", `${key} is at version ${current.version}, expected ${change.expectedVersion}`, {
-        entity: change.entity,
-        id: change.id,
-        expected: change.expectedVersion,
-        actual: current.version,
-      });
-    }
+    const refused = versionProblem(key, change, current);
+    if (refused !== undefined || current === undefined) return refused;
     const next = change.state ?? current.state;
     if (next !== current.state) {
       const guard = transition(change.entity, change.id, current.state, next);

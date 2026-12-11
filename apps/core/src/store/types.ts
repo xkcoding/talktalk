@@ -104,7 +104,7 @@ export interface HandlerContext extends ReadContext {
 }
 
 /** `decider`: a rule id, `owner`, or a code path; mandatory on every transition (INV-STORE-008). */
-type Change =
+export type Change =
   | {
       readonly op: "insert";
       readonly entity: EntityId;
@@ -125,6 +125,15 @@ type Change =
       readonly reason?: string | null;
       /** Shallow merge into the row's fields. */
       readonly fields?: JsonObject;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    }
+  | {
+      /** Removes the row (version CAS); the change stream carries a `deleted` tombstone. */
+      readonly op: "delete";
+      readonly entity: EntityId;
+      readonly id: string;
+      readonly expectedVersion: number;
       readonly decider: string;
       readonly refs?: JsonObject;
     };
@@ -189,11 +198,28 @@ export type CommitOutcome<R extends JsonValue> =
 export const OUTBOX_TOPIC = "outbox";
 
 /**
- * A change on the change stream, tagged with the audit sequence of its transition: a state row of a
- * registered entity (`kind: "row"`), or an outbox row the store moved (`kind: "outbox"`).
+ * A change on the change stream, tagged with the audit sequence of its own audit row: a state row of
+ * a registered entity inserted or updated (`kind: "row"`), a removed row (`kind: "deleted"`, with the
+ * removed row's last version), or an outbox row the store moved (`kind: "outbox"`). Row images are
+ * read inside the transaction that made the change. Change identity: `(seq, entity, id, version, op)`.
  */
 export type ChangeEvent =
-  | { readonly kind: "row"; readonly seq: number; readonly topic: string; readonly row: StateRow }
+  | {
+      readonly kind: "row";
+      readonly seq: number;
+      readonly topic: string;
+      readonly op: "insert" | "update";
+      readonly row: StateRow;
+    }
+  | {
+      readonly kind: "deleted";
+      readonly seq: number;
+      readonly topic: string;
+      /** A protocol entity or a record kind. */
+      readonly entity: string;
+      readonly id: string;
+      readonly version: number;
+    }
   | { readonly kind: "outbox"; readonly seq: number; readonly topic: typeof OUTBOX_TOPIC; readonly outbox: OutboxRow };
 
 /**

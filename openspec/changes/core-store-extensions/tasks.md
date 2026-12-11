@@ -12,7 +12,7 @@ change directory.
 
 ## 2. Delete with tombstones (gap 1)
 
-- [ ] 2.1 Add `{op: "delete"}` to `Change` with version CAS, `not_found`, one audit row (`to: null`, refs `{op, version}`), a `deleted` tombstone on the stream, and `op` on `row` events; snapshots omit deleted rows. Verify: `bun test apps/core/src/store/delete.test.ts`
+- [x] 2.1 Add `{op: "delete"}` to `Change` with version CAS, `not_found`, one audit row (`to: null`, refs `{op, version}`), a `deleted` tombstone on the stream, and `op` on `row` events; snapshots omit deleted rows. Verify: `bun test apps/core/src/store/delete.test.ts`
 
 ## 3. Commit receipts (gap 2)
 
