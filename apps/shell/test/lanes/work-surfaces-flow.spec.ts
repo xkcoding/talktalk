@@ -121,7 +121,7 @@ async function runOwnerStep(page: Page, step: OwnerStep): Promise<void> {
   if (step.click !== undefined) {
     const { testId, role, name } = step.click;
     if (testId !== undefined) {
-      await page.getByTestId(testId).click();
+      await page.getByTestId(testId).click(step.click.force === true ? { force: true } : {});
     } else if (role === "tab") {
       await page.getByRole("tab", { name: name ?? "", exact: true }).click();
     } else if (role === "checkbox") {

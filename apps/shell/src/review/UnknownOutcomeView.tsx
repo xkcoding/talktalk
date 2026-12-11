@@ -188,7 +188,11 @@ export function UnknownOutcomeView({
             variant="tertiary"
             size="sm"
             data-testid="unknown-view-records"
+            {...(stale ? { "aria-disabled": true } : {})}
+            aria-label={stale ? "查看记录（核心未连接）" : "查看记录"}
             onPress={() => {
+              // Opening the records asks the core (task.openLane); not while it is unreachable.
+              if (stale) return;
               setShowRecords((prev) => !prev);
               onViewRecords?.();
             }}

@@ -67,7 +67,10 @@ export function TaskScreen({ channel, rows, taskId, stale, onBack }: TaskScreenP
   const agentName = rowsOf(rows, "agent").find((a) => a.id === task.instanceId)?.label ?? "";
   const repoLabel = rowsOf(rows, "repo").find((r) => r.id === task.repoId)?.label ?? "";
   const steps = rowsOf(taskRows, "step").toSorted((a, b) => a.ordinal - b.ordinal);
-  const openLane = () => void commands.issue("task.openLane", { taskId }, { controlKey: `task.openLane:${taskId}` });
+  // No command is queued while the core is unreachable; the controls show the stale reason.
+  const openLane = () => {
+    if (!stale) void commands.issue("task.openLane", { taskId }, { controlKey: `task.openLane:${taskId}` });
+  };
   const sendBack = async (args: { readonly taskId: TaskId; readonly note: string }) => {
     if ((await submitTaskSendBack(commands, args)).ok) setPanel("none");
   };
