@@ -46,6 +46,7 @@ export interface RequestEntry {
   readonly writeEvidence?: HostWriteEvidence;
   readonly resolvedAt?: SourceRef;
   readonly itemStatus?: ItemStatus;
+  readonly itemInterruptedByTurn?: true;
   readonly context: RequestContext;
   readonly availableDecisions?: readonly string[];
   readonly decisionsValid: boolean;

@@ -143,6 +143,7 @@ export class CodexRecovery {
             const written = await call.written;
             if (!written.ok) return written;
             const reply = await call.response;
+            if ((await this.#ports.lane.commandProcesses()).length === 0) this.#ports.lifecycle.commandsReaped();
             return reply.ok &&
               validJournalSource(reply.value.source, this.#ports.identity) &&
               isPlainObject(reply.value.value) &&
@@ -155,7 +156,9 @@ export class CodexRecovery {
         this.#ports.lane,
         { scheduler: this.#ports.scheduler, stepTimeoutMs: this.#ports.stepTimeoutMs },
       );
-      return { ok: true, value: { ...report, quiescent: (await this.#ports.lane.commandProcesses()).length === 0 } };
+      const quiescent = (await this.#ports.lane.commandProcesses()).length === 0;
+      if (quiescent) this.#ports.lifecycle.commandsReaped();
+      return { ok: true, value: { ...report, quiescent } };
     } catch {
       return refuse("transport_lost", "cancel_outcome_unknown");
     }

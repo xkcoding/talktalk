@@ -320,3 +320,32 @@ test("duplicate resolution cannot move the first journal boundary while a receip
   expect(h.book.lookup(h.key)?.resolvedAt).toMatchObject({ kind: "journal", journalOffset: 3 });
   expect(h.store.events.filter((event) => event.type === "request.resolved")).toHaveLength(1);
 });
+
+test("later item evidence replaces only a provisional interrupted outcome", async () => {
+  const h = await fixture();
+  await h.book.consume(
+    {
+      kind: "notification",
+      method: "turn/completed",
+      params: { threadId: "thread", turn: { id: "turn", status: "interrupted" } },
+    },
+    h.source(4),
+  );
+  expect(
+    (
+      await h.book.consume(
+        {
+          kind: "notification",
+          method: "item/completed",
+          params: {
+            threadId: "thread",
+            turnId: "turn",
+            item: { id: "item", type: "commandExecution", status: "completed" },
+          },
+        },
+        h.source(5),
+      )
+    ).ok,
+  ).toBe(true);
+  expect(h.book.lookup(h.key)?.itemStatus).toBe("completed");
+});

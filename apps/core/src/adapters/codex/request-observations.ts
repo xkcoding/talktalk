@@ -45,7 +45,12 @@ export function requestObservation(
         entry.turnId === params["turn"]["id"] &&
         entry.itemStatus === undefined
       )
-        requests[index] = { ...entry, itemStatus: "interrupted", requestVersion: entry.requestVersion + 1 };
+        requests[index] = {
+          ...entry,
+          itemStatus: "interrupted",
+          itemInterruptedByTurn: true,
+          requestVersion: entry.requestVersion + 1,
+        };
     }
     return { ok: true, value: [] };
   }
@@ -58,10 +63,12 @@ export function requestObservation(
     if (outcome === undefined) return { ok: true, value: [] };
     for (const [index, entry] of requests.entries()) {
       if (entry.threadId === params["threadId"] && entry.turnId === params["turnId"] && entry.itemId === item["id"]) {
-        if (entry.itemStatus !== undefined && entry.itemStatus !== outcome.status)
+        if (entry.itemStatus !== undefined && entry.itemStatus !== outcome.status && !entry.itemInterruptedByTurn)
           return refuse("protocol_error", "item_outcome_conflict");
-        if (entry.itemStatus === undefined)
-          requests[index] = { ...entry, itemStatus: outcome.status, requestVersion: entry.requestVersion + 1 };
+        if (entry.itemStatus === undefined || entry.itemInterruptedByTurn) {
+          const { itemInterruptedByTurn: _provisional, ...definitive } = entry;
+          requests[index] = { ...definitive, itemStatus: outcome.status, requestVersion: entry.requestVersion + 1 };
+        }
       }
     }
     return { ok: true, value: [] }; // Lifecycle emits item.completed; never emit a second copy here.

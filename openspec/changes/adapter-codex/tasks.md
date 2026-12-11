@@ -47,7 +47,7 @@ Reopened implementation tasks above are not accepted until the confirmed review 
 
 - [x] 5.1 Reopen positively refused responses for a fresh owner decision without replaying an old effect. Verify: `bun test apps/core/src/adapters/codex/resolution.test.ts`.
 - [ ] 5.2 Implement the production AgentDriver, pinned executable/initialize version gate and approval coverage declarations. Verify: `bun test apps/core/src/adapters/codex/driver.test.ts`.
-- [ ] 5.3 Close interrupted turn items without inventing item completion, permit the next turn and correct interrupt fixtures. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/replay.test.ts`.
+- [x] 5.3 Close interrupted turn items without inventing item completion, permit the next turn and correct interrupt fixtures. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/replay.test.ts`.
 - [x] 5.4 Resolve answers by durable journal order, including receipts delivered after resolution processing. Verify: `bun test apps/core/src/adapters/codex/resolution.test.ts`.
 - [ ] 5.5 Redact streaming secrets across chunk boundaries before events and persistence. Verify: `bun test apps/core/src/adapters/codex/message-redaction.test.ts apps/core/src/adapters/codex/lifecycle.test.ts`.
 - [ ] 5.6 Reply to every live server request, validate session thread identity and contain protocol errors. Verify: `bun test apps/core/src/adapters/codex/session.test.ts apps/core/src/adapters/codex/isolation.test.ts apps/core/src/adapters/codex/requests.test.ts`.
@@ -63,7 +63,7 @@ only their previously agreed deferrals. Each fix first records a failing asserti
 
 - [x] 6.1 N1: preserve a transport request after a conclusive no-byte host refusal and correct recovery fixtures. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
 - [ ] 6.2 N2: compare settings updates with requested policy, refresh skills for the queried cwd and extend real acceptance. Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts --rerun-each 10`.
-- [ ] 6.3 N3: allow definitive item completion after an interrupted stamp and preserve running-command uncertainty. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/resolution.test.ts --rerun-each 10`.
+- [x] 6.3 N3: allow definitive item completion after an interrupted stamp and preserve running-command uncertainty. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/recovery-outcomes.test.ts apps/core/src/adapters/codex/resolution.test.ts --rerun-each 10`.
 - [ ] 6.4 N4: decline elicitation during lifecycle closure. Verify: `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
 - [ ] 6.5 N5: degrade bounded message redaction to explicit gaps, including restore losses. Verify: `bun test apps/core/src/adapters/codex/message-redaction.test.ts apps/core/src/adapters/codex/recovery.test.ts --rerun-each 10`.
 - [ ] 6.6 N6: close pending requests durably on session end and preserve queued journal ordering during rejection. Verify: `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.

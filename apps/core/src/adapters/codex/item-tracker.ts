@@ -5,9 +5,11 @@ import { completedItem, wireId, type EventBody, type Redact } from "./content-ev
 export interface ItemCheckpoint {
   readonly open: readonly { readonly itemId: string; readonly turnId: string; readonly kind: string }[];
   readonly completed: readonly string[];
+  readonly interrupted?: ItemCheckpoint["open"];
 }
 export class ItemTracker {
   readonly #open = new Map<string, { turnId: string; kind: string }>();
+  readonly #interrupted = new Map<string, { turnId: string; kind: string }>();
   readonly #completed = new Set<string>();
   get size(): number {
     return this.#open.size;
@@ -16,31 +18,40 @@ export class ItemTracker {
     return [...this.#open.keys()];
   }
   commandsRunning(): boolean {
-    return [...this.#open.values()].some((item) => item.kind === "commandExecution");
+    return [...this.#open.values(), ...this.#interrupted.values()].some((item) => item.kind === "commandExecution");
   }
   interrupt(turnId: string): void {
     for (const [itemId, item] of this.#open) {
       if (item.turnId !== turnId) continue;
       this.#open.delete(itemId);
       // Terminal by turn interruption, not an item/completed observation.
-      this.#completed.add(JSON.stringify([turnId, itemId]));
+      this.#interrupted.set(itemId, item);
     }
+  }
+  commandsReaped(): void {
+    this.#interrupted.clear();
   }
   checkpoint(): ItemCheckpoint {
     return {
       open: [...this.#open].map(([itemId, item]) => Object.assign({ itemId }, item)),
       completed: [...this.#completed],
+      interrupted: [...this.#interrupted].map(([itemId, item]) => Object.assign({ itemId }, item)),
     };
   }
   restore(checkpoint: ItemCheckpoint): boolean {
     if (
       checkpoint.open.length > 4096 ||
+      (checkpoint.interrupted?.length ?? 0) > 4096 ||
       checkpoint.completed.length > 100_000 ||
       new Set(checkpoint.open.map((item) => item.itemId)).size !== checkpoint.open.length ||
-      checkpoint.open.some((item) => !wireId(item.itemId) || !wireId(item.turnId) || !wireId(item.kind))
+      [...checkpoint.open, ...(checkpoint.interrupted ?? [])].some(
+        (item) => !wireId(item.itemId) || !wireId(item.turnId) || !wireId(item.kind),
+      )
     )
       return false;
     for (const item of checkpoint.open) this.#open.set(item.itemId, { turnId: item.turnId, kind: item.kind });
+    for (const item of checkpoint.interrupted ?? [])
+      this.#interrupted.set(item.itemId, { turnId: item.turnId, kind: item.kind });
     for (const key of checkpoint.completed) this.#completed.add(key);
     return true;
   }
@@ -55,7 +66,7 @@ export class ItemTracker {
       return refuse("protocol_error", "item_shape_invalid");
     const key = JSON.stringify([turnId, item["id"]]);
     if (this.#completed.has(key)) return { ok: true, value: [] };
-    const previous = this.#open.get(item["id"]);
+    const previous = this.#open.get(item["id"]) ?? this.#interrupted.get(item["id"]);
     if (previous !== undefined && (previous.turnId !== turnId || previous.kind !== item["type"]))
       return refuse("protocol_error", "item_identity_mismatch");
     if (method === "item/started") {
@@ -68,6 +79,7 @@ export class ItemTracker {
     if (events === undefined || this.#completed.size >= 100_000)
       return refuse("protocol_error", "item_completion_invalid");
     this.#open.delete(item["id"]);
+    this.#interrupted.delete(item["id"]);
     this.#completed.add(key);
     return { ok: true, value: events };
   }

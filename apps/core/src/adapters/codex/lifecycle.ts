@@ -135,6 +135,9 @@ export class CodexLifecycle {
       return Promise.resolve(refuse("invalid_origin", "resume_requires_fresh_epoch"));
     return this.#open(ctx, instruction.threadId);
   }
+  commandsReaped(): void {
+    this.#state.items.commandsReaped();
+  }
   commandsRunning(): boolean {
     return this.#state.items.commandsRunning();
   }
