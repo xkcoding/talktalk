@@ -2,7 +2,15 @@
 // and every core write before acting on it, forwards durable records to the core connection that
 // holds the current lease, and relays fenced writes. It decides nothing and never restarts the
 // agent on its own; it holds no owner token.
-import { FRAME_LIMITS, FrameDecoder, parseFrame, PROTOCOL_VERSION, type LaneId } from "@talktalk/protocol";
+import {
+  errorFrom,
+  FRAME_LIMITS,
+  FrameDecoder,
+  parseFrame,
+  PROTOCOL_VERSION,
+  type LaneId,
+  type ProtocolError,
+} from "@talktalk/protocol";
 
 import type { Clock, Scheduler } from "../../kernel/ports.ts";
 import type { FramePort } from "../frames.ts";
@@ -59,6 +67,49 @@ export class LaneHost {
     this.on("lane.ack", (frame) => void this.options.forwarder.acknowledge(frame.offset));
     this.on("ping", (frame, link) => link.port.send({ type: "pong", nonce: frame.nonce }));
     this.on("lane.probe", (frame, link) => link.port.send(this.status(frame.nonce)));
+    this.on("lane.write", (frame, link) => this.#write(frame, link));
+  }
+
+  /**
+   * A core write (INV-LANE-002): refused unless it arrived under the current lease with a claim
+   * epoch not older than the newest seen for its outbox row; journaled as an `out` record before
+   * it is sent; reported as written, refused or failed. The lane host never retries a write.
+   */
+  #write(frame: Frame<"lane.write">, link: Link): void {
+    const { outboxId, claimEpoch, line } = frame;
+    const reply = (error?: ProtocolError) =>
+      link.port.send({
+        type: "lane.writeResult",
+        outboxId,
+        claimEpoch,
+        written: error === undefined,
+        ...(error === undefined ? {} : { error }),
+      });
+    const verdict = this.fence.admit(link.lease, outboxId, claimEpoch);
+    if (!verdict.ok) {
+      this.options.log?.("write.refused", { outboxId, claimEpoch, reason: verdict.reason });
+      reply(errorFrom("stale_epoch", `write refused: ${verdict.reason} (newest ${verdict.newest})`));
+      return;
+    }
+    const agent = this.#agent;
+    if (agent === undefined || !agent.running) {
+      reply(errorFrom("lane_closed", "agent stdin is closed"));
+      return;
+    }
+    const record = this.options.journal.tryRecord({ dir: "out", outboxId, claimEpoch, line }, agent.connEpoch);
+    if (record === undefined) {
+      reply(errorFrom("unavailable", "journal unavailable: nothing was sent"));
+      return;
+    }
+    this.options.forwarder.push(record);
+    try {
+      agent.process.write(`${line}\n`);
+    } catch {
+      void this.record({ dir: "meta", event: "write.failed", detail: { outboxId, claimEpoch } });
+      reply(errorFrom("lane_closed", "agent stdin is closed"));
+      return;
+    }
+    reply();
   }
 
   /** Registers the handler of one core frame type (used by the write, tt and stop modules). */
