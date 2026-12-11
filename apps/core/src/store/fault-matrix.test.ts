@@ -15,9 +15,11 @@ test("INV-STORE-001: a fault after any statement of any kind of store transactio
   expect(reports.map((report) => report.name)).toEqual(OPERATIONS.map((operation) => operation.name));
   for (const report of reports) {
     expect(report.points).toBeGreaterThan(1);
-    expect({ name: report.name, partialCommits: report.partialCommits }).toEqual({
+    // unfired: a fault point where the injected fault never fired proves nothing (a vacuous pass).
+    expect({ name: report.name, partialCommits: report.partialCommits, unfired: report.unfired }).toEqual({
       name: report.name,
       partialCommits: 0,
+      unfired: 0,
     });
   }
 }, 60_000);
