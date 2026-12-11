@@ -122,7 +122,7 @@ export async function recoveryFixture(
           : { ok: false as const, refusal: { code: "not_ready" as const, reason: "isolation_failed" } },
       );
     },
-    observe: () => Promise.resolve(false),
+    observe: (_frame: import("./envelope.ts").Envelope) => Promise.resolve(false),
   };
   const lifecycle = new CodexLifecycle({
     identity,

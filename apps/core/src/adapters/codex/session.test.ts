@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { effectContext } from "../../../../../packages/testkit/src/agents/ports.ts";
+import { IsolationGate } from "./isolation-gate.ts";
 import { activeRecovery, approvalContext, recoveryFixture } from "./recovery-fixture.test.ts";
 
 test("runtime isolation is fenced synchronously before asynchronous request persistence", async () => {
@@ -103,4 +104,25 @@ test("real session transport permits decline after a host-refused accept", async
     ).ok,
   ).toBe(true);
   expect(h.write.frames().at(-1)).toEqual({ id: 0, result: { decision: "decline" } });
+});
+
+test("every elicitation in the lifecycle closing window is declined", async () => {
+  const h = await recoveryFixture();
+  await activeRecovery(h);
+  const gate = new IsolationGate(
+    {
+      scheduler: h.scheduler,
+      rpc: { request: async () => ({ ok: true, value: {} }) },
+      decline: (id, result) => h.transport.respond(id, result, effectContext(h.identity)),
+      stop: () => {},
+    },
+    "/lane",
+  );
+  h.isolation.observe = (frame) => gate.observe(frame);
+  h.lifecycle.close();
+  await Promise.all([41, 42].map((id) => h.receive({ id, method: "mcpServer/elicitation/request", params: {} })));
+  expect(h.write.frames().slice(-2)).toEqual([
+    { id: 41, result: { action: "decline", content: null, _meta: null } },
+    { id: 42, result: { action: "decline", content: null, _meta: null } },
+  ]);
 });

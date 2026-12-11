@@ -250,7 +250,7 @@ export class CodexLifecycle {
 
   /** Safety fence runs before asynchronous request-store work; normal projection remains journal ordered. */
   fenceIsolation(envelope: Envelope, source: SourceRef): void {
-    if (this.#state.closed || !validJournalSource(source, this.#options.identity)) return;
+    if (!validJournalSource(source, this.#options.identity)) return;
     void this.#options.isolation
       .observe(envelope)
       .then((broken) => {

@@ -64,7 +64,7 @@ only their previously agreed deferrals. Each fix first records a failing asserti
 - [x] 6.1 N1: preserve a transport request after a conclusive no-byte host refusal and correct recovery fixtures. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
 - [ ] 6.2 N2: compare settings updates with requested policy, refresh skills for the queried cwd and extend real acceptance. Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts --rerun-each 10`.
 - [x] 6.3 N3: allow definitive item completion after an interrupted stamp and preserve running-command uncertainty. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/recovery-outcomes.test.ts apps/core/src/adapters/codex/resolution.test.ts --rerun-each 10`.
-- [ ] 6.4 N4: decline elicitation during lifecycle closure. Verify: `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
+- [x] 6.4 N4: decline elicitation during lifecycle closure. Verify: `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
 - [ ] 6.5 N5: degrade bounded message redaction to explicit gaps, including restore losses. Verify: `bun test apps/core/src/adapters/codex/message-redaction.test.ts apps/core/src/adapters/codex/recovery.test.ts --rerun-each 10`.
 - [ ] 6.6 N6: close pending requests durably on session end and preserve queued journal ordering during rejection. Verify: `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
 - [ ] 6.7 N7: require driver-minted readiness at runtime/lifecycle boundaries and verify versions before inventory. Verify: `bun test apps/core/src/adapters/codex/driver.test.ts --rerun-each 10`.
