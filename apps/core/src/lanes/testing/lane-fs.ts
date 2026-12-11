@@ -28,6 +28,14 @@ const git = (cwd: string, ...args: string[]) => {
   if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
 };
 
+/** `xcode-select -p` on macOS (Command Line Tools or Xcode); `/usr` where there is none. */
+function developerDirectory(): string {
+  if (!fs.existsSync("/usr/bin/xcode-select")) return "/usr";
+  const printed = Bun.spawnSync(["/usr/bin/xcode-select", "-p"], { stdout: "pipe", stderr: "ignore" }).stdout;
+  const dir = printed.toString().trim();
+  return dir === "" ? "/usr" : fs.realpathSync(dir);
+}
+
 /** `withRepo` builds a real git repo with two worktrees (needed by the escalation suite). */
 export function laneFs(
   root: string,
@@ -77,9 +85,7 @@ export function laneFs(
     return link;
   };
   const link = installCodex("0.173.0");
-  const developerDir = fs.realpathSync(
-    Bun.spawnSync(["/usr/bin/xcode-select", "-p"], { stdout: "pipe" }).stdout.toString().trim() || "/usr",
-  );
+  const developerDir = developerDirectory();
   const input: ProfileInput = {
     laneId: LANE_A,
     worktree: wt,

@@ -15,9 +15,9 @@ import { FAKE_AGENT_ENTRY } from "./fake-agent.ts";
 import { HOST_ENTRY } from "./host-entry.ts";
 import { auditSink, openLaneStore } from "./support.ts";
 
-/** A short real-path root under /private/tmp: Unix socket paths must stay under 104 bytes. */
+/** A short real-path root under /tmp (/private/tmp on macOS): socket paths must stay under 104 bytes. */
 export function shortRoot(): string {
-  return fs.realpathSync(fs.mkdtempSync("/private/tmp/ttl-"));
+  return fs.realpathSync(fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "ttl-")));
 }
 
 export interface TestCore {

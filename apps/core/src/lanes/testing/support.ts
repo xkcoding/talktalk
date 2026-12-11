@@ -1,6 +1,7 @@
 // Test support for the lanes suites: temp dirs under the isolated TMPDIR, a store opened with the
 // lanes registration, and a sink that records each applied journal record as one audit row so a
 // test can count applications (a duplicate apply would be a second row).
+import { describe } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -48,3 +49,9 @@ export function applications(store: Store, laneId: LaneId, offsets: readonly num
 
 export const range = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, index) => from + index);
+
+/**
+ * Real-sandbox suites need macOS (`sandbox-exec`, Seatbelt). The product targets macOS only
+ * (D-010); on the Linux CI job these suites are reported as skipped, not passed.
+ */
+export const describeOnMacOS = process.platform === "darwin" ? describe : describe.skip;
