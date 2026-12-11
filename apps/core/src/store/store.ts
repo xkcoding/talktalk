@@ -6,6 +6,7 @@ import type { Database } from "bun:sqlite";
 import { isIdOf, type Cancel, type CommandId, type EffectId } from "@talktalk/protocol";
 
 import type { Ports } from "../kernel/ports.ts";
+import type { WriteScope } from "./audit.ts";
 import { runCommand, type InternalHandler } from "./commit.ts";
 import { failure, StoreError, toWireError } from "./errors.ts";
 import { migrate, verifyMigrations, type MigrationReport } from "./migrate.ts";
@@ -13,6 +14,7 @@ import { openDatabase, openReader, type OpenedDatabase } from "./open.ts";
 import { acknowledgeHandler, factHandler, resolveHandler } from "./outbox-rules.ts";
 import { Outbox } from "./outbox.ts";
 import { parseJsonObject, Rec } from "./record.ts";
+import { listRecords } from "./records.ts";
 import type { Registry } from "./registry.ts";
 import { createReadContext, decodeState, listArmedTimers, listUnattended, readTimer } from "./rows.ts";
 import { STORE_MIGRATIONS, STORE_NAMESPACE } from "./schema.ts";
@@ -32,7 +34,7 @@ import type {
   TimerOp,
 } from "./types.ts";
 import { Writer } from "./writer.ts";
-import { applyWrites, type Applied, type InternalWrites, type WriteScope } from "./writes.ts";
+import { applyWrites, type Applied, type InternalWrites } from "./writes.ts";
 
 export interface StoreOptions {
   /** Database file inside the control directory. */
@@ -196,27 +198,28 @@ export class Store {
   /** Rows of `topics` and the highest audit sequence they reflect, from one read transaction. */
   snapshot(topics: readonly string[]): Snapshot {
     const reader = this.#reader;
+    const read = {
+      all: (sql: string, ...params: (string | number)[]) =>
+        reader
+          .query(sql)
+          .all(...params)
+          .map((row) => new Rec(row)),
+    };
     reader.run("BEGIN");
     try {
       const seq = new Rec(reader.query("SELECT COALESCE(MAX(seq), 0) AS seq FROM audit").get()).num("seq");
       const rows = topics.flatMap((topic) =>
-        this.registry.entitiesForTopic(topic).flatMap((descriptor) =>
-          reader
-            .query(`SELECT * FROM ${descriptor.table} ORDER BY id`)
-            .all()
-            .map((row) => decodeState(descriptor.entity, new Rec(row))),
-        ),
+        this.registry
+          .entitiesForTopic(topic)
+          .flatMap((descriptor) =>
+            read.all(`SELECT * FROM ${descriptor.table} ORDER BY id`).map((row) => decodeState(descriptor.entity, row)),
+          ),
       );
-      const unattended = topics.includes(OUTBOX_TOPIC)
-        ? listUnattended({
-            all: (sql, ...params) =>
-              reader
-                .query(sql)
-                .all(...params)
-                .map((row) => new Rec(row)),
-          })
-        : [];
-      return { asOf: this.ports.clock.now(), seq, rows, unattended };
+      const records = topics.flatMap((topic) =>
+        this.registry.recordKindsForTopic(topic).flatMap(({ kind }) => listRecords(read, this.registry, kind)),
+      );
+      const unattended = topics.includes(OUTBOX_TOPIC) ? listUnattended(read) : [];
+      return { asOf: this.ports.clock.now(), seq, rows, records, unattended };
     } finally {
       reader.run("COMMIT");
     }

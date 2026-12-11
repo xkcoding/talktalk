@@ -20,7 +20,7 @@ change directory.
 
 ## 4. Module record kinds (gap 3)
 
-- [ ] 4.1 Add `registerRecordKind`, `recordTableSql`, `Writes.records` (insert/update/delete with CAS, audit, persist filters), `ctx.record/records`, `record` events and `Snapshot.records`; reject protocol entity names, names without a namespace and unregistered namespaces. Verify: `bun test apps/core/src/store/records.test.ts`
+- [x] 4.1 Add `registerRecordKind`, `recordTableSql`, `Writes.records` (insert/update/delete with CAS, audit, persist filters), `ctx.record/records`, `record` events and `Snapshot.records`; reject protocol entity names, names without a namespace and unregistered namespaces. Verify: `bun test apps/core/src/store/records.test.ts`
 
 ## 5. Transition observers (gap 4)
 

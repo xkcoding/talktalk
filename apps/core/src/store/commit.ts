@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 
 import type { Id, IdPrefix } from "@talktalk/protocol";
 
+import { insertAudit, type WriteScope } from "./audit.ts";
 import { failure, StoreError, type Failure } from "./errors.ts";
 import { findSecret } from "./persist-filter.ts";
 import { isRecord, parseJson } from "./record.ts";
@@ -14,7 +15,7 @@ import { createContext } from "./rows.ts";
 import { canonicalJson, type Sql } from "./sql.ts";
 import type { Accepted, Command, CommitOutcome, CommitReceipt, HandlerContext, JsonValue, Rejected } from "./types.ts";
 import { validateWrites } from "./validate.ts";
-import { applyWrites, insertAudit, type Applied, type InternalWrites, type WriteScope } from "./writes.ts";
+import { applyWrites, type Applied, type InternalWrites } from "./writes.ts";
 
 /** Store-internal handlers may attach writes to a rejection (audit rows, late-result evidence). */
 export type InternalDecision<R extends JsonValue> =

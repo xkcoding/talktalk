@@ -7,6 +7,7 @@ import { stateSpec, statesOf, transition } from "@talktalk/protocol";
 
 import { failure, StoreError, type Failure } from "./errors.ts";
 import { isPrecondition } from "./record.ts";
+import { validateRecords, versionProblem } from "./records.ts";
 import type { JsonObject, ReadContext } from "./types.ts";
 import type { InternalWrites } from "./writes.ts";
 
@@ -34,6 +35,7 @@ function reasonProblem(entity: string, state: string, reason: string | null | un
 
 function deciders(writes: InternalWrites): void {
   writes.changes?.forEach((change, i) => requireDecider(change.decider, `changes[${i}]`));
+  writes.records?.forEach((op, i) => requireDecider(op.decider, `records[${i}]`));
   writes.audit?.forEach((entry, i) => requireDecider(entry.decider, `audit[${i}]`));
   writes.supersede?.forEach((op, i) => requireDecider(op.decider, `supersede[${i}]`));
   writes.outbox?.forEach((op, i) => {
@@ -41,34 +43,15 @@ function deciders(writes: InternalWrites): void {
   });
 }
 
-/** `not_found` / `stale_version` for an update or delete of a row (or record) read as `current`. */
-export function versionProblem(
-  key: string,
-  change: { readonly entity?: string; readonly kind?: string; readonly id: string; readonly expectedVersion: number },
-  current: { readonly version: number } | undefined,
-): Failure | undefined {
-  const where = {
-    ...(change.kind === undefined ? { entity: change.entity ?? "" } : { kind: change.kind }),
-    id: change.id,
-  };
-  if (current === undefined) return failure("not_found", `${key} does not exist`, where);
-  if (current.version === change.expectedVersion) return undefined;
-  return failure("stale_version", `${key} is at version ${current.version}, expected ${change.expectedVersion}`, {
-    ...where,
-    expected: change.expectedVersion,
-    actual: current.version,
-  });
-}
-
-function changes(ctx: ReadContext, writes: InternalWrites): Failure | undefined {
-  const seen = new Set<string>();
+function changes(ctx: ReadContext, writes: InternalWrites, seen: Set<string>): Failure | undefined {
   for (const [i, change] of (writes.changes ?? []).entries()) {
     const key = `${change.entity}:${change.id}`;
     if (seen.has(key)) throw new StoreError("handler_failed", `changes[${i}]: ${key} changed twice in one decision`);
     seen.add(key);
     const current = ctx.get(change.entity, change.id);
+    const where = { entity: change.entity, id: change.id };
     if (change.op === "delete") {
-      const refused = versionProblem(key, change, current);
+      const refused = versionProblem(key, where, change.expectedVersion, current);
       if (refused !== undefined) return refused;
       continue;
     }
@@ -92,7 +75,7 @@ function changes(ctx: ReadContext, writes: InternalWrites): Failure | undefined 
       if (problem !== undefined) return failure("invalid_args", problem, { entity: change.entity, id: change.id });
       continue;
     }
-    const refused = versionProblem(key, change, current);
+    const refused = versionProblem(key, where, change.expectedVersion, current);
     if (refused !== undefined || current === undefined) return refused;
     const next = change.state ?? current.state;
     if (next !== current.state) {
@@ -145,8 +128,16 @@ function effectShapes(writes: InternalWrites): void {
   });
 }
 
-export function validateWrites(ctx: ReadContext, writes: InternalWrites): Failure | undefined {
+/**
+ * `seen` holds the `entity:id` / `kind:id` keys already written in this transaction, so that a row
+ * or record changes at most once per transaction (observer rounds share one set).
+ */
+export function validateWrites(
+  ctx: ReadContext,
+  writes: InternalWrites,
+  seen: Set<string> = new Set(),
+): Failure | undefined {
   deciders(writes);
   effectShapes(writes);
-  return changes(ctx, writes) ?? leasesAndTimers(ctx, writes);
+  return changes(ctx, writes, seen) ?? validateRecords(ctx, writes.records ?? [], seen) ?? leasesAndTimers(ctx, writes);
 }

@@ -29,6 +29,47 @@ export interface StateRow {
   readonly fields: JsonObject;
 }
 
+/**
+ * A row of a module-owned record kind (`<namespace>.<name>`, e.g. `attention.item`): versioned and
+ * audited like a state row, but without a protocol state machine (the module keeps any status in
+ * `fields`). Registered with `registry.registerRecordKind`.
+ */
+export interface RecordRow {
+  readonly kind: string;
+  readonly id: string;
+  readonly version: number;
+  readonly asOf: Timestamp;
+  readonly fields: JsonObject;
+}
+
+/** A write to a record: `insert` (version 1), `update` (CAS, shallow merge of fields), `delete` (CAS). */
+export type RecordOp =
+  | {
+      readonly op: "insert";
+      readonly kind: string;
+      readonly id: string;
+      readonly fields?: JsonObject;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    }
+  | {
+      readonly op: "update";
+      readonly kind: string;
+      readonly id: string;
+      readonly expectedVersion: number;
+      readonly fields: JsonObject;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    }
+  | {
+      readonly op: "delete";
+      readonly kind: string;
+      readonly id: string;
+      readonly expectedVersion: number;
+      readonly decider: string;
+      readonly refs?: JsonObject;
+    };
+
 export const EFFECT_CLASSES = ["idempotent", "probeable", "once"] as const;
 export type EffectClass = (typeof EFFECT_CLASSES)[number];
 
@@ -90,6 +131,9 @@ export interface ReadContext {
   readonly at: Timestamp;
   get(entity: EntityId, id: string): StateRow | undefined;
   list(entity: EntityId): readonly StateRow[];
+  /** A record of a registered record kind (`unknown_entity` for an unregistered kind). */
+  record(kind: string, id: string): RecordRow | undefined;
+  records(kind: string): readonly RecordRow[];
   outbox(id: string): OutboxRow | undefined;
   timer(id: string): TimerRow | undefined;
   lease(name: string): LeaseRow | undefined;
@@ -170,6 +214,8 @@ export type LeaseOp =
 /** What a handler may write besides its result; also what module hooks return. */
 export interface Writes {
   readonly changes?: readonly Change[];
+  /** Writes to module record kinds; applied right after `changes`. */
+  readonly records?: readonly RecordOp[];
   readonly audit?: readonly AuditEntry[];
   readonly effects?: readonly EffectSpec[];
   /** Applied before this decision's own effects are inserted (design.md D6). */
@@ -223,6 +269,13 @@ export type ChangeEvent =
       readonly row: StateRow;
     }
   | {
+      readonly kind: "record";
+      readonly seq: number;
+      readonly topic: string;
+      readonly op: "insert" | "update";
+      readonly record: RecordRow;
+    }
+  | {
       readonly kind: "deleted";
       readonly seq: number;
       readonly topic: string;
@@ -250,6 +303,8 @@ export interface Snapshot {
   /** Highest committed audit sequence the rows reflect. */
   readonly seq: number;
   readonly rows: readonly StateRow[];
+  /** Records of record kinds registered on the requested topics, same read transaction. */
+  readonly records: readonly RecordRow[];
   /** With topic `outbox`: the unacknowledged unattended unknowns (refs only), same read transaction. */
   readonly unattended: readonly UnattendedUnknown[];
 }

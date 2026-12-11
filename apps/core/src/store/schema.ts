@@ -152,3 +152,16 @@ export function entityTableSql(table: string): string {
   fields TEXT NOT NULL DEFAULT '{}'
 ) STRICT;`;
 }
+
+/**
+ * DDL for a module's record kind (`registry.registerRecordKind`): id, version and `as_of` plus the
+ * module's fields as JSON; no state columns. Use it in the module's own migration.
+ */
+export function recordTableSql(table: string): string {
+  return `CREATE TABLE ${assertTableName(table)} (
+  id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  as_of TEXT NOT NULL,
+  fields TEXT NOT NULL DEFAULT '{}'
+) STRICT;`;
+}

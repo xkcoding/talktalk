@@ -24,6 +24,17 @@ export interface EntityDescriptor {
   readonly topic: string;
 }
 
+export interface RecordKindDescriptor {
+  /** `<namespace>.<name>`; `namespace` is a migration namespace the module registered. */
+  readonly kind: string;
+  /** A table created by the module's migration with `recordTableSql(table)`. */
+  readonly table: string;
+  /** Snapshot / change-stream topic; without one the records never leave the core. */
+  readonly topic?: string;
+}
+
+const RECORD_KIND = /^([a-z][a-z0-9_]*)\.[a-z][a-z0-9_]*$/;
+
 export interface EffectView {
   readonly id: OutboxRow["id"];
   readonly type: string;
@@ -107,6 +118,7 @@ function setOnce<V>(map: Map<string, V>, key: string, value: V, what: string): v
 export class Registry {
   readonly #migrations: MigrationSet[] = [];
   readonly #entities = new Map<string, EntityDescriptor>();
+  readonly #records = new Map<string, RecordKindDescriptor>();
   readonly #effects = new Map<string, EffectRegistration>();
   readonly #executors = new Map<string, Executor>();
   readonly #preconditions = new Map<string, PreconditionCheck>();
@@ -130,6 +142,21 @@ export class Registry {
     if (!isEntityId(descriptor.entity)) throw new TypeError(`"${String(descriptor.entity)}" is not a protocol entity`);
     assertTableName(descriptor.table);
     setOnce(this.#entities, descriptor.entity, descriptor, "entity");
+  }
+
+  /** A module-owned row kind written through `Writes.records` (design.md D3 of core-store-extensions). */
+  registerRecordKind(descriptor: RecordKindDescriptor): void {
+    const namespace = RECORD_KIND.exec(descriptor.kind)?.[1];
+    if (namespace === undefined) {
+      throw new TypeError(
+        `record kind "${descriptor.kind}" must be "<namespace>.<name>" (lowercase, digits, underscore)`,
+      );
+    }
+    if (!this.#migrations.some((set) => set.namespace === namespace)) {
+      throw new TypeError(`record kind "${descriptor.kind}": migration namespace "${namespace}" is not registered`);
+    }
+    assertTableName(descriptor.table);
+    setOnce(this.#records, descriptor.kind, descriptor, "record kind");
   }
 
   registerEffect(registration: EffectRegistration): void {
@@ -207,6 +234,14 @@ export class Registry {
 
   entitiesForTopic(topic: string): readonly EntityDescriptor[] {
     return [...this.#entities.values()].filter((descriptor) => descriptor.topic === topic);
+  }
+
+  recordKind(kind: string): RecordKindDescriptor | undefined {
+    return this.#records.get(kind);
+  }
+
+  recordKindsForTopic(topic: string): readonly RecordKindDescriptor[] {
+    return [...this.#records.values()].filter((descriptor) => descriptor.topic === topic);
   }
 
   effect(type: string): EffectRegistration | undefined {
