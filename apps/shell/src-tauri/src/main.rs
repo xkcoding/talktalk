@@ -49,6 +49,12 @@ mod acl_tests {
                     .is_none(),
                 "expected non-main webview to be denied command {cmd}"
             );
+            assert!(
+                authority
+                    .resolve_access(cmd, "main", "secondary", &Origin::Local)
+                    .is_none(),
+                "expected a second webview inside the main window to be denied command {cmd}"
+            );
         }
     }
 }

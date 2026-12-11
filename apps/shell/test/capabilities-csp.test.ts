@@ -140,15 +140,20 @@ describe("Tauri capabilities and CSP audit", () => {
     for (const file of files) {
       const doc: unknown = JSON.parse(readFileSync(path.join(capDir, file), "utf8"));
       if (!isRecord(doc)) continue;
-      const windows = Array.isArray(doc["windows"])
-        ? doc["windows"].filter((w): w is string => typeof w === "string")
-        : [];
+      const labels = (key: string): string[] => {
+        const raw = doc[key];
+        return Array.isArray(raw) ? raw.filter((w): w is string => typeof w === "string") : [];
+      };
+      // A `windows` match grants every webview inside that window, so only `webviews: ["main"]`
+      // with no `windows` entry scopes a grant to the main webview.
+      const windows = labels("windows");
+      const webviews = labels("webviews");
       const permissions = Array.isArray(doc["permissions"]) ? doc["permissions"].map(permissionId) : [];
-      const onlyMain = windows.length === 1 && windows[0] === "main";
+      const onlyMain = windows.length === 0 && webviews.length === 1 && webviews[0] === "main";
       for (const perm of permissions) {
         if (!perm.startsWith("allow-channel-")) continue;
         if (onlyMain) grantedToMain.add(perm);
-        else grantedOutsideMain.push(`${file}:${perm}:${windows.join(",")}`);
+        else grantedOutsideMain.push(`${file}:${perm}:windows=${windows.join(",")}:webviews=${webviews.join(",")}`);
       }
     }
 
