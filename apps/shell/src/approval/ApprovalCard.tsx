@@ -34,7 +34,13 @@ export interface ApprovalCardProps {
   readonly defaultExpanded?: boolean;
   readonly expanded?: boolean;
   readonly onExpandedChange?: (expanded: boolean) => void;
+  /**
+   * Set by an owner of the decision (the queue): the decision it sent and is waiting on. When
+   * `decisionOwned` is true the card keeps no choice of its own and shows only this one.
+   */
   readonly pendingDecision?: Tier12Decision;
+  /** The parent records and clears the sent decision (round 3 #1: one authoritative state). */
+  readonly decisionOwned?: boolean;
   readonly busy?: boolean;
   readonly cardRef?: (el: HTMLElement | null) => void;
   readonly onActivate?: () => void;
@@ -49,6 +55,7 @@ export function ApprovalCard({
   expanded: controlledExpanded,
   onExpandedChange,
   pendingDecision,
+  decisionOwned = false,
   busy = false,
   cardRef,
   onActivate,
@@ -59,7 +66,12 @@ export function ApprovalCard({
     note: "",
     expanded: defaultExpanded,
   }));
-  const [chosenDecision, setChosenDecision] = useState<Tier12Decision | undefined>(pendingDecision);
+  // Standalone cards remember their own sent decision; a card whose parent owns it keeps none.
+  const [ownChoice, setOwnChoice] = useState<Tier12Decision | undefined>(undefined);
+  const chosenDecision = decisionOwned ? undefined : ownChoice;
+  const setChosenDecision = (decision: Tier12Decision | undefined) => {
+    if (!decisionOwned) setOwnChoice(decision);
+  };
   const detailsId = useId();
   const summaryDescId = useId();
   const noteInputRef = useRef<HTMLInputElement>(null);

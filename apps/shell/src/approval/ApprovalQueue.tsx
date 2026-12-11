@@ -274,6 +274,7 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
           <ApprovalCard
             projection={activeItem}
             onCommand={(cmd) => sendFor(activeItem.approval.id, cmd)}
+            decisionOwned
             stale={stale}
             active
             expanded={activeExpanded}

@@ -87,6 +87,21 @@ async function refuseAll(page: Page): Promise<void> {
   });
 }
 
+test("round 3 #1: 允许一次, switch away and back, then refused: 拒绝 sends", async ({ page }) => {
+  await page.goto("/?demo=approval-queue&variant=refuse");
+  await page.waitForSelector('[data-testid="approval-queue"]');
+  await page.getByTestId("approval-allow-once").click();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("approval-card")).toContainText("cleanup-legacy");
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByTestId("approval-card")).toContainText("approval-relay");
+  await refuseAll(page);
+  await expect(page.getByTestId("approval-allow-once")).not.toHaveAttribute("data-busy", "true");
+  await page.getByTestId("approval-deny").click();
+  const log = await commandLog(page);
+  expect(log.map((c) => c["decision"])).toEqual(["allow_once", "deny"]);
+});
+
 test("round 3 gap (b): a refused keyboard answer unlocks the card for the next decision", async ({ page }) => {
   await page.goto("/?demo=approval-queue&variant=refuse");
   await page.waitForSelector('[data-testid="approval-queue"]');
