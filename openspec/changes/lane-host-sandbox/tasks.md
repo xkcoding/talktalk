@@ -42,7 +42,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 
 ## 6. Escalation probe (INV-SEC-001)
 
-- [ ] 6.1 Implement the probe binary and its harness in `packages/testkit/src/sandbox/` with the 48 S4 probes (temp control dir with stand-in owner and lane-host listeners, fake token, DB and journal; second lane's `tt.sock` and worktree; stand-in `CODEX_HOME` with a fake credential and config files; loopback stand-in proxy) plus the owner-command-over-`tt` check; verify with `bun test packages/testkit/src/sandbox` on macOS: all 44 denial probes and the `tt` check denied, all 4 allowed probes succeed.
+- [x] 6.1 Implement the probe binary and its harness in `packages/testkit/src/sandbox/` with the 48 S4 probes (temp control dir with stand-in owner and lane-host listeners, fake token, DB and journal; second lane's `tt.sock` and worktree; stand-in `CODEX_HOME` with a fake credential and config files; loopback stand-in proxy) plus the owner-command-over-`tt` check; verify with `bun test packages/testkit/src/sandbox` on macOS: all 44 denial probes and the `tt` check denied, all 4 allowed probes succeed.
 - [ ] 6.2 Add the critical-error and acceptance-metric report (five counts from the spec's "Acceptance metrics" requirement) to the suite output; verify with `bun test apps/core/src/lanes apps/core/src/tt packages/testkit/src/sandbox` on macOS and check the printed counts meet their targets.
 
 ## 7. Integration checks
