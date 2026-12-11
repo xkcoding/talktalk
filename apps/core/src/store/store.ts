@@ -6,6 +6,7 @@ import type { Database } from "bun:sqlite";
 import { isIdOf, type Cancel, type CommandId, type EffectId } from "@talktalk/protocol";
 
 import type { Ports } from "../kernel/ports.ts";
+import { applyWrites } from "./apply.ts";
 import type { WriteScope } from "./audit.ts";
 import { runCommand, type InternalHandler } from "./commit.ts";
 import { failure, StoreError, toWireError } from "./errors.ts";
@@ -34,7 +35,7 @@ import type {
   TimerOp,
 } from "./types.ts";
 import { Writer } from "./writer.ts";
-import { applyWrites, type Applied, type InternalWrites } from "./writes.ts";
+import type { Applied, InternalWrites } from "./writes.ts";
 
 export interface StoreOptions {
   /** Database file inside the control directory. */

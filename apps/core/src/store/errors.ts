@@ -20,6 +20,7 @@ const STORE_ERROR_WIRE = {
   secret_in_payload: "internal",
   unknown_entity: "internal",
   handler_failed: "internal",
+  observer_failed: "internal",
   store_unavailable: "read_only",
   store_busy: "unavailable",
 } as const satisfies Readonly<Record<string, ErrorCode>>;

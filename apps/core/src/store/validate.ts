@@ -128,6 +128,14 @@ function effectShapes(writes: InternalWrites): void {
   });
 }
 
+/** The `entity:id` / `kind:id` keys a write set changes (the keys `validateWrites` tracks in `seen`). */
+export function writtenKeys(writes: InternalWrites): Set<string> {
+  return new Set([
+    ...(writes.changes ?? []).map((change) => `${change.entity}:${change.id}`),
+    ...(writes.records ?? []).map((op) => `${op.kind}:${op.id}`),
+  ]);
+}
+
 /**
  * `seen` holds the `entity:id` / `kind:id` keys already written in this transaction, so that a row
  * or record changes at most once per transaction (observer rounds share one set).

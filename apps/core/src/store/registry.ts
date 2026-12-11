@@ -102,6 +102,28 @@ type FactResolution =
 export type FactResolver = (ctx: ReadContext, row: OutboxRow, fact: JsonValue) => FactResolution;
 export type TimerHandler = (ctx: ReadContext, timer: TimerRow) => Writes;
 export type RecoveryHook = (ctx: RecoveryContext) => void | Promise<void>;
+
+/**
+ * One state-row transition inside a transaction: an insert (`from: null`), a delete (`to: null`), or
+ * an update that changed `state` or `reason`. `version` is the row's version after the change (the
+ * removed row's last version for a delete).
+ */
+export interface Transition {
+  readonly entity: EntityId;
+  readonly id: string;
+  readonly from: string | null;
+  readonly to: string | null;
+  readonly fromReason: string | null;
+  readonly reason: string | null;
+  readonly version: number;
+  readonly decider: string;
+}
+
+/**
+ * Called inside the transaction for every transition; returns writes applied in the same transaction
+ * (checked like a command's). Deterministic, no I/O; throwing aborts the commit (`observer_failed`).
+ */
+export type TransitionObserver = (ctx: ReadContext, transition: Transition) => Writes | undefined;
 export type UnknownFallback = (unknown: UnattendedUnknown) => void;
 
 /** True when `value` contains a secret. Called on every string the store writes. */
@@ -126,6 +148,7 @@ export class Registry {
   readonly #timers = new Map<string, TimerHandler>();
   readonly #recovery: { name: string; order: number; fn: RecoveryHook }[] = [];
   readonly #filters: PersistFilter[] = [];
+  readonly #observers: { readonly name: string; readonly fn: TransitionObserver }[] = [];
   readonly #fallbacks: UnknownFallback[] = [];
   #unattended: (() => readonly UnattendedUnknown[]) | undefined;
 
@@ -196,6 +219,17 @@ export class Registry {
 
   registerPersistFilter(filter: PersistFilter): void {
     this.#filters.push(filter);
+  }
+
+  /** Observers run in registration order (design.md D4 of core-store-extensions). */
+  registerTransitionObserver(name: string, observer: TransitionObserver): void {
+    if (this.#observers.some((entry) => entry.name === name))
+      throw new TypeError(`transition observer "${name}" is already registered`);
+    this.#observers.push({ name, fn: observer });
+  }
+
+  transitionObservers(): readonly { readonly name: string; readonly fn: TransitionObserver }[] {
+    return this.#observers;
   }
 
   /**

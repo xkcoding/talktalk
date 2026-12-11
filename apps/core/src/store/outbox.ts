@@ -7,6 +7,7 @@
 import type { EffectId, Id, IdPrefix } from "@talktalk/protocol";
 
 import type { Clock } from "../kernel/ports.ts";
+import { applyWrites } from "./apply.ts";
 import { insertAudit, type WriteScope } from "./audit.ts";
 import { isStoreError } from "./errors.ts";
 import { UNDECODABLE_PRECONDITION } from "./record.ts";
@@ -14,7 +15,6 @@ import type { Registry } from "./registry.ts";
 import { createReadContext, listOutbox, readOutbox } from "./rows.ts";
 import type { OutboxRow } from "./types.ts";
 import type { Writer } from "./writer.ts";
-import { applyWrites } from "./writes.ts";
 
 const NO_EARLIER_ACTIVE = `(serial_key IS NULL OR NOT EXISTS (
   SELECT 1 FROM outbox AS earlier
