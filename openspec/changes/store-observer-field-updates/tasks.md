@@ -21,4 +21,4 @@ must fail on the pre-change code (R11); the failure is quoted in the commit body
 ## 4. Review and gates
 
 - [ ] 4.1 Confirm C10 can implement its `ci_green` scenario on this interface. Verify: manual: the lead confirms the `attention-notifications` observer can create its candidate from a `fieldsChanged: ["pr"]` transition plus `ctx.get` and its candidate-key dedupe, or asks for the `fromFields` follow-up (design.md Open Questions)
-- [ ] 4.2 Run the repository gates. Verify: `bun test apps/core/src/store --rerun-each 10 && openspec validate --all --strict && bun run check && committed --config committed.toml origin/main..HEAD`
+- [x] 4.2 Run the repository gates. Verify: `bun test apps/core/src/store --rerun-each 10 && openspec validate --all --strict && bun run check && committed --config committed.toml origin/main..HEAD`
