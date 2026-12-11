@@ -1,4 +1,4 @@
-/** Synthetic v1 corpus; these values are fabricated and never authenticate anywhere. */
+/** Synthetic v2 corpus; these values are fabricated and never authenticate anywhere. */
 export const SECRET_CORPUS = [
   { name: "provider-key", text: "value sk-synthetic123456789 end", secret: "sk-synthetic123456789" },
   { name: "project-key", text: "sk-proj-synthetic123456789", secret: "sk-proj-synthetic123456789" },
@@ -25,6 +25,28 @@ export const SECRET_CORPUS = [
     secret: "opaque-synthetic-sentinel",
     exact: true,
   },
+  { name: "env-password", text: "DB_PASSWORD=synthetic-env-value end\n", secret: "synthetic-env-value" },
+  { name: "env-token", text: "GITHUB_TOKEN=synthetic-env-value end\n", secret: "synthetic-env-value" },
+  { name: "env-secret", text: "APP_SECRET=synthetic-env-value end\n", secret: "synthetic-env-value" },
+  { name: "env-api-key", text: "OPENAI_API_KEY=synthetic-env-value end\n", secret: "synthetic-env-value" },
+  { name: "env-key", text: "CUSTOM_KEY=synthetic-env-value end\n", secret: "synthetic-env-value" },
+  { name: "json-password", text: '{"password": "synthetic-json-value"}', secret: "synthetic-json-value" },
+  { name: "json-apikey", text: '{"apikey": "synthetic-json-value"}', secret: "synthetic-json-value" },
+  { name: "token-scheme", text: "Authorization: Token synthetic-header-value\n", secret: "synthetic-header-value" },
+  { name: "custom-scheme", text: "Authorization: Custom synthetic-header-value\n", secret: "synthetic-header-value" },
+  { name: "apikey", text: "apikey=synthetic-assigned-value end\n", secret: "synthetic-assigned-value" },
+  { name: "accesstoken", text: "accesstoken=synthetic-assigned-value end\n", secret: "synthetic-assigned-value" },
+  { name: "refreshtoken", text: "refreshtoken=synthetic-assigned-value end\n", secret: "synthetic-assigned-value" },
+  { name: "clientsecret", text: "clientsecret=synthetic-assigned-value end\n", secret: "synthetic-assigned-value" },
+  { name: "unterminated-quote", text: 'password="synthetic-head synthetic-quote-tail', secret: "synthetic-quote-tail" },
+  { name: "escaped-single-quote", text: "password='ab\\'cd synthetic-quote-tail' end", secret: "synthetic-quote-tail" },
+  {
+    name: "escaped-json-value",
+    text: 'password=\\"abc\\\\\\"def synthetic-quote-tail\\" end',
+    secret: "synthetic-quote-tail",
+  },
+  { name: "escaped-json-key", text: '{\\"password\\":\\"synthetic-json-value\\"}', secret: "synthetic-json-value" },
+  { name: "exact-overlapping-label", text: "x-password=synthetic-overlap-value; ", secret: "x-pass", exact: true },
 ] as const;
 export const BENIGN_CORPUS = [
   "The key is stored in Keychain.",

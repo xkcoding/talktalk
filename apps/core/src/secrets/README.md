@@ -80,10 +80,10 @@ release without loading either framework. The opt-in native smoke is separate.
 
 ## Versioned redaction and sink coverage
 
-`credentials-v1` declares provider-key prefixes (sk/gh/github_pat/AKIA/AIza),
-Bearer/Basic authorization headers, Cookie/Set-Cookie lines, private-key blocks,
-and common credential assignments. `corpus.ts` contains 16 synthetic cases (14
-pattern, 2 exact-value) and 9 labeled benign controls. This is bounded corpus
+`credentials-v2` declares provider-key prefixes (sk/gh/github_pat/AKIA/AIza),
+arbitrary-scheme authorization headers, Cookie/Set-Cookie lines, private-key blocks,
+and credential assignments with env suffixes, JSON keys and escaped/incomplete
+quotes. `corpus.ts` contains 34 synthetic cases (31 pattern, 3 exact-value) and 9 labeled benign controls. This is bounded corpus
 recall, not universal secret detection. Exact registrations are retained separately
 per use/rotation; release only when the corresponding recipient can no longer emit
 that value. Marker text is reserved and not rescanned inside `[redacted]`.

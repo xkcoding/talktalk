@@ -3,15 +3,16 @@ import { expect, test } from "bun:test";
 import { BENIGN_CORPUS, SECRET_CORPUS } from "./corpus.ts";
 import { entitlementFixture } from "./entitlement-fixture.ts";
 import { prepareLaneSecrets } from "./injection.ts";
-import { MAX_REDACTION_BYTES, Redactor } from "./redaction.ts";
+import { KEYCHAIN_SERVICE } from "./keychain-port.ts";
+import { MAX_REDACTION_BYTES, REDACTION_VERSION, Redactor } from "./redaction.ts";
 import { SecretValue } from "./secret-value.ts";
 import { SecretSafeSinks, SINK_FAMILIES, type SafeSinkRecord } from "./sinks.ts";
 
-function fixture() {
+function fixture(registerExact = true) {
   const records: SafeSinkRecord[] = [];
   const redactor = new Redactor();
   for (const sample of SECRET_CORPUS)
-    if ("exact" in sample) {
+    if (registerExact && "exact" in sample) {
       const value = SecretValue.fromText(sample.secret);
       redactor.register(value);
       value.dispose();
@@ -89,23 +90,39 @@ test("malformed, unsafe identity, cancelled and failed scanner paths emit no raw
 test.each(["file", "argv", "log", "ordinary-wire"] as const)(
   "negative control: raw %s canary fails the safety assertion",
   (family) => {
-    expect(() => expect(noCanaries([{ family, value: SECRET_CORPUS[15].secret }])).toBe(true)).toThrow();
+    // Deliberately omit an exact registration, then exercise the real sink pipeline.
+    const f = fixture(false);
+    const canary = SECRET_CORPUS.find((sample) => sample.name === "plain-exact");
+    if (!canary) throw new Error("missing_exact_fixture");
+    const result =
+      family === "ordinary-wire"
+        ? f.sinks.frame(family, new TextEncoder().encode(JSON.stringify({ detail: canary.secret })))
+        : f.sinks.text(family, canary.secret);
+    expect(result.ok).toBe(true);
+    expect(f.records).toHaveLength(1);
+    expect(() => expect(noCanaries(f.records)).toBe(true)).toThrow();
+    f.sinks.dispose();
+    f.redactor.dispose();
   },
 );
 
-const assertNoForeignReads = (events: readonly string[]) => expect(events.includes("foreign-login-read")).toBe(false);
-
-test("INV-CRED-002 foreign-service reads never reach storage; forbidden-access control is detected", () => {
+test("INV-CRED-002 foreign-service reads never reach storage; real bypass control is detected", () => {
   const f = entitlementFixture();
   const binding = f.request.bindings[0];
   if (!binding) throw new Error("missing_fixture");
   const foreign = { ...binding.ref };
   Reflect.set(foreign, "service", "other-application-login");
+  const assertNoForeignReads = () =>
+    expect(f.backend.calls.some((call) => call.operation === "read" && call.ref.service !== KEYCHAIN_SERVICE)).toBe(
+      false,
+    );
   expect(f.keychain.read(foreign, { kind: "lane", request: f.request }).ok).toBe(false);
   expect(f.backend.calls).toHaveLength(0);
-  assertNoForeignReads([]);
-  expect(() => assertNoForeignReads(["foreign-login-read"])).toThrow();
-  // No foreign filesystem or native login read is actually attempted by this negative control.
+  assertNoForeignReads();
+  // Deliberately bypass the scoped gate into the actual in-memory adapter. No native I/O.
+  const bypass = f.backend.read(foreign);
+  if (bypass.ok) bypass.value.dispose();
+  expect(() => assertNoForeignReads()).toThrow();
   f.backend.dispose();
 });
 
@@ -141,13 +158,13 @@ test("corpus metrics are explicit and use synthetic cases as the denominator", (
   expect(falsePositives).toBe(0);
   f.sinks.dispose();
   f.redactor.dispose();
-  expect(pattern).toBe(14);
-  expect(SECRET_CORPUS.length - pattern).toBe(2);
+  expect(pattern).toBe(31);
+  expect(SECRET_CORPUS.length - pattern).toBe(3);
   console.log(
     JSON.stringify({
-      corpus: "credentials-v1",
+      corpus: REDACTION_VERSION,
       patternCases: pattern,
-      exactCases: 2,
+      exactCases: SECRET_CORPUS.length - pattern,
       benignCases: BENIGN_CORPUS.length,
       byteSplitPositions: bytes,
       deltaSplitPositions: deltas,
