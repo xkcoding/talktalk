@@ -1,4 +1,4 @@
-import { ENTITY_IDS, s } from "@talktalk/protocol";
+import { ENTITY_IDS, s, type Infer } from "@talktalk/protocol";
 
 import type { Registry } from "../store/registry.ts";
 import { recordTableSql } from "../store/schema.ts";
@@ -17,6 +17,8 @@ const schema = s.object({
   attempts: s.int({ min: 0, max: 3 }),
   epoch: s.int({ min: 0 }),
   leaseUntil: s.int({ min: 0 }),
+  permissionRevision: s.optional(s.int({ min: 0 })),
+  nextAt: s.optional(s.int({ min: 0 })),
   result: s.optional(
     s.enum([
       "posted",
@@ -28,9 +30,7 @@ const schema = s.object({
     ]),
   ),
 });
-export type Candidate = NonNullable<
-  ReturnType<typeof schema.decode> extends infer R ? (R extends { value: infer V } ? V : never) : never
->;
+export type Candidate = Infer<typeof schema>;
 
 export function registerCandidates(registry: Registry): void {
   registry.registerMigrations("notification", [{ version: 1, sql: recordTableSql("notification_candidates") }]);
