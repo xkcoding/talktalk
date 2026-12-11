@@ -110,7 +110,7 @@ advance before EOF; incomplete pattern candidates and exact-match lookbehind sta
 in memory. The retained text bound is 1 MiB per stream. Scans occur geometrically as withheld
 text grows, with bounded append blocks, so tiny deltas do not repeatedly rescan the
 whole candidate. At the cap, emit `[redacted]` and a `redaction_limit` notice, discard
-through EOL (through END for PEM), then continue. This conservative policy may also
+through EOL (through the END line for PEM), then continue. This conservative policy may also
 mask benign text on that line. Malformed encodings and mode changes close the stream.
 `SecretSafeSinks` counts active IDs and releases them on explicit end/cancel; callers
 must never send old deltas after these terminal operations. Failed streams remain

@@ -196,3 +196,22 @@ test("review 6: one-byte unresolved input uses linear aggregate scanning work", 
   expect(safe.includes("done.")).toBe(true);
   expect(stream.scannedUnits).toBeLessThan(length * 12);
 });
+
+test("round 2: discarded PEM lookbehind never replays an orphaned credential tail", () => {
+  const pem = SECRET_CORPUS.find((sample) => sample.name === "private-key");
+  if (!pem) throw new Error("missing_pem_fixture");
+  const begin = pem.text.split("\n")[0] ?? "";
+  const end = pem.text.split("\n").at(-1) ?? "";
+  for (const markerPrefix of [end.length, Math.floor(end.length / 2), 0]) {
+    const head = `password="${begin}`;
+    const retainedTail = end.slice(0, markerPrefix) + (markerPrefix === end.length ? "synthetic-retained-tail" : "");
+    const text = head + "x".repeat(MAX_REDACTION_BYTES - head.length - retainedTail.length) + retainedTail;
+    const { stream } = make();
+    let safe = output(stream.push(text));
+    safe += output(stream.push(end.slice(markerPrefix) + 'synthetic-new-tail"\nsafe continuation.\n'));
+    safe += output(stream.end());
+    expect(safe.includes("synthetic-retained-tail")).toBe(false);
+    expect(safe.includes("synthetic-new-tail")).toBe(false);
+    expect(safe.includes("safe continuation.")).toBe(true);
+  }
+});

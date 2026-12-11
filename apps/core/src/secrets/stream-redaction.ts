@@ -84,9 +84,13 @@ export class StreamRedactor {
       this.#dropTail = combined.slice(-128);
       return "";
     }
-    this.#dropping = undefined;
+    // Lookbehind is detection-only: never put discarded bytes back into the scanner.
+    // The END may be inside a larger quoted value whose label has been discarded.
+    // Resume after its line boundary, not in a now-contextless same-line suffix.
+    const consumed = Math.max(0, end.index + end[0].length - this.#dropTail.length);
+    this.#dropping = "line";
     this.#dropTail = "";
-    return combined.slice(end.index + end[0].length);
+    return this.#discard(text.slice(consumed));
   }
 
   #append(text: string): { value: string; limited: boolean } {

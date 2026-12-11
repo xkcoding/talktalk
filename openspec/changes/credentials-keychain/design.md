@@ -111,3 +111,9 @@ port, including paste saves. `confirmationId` is an identifier, not authority:
 the injected gate must resolve its current owner/ref/operation binding. Lane
 contexts cannot authorize writes. Missing or malformed owner context fails before
 authorization or storage; denied paste saves still consume the ephemeral offer.
+
+
+Discarded PEM lookbehind is detection-only and never re-enters redaction input.
+After detecting END at an oversize boundary, discard its remaining line before
+resuming. END can occur inside another quoted value whose label is already gone;
+resuming mid-line would lose that context and expose a suffix.
