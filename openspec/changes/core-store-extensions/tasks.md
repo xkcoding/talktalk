@@ -34,7 +34,7 @@ change directory.
 
 ## 7. Committed view
 
-- [ ] 7.1 Test that `subscribe()` + `snapshot()` in one synchronous turn, filtered by `seq > snapshot.seq`, misses and duplicates nothing while a commit's publication is pending (design D6). Verify: `bun test apps/core/src/store/committed-view.test.ts`
+- [x] 7.1 Test that `subscribe()` + `snapshot()` in one synchronous turn, filtered by `seq > snapshot.seq`, misses and duplicates nothing while a commit's publication is pending (design D6). Verify: `bun test apps/core/src/store/committed-view.test.ts`
 
 ## 8. Registry, documentation, review
 
