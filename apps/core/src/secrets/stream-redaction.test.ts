@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { SECRET_CORPUS } from "./corpus.ts";
+import { ASSIGNMENT_LABELS } from "./redaction-patterns.ts";
 import { MAX_REDACTION_BYTES, Redactor, type SafeResult } from "./redaction.ts";
 import { SecretValue } from "./secret-value.ts";
 import { StreamRedactor } from "./stream-redaction.ts";
@@ -128,3 +129,18 @@ test.each(SECRET_CORPUS)("unrelated exact lookbehind preserves pattern context: 
   expect(emitted.includes(sample.secret)).toBe(false);
   redactor.dispose();
 });
+
+test.each([...ASSIGNMENT_LABELS, "DB_PASSWORD", "GITHUB_TOKEN", "SERVICE_API_KEY", "OTHER_KEY"])(
+  "review 2: every split of shared label %s",
+  (label) => {
+    for (const text of [`${label}=synthetic-assigned-value end\n`, `{"${label}":"synthetic-assigned-value"}`]) {
+      const bytes = new TextEncoder().encode(text);
+      for (let split = 0; split <= bytes.length; split += 1) {
+        const { stream } = make();
+        const emitted =
+          output(stream.push(bytes.slice(0, split))) + output(stream.push(bytes.slice(split))) + output(stream.end());
+        expect(emitted.includes("synthetic-assigned-value")).toBe(false);
+      }
+    }
+  },
+);

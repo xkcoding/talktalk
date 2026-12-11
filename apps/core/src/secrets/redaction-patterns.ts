@@ -63,15 +63,31 @@ function valueEnd(text: string, start: number, header: boolean): { end: number; 
   return { end, pending: end === text.length };
 }
 
-export function scanPatterns(text: string): PatternScan {
+export function scanPatterns(text: string, eof = false): PatternScan {
   const spans: Span[] = [];
   let pending = text.length;
   // A partial identifier can become any supported env suffix. Holding the whole token
   // prevents finite-prefix lists from disagreeing with the accepted label grammar.
   const partial = /[A-Za-z_][A-Za-z0-9_-]*$/.exec(text);
-  if (partial) pending = partial.index;
-  for (const label of text.matchAll(/[A-Za-z_][A-Za-z0-9_-]*/g)) {
-    if (!sensitiveKey(label[0])) continue;
+  if (
+    partial &&
+    (!eof ||
+      [...ASSIGNMENT_LABELS, ...HEADER_LABELS, ...PROVIDER_PREFIXES].some(
+        (label) => label.toLowerCase().startsWith(partial[0].toLowerCase()) || partial[0].startsWith(label),
+      ))
+  )
+    pending = partial.index;
+  for (const token of text.matchAll(/[A-Za-z_][A-Za-z0-9_-]*/g)) {
+    let labelText = token[0];
+    let labelIndex = token.index;
+    // Preserve word-boundary labels after a hyphen in prose, e.g. x-password.
+    while (!sensitiveKey(labelText) && labelText.includes("-")) {
+      const skipped = labelText.indexOf("-") + 1;
+      labelText = labelText.slice(skipped);
+      labelIndex += skipped;
+    }
+    if (!sensitiveKey(labelText)) continue;
+    const label = { 0: labelText, index: labelIndex };
     let context = label.index;
     while (context > 0 && /["'\\]/.test(text[context - 1] ?? "")) context -= 1;
     let cursor = label.index + label[0].length;
