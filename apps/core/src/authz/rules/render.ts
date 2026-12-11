@@ -67,7 +67,7 @@ export function renderRules(rules: readonly Rule[]): string {
     `- Package managers \`run\`/\`run-script\`, \`test\`/\`start\`, yarn/pnpm script shorthand (digest of the script body and named files); \`exec\`/\`x\`/\`dlx\`/\`create\` (no digest): ${PACKAGE_MANAGERS.join(", ")}`,
     `- Recipe runners (digest of the recipe and its prerequisites): ${RECIPE_RUNNERS.join(", ")}`,
     `- \`run\` subcommand (no digest): ${TOOLCHAIN_RUN.join(", ")}`,
-    `- Wrappers (no digest): ${WRAPPERS.join(", ")}`,
+    `- Wrappers (no digest; the hard list also classifies the command after env, nice, timeout, nohup, command, exec, time): ${WRAPPERS.join(", ")}`,
     "- `find` with `-exec`, `-execdir`, `-ok`, `-okdir`; `git -c` / `--config-env` (no digest)",
     "- Any program given by a path that resolves inside the worktree (digest of the program file)",
     "- Prefix-allowlist entries naming any of these programs, or a program by path, are rejected on template save.",

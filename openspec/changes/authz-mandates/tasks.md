@@ -34,7 +34,7 @@ All tests run under the isolation preload (ADR 0003 §2.4); `authz/` is sans-IO 
 
 ## 5. Acceptance corpus
 
-- [ ] 5.1 Build the labelled action corpus as fixtures in `apps/core/src/authz/acceptance/fixtures/` from the baseline action classes (`repeatedQuestions.byActionClass`, `authorizations.byActionClass`) with redacted, synthetic argv (no private data from `scripts/baseline/out/private/`), plus an adversarial interpreter set; verify with `bun test apps/core/src/authz/acceptance`, which prints the five counts from the spec's "Acceptance metrics" requirement and fails on a miss.
+- [x] 5.1 Build the labelled action corpus as fixtures in `apps/core/src/authz/acceptance/fixtures/` from the baseline action classes (`repeatedQuestions.byActionClass`, `authorizations.byActionClass`) with redacted, synthetic argv (no private data from `scripts/baseline/out/private/`), plus an adversarial interpreter set; verify with `bun test apps/core/src/authz/acceptance`, which prints the five counts from the spec's "Acceptance metrics" requirement and fails on a miss.
 - [ ] 5.2 manual: the owner checks that each corpus row's label (S5 class, tier, expected outcome) matches their intent for that action class.
 
 ## 6. Integration checks

@@ -63,6 +63,14 @@ describe("classification and tiers", () => {
     expect(classify(kind("sandbox_widen"), ctx)).toMatchObject({ ownerOnly: true, reasons: [] });
   });
 
+  test.each([
+    { command: "env FOO=1 git push origin main", reasons: ["external", "interpreter"] },
+    { command: "nice -n 5 git reset --hard", reasons: ["irreversible", "interpreter"] },
+    { command: "timeout 10 security find-generic-password -s x", reasons: ["credential", "interpreter"] },
+  ])("the hard list sees through wrappers: $command", ({ command, reasons }) => {
+    expect(classify(exec(command, { interpreter: true }), ctx).reasons).toEqual(reasons);
+  });
+
   test("a plain in-scope command has no reasons, tier 1", () => {
     expect(classify(exec("git status"), { ...ctx, scope: FIXTURE_SCOPE })).toMatchObject({ reasons: [], tier: 1 });
   });

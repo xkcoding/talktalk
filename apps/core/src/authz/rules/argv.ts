@@ -58,3 +58,37 @@ export function optionValue(args: readonly string[], short: string, long: string
 
 /** Positional arguments (not options). */
 export const positionals = (args: readonly string[]): string[] => args.filter((arg) => !arg.startsWith("-"));
+
+const SKIP_WITH_VALUE: Readonly<Record<string, ReadonlySet<string>>> = {
+  env: new Set(["-u", "--unset", "-C", "--chdir"]),
+  nice: new Set(["-n", "--adjustment"]),
+  timeout: new Set(["-s", "--signal", "-k", "--kill-after"]),
+  nohup: new Set(),
+  command: new Set(),
+  exec: new Set(["-a"]),
+  time: new Set(["-o", "-f"]),
+};
+
+/**
+ * The command a wrapper runs (`env FOO=1 git push` → `git push`), so the hard list sees through
+ * `env`, `nice`, `timeout`, `nohup`, `command`, `exec` and `time`. `undefined` when not a wrapper or
+ * when the wrapped command cannot be read (`env -S`, nothing after the options).
+ */
+export function wrappedCommand(argv: readonly string[]): string[] | undefined {
+  const name = programName(argv[0] ?? "");
+  const withValue = SKIP_WITH_VALUE[name];
+  if (withValue === undefined) return undefined;
+  let i = 1;
+  for (; i < argv.length; i += 1) {
+    const arg = argv[i] ?? "";
+    if (arg === "-S" || arg.startsWith("--split-string")) return undefined;
+    if (withValue.has(arg)) i += 1;
+    else if (arg === "--") {
+      i += 1;
+      break;
+    } else if (!arg.startsWith("-") && !(name === "env" && arg.includes("="))) break;
+  }
+  if (name === "timeout") i += 1; // the duration
+  const inner = argv.slice(i);
+  return inner.length === 0 ? undefined : inner;
+}

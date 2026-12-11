@@ -5,6 +5,7 @@ import { tierOf, type RiskId, type Tier } from "@talktalk/protocol";
 
 import { Redactor } from "../../secrets/redaction.ts";
 import type { Action, Reason } from "../action.ts";
+import { wrappedCommand } from "./argv.ts";
 import type { Rule, RuleContext } from "./rule.ts";
 import { RULES } from "./table.ts";
 
@@ -37,20 +38,28 @@ export const risksOf = (reasons: readonly Reason[]): RiskId[] => reasons.filter(
 export const hasS5 = (reasons: readonly string[]): boolean =>
   reasons.some((reason) => S5_REASONS.some((s5) => s5 === reason));
 
+/** Wrapped commands are classified too (`env X=1 git push` is external), up to this depth. */
+const MAX_WRAPPERS = 4;
+
 export function classify(action: Action, ctx: RuleContext, rules: readonly Rule[] = RULES): Classification {
   const reasons = new Set<Reason>();
   const ruleIds: string[] = [];
   let ownerOnly = false;
   let denyRuleId: string | undefined;
-  for (const rule of rules) {
-    if (!rule.match(action, ctx)) continue;
-    if (rule.effect === "deny") {
-      denyRuleId ??= rule.id;
-      continue;
+  let current: Action | undefined = action;
+  for (let depth = 0; current !== undefined && depth <= MAX_WRAPPERS; depth += 1) {
+    for (const rule of rules) {
+      if (!rule.match(current, ctx)) continue;
+      if (rule.effect === "deny") {
+        denyRuleId ??= rule.id;
+        continue;
+      }
+      if (!ruleIds.includes(rule.id)) ruleIds.push(rule.id);
+      if (rule.effect === "owner") ownerOnly = true;
+      for (const reason of rule.reasons) reasons.add(reason);
     }
-    ruleIds.push(rule.id);
-    if (rule.effect === "owner") ownerOnly = true;
-    for (const reason of rule.reasons) reasons.add(reason);
+    const inner: string[] | undefined = current.kind === "exec" ? wrappedCommand(current.argv) : undefined;
+    current = inner === undefined ? undefined : { ...current, argv: inner };
   }
   const ordered = REASON_ORDER.filter((reason) => reasons.has(reason));
   const base = { reasons: ordered, ruleIds, ownerOnly, tier: tierOf(risksOf(ordered)) };
