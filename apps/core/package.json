@@ -6,7 +6,11 @@
   "scripts": {
     "build": "bun build --compile src/main.ts --outfile dist/talktalk-core"
   },
+  "dependencies": {
+    "@talktalk/protocol": "workspace:*"
+  },
   "devDependencies": {
-    "@types/bun": "catalog:"
+    "@types/bun": "catalog:",
+    "fast-check": "4.11.0"
   }
 }

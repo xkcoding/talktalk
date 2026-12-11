@@ -19,8 +19,12 @@
     "apps/core": {
       "name": "@talktalk/core",
       "version": "0.0.0",
+      "dependencies": {
+        "@talktalk/protocol": "workspace:*",
+      },
       "devDependencies": {
         "@types/bun": "catalog:",
+        "fast-check": "4.11.0",
       },
     },
     "apps/shell": {
