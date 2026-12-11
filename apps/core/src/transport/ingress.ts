@@ -27,6 +27,7 @@ import type { Ports } from "../kernel/ports.ts";
 import { Authenticator, type Principal, type Session } from "./auth.ts";
 import type { Peer } from "./peer.ts";
 import type { PresenceSink } from "./presence.ts";
+import { RejectionLog } from "./rejections.ts";
 
 export type WireFrame = CoreFrame | Infer<typeof CoreToLaneFrame>;
 type Owner = Extract<Principal, { kind: "owner" }>;
@@ -50,6 +51,7 @@ export interface IngressHooks {
 export interface IngressOptions {
   readonly connectionId: string;
   readonly presence?: PresenceSink;
+  readonly rejections?: Pick<RejectionLog, "record">;
   readonly endpoint: "owner" | "helper";
   readonly peer: Peer | undefined;
   readonly auth: Authenticator;
@@ -62,6 +64,7 @@ export interface IngressOptions {
 /** Serial authenticated ingress. Raw hello bytes live only in the bounded decoding queue. */
 export class Ingress {
   readonly #options: IngressOptions;
+  readonly #rejections: Pick<RejectionLog, "record">;
   readonly #decoder: FrameDecoder;
   readonly #cancelHello: () => void;
   #draining: Promise<void> | undefined;
@@ -73,6 +76,7 @@ export class Ingress {
 
   constructor(options: IngressOptions) {
     this.#options = options;
+    this.#rejections = options.rejections ?? new RejectionLog();
     this.#decoder = new FrameDecoder(options.endpoint === "owner" ? FRAME_LIMITS.owner : FRAME_LIMITS.lane);
     this.#cancelHello = options.ports.scheduler.after(5000, () => this.fail("timeout", true));
   }
@@ -102,7 +106,18 @@ export class Ingress {
     }
   }
 
+  #reject(code: ErrorCode): void {
+    if (this.#closed) return;
+    const { connectionId, endpoint, ports } = this.#options;
+    try {
+      this.#rejections.record({ type: "transport.rejected", at: ports.clock.now(), connectionId, endpoint, code });
+    } catch {
+      /* Logging failure cannot grant authority or escape a socket callback. */
+    }
+  }
+
   fail(code: ErrorCode, fatal = false): void {
+    this.#reject(code);
     this.send({ type: "error", error: errorFrom(code, code), fatal });
     if (fatal) this.close();
   }
@@ -257,6 +272,7 @@ export class Ingress {
   }
 
   #result(commandId: CommandId, error: ProtocolError): void {
+    this.#reject(error.code);
     this.send({ type: "result", commandId, ok: false, error: errorFrom(error.code, error.code) });
   }
 
@@ -334,6 +350,7 @@ export class Ingress {
       const decoded = decodeTtCall(frame.op, frame.args);
       if (error || !decoded.ok) {
         const code = error ?? (!decoded.ok ? decoded.error.code : "not_permitted");
+        this.#reject(code);
         this.send({ type: "lane.ttReply", callId: frame.callId, ok: false, error: errorFrom(code, code) });
         return;
       }

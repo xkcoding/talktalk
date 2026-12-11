@@ -13,6 +13,7 @@ import { macPeerAPI } from "./peer-native.ts";
 import { inspectPeer, type Peer } from "./peer.ts";
 import type { PresenceSink } from "./presence.ts";
 import type { CommandReceipts } from "./receipts.ts";
+import { RejectionLog } from "./rejections.ts";
 import type { Projection } from "./snapshot.ts";
 import { Subscriptions } from "./subscriptions.ts";
 
@@ -59,6 +60,7 @@ export async function serveEndpoint(options: ServerOptions) {
   let probeSucceeded = false;
   let binding: Awaited<ReturnType<typeof bindEndpoint>> | undefined;
   const connections = new Set<Ingress>();
+  const rejections = new RejectionLog();
   let stopped = false;
   const accept = (socket: net.Socket) => {
     if (stopped) {
@@ -82,6 +84,13 @@ export async function serveEndpoint(options: ServerOptions) {
       return;
     }
     if (!peer || peer.uid !== options.uid || peer.sandbox !== "clear" || liveSockets.size >= CONNECTION_CAP) {
+      rejections.record({
+        type: "transport.rejected",
+        at: options.ports.clock.now(),
+        connectionId: options.ports.ids.next(),
+        endpoint: options.endpoint,
+        code: "unauthorized",
+      });
       socket.destroy();
       return;
     }
@@ -114,6 +123,7 @@ export async function serveEndpoint(options: ServerOptions) {
       },
     );
     ingress = new Ingress({
+      rejections,
       connectionId: options.ports.ids.next(),
       endpoint: options.endpoint,
       peer,
@@ -203,6 +213,7 @@ export async function serveEndpoint(options: ServerOptions) {
     let closed = false;
     return {
       file: endpoint.file,
+      rejections,
       close() {
         if (closed) return;
         closed = true;

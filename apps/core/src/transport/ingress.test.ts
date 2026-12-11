@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 
 import { FRAME_LIMITS } from "@talktalk/protocol";
 
+import { Ingress } from "./ingress.ts";
+import { RejectionLog } from "./rejections.ts";
 import { harness } from "./testing/harness.ts";
 
 test.each(["command", "subscribe", "ping"])("pre-auth %s never reaches service", async (type) => {
@@ -255,5 +257,66 @@ test("internal helper snapshots cannot be subscribed to over the wire", async ()
   await h.send({ type: "subscribe", subscriptionId: h.ports.ids.id("sub"), topics: ["internal.transport.helpers"] });
   expect(h.subscriptions).toHaveLength(0);
   expect(h.sent.at(-1)).toMatchObject({ type: "error", error: { code: "invalid_args" } });
+  h.connection.close();
+});
+
+test.each(["owner", "helper"] as const)(
+  "INV-DISPATCH-002 %s token confusion emits a redacted rejection record",
+  async (endpoint) => {
+    const h = harness(endpoint);
+    const records: unknown[] = [];
+    const connection = new Ingress({
+      ...h.options,
+      rejections: {
+        record: (record: unknown) => {
+          records.push(record);
+        },
+      },
+    });
+    const frame =
+      endpoint === "owner"
+        ? { ...h.ownerHello, token: h.laneHello.laneToken }
+        : { ...h.laneHello, laneToken: h.ownerHello.token };
+    await connection.receive(Buffer.from(JSON.stringify(frame) + "\n"));
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      type: "transport.rejected",
+      endpoint,
+      code: "unauthorized",
+      connectionId: h.options.connectionId,
+    });
+    expect(JSON.stringify(records)).not.toContain(String(h.ownerHello.token));
+    expect(JSON.stringify(records)).not.toContain(h.laneHello.laneToken);
+    expect(records[0]).not.toHaveProperty("laneId");
+    connection.close();
+    h.connection.close();
+  },
+);
+
+test("rejection records are bounded and retain only server metadata", async () => {
+  const h = harness("helper");
+  const log = new RejectionLog();
+  const connection = new Ingress({ ...h.options, rejections: log });
+  await connection.receive(Buffer.from(JSON.stringify(h.laneHello) + "\n"));
+  for (let i = 0; i < 140; i += 1) {
+    await connection.receive(
+      Buffer.from(
+        JSON.stringify({
+          type: "lane.tt",
+          callId: h.ports.ids.id("call"),
+          taskId: h.ports.ids.id("task"),
+          attemptId: h.registration.attemptId,
+          generation: 1,
+          op: "report",
+          args: { text: "synthetic refusal payload" },
+        }) + "\n",
+      ),
+    );
+  }
+  expect(log.snapshot()).toHaveLength(128);
+  expect(log.snapshot()[0]).toMatchObject({ code: "lane_mismatch" });
+  expect(JSON.stringify(log.snapshot())).not.toContain("synthetic refusal payload");
+  expect(h.lanes).toHaveLength(0);
+  connection.close();
   h.connection.close();
 });

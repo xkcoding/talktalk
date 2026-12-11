@@ -147,3 +147,12 @@ race must remain visible in security/acceptance reports. Removing it requires a
 reviewed native fixed-signature shim for audit-token classification and renewed
 real-sandbox acceptance; neither a new language/toolchain nor that shim is added
 under this owner-authorized fallback.
+
+## Review correction: redacted refusal records
+
+Each endpoint retains the latest 128 refusals in a `RejectionLog`, exposed to its
+trusted startup owner. Ingress records authentication, scope and operation
+refusals; accept-time rejection uses the same metadata shape. Only server time,
+connection id, endpoint and a static error code are retained. No client frame,
+claimed identity, token, argument or exception text is recorded. Records are
+local bounded diagnostics, not business receipts or a new wire topic.

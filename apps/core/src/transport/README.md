@@ -78,3 +78,8 @@ server pauses reads until that promise settles. Decoding proceeds in 64 KiB piec
 and awaits each handler in order, so a coalesced read is never treated as a flood
 merely because it contains more than 64 valid frames. A producer that ignores
 backpressure receives `ingress_backpressure` before its extra read is accepted.
+
+Each native endpoint exposes a bounded `rejections.snapshot()` diagnostic view
+for C6/C16. It retains at most 128 structured refusals with server timestamp,
+connection id, endpoint and error code. Raw frames, claimed lane tuples, tokens,
+arguments and exception text never enter these records or the wire projection.

@@ -42,7 +42,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 
 ## 5. Missing acceptance coverage and delivery
 
-- [ ] 5.1 Emit redacted, bounded rejection records for token/scope confusion without raw tokens or claimed identity leakage. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
+- [x] 5.1 Emit redacted, bounded rejection records for token/scope confusion without raw tokens or claimed identity leakage. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [ ] 5.2 Enforce server-owned helper connection fencing and retain the hello deadline across slow laneWelcome. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [ ] 5.3 Verify native no-INET listeners, stale takeover, real-registry live revocation, slow-consumer drain/caps and continued service for healthy clients. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [ ] 5.4 Re-run all reopened task commands and final gates; report each review finding and exit code. Verify: `bun test apps/core/src/transport --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
