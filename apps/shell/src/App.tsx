@@ -1,8 +1,6 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
-import { ICONS } from "./icons/registry.ts";
-import { STATUS } from "./status/registry.ts";
-import { durations } from "./theme/motion.ts";
+import { AppFrame, createModuleRegistry } from "./app/index.ts";
 
 const CataloguePreview =
   import.meta.env["VITE_CATALOGUE"] === "1"
@@ -12,26 +10,39 @@ const CataloguePreview =
       })
     : null;
 
-// Shell root wired to generated design outputs; frame lands in task 5.1, full catalogue in 6.1.
+const DevFrameDemo =
+  import.meta.env["VITE_CATALOGUE"] === "1"
+    ? lazy(async () => {
+        const mod = await import("./app/FrameDemo.tsx");
+        return { default: mod.FrameDemo };
+      })
+    : null;
+
 export function App() {
+  const [registry] = useState(() => createModuleRegistry());
+
   useEffect(() => {
     document.documentElement.dataset["ready"] = "true";
   }, []);
 
-  const showCatalogue = CataloguePreview !== null && window.location.pathname === "/states";
-
-  return (
-    <main
-      className="bg-background text-foreground min-h-screen"
-      data-icon-count={Object.keys(ICONS).length}
-      data-status-count={Object.keys(STATUS).length}
-      data-motion-fast={durations.fast}
-    >
-      {showCatalogue && CataloguePreview !== null ? (
+  if (CataloguePreview !== null && window.location.pathname === "/states") {
+    return (
+      <main className="bg-background text-foreground min-h-screen">
         <Suspense fallback={null}>
           <CataloguePreview />
         </Suspense>
-      ) : null}
-    </main>
-  );
+      </main>
+    );
+  }
+
+  const demo = new URLSearchParams(window.location.search).get("demo");
+  if (DevFrameDemo !== null && demo !== null) {
+    return (
+      <Suspense fallback={null}>
+        <DevFrameDemo mode={demo} />
+      </Suspense>
+    );
+  }
+
+  return <AppFrame registry={registry} />;
 }
