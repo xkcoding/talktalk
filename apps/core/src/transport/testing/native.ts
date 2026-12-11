@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import net from "node:net";
+import path from "node:path";
+
+import { CoreFrame, CoreToLaneFrame, FrameDecoder, parseFrame } from "@talktalk/protocol";
+
+import { Authenticator } from "../auth.ts";
+import { nativeBindIO } from "../bind-native.ts";
+import { bindEndpoint } from "../bind.ts";
+import { nativeListener } from "../listener-native.ts";
+import { CommandReceipts } from "../receipts.ts";
+import { serveEndpoint, type ServerOptions } from "../server.ts";
+import { harness } from "./harness.ts";
+import { transportStore } from "./store.ts";
+
+async function exchange(file: string, frames: unknown[], count: number): Promise<unknown[]> {
+  const socket = net.connect(file);
+  const decoder = new FrameDecoder(1024 * 1024);
+  const results: unknown[] = [];
+  return new Promise((resolve, reject) => {
+    socket.on("error", reject);
+    socket.on("connect", () => {
+      socket.write(frames.map((f) => `${JSON.stringify(f)}\n`).join(""));
+    });
+    socket.on("data", (data: Buffer) => {
+      for (const event of decoder.push(data)) {
+        if (event.kind === "error") {
+          socket.destroy();
+          reject(new Error(event.error.code));
+          return;
+        }
+        const decoded = parseFrame(CoreFrame, event.line);
+        const lane = parseFrame(CoreToLaneFrame, event.line);
+        if (!decoded.ok && !lane.ok) {
+          socket.destroy();
+          reject(new Error("invalid_server_frame"));
+          return;
+        }
+        results.push(decoded.ok ? decoded.frame : lane.ok ? lane.frame : null);
+      }
+      if (results.length >= count) socket.end();
+    });
+    socket.on("close", () => (results.length >= count ? resolve(results) : reject(new Error("early_server_close"))));
+  });
+}
+
+async function serverCheck(root: string) {
+  const h = transportStore(1, path.join(root, "store.sqlite"));
+  const wire = harness("helper");
+  const uid = statSync(root).uid;
+  const taskId = h.ports.ids.id("task");
+  await h.commit(h.insert(taskId));
+  const registration = { ...wire.registration, uid, hostPid: process.pid };
+  const auth = new Authenticator(
+    uid,
+    String(wire.ownerHello.token),
+    { read: (id) => Promise.resolve(id === registration.laneId ? registration : undefined), watch: () => () => {} },
+    h.ports,
+  );
+  const commands = new CommandReceipts(h.store, (v) => wire.hooks.safe(v));
+  commands.register("task.cancel", () => ({
+    result: {},
+    changes: [
+      { op: "update", entity: "task", id: taskId, expectedVersion: 1, state: "cancelled", decider: "rule:fixture" },
+    ],
+  }));
+  const command = { type: "command", commandId: h.ports.ids.id("cmd"), name: "task.cancel", args: { taskId } };
+  const base: Omit<ServerOptions, "endpoint"> = {
+    root,
+    uid,
+    auth,
+    ports: h.ports,
+    bootId: h.ports.ids.id("boot"),
+    coreVersion: "0.1.0",
+    store: h.store,
+    projection: h.projected,
+    commands,
+    authority: { owns: () => true, stale: () => Promise.resolve(false) },
+    safe: (v) => wire.hooks.safe(v),
+    lane: () => Promise.resolve(undefined),
+    laneWelcome: (principal) => {
+      assert.equal(principal.registration.hostPid, process.pid);
+      return Promise.resolve(-1);
+    },
+  };
+  let owner: Awaited<ReturnType<typeof serveEndpoint>> | undefined, helper: typeof owner;
+  try {
+    owner = await serveEndpoint({ ...base, endpoint: "owner" });
+    helper = await serveEndpoint({ ...base, endpoint: "helper" });
+    assert.equal(statSync(path.join(root, "run")).mode & 0o777, 0o700);
+    for (const file of [owner.file, helper.file]) {
+      assert.equal(statSync(file).mode & 0o777, 0o600);
+      assert.equal(statSync(file).uid, uid);
+    }
+    const frames = await exchange(
+      owner.file,
+      [wire.ownerHello, { type: "subscribe", subscriptionId: h.ports.ids.id("sub"), topics: ["tasks"] }, command],
+      4,
+    );
+    assert.partialDeepStrictEqual(frames, [
+      { type: "welcome" },
+      { type: "snapshot", rows: [{ entity: "task", state: "queued" }] },
+      { type: "changed", row: { entity: "task", state: "cancelled" } },
+      { type: "result", ok: true, receipt: { duplicate: false } },
+    ]);
+    assert.partialDeepStrictEqual(await exchange(owner.file, [wire.ownerHello, command], 2), [
+      { type: "welcome" },
+      { type: "result", ok: true, receipt: { duplicate: true } },
+    ]);
+    assert.partialDeepStrictEqual(
+      await exchange(owner.file, [{ ...wire.ownerHello, token: wire.laneHello.laneToken }], 1),
+      [{ type: "error", error: { code: "unauthorized" } }],
+    );
+    assert.partialDeepStrictEqual(await exchange(helper.file, [{ ...wire.laneHello, hostPid: process.pid }], 1), [
+      { type: "lane.welcome" },
+    ]);
+    assert.partialDeepStrictEqual(await exchange(helper.file, [{ ...wire.laneHello, hostPid: process.pid + 1 }], 1), [
+      { type: "error", error: { code: "unauthorized" } },
+    ]);
+    // A second instance cannot unlink or replace this live socket.
+    let refused = false;
+    try {
+      await serveEndpoint({ ...base, endpoint: "owner" });
+    } catch {
+      refused = true;
+    }
+    assert.equal(refused, true);
+    assert.partialDeepStrictEqual(await exchange(owner.file, [wire.ownerHello], 1), [{ type: "welcome" }]);
+  } finally {
+    owner?.close();
+    helper?.close();
+    wire.connection.close();
+    h.store.close();
+  }
+}
+
+async function cleanupCheck(root: string) {
+  const binding = await bindEndpoint({
+    root,
+    endpoint: "owner",
+    uid: statSync(root).uid,
+    authority: { owns: () => true, stale: () => Promise.resolve(false) },
+    io: nativeBindIO((file) =>
+      nativeListener(
+        file,
+        (socket) => socket.end(),
+        () => {},
+      ),
+    ),
+  });
+  unlinkSync(binding.file);
+  writeFileSync(binding.file, "replacement", { mode: 0o600 });
+  binding.close();
+  assert.equal(readFileSync(binding.file, "utf8"), "replacement");
+}
+
+const root = process.argv[2];
+assert(root && path.dirname(root) === process.cwd() && path.basename(root).startsWith(".transport-"));
+if (process.argv[3] === "server") await serverCheck(root);
+else if (process.argv[3] === "cleanup") await cleanupCheck(root);
+else throw new Error("unknown_native_check");
+console.log("native-check: PASS");

@@ -15,6 +15,7 @@ import {
   parseFrame,
   presenceAllowed,
   type BootId,
+  type SubscriptionId,
   type CommandId,
   type DecodedCommand,
   type ErrorCode,
@@ -40,7 +41,7 @@ export interface IngressHooks {
   close(): void;
   command(actor: Owner, commandId: CommandId, command: DecodedCommand): Promise<CoreFrame>;
   subscribe(frame: Extract<Client, { type: "subscribe" }>): void;
-  unsubscribe(subscriptionId: string): void;
+  unsubscribe(subscriptionId: SubscriptionId): void;
   laneWelcome(actor: Helper, hello: Extract<Lane, { type: "lane.hello" }>): Promise<number>;
   lane(actor: Helper, frame: Exclude<Lane, { type: "lane.hello" }>): Promise<Infer<typeof CoreToLaneFrame> | undefined>;
   disconnected(): void;

@@ -20,6 +20,14 @@ underlying exception payloads. Unsafe existing paths are never chmod-repaired.
 and restores it even when binding fails. Native server and peer checks are wired
 by transport's server adapter; C6/C16 retain startup/composition ownership.
 
+`serveEndpoint` connects the binding, kernel peer adapter, ingress, subscriptions,
+receipts and optional presence sink. `nativeListener` binds an AF_UNIX descriptor
+and transfers it to Bun's Node event loop without giving that listener a pathname;
+this prevents runtime shutdown from unlinking a replacement. Node write backpressure
+means bytes were accepted, so subscription delivery pauses until `drain` without
+resending that frame. Native acceptance and its isolation limits are recorded in
+`ACCEPTANCE.md`.
+
 ## Authentication registration
 
 Call `registerTransport(registry)` before opening the store. `HelperRegistry.put`
