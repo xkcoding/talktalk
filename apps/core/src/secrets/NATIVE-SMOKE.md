@@ -70,3 +70,11 @@ macOS ACL behavior. The native smoke must report all eight checks and cleanup as
 true before task 4.1 can be ticked. A denied or unavailable setup is not a pass.
 C0's registry pending-invariant rule and green `check:fast` cannot substitute for
 this required native evidence. Record its status separately in ACCEPTANCE.md.
+
+The runner independently verifies the created app-scoped synthetic account with
+metadata-only `security find-generic-password` queries: it must exist in
+`items.keychain-db` and return item-not-found (exit 44) through the default search
+list. It never uses `-w` or `-g`, and suppresses query output. Provision both
+throwaway keychains outside the default search list. The runner does not modify
+that list. These two checks are required for a passing ten-check report and remain
+unrun in this lane; the coordinator must verify them at native acceptance.

@@ -102,6 +102,30 @@ async function run(identity: string): Promise<SmokeReport> {
   try {
     original = build("first", identity);
     checks["create"] = probe(original, "create", first).ok;
+    // Independent metadata-only CLI queries catch a broken FFI scope implementation.
+    // No -w/-g: neither query requests the secret. Keep diagnostics out of evidence.
+    const locate = (keychain?: string) =>
+      Bun.spawnSync(
+        [
+          "/usr/bin/security",
+          "find-generic-password",
+          "-s",
+          "dev.talktalk.credentials",
+          "-a",
+          "cred_00000000000000000000000C30",
+          ...(keychain ? [keychain] : []),
+        ],
+        {
+          cwd: work,
+          env: { PATH: "/usr/bin:/bin", TMPDIR: work },
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+        },
+      ).exitCode;
+    checks["presentInItemsKeychain"] = locate(items) === 0;
+    // security's item-not-found exit status. Other failures do not prove absence.
+    checks["absentFromDefaultSearchList"] = locate() === 44;
     const read = probe(original, "read", first);
     checks["read"] = read.ok && read.equal === true;
     checks["replace"] = probe(original, "replace", replacement).ok;
@@ -165,7 +189,7 @@ async function run(identity: string): Promise<SmokeReport> {
   }
   return {
     nativeSmoke:
-      Object.keys(checks).length === 8 && Object.values(checks).every(Boolean) && cleanup ? "passed" : "failed",
+      Object.keys(checks).length === 10 && Object.values(checks).every(Boolean) && cleanup ? "passed" : "failed",
     checks,
     cleanup,
   };

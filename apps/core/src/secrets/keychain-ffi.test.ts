@@ -9,6 +9,24 @@ function fixture(status = 0, failAt = "") {
   const owned = new Set<number>();
   const calls: string[] = [];
   let sequence = 10;
+  const values = new Map<number, unknown>();
+  const constants = new Map<string, number>();
+  const dictionaries = new Map<number, Record<string, unknown>>();
+  const queries: { operation: string; entries: Record<string, unknown> }[] = [];
+  const constant = (name: string): number => {
+    let id = constants.get(name);
+    if (id === undefined) {
+      id = -constants.size - 1;
+      constants.set(name, id);
+      values.set(id, name);
+    }
+    return id;
+  };
+  const record = (operation: string, query: NativeRef) => {
+    const entries = dictionaries.get(query);
+    if (!entries) throw new Error("missing_dictionary");
+    queries.push({ operation, entries });
+  };
   const allocate = (name: string) => {
     if (name === failAt) throw new Error("synthetic-native-error-never-returned");
     const id = ++sequence;
@@ -22,15 +40,38 @@ function fixture(status = 0, failAt = "") {
     return status;
   };
   const api: NativeApi = {
-    constant: () => 1,
-    string: () => allocate("string"),
+    constant,
+    string: (text) => {
+      const id = allocate("string");
+      values.set(id, text);
+      return id;
+    },
     data: () => allocate("data"),
-    dictionary: () => allocate("dictionary"),
-    scope: () => [],
-    add: () => invoke("add"),
-    update: () => invoke("update"),
-    delete: () => invoke("delete"),
-    copy: () => ({ status: invoke("copy"), ref: allocate("output") }),
+    dictionary: (entries) => {
+      const id = allocate("dictionary");
+      dictionaries.set(id, Object.fromEntries(entries.map(([key, value]) => [values.get(key), values.get(value)])));
+      return id;
+    },
+    scope: (operation) =>
+      operation === "create"
+        ? [[constant("kSecUseKeychain"), constant("dedicated-keychain")]]
+        : [[constant("kSecMatchSearchList"), constant("dedicated-search-list")]],
+    add: (query) => {
+      record("add", query);
+      return invoke("add");
+    },
+    update: (query) => {
+      record("update", query);
+      return invoke("update");
+    },
+    delete: (query) => {
+      record("delete", query);
+      return invoke("delete");
+    },
+    copy: (query) => {
+      record("copy", query);
+      return { status: invoke("copy"), ref: allocate("output") };
+    },
     bytes: () => {
       invoke("bytes");
       copied = new TextEncoder().encode("native-synthetic-value");
@@ -49,7 +90,7 @@ function fixture(status = 0, failAt = "") {
     return api;
   });
   const port = new ScopedKeychain(backend, () => true);
-  return { backend, port, owned, calls, loads: () => loads, copied: () => copied };
+  return { backend, port, owned, calls, queries, loads: () => loads, copied: () => copied };
 }
 
 test("native loader is lazy and unauthorized access cannot load it", () => {
@@ -136,4 +177,37 @@ test("review 5: native reconcile never obtains decrypted bytes", () => {
   const missing = fixture(-25300);
   expect(missing.port.reconcile(ref)).toEqual({ ok: true, value: "absent" });
   missing.backend.close();
+});
+
+test("review 7: every native query pins service, account and dedicated scope", () => {
+  const f = fixture();
+  const value = SecretValue.fromText("synthetic-query-input");
+  expect(f.port.create(ref, value).ok).toBe(true);
+  expect(f.port.replace(ref, value).ok).toBe(true);
+  const read = f.port.read(ref, { kind: "owner", confirmationId: "synthetic-confirmation" });
+  expect(read.ok).toBe(true);
+  if (read.ok) read.value.dispose();
+  expect(f.port.reconcile(ref).ok).toBe(true);
+  expect(f.port.remove(ref).ok).toBe(true);
+  expect(f.queries.map((query) => query.operation)).toEqual(["add", "update", "copy", "copy", "delete"]);
+  for (const { operation, entries } of f.queries) {
+    expect(entries.kSecClass).toBe("kSecClassGenericPassword");
+    expect(entries.kSecAttrService).toBe(ref.service);
+    expect(entries.kSecAttrAccount).toBe(ref.account);
+    expect(entries.kSecUseAuthenticationUI).toBe("kSecUseAuthenticationUIFail");
+    if (operation === "add") {
+      expect(entries.kSecUseKeychain).toBe("dedicated-keychain");
+      expect(entries.kSecMatchSearchList).toBeUndefined();
+    } else {
+      expect(entries.kSecMatchSearchList).toBe("dedicated-search-list");
+      expect(entries.kSecUseKeychain).toBeUndefined();
+    }
+  }
+  expect(f.queries[2]?.entries.kSecReturnData).toBe("kCFBooleanTrue");
+  expect(f.queries[3]?.entries.kSecReturnData).toBeUndefined();
+  expect(f.queries[3]?.entries.kSecReturnAttributes).toBeUndefined();
+  expect(f.queries[3]?.entries.kSecMatchLimit).toBe("kSecMatchLimitOne");
+  expect(f.owned.size).toBe(0);
+  value.dispose();
+  f.backend.close();
 });
