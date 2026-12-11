@@ -93,6 +93,8 @@ export interface ReadContext {
   outbox(id: string): OutboxRow | undefined;
   timer(id: string): TimerRow | undefined;
   lease(name: string): LeaseRow | undefined;
+  /** The unacknowledged unattended-unknown marker of an outbox row, if any. */
+  unattended(effectId: string): UnattendedUnknown | undefined;
   newId<P extends IdPrefix>(prefix: P): Id<P>;
 }
 
@@ -194,11 +196,25 @@ export type ChangeEvent =
   | { readonly kind: "row"; readonly seq: number; readonly topic: string; readonly row: StateRow }
   | { readonly kind: "outbox"; readonly seq: number; readonly topic: typeof OUTBOX_TOPIC; readonly outbox: OutboxRow };
 
+/**
+ * A row that became unknown without its onUnknown hook having run, persisted in the same transaction
+ * until the owning module acknowledges it: refs only, never payload values.
+ */
+export interface UnattendedUnknown {
+  readonly id: EffectId;
+  readonly type: string;
+  readonly subject: string | null;
+  /** Why no hook ran: `no_hook`, `hook_threw`, a refusal code, or the worker's unrecordable cause. */
+  readonly code: string;
+}
+
 export interface Snapshot {
   readonly asOf: Timestamp;
   /** Highest committed audit sequence the rows reflect. */
   readonly seq: number;
   readonly rows: readonly StateRow[];
+  /** With topic `outbox`: the unacknowledged unattended unknowns (refs only), same read transaction. */
+  readonly unattended: readonly UnattendedUnknown[];
 }
 
 export type StoreHealth = "ok" | "read_only";

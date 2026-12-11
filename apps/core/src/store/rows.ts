@@ -16,6 +16,7 @@ import {
   type ReadContext,
   type StateRow,
   type TimerRow,
+  type UnattendedUnknown,
 } from "./types.ts";
 
 export function decodeState(entity: EntityId, rec: Rec): StateRow {
@@ -119,6 +120,20 @@ function readLease(sql: Pick<Sql, "get">, name: string): LeaseRow | undefined {
     : { name: rec.str("name"), holder: rec.strOrNull("holder"), epoch: rec.num("epoch"), until: rec.num("until_ms") };
 }
 
+/** Unacknowledged unattended-unknown markers (all, or one row's), oldest first. */
+export function listUnattended(sql: Pick<Sql, "all">, outboxId?: string): UnattendedUnknown[] {
+  const where = outboxId === undefined ? "" : "WHERE effect_id = ?";
+  const params = outboxId === undefined ? [] : [outboxId];
+  return sql
+    .all(`SELECT effect_id, type, subject, code FROM unattended ${where} ORDER BY created_at, effect_id`, ...params)
+    .map((rec) => ({
+      id: effectId(rec.str("effect_id")),
+      type: rec.str("type"),
+      subject: rec.strOrNull("subject"),
+      code: rec.str("code"),
+    }));
+}
+
 export interface ContextInput {
   readonly sql: Sql;
   readonly registry: Registry;
@@ -138,6 +153,7 @@ export function createReadContext(input: ContextInput): ReadContext {
     outbox: (id) => readOutbox(sql, id),
     timer: (id) => readTimer(sql, id),
     lease: (name) => readLease(sql, name),
+    unattended: (outboxId) => listUnattended(sql, outboxId)[0],
     newId: input.newId,
   };
 }

@@ -10,15 +10,15 @@ import { runCommand, type InternalHandler } from "./commit.ts";
 import { failure, StoreError, toWireError } from "./errors.ts";
 import { migrate, verifyMigrations, type MigrationReport } from "./migrate.ts";
 import { openDatabase, openReader, type OpenedDatabase } from "./open.ts";
-import { factHandler, resolveHandler } from "./outbox-rules.ts";
+import { acknowledgeHandler, factHandler, resolveHandler } from "./outbox-rules.ts";
 import { Outbox } from "./outbox.ts";
 import { parseJsonObject, Rec } from "./record.ts";
 import type { Registry } from "./registry.ts";
-import { createReadContext, decodeState, listArmedTimers, readTimer } from "./rows.ts";
+import { createReadContext, decodeState, listArmedTimers, listUnattended, readTimer } from "./rows.ts";
 import { STORE_MIGRATIONS, STORE_NAMESPACE } from "./schema.ts";
 import { Sql, type StoreHooks } from "./sql.ts";
 import { timerCommandId, timerFiredHandler } from "./timers.ts";
-import { OWNER } from "./types.ts";
+import { OUTBOX_TOPIC, OWNER, type UnattendedUnknown } from "./types.ts";
 import type {
   AuditRow,
   ChangeEvent,
@@ -82,6 +82,8 @@ export class Store {
       newId: (prefix) => options.ports.ids.id(prefix),
       bootId: () => this.#bootId,
     });
+    // Unacknowledged hookless unknowns are delivered to fallback observers now and on registration.
+    options.registry.attachUnattended(() => (this.#closed ? [] : this.unattended()));
   }
 
   /** Open, check integrity, migrate (spec "Restart recovery" steps 1–2). Recovery runs separately. */
@@ -178,6 +180,19 @@ export class Store {
     );
   }
 
+  /** Unacknowledged unattended unknowns (refs only), oldest first. */
+  unattended(): UnattendedUnknown[] {
+    return listUnattended(this.#writer.sql);
+  }
+
+  /** The owning module raised its item for a hookless unknown: clear the durable marker. */
+  async acknowledgeUnattended(commandId: CommandId, actor: string, outboxId: EffectId) {
+    return this.commitInternal(
+      { commandId, name: "outbox.acknowledge_unattended", args: { outboxId }, actor },
+      acknowledgeHandler(outboxId),
+    );
+  }
+
   /** Rows of `topics` and the highest audit sequence they reflect, from one read transaction. */
   snapshot(topics: readonly string[]): Snapshot {
     const reader = this.#reader;
@@ -192,7 +207,16 @@ export class Store {
             .map((row) => decodeState(descriptor.entity, new Rec(row))),
         ),
       );
-      return { asOf: this.ports.clock.now(), seq, rows };
+      const unattended = topics.includes(OUTBOX_TOPIC)
+        ? listUnattended({
+            all: (sql, ...params) =>
+              reader
+                .query(sql)
+                .all(...params)
+                .map((row) => new Rec(row)),
+          })
+        : [];
+      return { asOf: this.ports.clock.now(), seq, rows, unattended };
     } finally {
       reader.run("COMMIT");
     }
@@ -256,6 +280,7 @@ export class Store {
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.registry.attachUnattended(undefined);
     for (const cancel of this.#timers.values()) cancel();
     this.#timers.clear();
     this.#reader.close();

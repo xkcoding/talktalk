@@ -5,7 +5,16 @@ import { isEntityId, type EntityId } from "@talktalk/protocol";
 
 import { validateMigrationSet, type Migration, type MigrationSet } from "./migrate.ts";
 import { assertTableName, STORE_NAMESPACE } from "./schema.ts";
-import type { EffectClass, ReadContext, JsonValue, OutboxRow, RecoveryContext, TimerRow, Writes } from "./types.ts";
+import type {
+  EffectClass,
+  UnattendedUnknown,
+  ReadContext,
+  JsonValue,
+  OutboxRow,
+  RecoveryContext,
+  TimerRow,
+  Writes,
+} from "./types.ts";
 
 export interface EntityDescriptor {
   readonly entity: EntityId;
@@ -82,15 +91,6 @@ type FactResolution =
 export type FactResolver = (ctx: ReadContext, row: OutboxRow, fact: JsonValue) => FactResolution;
 export type TimerHandler = (ctx: ReadContext, timer: TimerRow) => Writes;
 export type RecoveryHook = (ctx: RecoveryContext) => void | Promise<void>;
-/** A row that became unknown without its onUnknown hook: refs only, never payload values. */
-export interface UnattendedUnknown {
-  readonly id: OutboxRow["id"];
-  readonly type: string;
-  readonly subject: string | null;
-  /** Why no hook ran: `no_hook`, `hook_threw`, a refusal code, or the worker's unrecordable cause. */
-  readonly code: string;
-}
-
 export type UnknownFallback = (unknown: UnattendedUnknown) => void;
 
 /** True when `value` contains a secret. Called on every string the store writes. */
@@ -115,6 +115,7 @@ export class Registry {
   readonly #recovery: { name: string; order: number; fn: RecoveryHook }[] = [];
   readonly #filters: PersistFilter[] = [];
   readonly #fallbacks: UnknownFallback[] = [];
+  #unattended: (() => readonly UnattendedUnknown[]) | undefined;
 
   registerMigrations(namespace: string, migrations: readonly Migration[]): void {
     if (namespace === STORE_NAMESPACE || this.#migrations.some((set) => set.namespace === namespace)) {
@@ -177,6 +178,17 @@ export class Registry {
    */
   registerUnknownFallback(observer: UnknownFallback): void {
     this.#fallbacks.push(observer);
+    // Every row still unattended in an open store is delivered now (e.g. ones recovery produced).
+    for (const unknown of this.#unattended?.() ?? []) observer(unknown);
+  }
+
+  /**
+   * The open store's durable list of unattended unknowns. Attaching delivers it to every observer
+   * already registered (at-least-once: an unacknowledged row is delivered again on every start).
+   */
+  attachUnattended(source: (() => readonly UnattendedUnknown[]) | undefined): void {
+    this.#unattended = source;
+    for (const unknown of source?.() ?? []) for (const observer of this.#fallbacks) observer(unknown);
   }
 
   unknownFallbacks(): readonly UnknownFallback[] {

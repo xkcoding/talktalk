@@ -144,14 +144,24 @@ registry.registerExecutor("git.push", async (effect) => ({ kind: "completed", va
   via `effect.unrecordable` (audited, no hooks); busy or read-only results are retried after a
   backoff. Only `stale_claim_epoch` means the row moved on. A deadline applies even while the
   executor hangs. Unexpected errors of background work are listed in `worker.failures`.
-- **Unknown without a hook still reaches the owner.** Every row that becomes `unknown` without its
-  `onUnknown` having run (no hook registered, a hook that threw or was refused, `effect.unrecordable`,
-  recovery's fallback) is passed, after its transaction committed, to every
-  `registry.registerUnknownFallback(fn)` observer as `{id, type, subject, code}` (no payload values;
-  C10 raises the attention item), and the row change is published on the `outbox` topic:
+- **Unknown without a hook still reaches the owner, durably.** Every row that becomes `unknown`
+  without its `onUnknown` having run (no hook registered, a hook that threw or was refused,
+  `effect.unrecordable`, recovery's fallback) gets an unattended marker `{id, type, subject, code}`
+  (refs only, no payload values) in the same transaction (table `unattended`, store migration v3).
+  Markers are delivered at least once to every `registry.registerUnknownFallback(fn)` observer: all
+  open markers when the observer registers or the store opens (so an observer registered after
+  `startStore()` sees the ones recovery produced) and each new one after its commit. A marker stays
+  until the owning module, having raised its owner-facing item, commits
+  `store.acknowledgeUnattended(commandId, actor, effectId)`; a crash before that delivers it again.
+  `store.snapshot(["outbox"]).unattended` lists the open markers, and the row change is published on
+  the `outbox` topic:
 
 ```ts
-registry.registerUnknownFallback(({ id, type, subject, code }) => raiseUnknownItem(id, type, subject, code));
+registry.registerUnknownFallback(async ({ id, type, subject, code }) => {
+  await raiseUnknownItem(id, type, subject, code); // C10: idempotent per effect id
+  await store.acknowledgeUnattended(newCommandId(), "module:attention", id);
+});
+const { unattended } = store.snapshot(["outbox"]); // a reconnecting client recovers them
 store.subscribe(["outbox"], (event) => event.kind === "outbox" && show(event.outbox));
 ```
 

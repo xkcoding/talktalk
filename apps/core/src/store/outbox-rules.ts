@@ -263,6 +263,31 @@ export function unrecordableHandler(outboxId: EffectId, claimEpoch: number, code
   };
 }
 
+/**
+ * `outbox.acknowledge_unattended`: the owning module raised its owner-facing item for a hookless
+ * unknown, so its durable marker is cleared (until then every start delivers it again).
+ */
+export function acknowledgeHandler(outboxId: EffectId): InternalHandler<{ readonly acknowledged: boolean }> {
+  return (ctx) => {
+    const marker = ctx.unattended(outboxId);
+    if (marker === undefined) return { reject: failure("not_found", `no unattended marker for ${outboxId}`) };
+    return {
+      result: { acknowledged: true },
+      acknowledged: [outboxId],
+      audit: [
+        {
+          entity: "unattended",
+          id: outboxId,
+          from: "open",
+          to: "acknowledged",
+          decider: ctx.command.actor,
+          refs: { code: marker.code },
+        },
+      ],
+    };
+  };
+}
+
 /** `effect.deadline`: the executor exceeded its deadline; treated as ambiguous with the epoch raised. */
 export function deadlineHandler(registry: Registry, outboxId: EffectId, claimEpoch: number): InternalHandler<Outcome> {
   return (ctx) => {

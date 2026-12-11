@@ -10,7 +10,6 @@ import type { EffectId } from "@talktalk/protocol";
 import { drive } from "../kernel/fakes.ts";
 import { unrecordableHandler } from "./outbox-rules.ts";
 import { runRecovery } from "./recovery.ts";
-import type { UnattendedUnknown } from "./registry.ts";
 import { Store } from "./store.ts";
 import {
   commitWrites,
@@ -21,6 +20,7 @@ import {
   fakeStore,
   fixtureRegistry,
 } from "./testing/fixture.ts";
+import type { UnattendedUnknown } from "./types.ts";
 import type { ChangeEvent, Writes } from "./types.ts";
 import { OutboxWorker } from "./worker.ts";
 

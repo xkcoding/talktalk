@@ -7,6 +7,7 @@ import { appendFileSync } from "node:fs";
 import type { CommandId, EffectId } from "@talktalk/protocol";
 
 import { systemPorts, type Ports } from "../../kernel/ports.ts";
+import { resultHandler } from "../outbox-rules.ts";
 import { runRecovery, type RecoveryStep } from "../recovery.ts";
 import { Store } from "../store.ts";
 import { OutboxWorker } from "../worker.ts";
@@ -27,6 +28,7 @@ const MATRIX_POINTS = [
   "effect_done_no_result_probeable",
   "result_mid_commit",
   "probe_phase",
+  "hookless_unknown_after_commit",
   "mid_recovery",
 ] as const;
 export type MatrixPoint = (typeof MATRIX_POINTS)[number];
@@ -119,7 +121,7 @@ export async function runCrashPlan(plan: CrashPlan, crash: () => void, ports: Po
         if (armed && (plan.crashAt === "commit" || plan.scenario === "before_commit")) crash();
       },
       afterCommit: () => {
-        if (armed && plan.scenario === "after_commit") crash();
+        if (armed && (plan.scenario === "after_commit" || plan.scenario === "hookless_unknown_after_commit")) crash();
       },
     },
   });
@@ -158,6 +160,20 @@ export async function runCrashPlan(plan: CrashPlan, crash: () => void, ports: Po
       },
     });
     restarted.close();
+    return statements;
+  }
+  if (plan.scenario === "hookless_unknown_after_commit") {
+    // An unregistered type has no onUnknown hook: its ambiguous result makes it a hookless unknown.
+    await enqueue(store, { ...effect(FX.unregistered, "matrix"), id: plan.effectId, subject: "task_secretless" });
+    const epoch = (await store.outbox.claim(plan.effectId, "child", 60_000)) ?? 0;
+    await store.outbox.markInFlight(plan.effectId, epoch, "child");
+    const args = { outboxId: plan.effectId, claimEpoch: epoch, result: { kind: "ambiguous" as const } };
+    armed = true;
+    await store.commitInternal(
+      { commandId: plan.commandId, name: "effect.ambiguous", args, actor: "code:child" },
+      resultHandler(fixture.registry, args),
+    );
+    store.close();
     return statements;
   }
   const workerType = WORKER_POINTS[plan.scenario];

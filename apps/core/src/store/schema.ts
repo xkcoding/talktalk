@@ -110,6 +110,18 @@ CREATE TABLE leases (
     version: 2,
     sql: "ALTER TABLE timers ADD COLUMN generation INTEGER NOT NULL DEFAULT 0;",
   },
+  {
+    // Rows made unknown without their onUnknown hook, kept until the owning module acknowledges
+    // them, so the owner learns of them even across a crash right after that commit (refs only).
+    version: 3,
+    sql: `CREATE TABLE unattended (
+  effect_id TEXT PRIMARY KEY REFERENCES outbox (id),
+  type TEXT NOT NULL,
+  subject TEXT,
+  code TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;`,
+  },
 ];
 
 const TABLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;

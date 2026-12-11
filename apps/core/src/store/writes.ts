@@ -7,7 +7,7 @@ import type { EffectId, Id, IdPrefix, Timestamp } from "@talktalk/protocol";
 import { StoreError } from "./errors.ts";
 import { assertOutboxTransition } from "./outbox-states.ts";
 import { WITHHELD, withhold } from "./persist-filter.ts";
-import type { Registry, UnattendedUnknown } from "./registry.ts";
+import type { Registry } from "./registry.ts";
 import { readOutbox, readState, tableOf } from "./rows.ts";
 import type { Sql } from "./sql.ts";
 import {
@@ -17,6 +17,7 @@ import {
   type JsonValue,
   type OutboxStatus,
   type TimerOp,
+  type UnattendedUnknown,
   type Writes,
 } from "./types.ts";
 
@@ -41,8 +42,10 @@ export interface InternalWrites extends Writes {
   readonly evidence?: readonly { readonly id: EffectId; readonly entry: JsonValue }[];
   /** Timers that fire in this transaction (`timer.fired`). */
   readonly firedTimers?: readonly string[];
-  /** Rows made unknown here without their onUnknown hook (reported to fallback observers). */
+  /** Rows made unknown here without their onUnknown hook: persisted markers, then fallback observers. */
   readonly unattended?: readonly UnattendedUnknown[];
+  /** Unattended markers the owning module acknowledged (it raised its owner-facing item). */
+  readonly acknowledged?: readonly EffectId[];
 }
 
 export interface WriteScope {
@@ -302,6 +305,25 @@ function applyOutboxSets(scope: WriteScope, writes: InternalWrites): ChangeEvent
   return events;
 }
 
+/** Persist unattended-unknown markers (same transaction as the unknown), and clear acknowledged ones. */
+function applyUnattended(scope: WriteScope, writes: InternalWrites): void {
+  for (const unknown of writes.unattended ?? []) {
+    scope.sql.write(
+      "unattended.insert",
+      `INSERT INTO unattended (effect_id, type, subject, code, created_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (effect_id) DO UPDATE SET code = excluded.code`,
+      unknown.id,
+      unknown.type,
+      unknown.subject,
+      unknown.code,
+      scope.at,
+    );
+  }
+  for (const id of writes.acknowledged ?? []) {
+    scope.sql.write("unattended.acknowledge", "DELETE FROM unattended WHERE effect_id = ?", id);
+  }
+}
+
 /** Apply validated writes in the order of design.md D1 / D6. */
 export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied {
   const events = applyChanges(scope, writes);
@@ -310,6 +332,7 @@ export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied 
   const effects = applyEffects(scope, writes);
   applyTimersAndLeases(scope, writes);
   const outboxEvents = applyOutboxSets(scope, writes);
+  applyUnattended(scope, writes);
   return {
     events: [...events, ...outboxEvents],
     timers: writes.timers ?? [],
@@ -331,5 +354,6 @@ export function mergeWrites(...parts: readonly InternalWrites[]): InternalWrites
     evidence: parts.flatMap((part) => part.evidence ?? []),
     firedTimers: parts.flatMap((part) => part.firedTimers ?? []),
     unattended: parts.flatMap((part) => part.unattended ?? []),
+    acknowledged: parts.flatMap((part) => part.acknowledged ?? []),
   };
 }
