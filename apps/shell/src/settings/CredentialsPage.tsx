@@ -7,7 +7,7 @@ import { RISKS, StatusIndicator, type StatusKey } from "../status/index.ts";
 
 import "./settings.css";
 import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
-import { outcomeError, type SettingsOutcome } from "./outcome.ts";
+import { outcomeError, outcomeUnknown, type SettingsOutcome } from "./outcome.ts";
 
 export type CredentialProjectionRow = Infer<typeof CredentialRow>;
 export type CredentialStatusKey = Extract<StatusKey, `credential.${string}`>;
@@ -74,6 +74,7 @@ export function CredentialsPage({
   const [enteringId, setEnteringId] = useState<CredentialId | null>(initialEnterId);
   // The core's refusal of the last write or removal; the sheet or dialog stays open with it.
   const [setError, setSetError] = useState<string | null>(null);
+  const [setUnknown, setSetUnknown] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<CredentialId | null>(initialRemoveId);
   const [busy, setBusy] = useState(false);
@@ -118,6 +119,7 @@ export function CredentialsPage({
   const handleCancelEnter = () => {
     clearInputRef(secretInputRef);
     setSetError(null);
+    setSetUnknown(false);
     setEnteringId(null);
   };
 
@@ -141,7 +143,9 @@ export function CredentialsPage({
       });
       // Drop this frame's copy before waiting: only the one-shot send ever held the value.
       rawValue = null;
-      const error = outcomeError(await pending);
+      const outcome = await pending;
+      const error = outcomeError(outcome);
+      setSetUnknown(outcomeUnknown(outcome));
       setSetError(error);
       if (error === null) setEnteringId(null);
     } finally {
@@ -321,7 +325,12 @@ export function CredentialsPage({
             />
             <span className="text-caption text-muted">保存到钥匙串后只显示状态，不再显示这个值。</span>
           </div>
-          {setError !== null && (
+          {setError !== null && setUnknown && (
+            <p role="alert" data-testid="credential-set-unknown" className="text-ui text-foreground m-0">
+              连接在保存时中断，无法确认钥匙串里是否已写入。值没有保留，也不会重发；等这一行的状态更新后核对，需要时再输入。
+            </p>
+          )}
+          {setError !== null && !setUnknown && (
             <p role="alert" data-testid="credential-set-error" className="text-ui text-foreground m-0">
               没有保存：{setError}值没有保留，请重新输入。
             </p>

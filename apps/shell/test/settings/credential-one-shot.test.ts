@@ -46,6 +46,8 @@ describe("credential.set is a one-shot write", () => {
 
     const settled = await settledWithin(outcome);
     expect(settled === "unsettled" ? "unsettled" : settled.ok).toBe(false);
+    // Lost before the result: the write may have landed (round 2, new #4).
+    expect(settled !== "unsettled" && !settled.ok ? settled.deliveryUnknown : undefined).toBe(true);
     expect(client.pendingCount()).toBe(0);
   });
 

@@ -36,6 +36,8 @@ export type CommandOutcome<V = unknown> =
       readonly commandId: CommandId;
       readonly error: ProtocolError;
       readonly display: FormattedCommandError;
+      /** Set when a one-shot command lost its connection before the result: it may have landed. */
+      readonly deliveryUnknown?: true;
     };
 
 interface PendingCommand {
@@ -216,7 +218,13 @@ export function createCommandClient(options: CommandClientOptions): CommandClien
       for (const entry of pending.values()) {
         if (!entry.oneShot) continue;
         const error = errorFrom("unavailable", "connection lost before the result; the value was not resent");
-        settle(entry.commandId, { ok: false, commandId: entry.commandId, error, display: formatCommandError(error) });
+        settle(entry.commandId, {
+          ok: false,
+          commandId: entry.commandId,
+          error,
+          display: formatCommandError(error),
+          deliveryUnknown: true,
+        });
       }
     },
 

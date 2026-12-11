@@ -5,7 +5,7 @@ import { commandsOf, rowsOf, useTopicRows, type WorkSurfaceChannel } from "../la
 import type { CommandOutcome } from "../transport/command-client.ts";
 import { submitAgentConfigure, submitAgentOptIn, submitAgentRecheck, submitSettingsUpdate } from "./agent-model.ts";
 import { submitCredentialRemove, submitCredentialSet } from "./CredentialsPage.tsx";
-import type { SettingsOutcome } from "./outcome.ts";
+import { outcomeOf } from "./outcome.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 import { submitRepoConfirmChecks, submitTemplateSave } from "./template-model.ts";
 
@@ -14,10 +14,6 @@ const SETTINGS_TOPICS: readonly Topic[] = ["agents", "settings", "repos", "templ
 export interface SettingsModuleProps {
   readonly channel: WorkSurfaceChannel;
   readonly stale: boolean;
-}
-
-function asOutcome(outcome: CommandOutcome): SettingsOutcome {
-  return outcome.ok ? null : { error: outcome.display.message };
 }
 
 /** The 设置 destination: agents, repo templates and credentials, all read from core rows. */
@@ -80,8 +76,8 @@ export function SettingsModule({ channel, stale }: SettingsModuleProps) {
           templateNames,
           stale,
           // No async frame holds `args` (the secret) while the result is outstanding.
-          onSetCredential: (args) => submitCredentialSet(commands, args).then(asOutcome),
-          onRemoveCredential: async (args) => asOutcome(await submitCredentialRemove(commands, args)),
+          onSetCredential: (args) => submitCredentialSet(commands, args).then(outcomeOf),
+          onRemoveCredential: async (args) => outcomeOf(await submitCredentialRemove(commands, args)),
         }}
       />
     </div>
