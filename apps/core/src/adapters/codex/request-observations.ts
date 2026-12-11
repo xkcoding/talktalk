@@ -76,7 +76,7 @@ export function requestObservation(
     entry = requests[index];
   if (entry === undefined) return { ok: true, value: [] };
   if (entry.threadId !== params["threadId"]) return refuse("protocol_error", "resolution_thread_mismatch");
-  if (terminalRequest(entry)) return { ok: true, value: [] };
+  if (terminalRequest(entry) || entry.resolvedAt !== undefined) return { ok: true, value: [] };
   if (entry.state === "sending" && writing.has(entry.requestKey)) {
     requests[index] = { ...entry, resolvedAt: source, requestVersion: entry.requestVersion + 1 };
     return { ok: true, value: [] }; // Order the durable receipt before publishing the final classification.
