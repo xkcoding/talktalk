@@ -67,11 +67,21 @@ export class InjectionProtection {
     return allowed;
   }
   /** Caller must establish termination and closure, not just socket disconnect or core restart. */
-  closeStreams(): void {
-    if (this.#closed) return;
-    for (const release of this.#release.toReversed()) release();
-    this.#release = [];
+  closeStreams(): boolean {
+    if (this.#closed) return true;
+    // Host closure is the last registration, so it must succeed before core masks are removed.
+    for (;;) {
+      const release = this.#release.at(-1);
+      if (!release) break;
+      try {
+        release();
+      } catch {
+        return false;
+      }
+      this.#release.pop();
+    }
     this.#closed = true;
+    return true;
   }
   toJSON(): never {
     throw new Error("protection_serialization_forbidden");

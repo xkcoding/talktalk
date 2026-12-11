@@ -164,3 +164,33 @@ test("partial resolution, verification and cancellation cannot reach a host", ()
   expect(f.events).toEqual([]);
   f.backend.dispose();
 });
+
+test("host cleanup exceptions stay opaque and preserve redaction until closure succeeds", () => {
+  const f = fixture();
+  const prepared = prepareLaneSecrets(f.request, f.ports);
+  if (!prepared.ok) throw new Error("prepare_failed");
+  let failCleanup = true;
+  const host: TrustedSecretHost = {
+    ...f.host,
+    register: (secrets) => {
+      const registration = f.host.register(secrets);
+      return {
+        ...registration,
+        closeStreams: () => {
+          if (failCleanup) throw new Error("synthetic-sensitive-host-diagnostic");
+          registration.closeStreams();
+        },
+      };
+    },
+    start: () => "refused",
+  };
+  let outcome: ReturnType<typeof prepared.value.consume> | undefined;
+  expect(() => {
+    outcome = prepared.value.consume(host);
+  }).not.toThrow();
+  expect(f.core.text("opaque-synthetic-credential-0")).toBe("[redacted]");
+  failCleanup = false;
+  if (outcome?.ok) outcome.value.protection.closeStreams();
+  expect(f.core.text("opaque-synthetic-credential-0")).toBe("opaque-synthetic-credential-0");
+  f.backend.dispose();
+});

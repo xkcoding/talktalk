@@ -171,7 +171,10 @@ Core/host exact registrations remain alive for active/uncertain recipients and
 older rotations. Call `protection.closeStreams()` only after confirmed termination
 and all relevant streams closing. Core restart must not clear the host registry;
 C7 owns its independent in-memory lifetime. Core socket disconnect alone is not
-termination. C7 parses → redacts → journals → forwards; C11 persists only refs and
+termination. `closeStreams()` returns false if host cleanup fails; retain the
+protection and treat closure as unconfirmed until it returns true. Cleanup errors
+never propagate raw diagnostics, and core masks remain installed while host cleanup
+is outstanding. C7 parses → redacts → journals → forwards; C11 persists only refs and
 versions in mandates/outbox. These are integration obligations, not a claim that
 those other changes are implemented by C3. Verification purpose is rejected before
 any read and must use C12's separately constructed credential-free environment.

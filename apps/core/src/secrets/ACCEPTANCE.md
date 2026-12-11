@@ -1,9 +1,10 @@
 # C3 acceptance evidence
 
 Stage: 06. Change: `credentials-keychain`. This is owned-component evidence;
-C7/C11/C14/C16 runtime composition is not claimed. Native smoke is **unrun** until
-separately authorized and measured. The change is not accepted while required
-native evidence or final gates remain outstanding.
+C7/C11/C14/C16 runtime composition is not claimed. Native smoke is **unrun** and
+assigned to coordinator acceptance by the owner's 2026-12-10 clarification. This
+lane must not run it or wait for resources. Task 4.1 stays unticked; repository
+gate completion under task 4.3 does not claim full native acceptance.
 
 ## Corpus and sinks (task 3.3)
 
@@ -60,8 +61,39 @@ All four C3 invariant IDs have named tests. The shared registry consistency chec
 passes; 104 invariants owned by other active changes remain pending under C0's
 approved rule. No registry/schema/shared-file edits were made here.
 
-Native smoke: **unrun**. A local opt-in runner and setup/cleanup instructions have
-been prepared for task 4.1, but there is no authorized dedicated-Keychain execution
-or native evidence yet. The runner's no-flags path was verified to refuse execution
-with exit 2. Passing this offline suite does not establish native ACL/signing
-behavior and does not satisfy tasks 4.1 or 4.3.
+Native smoke: **unrun; coordinator-owned**. The opt-in runner and setup/cleanup
+instructions are committed for acceptance outside this lane. No native evidence
+is claimed. The earlier no-flags check exited 2 without native access; the runner
+was not executed during this owner-directed follow-up. Passing this offline suite
+does not establish native ACL/signing behavior or satisfy task 4.1.
+
+## Final repository gates (task 4.3)
+
+The current owned suite, including a final-audit cleanup regression, passes:
+**1710 pass, 0 fail**, 92,990 assertions across 9 files, seed 1602391891.
+`openspec validate --all --strict`: 17 passed, 0 failed. `bun run check:fast`:
+all applicable steps pass (summary below). Native smoke was not run. The coordinator
+owns task 4.1's throwaway-keychain CRUD/ACL/signing checks and redacted evidence.
+
+| check:fast step       | status | scope                    |
+| --------------------- | ------ | ------------------------ |
+| format                | PASS   | 28 changed files         |
+| lint                  | PASS   | 24 source/test files     |
+| css-motion            | SKIP   | no changed CSS           |
+| typecheck             | PASS   | 1 affected project       |
+| tests                 | PASS   | core package             |
+| tests --rerun-each 10 | PASS   | 8 new/changed test files |
+
+Final audit found that a throwing host cleanup callback could escape the otherwise
+safe injection result. The pre-fix regression failed `expect(...).not.toThrow()`
+with a synthetic host diagnostic. `InjectionProtection.closeStreams()` now returns
+false without propagating that diagnostic, retains outstanding cleanup callbacks
+and core masks, and returns true only when closure succeeds. Consumers must check
+this return value; false is not evidence of stream closure. This correction and its
+regression are included in the task 4.3 commit, with no amendments to earlier commits.
+
+Owner-authorized deviation: task 4.3 completes on repository checks even though
+native task 4.1 remains unchecked for coordinator acceptance. No native acceptance
+is inferred from the green tests. Task 1.1's approved protocol exception and unsynced
+INV-CRED-001 registry text remain recorded in commit `6b4c677`; shared C0 files were
+not changed. `NATIVE-SMOKE.md` supplies the coordinator's setup, checks and cleanup.

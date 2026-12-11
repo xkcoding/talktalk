@@ -26,7 +26,7 @@ Ordinary tests inject an in-memory Keychain before any FFI load, use the isolati
 
 - [ ] 4.1 Add a local opt-in native smoke runner and document setup/cleanup under secrets; manual: after explicit owner permission, use only a dedicated throwaway test Keychain and synthetic value to verify create/read/replace/delete plus denied access and signing-identity behaviour, save redacted evidence, and clean the test resources. Never use the login keychain; default tests must not invoke the runner.
 - [x] 4.2 Run the full owned test set and read-only invariant consistency check; verify: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Report native smoke separately as passed/failed/unrun.
-- [ ] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. A red repository gate is not done. Per the owner decision below, this lane completes 4.3 with repository-gate evidence; full native acceptance remains with the coordinator under unticked task 4.1.
+- [x] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. A red repository gate is not done. Per the owner decision below, this lane completes 4.3 with repository-gate evidence; full native acceptance remains with the coordinator under unticked task 4.1.
 
 
 ## Owner clarification (2026-12-10)
