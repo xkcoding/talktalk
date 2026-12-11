@@ -1,6 +1,7 @@
 import { isPlainObject } from "@talktalk/protocol";
 
 import { refuse, type OpResult, type SessionIdentity } from "../contract.ts";
+import { readinessForLaunch, type DriverReadiness } from "./driver-readiness.ts";
 
 const OVERRIDES = [
   "features.hooks=false",
@@ -66,7 +67,9 @@ export function isolationArguments(inventory: unknown): OpResult<readonly string
 export async function prepareLaunch(
   context: LaunchContext,
   inspect: (command: CodexLaunch) => Promise<{ readonly exitCode: number; readonly stdout: string }>,
+  readiness: DriverReadiness,
 ): Promise<OpResult<CodexLaunch>> {
+  if (!readinessForLaunch(readiness, context)) return refuse("not_ready", "driver_version_proof_required");
   const { identity, profile, env, cwd } = context;
   if (
     !profile.validated ||

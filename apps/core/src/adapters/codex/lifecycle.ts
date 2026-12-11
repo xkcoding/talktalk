@@ -11,6 +11,7 @@ import {
   type WriteAccepted,
 } from "../contract.ts";
 import { contentEvents, wireId, type EventBody } from "./content-events.ts";
+import { readinessValid, publicReadiness } from "./driver-readiness.ts";
 import type { Envelope } from "./envelope.ts";
 import { validJournalSource } from "./journal-rpc.ts";
 import type { LifecycleOptions } from "./lifecycle-options.ts";
@@ -40,7 +41,7 @@ export class CodexLifecycle {
 
   get workReady(): boolean {
     return (
-      this.#options.readiness.status === "ready" &&
+      readinessValid(this.#options.readiness, this.#options.identity, this.#options.policy, true) &&
       this.#state.started &&
       !this.#state.closed &&
       !this.#catchingUp &&
@@ -151,7 +152,8 @@ export class CodexLifecycle {
     return this.#state.items.commandsRunning();
   }
   async #open(ctx: EffectContext, resumeId?: string): Promise<OpResult<WriteAccepted>> {
-    if (this.#options.readiness.status !== "ready") return refuse("not_ready", "version_or_login_not_ready");
+    if (!readinessValid(this.#options.readiness, this.#options.identity, this.#options.policy, true))
+      return refuse("not_ready", "version_or_login_not_ready");
     const refused = precheckLifecycle(this.#state, this.#options.identity, ctx);
     if (refused !== undefined) return refused;
     if (this.#state.starting || this.#state.started) return refuse("busy", "thread_already_started");
@@ -179,7 +181,7 @@ export class CodexLifecycle {
               type: "session.started",
               sessionId: threadId,
               threadId,
-              readiness: this.#options.readiness,
+              readiness: publicReadiness(this.#options.readiness),
               capabilities: this.#options.capabilities,
             }
           : { type: "session.resumed", sessionId: threadId, threadId, connEpoch: this.#options.identity.connEpoch },

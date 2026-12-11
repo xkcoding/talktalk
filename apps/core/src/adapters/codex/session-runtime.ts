@@ -6,11 +6,11 @@ import {
   type Capabilities,
   type EffectContext,
   type OpResult,
-  type Readiness,
   type StartRequest,
 } from "../contract.ts";
 import type { Redact } from "./content-events.ts";
 import { decisionPorts, type DecisionPorts } from "./decisions.ts";
+import { initializeReadiness, readinessValid, type DriverReadiness } from "./driver-readiness.ts";
 import { IsolationGate } from "./isolation-gate.ts";
 import { JournalRpc } from "./journal-rpc.ts";
 import { CodexLifecycle } from "./lifecycle.ts";
@@ -27,7 +27,7 @@ import { serverVersion } from "./version.ts";
 export interface RuntimeOptions {
   readonly request: StartRequest;
   readonly policy: CodexPolicy;
-  readonly readiness: Readiness;
+  readonly readiness: DriverReadiness;
   readonly capabilities: Capabilities;
   readonly scheduler: Scheduler;
   readonly store: RequestStore;
@@ -43,6 +43,8 @@ export interface RuntimeOptions {
 
 /** The only production composition; contract harnesses use these same components and host fences. */
 export async function createCodexRuntime(options: RuntimeOptions) {
+  if (!readinessValid(options.readiness, options.request.identity, options.policy))
+    return refuse("not_ready", "driver_readiness_required");
   const { request, effect } = options,
     { identity, ports } = request;
   let recovery: CodexRecovery | undefined, session: CodexSession | undefined;
@@ -153,7 +155,8 @@ export async function createCodexRuntime(options: RuntimeOptions) {
         const initialized = await transport.initialize(initializeParams(), effect());
         if (
           !initialized.ok ||
-          serverVersion(initialized.value) !== expectedVersion ||
+          !initializeReadiness(options.readiness, serverVersion(initialized.value)).ok ||
+          expectedVersion !== options.readiness.detectedVersion ||
           options.readiness.status !== "ready"
         ) {
           await live.close();

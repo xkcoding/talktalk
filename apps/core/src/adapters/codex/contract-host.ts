@@ -48,7 +48,7 @@ export interface ContractHost {
   readonly plan: ContractPlan;
   /** Read-only metadata from the approved executable and actual applied outer profile. */
   inspect(): Promise<{ version: string; binarySha256: string; profileSha256: string; validatedProfile: boolean }>;
-  /** The host contains the inventory CLI under the same profile; raw output stays in memory. */
+  /** The host contains --version and inventory CLI calls under the same profile; raw output stays in memory. */
   inspectInventory(command: CodexLaunch): Promise<{ exitCode: number; stdout: string }>;
   /** Launch under the inspected profile. A fresh process/epoch is mandatory on the second call. */
   open(command: CodexLaunch, epoch: number): Promise<ContractConnection>;

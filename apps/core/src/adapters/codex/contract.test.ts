@@ -13,6 +13,7 @@ import {
 import { validateContractPlan } from "./contract-run.ts";
 import { contractMain } from "./contract-runner.ts";
 import { CodexPolicy } from "./policy.ts";
+import { readinessFixture } from "./readiness-fixture.test.ts";
 
 test("synthetic evidence passes only when both execution observations and all contract gates exist", () => {
   expect(() => acceptContract(acceptedFacts(), contractPlan, contractHash)).not.toThrow();
@@ -141,7 +142,14 @@ test("contained client emits explicit policies and waits for actual command comp
     { cwd: contractPlan.cwd, approvalPolicy: "untrusted" },
   );
   if (!policy.ok) throw new Error("fixture_policy_failed");
-  const client = new ContractClient(h.connection, contractPlan, contractHash, policy.value, contractHash);
+  const client = new ContractClient(
+    h.connection,
+    contractPlan,
+    contractHash,
+    policy.value,
+    contractHash,
+    await readinessFixture(h.connection.identity, contractPlan.cwd, "untrusted", "0.173.0", false),
+  );
   await client.start();
   expect(h.storeCommits()).toBeGreaterThan(0);
   const turning = client.turn("execute", "approved test prompt");
@@ -211,7 +219,14 @@ test.each(["unexpected-command", "invalid-decisions", "hook", "file-move"])(
       { cwd: contractPlan.cwd, approvalPolicy: "untrusted" },
     );
     if (!policy.ok) throw new Error("fixture_policy_failed");
-    const client = new ContractClient(h.connection, contractPlan, contractHash, policy.value, contractHash);
+    const client = new ContractClient(
+      h.connection,
+      contractPlan,
+      contractHash,
+      policy.value,
+      contractHash,
+      await readinessFixture(h.connection.identity, contractPlan.cwd, "untrusted", "0.173.0", false),
+    );
     await client.start();
     const turning = client
       .turn(variant === "file-move" ? "file" : "execute", "approved test prompt")
@@ -280,7 +295,14 @@ async function productionClient(h: ReturnType<typeof connectionFixture>) {
     { cwd: contractPlan.cwd, approvalPolicy: "untrusted" },
   );
   if (!policy.ok) throw new Error("fixture_policy_failed");
-  const client = new ContractClient(h.connection, contractPlan, contractHash, policy.value, contractHash);
+  const client = new ContractClient(
+    h.connection,
+    contractPlan,
+    contractHash,
+    policy.value,
+    contractHash,
+    await readinessFixture(h.connection.identity, contractPlan.cwd, "untrusted", "0.173.0", false),
+  );
   await client.start();
   return client;
 }

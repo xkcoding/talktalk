@@ -3,6 +3,8 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { acceptContract, type ContractFacts } from "./contract-acceptance.ts";
 import { ContractClient } from "./contract-client.ts";
 import type { ContractHost, ContractPlan } from "./contract-host.ts";
+import { CodexDriver } from "./driver.ts";
+import type { LaunchContext } from "./launch.ts";
 import { prepareLaunch } from "./launch.ts";
 import { CodexPolicy } from "./policy.ts";
 import { recordCapture } from "./record.ts";
@@ -42,6 +44,28 @@ export function validateContractPlan(plan: ContractPlan, workspace: string): voi
     throw new Error("contract_plan_invalid");
 }
 
+async function verifyContractDriver(host: ContractHost, context: LaunchContext) {
+  const driver = new CodexDriver({
+    probe: async () => ({
+      context,
+      mandate: { cwd: host.plan.cwd, approvalPolicy: "untrusted" },
+      installed: true,
+      loggedIn: true,
+      inspect: (command) => host.inspectInventory(command),
+    }),
+    bind: async () => {
+      throw new Error("contract_uses_explicit_host_launch");
+    },
+  });
+  const checked = await driver.verify({
+    instanceId: context.identity.instanceId,
+    driver: "codex",
+    executablePath: context.profile.agentRealPath,
+  });
+  if (!checked.ok || checked.value.detectedVersion !== "0.173.0") throw new Error("contract_version_failed");
+  return checked.value;
+}
+
 /** Never discovers or downloads an agent. Every process effect belongs to the injected validated host. */
 export async function runContract(host: ContractHost, authorization: ContractAuthorization): Promise<ContractFacts> {
   if (
@@ -76,7 +100,8 @@ export async function runContract(host: ContractHost, authorization: ContractAut
     !/^[a-f0-9]{64}$/.test(inspected.profileSha256)
   )
     throw new Error("contract_pin_or_profile_failed");
-  const launch = await prepareLaunch(host.context, (command) => host.inspectInventory(command));
+  const readiness = await verifyContractDriver(host, host.context);
+  const launch = await prepareLaunch(host.context, (command) => host.inspectInventory(command), readiness);
   if (!launch.ok) throw new Error("contract_launch_isolation_failed");
   const first = await host.open(launch.value, host.context.identity.connEpoch);
   if (
@@ -104,6 +129,7 @@ export async function runContract(host: ContractHost, authorization: ContractAut
     inspected.profileSha256,
     firstPolicy.value,
     authorization.schemaSha256,
+    readiness,
     scanner,
   );
   const captures = [];
@@ -125,13 +151,16 @@ export async function runContract(host: ContractHost, authorization: ContractAut
     captures.push(...initial.captures);
     await initial.close();
     const epoch = first.identity.connEpoch + 1;
+    const resumedContext = {
+      ...host.context,
+      identity: { ...first.identity, connEpoch: epoch },
+      profile: { ...host.context.profile, connEpoch: epoch },
+    };
+    const resumedReadiness = await verifyContractDriver(host, resumedContext);
     const launchAgain = await prepareLaunch(
-      {
-        ...host.context,
-        identity: { ...first.identity, connEpoch: epoch },
-        profile: { ...host.context.profile, connEpoch: epoch },
-      },
+      resumedContext,
       (command) => host.inspectInventory(command),
+      resumedReadiness,
     );
     if (!launchAgain.ok) throw new Error("contract_resume_launch_failed");
     const second = await host.open(launchAgain.value, epoch);
@@ -158,6 +187,7 @@ export async function runContract(host: ContractHost, authorization: ContractAut
       inspected.profileSha256,
       policy.value,
       authorization.schemaSha256,
+      resumedReadiness,
       scanner,
     );
     try {

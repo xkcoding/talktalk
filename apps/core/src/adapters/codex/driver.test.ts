@@ -2,8 +2,11 @@ import { expect, test } from "bun:test";
 
 import { effectContext, testIdentity } from "../../../../../packages/testkit/src/agents/ports.ts";
 import { driverFixture } from "./driver-fixture.test.ts";
+import { prepareLaunch } from "./launch.ts";
+import { CodexLifecycle } from "./lifecycle.ts";
 import { CodexPolicy } from "./policy.ts";
 import { recoveryFixture } from "./recovery-fixture.test.ts";
+import { createCodexRuntime } from "./session-runtime.ts";
 
 test("INV-ADAPTER-002: untested readiness fences thread creation and turns", async () => {
   const h = await recoveryFixture(testIdentity(), undefined, true, "untested");
@@ -50,6 +53,7 @@ test("untested driver cannot launch without exact owner version opt-in", async (
   const h = driverFixture("9.0.0");
   expect((await h.driver.start(h.request)).ok).toBe(false);
   expect(h.launches()).toBe(0);
+  expect(h.commands.every((c) => c.argv[0] === "--version")).toBe(true);
   const result = await h.driver.start({
     ...h.request,
     instance: { ...h.request.instance, versionOptIn: { version: "9.0.0", recordedAt: h.request.ports.clock.now() } },
@@ -68,3 +72,69 @@ test.each(["0.173.0", "9.0.0", "malformed"])(
     else expect(h.stops()).toBeGreaterThan(0);
   },
 );
+
+test("runtime refuses caller-authored ready status before any session work", async () => {
+  const h = driverFixture();
+  const policy = CodexPolicy.from(h.request.identity, h.binding.context.profile, h.binding.mandate);
+  if (!policy.ok) throw new Error("fixture_policy");
+  const readiness = JSON.parse(
+    JSON.stringify({
+      instanceId: h.request.instance.instanceId,
+      status: "ready",
+      versionStatus: "tested",
+      detectedVersion: "0.173.0",
+      coverageGaps: [],
+    }),
+  );
+  const runtime = await createCodexRuntime({
+    ...h.binding,
+    request: h.request,
+    policy: policy.value,
+    readiness,
+    capabilities: h.driver.capabilities(),
+  });
+  expect(runtime.ok).toBe(false);
+  expect(h.commands).toEqual([]);
+  expect(h.writes).toEqual([]);
+});
+
+test("lifecycle refuses a caller-authored ready object before thread/start", async () => {
+  const h = await recoveryFixture();
+  const driver = driverFixture();
+  const policy = CodexPolicy.from(
+    h.identity,
+    { validated: true, laneId: h.identity.laneId, connEpoch: h.identity.connEpoch, agentRealPath: "/approved/codex" },
+    { cwd: "/lane", approvalPolicy: "on-request" },
+  );
+  if (!policy.ok) throw new Error("fixture_policy");
+  const lifecycle = new CodexLifecycle({
+    identity: h.identity,
+    rpc: h.rpc,
+    isolation: h.isolation,
+    policy: policy.value,
+    readiness: JSON.parse('{"status":"ready","versionStatus":"tested"}'),
+    capabilities: driver.driver.capabilities(),
+    clock: driver.request.ports.clock,
+    redact: (text) => text,
+    onEvent: () => {},
+  });
+  const starting = lifecycle.start(effectContext(h.identity));
+  const outcome = await Promise.race([starting.then(() => "refused"), h.waitWrites(3).then(() => "thread-written")]);
+  h.transport.close();
+  expect(outcome).toBe("refused");
+  expect((await starting).ok).toBe(false);
+});
+
+test("inventory requires the driver's original context-bound proof and follows --version", async () => {
+  const h = driverFixture();
+  const checked = await h.driver.verify(h.request.instance);
+  if (!checked.ok) throw new Error("fixture_readiness");
+  const forged = JSON.parse(JSON.stringify(checked.value));
+  expect((await prepareLaunch(h.binding.context, h.binding.inspect, forged)).ok).toBe(false);
+  expect(h.commands.map((c) => c.argv)).toEqual([["--version"]]);
+  expect((await prepareLaunch(h.binding.context, h.binding.inspect, checked.value)).ok).toBe(true);
+  expect(h.commands.map((c) => c.argv)).toEqual([["--version"], ["mcp", "list", "--json"]]);
+  expect((await prepareLaunch({ ...h.binding.context, cwd: "/changed" }, h.binding.inspect, checked.value)).ok).toBe(
+    false,
+  );
+});

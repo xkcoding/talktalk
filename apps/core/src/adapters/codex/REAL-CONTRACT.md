@@ -126,3 +126,8 @@ exact requested policy does not stop the session and an unsolicited policy chang
 Exercise skills/changed invalidation with owner-approved lane-local synthetic sentinels:
 force skills/list for this cwd, continue only for an empty/error-free matching set, and
 stop for a non-empty or unverifiable set. Record ordering and sanitized outcomes separately.
+
+The real runner obtains a context-bound DriverReadiness from CodexDriver for each epoch before
+prepareLaunch can execute mcp list. The existing inspectInventory host port must support both
+`--version` and `mcp list --json`, confined to agentRealPath and the same lane profile. The client
+receives that opaque proof instead of fabricating tested/ready; initialize must match its version.

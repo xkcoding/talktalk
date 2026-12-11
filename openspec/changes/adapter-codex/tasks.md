@@ -22,7 +22,7 @@ Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof o
 
 - [x] 2.1 Implement stdio request routing/handshake/framing with separate client/server ID tables, ID-zero/string-number cases and secret-safe errors; add replay fixtures and transport docs. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts --randomize --rerun-each 10`.
 - [x] 2.2 Implement the S4 launch recipe (fixed `-c` flags, per-server inline tables from an in-memory `codex mcp list --json` result, TOML key encoder, unknown transport → not ready), explicit env, `account/read` readiness and the isolation check (`hooks/list` empty; every paginated MCP entry toolless with null `serverInfo`) before and after thread start; add isolation sentinel, failure and forbidden-method tests (including `config/read`). Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts --randomize --rerun-each 10`.
-- [ ] 2.3 Implement thread/turn/item/message/plan/usage mapping, explicit thread `sandbox: "read-only"`, turn `sandboxPolicy: externalSandbox`, and approval policy on every start/resume/turn (refuse `readableRoots`/`readOnlyAccess`/`workspaceWrite`), busy-send refusal and open-item tracking; add success/fail/interrupted fixtures. Verify: `bun test apps/core/src/adapters/codex/lifecycle.test.ts --randomize --rerun-each 10`.
+- [x] 2.3 Implement thread/turn/item/message/plan/usage mapping, explicit thread `sandbox: "read-only"`, turn `sandboxPolicy: externalSandbox`, and approval policy on every start/resume/turn (refuse `readableRoots`/`readOnlyAccess`/`workspaceWrite`), busy-send refusal and open-item tracking; add success/fail/interrupted fixtures. Verify: `bun test apps/core/src/adapters/codex/lifecycle.test.ts --randomize --rerun-each 10`.
 
 ## 3. Approval identity and recovery
 
@@ -46,7 +46,7 @@ Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof o
 Reopened implementation tasks above are not accepted until the confirmed review defects are repaired. Tasks 1.3 and 4.2 retain their agreed integration deferrals. Every correction records a failing pre-fix assertion in its commit body.
 
 - [x] 5.1 Reopen positively refused responses for a fresh owner decision without replaying an old effect. Verify: `bun test apps/core/src/adapters/codex/resolution.test.ts`.
-- [ ] 5.2 Implement the production AgentDriver, pinned executable/initialize version gate and approval coverage declarations. Verify: `bun test apps/core/src/adapters/codex/driver.test.ts`.
+- [x] 5.2 Implement the production AgentDriver, pinned executable/initialize version gate and approval coverage declarations. Verify: `bun test apps/core/src/adapters/codex/driver.test.ts`.
 - [x] 5.3 Close interrupted turn items without inventing item completion, permit the next turn and correct interrupt fixtures. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/replay.test.ts`.
 - [x] 5.4 Resolve answers by durable journal order, including receipts delivered after resolution processing. Verify: `bun test apps/core/src/adapters/codex/resolution.test.ts`.
 - [x] 5.5 Redact streaming secrets across chunk boundaries before events and persistence. Verify: `bun test apps/core/src/adapters/codex/message-redaction.test.ts apps/core/src/adapters/codex/lifecycle.test.ts`.
@@ -67,7 +67,7 @@ only their previously agreed deferrals. Each fix first records a failing asserti
 - [x] 6.4 N4: decline elicitation during lifecycle closure. Verify: `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
 - [x] 6.5 N5: degrade bounded message redaction to explicit gaps, including restore losses. Verify: `bun test apps/core/src/adapters/codex/message-redaction.test.ts apps/core/src/adapters/codex/recovery.test.ts --rerun-each 10`.
 - [x] 6.6 N6: close pending requests durably on session end and preserve queued journal ordering during rejection. Verify: `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
-- [ ] 6.7 N7: require driver-minted readiness at runtime/lifecycle boundaries and verify versions before inventory. Verify: `bun test apps/core/src/adapters/codex/driver.test.ts --rerun-each 10`.
+- [x] 6.7 N7: require driver-minted readiness at runtime/lifecycle boundaries and verify versions before inventory. Verify: `bun test apps/core/src/adapters/codex/driver.test.ts --rerun-each 10`.
 - [x] 6.8 S8: recognize strictReviewRequired as an isolation violation. Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts --rerun-each 10`.
 - [ ] 6.9 Re-run corrected replay, all owned tests, OpenSpec and repository gates; report exit codes. Verify: `bun test apps/core/src/adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
 

@@ -8,6 +8,7 @@ import type {
   SourceRef,
 } from "../contract.ts";
 import { readinessFrom, refuse } from "../contract.ts";
+import { CodexDriverDiscovery, publicReadiness } from "./driver-readiness.ts";
 import { prepareLaunch, type CodexLaunch, type LaunchContext } from "./launch.ts";
 import { CodexPolicy } from "./policy.ts";
 import { sameSession } from "./request-state.ts";
@@ -47,29 +48,38 @@ export interface DriverHost {
   bind(request: StartRequest): Promise<DriverBinding>;
 }
 /** Host-only discovery and launch: no PATH search, credentials reads, downloads or uncontained spawn. */
-export class CodexDriver implements AgentDriver {
+export class CodexDriver extends CodexDriverDiscovery implements AgentDriver {
   readonly kind = "codex";
   readonly host: DriverHost;
   constructor(host: DriverHost) {
+    super();
     this.host = host;
   }
   capabilities(): Capabilities {
     return codexCapabilities();
   }
+  async verify(instance: InstanceConfig) {
+    const probe = await this.host.probe(instance);
+    const policy = CodexPolicy.from(probe.context.identity, probe.context.profile, probe.mandate);
+    if (!policy.ok) return policy;
+    return this.certify(
+      instance,
+      probe.context,
+      probe.installed ? await executableVersion(probe.context, probe.inspect) : undefined,
+      policy.value,
+      policy.value.capabilities(this.capabilities()),
+      probe.installed,
+      probe.loggedIn,
+    );
+  }
   async discover(instance: InstanceConfig): Promise<Readiness> {
     try {
-      const probe = await this.host.probe(instance);
-      const version = probe.installed ? await executableVersion(probe.context, probe.inspect) : undefined;
-      const policy = CodexPolicy.from(probe.context.identity, probe.context.profile, probe.mandate);
-      const caps = policy.ok ? policy.value.capabilities(this.capabilities()) : this.capabilities();
-      return readinessFrom(instance, caps, {
-        installed: probe.installed,
-        loggedIn: probe.loggedIn,
-        ...(version === undefined ? {} : { version }),
-      });
+      const checked = await this.verify(instance);
+      if (checked.ok) return publicReadiness(checked.value);
     } catch {
-      return readinessFrom(instance, this.capabilities(), { installed: false, loggedIn: false });
+      /* Discovery failure reports not ready, never a fabricated version. */
     }
+    return readinessFrom(instance, this.capabilities(), { installed: false, loggedIn: false });
   }
   async start(request: StartRequest) {
     let binding: DriverBinding | undefined;
@@ -86,16 +96,21 @@ export class CodexDriver implements AgentDriver {
         return refuse("not_ready", "codex_host_binding_invalid");
       const policy = CodexPolicy.from(request.identity, binding.context.profile, binding.mandate);
       if (!policy.ok) return policy;
-      const version = await executableVersion(binding.context, binding.inspect);
       const capabilities = policy.value.capabilities(this.capabilities());
-      const readiness = readinessFrom(request.instance, capabilities, {
-        installed: binding.installed,
-        loggedIn: binding.loggedIn,
-        ...(version === undefined ? {} : { version }),
-      });
-      if (version === undefined || readiness.status !== "ready")
+      const checked = this.certify(
+        request.instance,
+        binding.context,
+        await executableVersion(binding.context, binding.inspect),
+        policy.value,
+        capabilities,
+        binding.installed,
+        binding.loggedIn,
+      );
+      if (!checked.ok || checked.value.status !== "ready" || checked.value.detectedVersion === undefined)
         return refuse("not_ready", "codex_version_or_login_not_ready");
-      const launch = await prepareLaunch(binding.context, binding.inspect);
+      const readiness = checked.value,
+        version = checked.value.detectedVersion;
+      const launch = await prepareLaunch(binding.context, binding.inspect, readiness);
       if (!launch.ok) return launch;
       const host = binding;
       let unsubscribe: (() => void) | undefined;

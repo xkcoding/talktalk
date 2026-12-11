@@ -8,24 +8,15 @@ import {
   virtualClock,
 } from "../../../../../packages/testkit/src/agents/ports.ts";
 import { loadFixture } from "../../../../../packages/testkit/src/agents/replay.ts";
-import type { AgentEvent, Capabilities, EffectContext, Readiness, SourceRef } from "../contract.ts";
+import type { AgentEvent, EffectContext, SourceRef } from "../contract.ts";
+import { codexCapabilities } from "./driver.ts";
 import { JournalRpc } from "./journal-rpc.ts";
 import { CodexLifecycle } from "./lifecycle.ts";
 import { CodexPolicy } from "./policy.ts";
+import { readinessFixture } from "./readiness-fixture.test.ts";
 import { CodexTransport } from "./transport.ts";
 
-const capabilities: Capabilities = {
-  driver: "codex",
-  testedVersions: ["0.173.0"],
-  resume: true,
-  cancel: true,
-  structuredQuestions: true,
-  approvalCoverage: { exec: "gated", write: "gated" },
-  ownSandbox: "no",
-  outerSandbox: "yes",
-  configIsolation: "enforced",
-  toolDenialEndsTurn: "unknown",
-};
+const capabilities = codexCapabilities();
 const threadResponse = {
   thread: { id: "thread-1", cwd: "/lane", turns: [] },
   cwd: "/lane",
@@ -96,13 +87,7 @@ async function harness() {
   };
   const policy = CodexPolicy.from(identity, profile, { cwd: "/lane", approvalPolicy: "on-request" });
   if (!policy.ok) throw new Error("test_policy_invalid");
-  const readiness: Readiness = {
-    instanceId: identity.instanceId,
-    status: "ready",
-    versionStatus: "tested",
-    detectedVersion: "0.173.0",
-    coverageGaps: [],
-  };
+  const readiness = await readinessFixture(identity);
   lifecycle = new CodexLifecycle({
     identity,
     rpc,

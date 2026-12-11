@@ -262,3 +262,17 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 - **WHEN** a settings notification matches the thread identity and explicitly requested sandbox/approval policy, or skills/changed refreshes to an empty error-free skills/list entry for the queried cwd
 - **THEN** the session continues, while work is fenced during the asynchronous skill check
 - **AND** unexpected policy or other changed settings, a non-empty scoped skill set, or missing/failed evidence stops work; task 4.2 verifies this ordering in the real lane
+
+#### Scenario: Caller-authored readiness cannot authorize work
+- **WHEN** a caller supplies a ready-shaped object, a serialized proof copy, or a proof from another session/policy/launch context
+- **THEN** runtime/lifecycle construction or work gates refuse it before thread/start, turns or inventory execution
+- **AND** only the original driver-minted proof after real-path version checking and a matching initialize version permits operational work
+
+#### Scenario: Message capacity loss remains explicit and recoverable
+- **WHEN** message redaction exhausts its byte or stream bound, or live restore loses withheld text
+- **THEN** undecidable text is dropped and a recoverable message_gap event is recorded without ending the host or releasing raw text
+
+#### Scenario: Session end terminates every pending request durably
+- **WHEN** the session closes, exits or loses its transport
+- **THEN** after previously queued journal work, pending requests emit one terminal request.resolved with abandoned_session_ended provenance, cleared for unsent responses and ambiguous for possibly written responses
+- **AND** a protocol rejection cannot replace earlier queued persistence, and ended request snapshots cannot resume live work

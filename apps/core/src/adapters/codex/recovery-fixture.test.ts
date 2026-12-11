@@ -11,6 +11,7 @@ import { JournalRpc } from "./journal-rpc.ts";
 import { CodexLifecycle } from "./lifecycle.ts";
 import { CodexPolicy } from "./policy.ts";
 import { CodexProtocolGuard } from "./protocol-guard.ts";
+import { readinessFixture } from "./readiness-fixture.test.ts";
 import { CodexRecovery } from "./recovery.ts";
 import type { RequestSnapshot } from "./request-state.ts";
 import { CodexRequests } from "./requests.ts";
@@ -130,12 +131,12 @@ export async function recoveryFixture(
     policy: policy.value,
     isolation,
     clock: virtualClock(scheduler),
-    readiness: {
-      instanceId: identity.instanceId,
-      status: versionStatus === "tested" ? "ready" : "untested",
-      versionStatus,
-      coverageGaps: [],
-    },
+    readiness: await readinessFixture(
+      identity,
+      "/lane",
+      "on-request",
+      versionStatus === "tested" ? "0.173.0" : "9.0.0",
+    ),
     capabilities: {
       driver: "codex",
       testedVersions: ["0.173.0"],

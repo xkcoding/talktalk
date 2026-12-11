@@ -205,3 +205,12 @@ ambiguous, never answered by session loss. Each emits exactly one request.resolv
 and an ended flag, refuses future consumes and cannot reattach as a live session. Store failure
 raises explicit request_terminalization_failed instead of claiming durable cleanup. Protocol
 rejections join the same pending queue and cannot replace earlier journal processing.
+
+Second-review readiness correction (N7): DriverReadiness is opaque, frozen and backed by an
+in-memory proof registry, minted through CodexDriver's protected certification path after real-path
+version inspection. Runtime construction checks identity/policy binding; thread start and workReady
+also require the initialize version check. prepareLaunch requires the original proof for the exact
+launch context before mcp list; clones and caller-authored readiness records fail. Public events and
+discovery expose plain snapshots, not transferable proof authority. The real contract obtains the
+same proof for both epochs instead of constructing readiness. Tests mint through fake inspection
+ports on the production driver; no fixture literal grants readiness anymore.

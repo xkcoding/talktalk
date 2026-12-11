@@ -11,6 +11,7 @@ import type { Envelope } from "./envelope.ts";
 import { IsolationGate } from "./isolation-gate.ts";
 import { accountReady, checkIsolation } from "./isolation.ts";
 import { isolationArguments, prepareLaunch, type LaunchContext } from "./launch.ts";
+import { readinessFixture } from "./readiness-fixture.test.ts";
 import { CodexTransport } from "./transport.ts";
 
 const hooks = { data: [{ cwd: "/lane", hooks: [], errors: [], warnings: [] }] };
@@ -52,13 +53,17 @@ test("INV-ADAPTER-003: all user/project/plugin sentinels are neutered before lau
   });
   const ctx = context();
   let inspection = 0;
-  const launch = await prepareLaunch(ctx, (command) => {
-    inspection += 1;
-    expect(command.argv).toEqual(["mcp", "list", "--json"]);
-    expect(command.env).toEqual(ctx.env);
-    expect(command.executable).toBe(ctx.profile.agentRealPath);
-    return Promise.resolve({ exitCode: 0, stdout: JSON.stringify(inventory) });
-  });
+  const launch = await prepareLaunch(
+    ctx,
+    (command) => {
+      inspection += 1;
+      expect(command.argv).toEqual(["mcp", "list", "--json"]);
+      expect(command.env).toEqual(ctx.env);
+      expect(command.executable).toBe(ctx.profile.agentRealPath);
+      return Promise.resolve({ exitCode: 0, stdout: JSON.stringify(inventory) });
+    },
+    await readinessFixture(ctx.identity, ctx.cwd, "on-request", "0.173.0", false, ctx),
+  );
   expect(inspection).toBe(1);
   expect(launch.ok).toBe(true);
   if (!launch.ok) return;
@@ -118,12 +123,18 @@ test("missing outer profile or changed login home refuses before inventory acces
     (ctx: LaunchContext) => ({ ...ctx, profile: { ...ctx.profile, connEpoch: 99 } }),
   ]) {
     let calls = 0;
+    const ctx = context();
+    const proof = await readinessFixture(ctx.identity, ctx.cwd, "on-request", "0.173.0", false, ctx);
     expect(
       (
-        await prepareLaunch(mutate(context()), () => {
-          calls += 1;
-          return Promise.resolve({ exitCode: 0, stdout: "[]" });
-        })
+        await prepareLaunch(
+          mutate(ctx),
+          () => {
+            calls += 1;
+            return Promise.resolve({ exitCode: 0, stdout: "[]" });
+          },
+          proof,
+        )
       ).ok,
     ).toBe(false);
     expect(calls).toBe(0);
@@ -134,7 +145,12 @@ test.each([
   { stdout: "not JSON", exitCode: 0 },
   { stdout: "synthetic-secret", exitCode: 1 },
 ])("failed inventory never leaks raw diagnostics", async (result) => {
-  const launch = await prepareLaunch(context(), () => Promise.resolve(result));
+  const ctx = context();
+  const launch = await prepareLaunch(
+    ctx,
+    () => Promise.resolve(result),
+    await readinessFixture(ctx.identity, ctx.cwd, "on-request", "0.173.0", false, ctx),
+  );
   expect(launch).toEqual({ ok: false, refusal: { code: "not_ready", reason: "mcp_inventory_failed" } });
 });
 

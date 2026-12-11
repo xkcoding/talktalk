@@ -4,6 +4,7 @@ import type { AgentEvent, RequestAnswer } from "../contract.ts";
 import { contractAllows } from "./contract-decisions.ts";
 import { ContractEvidence, type ContractPhase, type PhaseEvidence } from "./contract-evidence.ts";
 import type { ContractConnection, ContractPlan } from "./contract-host.ts";
+import type { DriverReadiness } from "./driver-readiness.ts";
 import { codexCapabilities } from "./driver.ts";
 import { decodeEnvelope } from "./envelope.ts";
 import type { CodexPolicy } from "./policy.ts";
@@ -38,12 +39,14 @@ export class ContractClient {
   #capture: RecordingInput["records"][number][] = [];
   readonly captures: RecordingInput[] = [];
   readonly #fingerprint: string;
+  readonly #readiness: DriverReadiness;
   constructor(
     connection: ContractConnection,
     plan: ContractPlan,
     profile: string,
     policy: CodexPolicy,
     fingerprint: string,
+    readiness: DriverReadiness,
     scanner?: RecordingPorts["scanner"],
   ) {
     this.#connection = connection;
@@ -51,6 +54,7 @@ export class ContractClient {
     this.#profile = profile;
     this.#policy = policy;
     this.#fingerprint = fingerprint;
+    this.#readiness = readiness;
     this.#scanner = scanner;
   }
   get threadId(): string {
@@ -86,13 +90,7 @@ export class ContractClient {
       },
       policy: this.#policy,
       capabilities: this.#policy.capabilities(codexCapabilities()),
-      readiness: {
-        instanceId: identity.instanceId,
-        status: "ready",
-        versionStatus: "tested",
-        detectedVersion: "0.173.0",
-        coverageGaps: [],
-      },
+      readiness: this.#readiness,
       scheduler: connection.scheduler,
       store: connection.store,
       redact: connection.redact,
