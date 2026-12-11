@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/knip/schema-jsonc.json",
   // Dead-code check (ADR 0003 §2.3). Findings are a ratchet (scripts/ratchet), baseline 0.
-  "ignore": ["design/**", ".claude/worktrees/**"],
+  "ignore": ["design/**"],
   // Tool binaries pinned in mise.toml, not npm packages.
   "ignoreBinaries": ["typos"],
   // @swc/core: dependency-cruiser's TypeScript parser (.dependency-cruiser.cjs `parser: "swc"`),
