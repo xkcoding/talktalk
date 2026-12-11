@@ -216,3 +216,20 @@ test("a blocked handler applies producer backpressure while retaining accepted f
   expect(h.sent.filter((f) => f.type === "pong")).toHaveLength(65);
   h.connection.close();
 });
+
+test("helper journal uses C0 lane limit while owner ingress stays at 1 MiB", async () => {
+  const h = harness("helper");
+  await h.hello();
+  await h.send({
+    type: "lane.journal",
+    connEpoch: 1,
+    offset: 0,
+    at: h.ports.clock.now(),
+    line: "x".repeat(2 * FRAME_LIMITS.owner),
+  });
+  expect(h.lanes).toHaveLength(1);
+  expect(h.connection.closed).toBe(false);
+  await h.connection.receive(new Uint8Array(FRAME_LIMITS.lane + 1).fill(32));
+  expect(h.sent.at(-1)).toMatchObject({ type: "error", error: { code: "frame_too_large" } });
+  expect(h.connection.closed).toBe(true);
+});

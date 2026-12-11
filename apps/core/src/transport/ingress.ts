@@ -62,7 +62,7 @@ export interface IngressOptions {
 /** Serial authenticated ingress. Raw hello bytes live only in the bounded decoding queue. */
 export class Ingress {
   readonly #options: IngressOptions;
-  readonly #decoder = new FrameDecoder(FRAME_LIMITS.owner);
+  readonly #decoder: FrameDecoder;
   readonly #cancelHello: () => void;
   #draining: Promise<void> | undefined;
   #session: Session | undefined;
@@ -73,6 +73,7 @@ export class Ingress {
 
   constructor(options: IngressOptions) {
     this.#options = options;
+    this.#decoder = new FrameDecoder(options.endpoint === "owner" ? FRAME_LIMITS.owner : FRAME_LIMITS.lane);
     this.#cancelHello = options.ports.scheduler.after(5000, () => this.fail("timeout", true));
   }
 
