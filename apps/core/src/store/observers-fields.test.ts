@@ -7,7 +7,7 @@ import type { Transition, TransitionObserver } from "./registry.ts";
 import { recordTableSql } from "./schema.ts";
 import { commitWrites, count, fakeStore, fixtureRegistry, query } from "./testing/fixture.ts";
 import { changedFields } from "./transitions.ts";
-import type { JsonObject, JsonValue, Writes } from "./types.ts";
+import type { ChangeEvent, JsonObject, JsonValue, Writes } from "./types.ts";
 
 const ITEM = "attention.item";
 
@@ -71,13 +71,38 @@ test("a field-only update fires once with the changed keys, and its observer wri
 test("an update that changes nothing commits but calls no observer", async () => {
   const { seen, log } = logged();
   const { store, path } = observed([["log", log]]);
+  const events: ChangeEvent[] = [];
+  store.subscribe(["tasks"], (event) => events.push(event));
   await commitWrites(store, insert("task_a", "awaiting_merge", { generation: 1, pr: { ci: "green", url: "u" } }));
   // Same nested value in another key order, the same state given explicitly, and an empty patch.
-  expect((await commitWrites(store, update("task_a", 1, { fields: { pr: { url: "u", ci: "green" } } }))).ok).toBe(true);
-  expect((await commitWrites(store, update("task_a", 2, { state: "awaiting_merge" }))).ok).toBe(true);
-  expect((await commitWrites(store, update("task_a", 3, { fields: { generation: 1 } }))).ok).toBe(true);
-  expect(seen.map((t) => t.version)).toEqual([1]);
-  expect(query(path, "SELECT version FROM fixture_tasks")).toEqual([{ version: 4 }]);
+  const noops = [
+    await commitWrites(store, update("task_a", 1, { fields: { pr: { url: "u", ci: "green" } } })),
+    await commitWrites(store, update("task_a", 2, { state: "awaiting_merge" })),
+    await commitWrites(store, update("task_a", 3, { fields: { generation: 1 } })),
+  ];
+  // Then a real field change: the only update after the insert that reaches an observer.
+  const real = await commitWrites(store, update("task_a", 4, { fields: { pr: { ci: "failed", url: "u" } } }));
+  // No-ops still commit as before: version + 1, one audit row, a receipt and a published row each.
+  expect([...noops, real].map((outcome) => outcome.ok && outcome.receipt.seq)).toEqual([2, 3, 4, 5]);
+  expect(store.auditTrail("task", "task_a").map((entry) => [entry.seq, entry.from, entry.to])).toEqual([
+    [1, null, "awaiting_merge"],
+    [2, "awaiting_merge", "awaiting_merge"],
+    [3, "awaiting_merge", "awaiting_merge"],
+    [4, "awaiting_merge", "awaiting_merge"],
+    [5, "awaiting_merge", "awaiting_merge"],
+  ]);
+  expect(events.map((event) => event.kind === "row" && [event.seq, event.op, event.row.version])).toEqual([
+    [1, "insert", 1],
+    [2, "update", 2],
+    [3, "update", 3],
+    [4, "update", 4],
+    [5, "update", 5],
+  ]);
+  expect(seen.map((t) => [t.version, t.fieldsChanged])).toEqual([
+    [1, ["generation", "pr"]],
+    [5, ["pr"]],
+  ]);
+  expect(query(path, "SELECT version FROM fixture_tasks")).toEqual([{ version: 5 }]);
 });
 
 test("a state change lists its changed fields, and a pure state change lists none", async () => {
