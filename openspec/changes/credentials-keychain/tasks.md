@@ -1,6 +1,6 @@
 # Tasks
 
-Implementation plan only. Apply waits for owner step-05 sign-off and `protocol` (C0). All new source, tests, corpus, local runners and documentation stay in `apps/core/src/secrets/**`; registry/schema changes belong to C0. Referenced future test paths are not evidence that tests already exist or ran.
+Implementation and verification record under owner step-05 sign-off and the approved C0 exception below. All new source, tests, corpus, local runners and documentation stay in `apps/core/src/secrets/**`; registry/schema changes belong to C0. Referenced future test paths are not evidence that tests already exist or ran.
 
 Ordinary tests inject an in-memory Keychain before any FFI load, use the isolation preload, deterministic clock/scheduler/IDs, and synthetic sentinels only. No real Keychain/CLI/network, wall-clock waits, retries or module mocks (ADR 0003 §2.4). No historical secret data is imported.
 
@@ -26,7 +26,7 @@ Ordinary tests inject an in-memory Keychain before any FFI load, use the isolati
 
 - [ ] 4.1 Add a local opt-in native smoke runner and document setup/cleanup under secrets; manual: after explicit owner permission, use only a dedicated throwaway test Keychain and synthetic value to verify create/read/replace/delete plus denied access and signing-identity behaviour, save redacted evidence, and clean the test resources. Never use the login keychain; default tests must not invoke the runner.
 - [x] 4.2 Run the full owned test set and read-only invariant consistency check; verify: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Report native smoke separately as passed/failed/unrun.
-- [ ] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. A red repository gate is not done. Per the owner decision below, this lane completes 4.3 with repository-gate evidence; full native acceptance remains with the coordinator under unticked task 4.1.
+- [x] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. A red repository gate is not done. Per the owner decision below, this lane completes 4.3 with repository-gate evidence; full native acceptance remains with the coordinator under unticked task 4.1.
 
 
 ## Owner clarification (2026-12-10)
@@ -38,5 +38,7 @@ Ordinary tests inject an in-memory Keychain before any FFI load, use the isolati
 ## Security review rework
 
 The independent review reopened the affected implementation and verification tasks.
-Restore each checkbox only after its fixes and requested regression checks pass.
+All ten review items now have separate fix/test commits with regression evidence.
+Each reopened task was reverified and its checkbox restored in its own commit.
+See `apps/core/src/secrets/ACCEPTANCE.md` for current counts and gate exit codes.
 Task 4.1 remains coordinator-owned and must not run in this lane.

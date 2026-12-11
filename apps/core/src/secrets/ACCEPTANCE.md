@@ -95,3 +95,27 @@ this lane. No shared registry/schema edits were made.
 Task 1.1's row is supporting protocol/registry evidence; owner authorization and
 the approved wording exception remain its manual gate. Task 4.1 is **unrun**, with
 no native smoke evidence. Full native acceptance belongs to the coordinator.
+
+## Final repository gates (task 4.3)
+
+`openspec validate --all --strict`: **17 passed, 0 failed, exit 0**.
+`bun run check:fast`: **exit 0**, all applicable gates green:
+
+| Step                  | Status | Scope                    |
+| --------------------- | ------ | ------------------------ |
+| format                | PASS   | 32 changed files         |
+| lint                  | PASS   | 25 source/test files     |
+| css-motion            | SKIP   | No changed CSS           |
+| typecheck             | PASS   | 2 affected projects      |
+| tests                 | PASS   | talktalk, @talktalk/core |
+| tests --rerun-each 10 | PASS   | 8 new/changed test files |
+
+The first review gate run caught TS4111 in new query dictionary assertions.
+Commit `804c1ef` uses index access as required by the project configuration;
+the subsequent full fast gate passes. Hooks remain enabled. All review fixes
+quote their regression failures in their commit bodies.
+
+Owner-authorized delivery deviation: complete the lane goal with **11/12 tasks**,
+leaving only native task 4.1 unchecked for coordinator acceptance. No native
+Keychain smoke, push, merge or PR was performed. Native placement, ACL/signing
+and cleanup still need coordinator evidence. No shared C0 files were changed.
