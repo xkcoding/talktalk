@@ -11,11 +11,10 @@ export {
   type AcceptGatingResult,
 } from "./accept-model.ts";
 export { EvidenceChecklist, type EvidenceChecklistProps } from "./EvidenceChecklist.tsx";
+export { AwaitingMergeView, type AwaitingMergeViewProps } from "./AwaitingMergeView.tsx";
 export {
-  AwaitingMergeView,
   FinalizeView,
   submitTaskOpenPr,
-  type AwaitingMergeViewProps,
   type CiCheckItem,
   type FinalizeStepItem,
   type FinalizeStepState,

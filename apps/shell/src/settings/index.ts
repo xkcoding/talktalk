@@ -1,15 +1,14 @@
 export {
-  AgentsPage,
   agentStatusKey,
   submitAgentConfigure,
   submitAgentOptIn,
   submitAgentRecheck,
   submitSettingsUpdate,
   type AgentProjectionRow,
-  type AgentsPageProps,
   type AgentStatusKey,
   type SettingsProjectionRow,
-} from "./AgentsPage.tsx";
+} from "./agent-model.ts";
+export { AgentsPage, type AgentsPageProps } from "./AgentsPage.tsx";
 export {
   CREDENTIALS_EMPTY_POEM,
   CREDENTIALS_EMPTY_SOURCE,
