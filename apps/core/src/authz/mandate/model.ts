@@ -4,6 +4,7 @@
 import { ACTION_KINDS, fields, s, type Infer, type MandateId, type TaskId, type Timestamp } from "@talktalk/protocol";
 
 import type { Capabilities } from "../../adapters/contract.ts";
+import { FileChangeSchema } from "../action.ts";
 import type { Template } from "../templates/model.ts";
 import { coverageGapsOf } from "./coverage.ts";
 
@@ -28,6 +29,8 @@ export const GrantMatcherSchema = s.union("type", [
     type: s.literal("path"),
     kind: s.enum(["write", "create", "delete", "move"]),
     paths: s.array(fields.absPath, { min: 1, max: 256 }),
+    /** The exact ordered (kind, source, destination) changes (round 2 N8). */
+    changes: s.array(FileChangeSchema, { min: 1, max: 256 }),
   }),
 ]);
 export type GrantMatcher = Infer<typeof GrantMatcherSchema>;

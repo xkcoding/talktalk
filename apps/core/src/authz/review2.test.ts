@@ -264,3 +264,66 @@ describe("round 2 N6 bunfig.toml preloads and keys", () => {
     expect(grantedThenChanged(wt, ["bun", "run", "main.ts"], () => undefined).outcome).toBe("allow");
   });
 });
+
+interface Change {
+  readonly path: string;
+  readonly kind: "add" | "update" | "delete" | "move";
+  readonly movePath?: string;
+}
+const changeRequest = (changes: readonly Change[]) => ({ type: "file_change", cwd: "/", changes });
+const codexGrant = (d: string): Change[] => [
+  { path: `${d}/a`, kind: "move", movePath: `${d}/b` },
+  { path: `${d}/c`, kind: "update" },
+];
+
+/** Grant the first batch (outside the worktree, so only a grant allows it), then decide the second. */
+function underGrant(granted: (dir: string) => Change[], asked: (dir: string) => Change[]) {
+  const wt = realWorktree();
+  const dir = `${wt.root.slice(0, wt.root.lastIndexOf("/"))}/outside`;
+  const first = normalize(changeRequest(granted(dir)), wt.ctx);
+  const matcher = first.ok ? matcherFor(first.action) : undefined;
+  if (matcher === undefined) throw new Error("not grantable");
+  return decide({ action: normalize(changeRequest(asked(dir)), wt.ctx), mandate: wt.mandate({}, [grant(matcher)]) });
+}
+
+describe("round 2 N8 #10 file-change grants match the exact ordered changes", () => {
+  test.each([
+    {
+      name: "[move a → b, update c] (Codex) does not allow [update a, move b → c]",
+      granted: codexGrant,
+      asked: (d: string): Change[] => [
+        { path: `${d}/a`, kind: "update" },
+        { path: `${d}/b`, kind: "move", movePath: `${d}/c` },
+      ],
+    },
+    {
+      name: "[update a, add b] does not allow [add a, update b]",
+      granted: (d: string): Change[] => [
+        { path: `${d}/a`, kind: "update" },
+        { path: `${d}/b`, kind: "add" },
+      ],
+      asked: (d: string): Change[] => [
+        { path: `${d}/a`, kind: "add" },
+        { path: `${d}/b`, kind: "update" },
+      ],
+    },
+    // Not delete: a delete outside the worktree is S5 irreversible, so the grant would not decide it.
+    {
+      name: "[move a → b, add c] does not allow [add a, move b → c]",
+      granted: (d: string): Change[] => [
+        { path: `${d}/a`, kind: "move", movePath: `${d}/b` },
+        { path: `${d}/c`, kind: "add" },
+      ],
+      asked: (d: string): Change[] => [
+        { path: `${d}/a`, kind: "add" },
+        { path: `${d}/b`, kind: "move", movePath: `${d}/c` },
+      ],
+    },
+  ])("round 2 N8: a grant for $name", ({ granted, asked }) => {
+    expect(underGrant(granted, asked).outcome).toBe("owner");
+  });
+
+  test("round 2 N8 (control): the same batch is allowed by its grant", () => {
+    expect(underGrant(codexGrant, codexGrant).outcome).toBe("allow");
+  });
+});

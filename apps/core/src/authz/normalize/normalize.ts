@@ -179,7 +179,15 @@ function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
       );
       // Order kept, nothing merged: a move is the ordered (source, destination) pair (review #10).
       const paths = raw.flatMap((path) => bothPaths(path, cwd, ctx.fs));
-      return { ok: true, action: { ...base, kind, paths } };
+      // Round 2 N8: each change keeps its own kind and move boundary for exact grant matching.
+      const changes = request.changes.map((change) => {
+        const path = canonical(change.path, cwd, ctx.fs);
+        const kindOf = CHANGE_KINDS[change.kind];
+        return change.movePath === undefined
+          ? { kind: kindOf, path }
+          : { kind: kindOf, path, movePath: canonical(change.movePath, cwd, ctx.fs) };
+      });
+      return { ok: true, action: { ...base, kind, paths, changes } };
     }
     case "network": {
       const network = { host: request.host.toLowerCase(), port: request.port, protocol: request.protocol };

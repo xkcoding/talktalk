@@ -19,6 +19,13 @@ export interface NetworkDestination {
   readonly method?: string;
 }
 
+/** One change of a file-change request, in request order (round 2 N8): canonical source and destination. */
+export interface FileChange {
+  readonly kind: "create" | "write" | "delete" | "move";
+  readonly path: string;
+  readonly movePath?: string;
+}
+
 export interface Action {
   readonly kind: ActionKind;
   /** The command for `exec`; empty for every other kind. */
@@ -27,6 +34,11 @@ export interface Action {
   readonly cwd: string;
   /** Canonical paths: file-change targets, or the operands of a command resolved against `cwd`. */
   readonly paths: readonly string[];
+  /**
+   * File changes only: the ordered (kind, source, destination) list, which a path grant must match
+   * exactly (`kind` and `paths` alone flatten kinds and move boundaries). Absent: not grantable.
+   */
+  readonly changes?: readonly FileChange[];
   readonly network?: NetworkDestination;
   /** Runs code chosen by its arguments (spec "No prefix approval for interpreters"). */
   readonly interpreter: boolean;
@@ -39,11 +51,18 @@ export interface Action {
   readonly readOnly?: boolean;
 }
 
+export const FileChangeSchema = s.object({
+  kind: s.enum(["create", "write", "delete", "move"]),
+  path: s.string({ min: 1, max: 4096 }),
+  movePath: s.optional(s.string({ min: 1, max: 4096 })),
+});
+
 const ActionSchema = s.object({
   kind: s.enum(ACTION_KINDS),
   argv: s.array(s.string({ max: 65_536 }), { max: 1024 }),
   cwd: s.string({ min: 1, max: 4096 }),
   paths: s.array(s.string({ min: 1, max: 4096 }), { max: 1024 }),
+  changes: s.optional(s.array(FileChangeSchema, { min: 1, max: 1024 })),
   network: s.optional(
     s.object({
       host: s.string({ min: 1, max: 255 }),
