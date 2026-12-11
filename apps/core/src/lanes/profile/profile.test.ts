@@ -135,9 +135,30 @@ describe("INV-LANE-003 invalid inputs fail generation", () => {
     ["a quote in a path", { laneTmp: '/private/tmp/r/lt/"x' }, "SBPL strings cannot hold"],
     ["a branch with ..", { branch: "change/../main" }, "invalid branch name"],
     ["a privileged proxy port", { proxyPort: 80 }, "invalid proxy port"],
+    ["/ as a read path", { readPaths: ["/"] }, "readPath covers the control directory"],
+    ["/ as the lane tmp dir", { laneTmp: "/" }, "laneTmp covers the control directory"],
+    ["/ as an exec path", { execPaths: ["/"] }, "execPath covers the control directory"],
+    ["/Users as an exec path", { execPaths: ["/Users"] }, "execPath covers a forbidden root (/Users)"],
+    ["/private/var as a read path", { readPaths: ["/private/var"] }, "readPath covers a forbidden root (/private/var)"],
+    [
+      "a read path covering another lane's tmp dir",
+      { readPaths: ["/private/tmp/r/lt"] },
+      "readPath overlaps another lane's path",
+    ],
+    [
+      "a read path inside another lane's worktree",
+      { readPaths: ["/private/tmp/r/repo.worktrees/other-g1/src"] },
+      "readPath overlaps another lane's path",
+    ],
+    ["/ as the owner's home", { ownerHome: "/" }, "ownerHome must not be /"],
   ])("%s", (_name, overrides, reason) => {
     const result = renderProfile({ ...INPUT, ...overrides }, identity);
     expect(result.ok ? "rendered" : result.error.reason).toContain(reason);
+  });
+
+  test("a grant of the owner's home itself fails even when the control directory lives elsewhere", () => {
+    const result = renderProfile({ ...INPUT, controlDir: "/private/tmp/r/ctl", readPaths: [H] }, identity);
+    expect(result.ok ? "rendered" : result.error.reason).toBe(`readPath covers a forbidden root (${H})`);
   });
 
   test("a path that differs from its real path fails, naming the path", () => {

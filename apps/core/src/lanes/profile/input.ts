@@ -46,7 +46,24 @@ const SBPL_SAFE = /^[^"\\\n\r\0]+$/;
 const BRANCH = /^[A-Za-z0-9._/-]+$/;
 const LANE_ID = /^lane_[0-9A-HJKMNP-TV-Z]{26}$/;
 
-const inside = (child: string, parent: string): boolean => child === parent || child.startsWith(`${parent}/`);
+/** True when `child` is `parent` or below it; every absolute path is inside `/`. */
+const inside = (child: string, parent: string): boolean =>
+  parent === "/" ? child.startsWith("/") : child === parent || child.startsWith(`${parent}/`);
+
+/**
+ * Roots no grant may equal or contain (besides the control directory and the owner's home): the
+ * file system root, every user's home, other volumes, and the shared system temp and var trees.
+ */
+const FORBIDDEN_ROOTS = [
+  "/",
+  "/Users",
+  "/Volumes",
+  "/System/Volumes/Data",
+  "/private",
+  "/private/tmp",
+  "/private/var",
+  "/private/var/folders",
+] as const;
 
 /** Every path the profile names, with the label used in errors. */
 function namedPaths(input: ProfileInput): [string, string][] {
@@ -90,6 +107,18 @@ function grantedPaths(input: ProfileInput): [string, string][] {
   ];
 }
 
+/**
+ * A grant inside any of another lane's paths, or covering its worktree, runtime or tmp dir. The git
+ * common dir is shared by design: it holds every lane's admin dir, which the profile denies last.
+ */
+function overlapsOtherLane(input: ProfileInput, label: string, p: string): boolean {
+  return input.otherLanes.some((lane) => {
+    const own = [lane.worktree, lane.runtimeDir, lane.laneTmp, lane.adminDir];
+    if (own.some((other) => inside(p, other))) return true;
+    return label !== "gitCommonDir" && [lane.worktree, lane.runtimeDir, lane.laneTmp].some((other) => inside(other, p));
+  });
+}
+
 /** `undefined` when the input is valid; else the first problem, naming the path. */
 export function validateProfileInput(input: ProfileInput, realpath: (p: string) => string): ProfileError | undefined {
   if (!LANE_ID.test(input.laneId)) return { reason: "invalid lane id" };
@@ -113,11 +142,20 @@ export function validateProfileInput(input: ProfileInput, realpath: (p: string) 
     }
     if (real !== p) return { reason: `${label} is not a real path (resolves to ${real})`, path: p };
   }
+  for (const [label, p] of [
+    ["ownerHome", input.ownerHome],
+    ["controlDir", input.controlDir],
+  ] as const)
+    if (p === "/") return { reason: `${label} must not be /`, path: p };
   if (inside(input.worktree, input.controlDir))
     return { reason: "worktree is inside the control directory", path: input.worktree };
+  const forbidden = [...FORBIDDEN_ROOTS, input.ownerHome];
   for (const [label, p] of grantedPaths(input)) {
     if (inside(input.controlDir, p)) return { reason: `${label} covers the control directory`, path: p };
     if (inside(p, input.controlDir)) return { reason: `${label} is inside the control directory`, path: p };
+    const root = forbidden.find((entry) => inside(entry, p));
+    if (root !== undefined) return { reason: `${label} covers a forbidden root (${root})`, path: p };
+    if (overlapsOtherLane(input, label, p)) return { reason: `${label} overlaps another lane's path`, path: p };
   }
   if (!inside(input.worktreeAdminDir, input.gitCommonDir))
     return { reason: "worktreeAdminDir is not in the git common dir", path: input.worktreeAdminDir };

@@ -192,11 +192,15 @@ Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering 
 - **THEN** the proxy refuses it and nothing reaches the upstream proxy
 
 ### Requirement: Profile generation fails closed
-The system SHALL NOT start an agent without a generated and validated profile; invalid inputs (relative or non-canonical paths, a worktree inside the control directory, a read path covering the control directory) SHALL fail generation. (INV-LANE-003)
+The system SHALL NOT start an agent without a generated and validated profile; invalid inputs (relative or non-canonical paths, a worktree inside the control directory, a granted path that is `/`, equals or contains the control directory, the owner's home, `/Users`, `/Volumes`, `/System/Volumes/Data`, `/private`, `/private/tmp`, `/private/var` or `/private/var/folders`, or a granted path overlapping another lane's paths) SHALL fail generation. (INV-LANE-003)
 
 #### Scenario: Read path covers the control directory
 - **WHEN** a mandate's read paths include a parent of the control directory
 - **THEN** generation fails, no agent process is started, and the lane reports a start failure naming the rejected path
+
+#### Scenario: Root or home root granted
+- **WHEN** a read, exec or lane path is `/`, the owner's home or `/Users`
+- **THEN** generation fails naming the path and no agent process is started
 
 #### Scenario: Sandbox tool unavailable
 - **WHEN** `sandbox-exec` is missing or rejects the profile
