@@ -28,7 +28,7 @@ family); they do not turn an agent's `autoResolutionMs` into an answer. Redelive
 journal offset. Session setup uses the existing pure recovery harness and virtual scheduler.
 
 The task command additionally runs `protocol-guard.test.ts` and `record.test.ts`: 920/920 randomized
-executions passed (92 cases repeated ten times, seed 2574287483). This comprises 73 matrix cases,
+executions passed (92 cases repeated ten times, seed 3060044587). This comprises 73 matrix cases,
 one header/completeness check, seven unknown-protocol cases and eleven recording cases. Forbidden
 outbound writes: zero. The initializer, policies and wire decoder have their additional existing
 focused tests; those do not enlarge this matrix's denominator.
@@ -61,7 +61,7 @@ secret-bearing wire/events, unsafe names and mismatched pins all leave the sink 
 The runtime guard and recording checks are offline evidence only. Native schema regeneration,
 S4 results, and task 4.2's actual command execution and post-resume confinement remain separate gates.
 
-Final repository verification: `bun run check:fast` all green (format 0.3s, lint 3.6s,
-typecheck 2.2s, affected tests 36.8s, repeated tests 4.3s; no changed CSS). Dependency
-cruiser reported zero violations across 1296 modules; ratchet reported zero suppressions,
-overlong files or unused findings. `openspec validate --all --strict`: 17 passed, zero failed.
+Cross-review re-verification, 2026-12-11: 73/73 matrix variants and 920/920 executions
+passed after correcting refused-answer expectations, interrupted open items/kill counts,
+message chunk buffering and fatal resume mismatch evidence. The matrix still reports zero
+forbidden writes. Final repository gates are recorded separately in `CROSS-REVIEW.md`.
