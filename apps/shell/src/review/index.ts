@@ -13,6 +13,17 @@ export {
 export { EvidenceChecklist, type EvidenceChecklistProps } from "./EvidenceChecklist.tsx";
 export { ReviewScreen, type ReviewScreenProps } from "./ReviewScreen.tsx";
 export {
+  computeVisibleDiffRange,
+  DIFF_ROW_HEIGHT,
+  DIFF_VIRTUALIZE_THRESHOLD,
+  VirtualizedDiff,
+  type DiffFileSummary,
+  type DiffLine,
+  type DiffLineKind,
+  type VirtualizedDiffProps,
+  type VisibleDiffRange,
+} from "./VirtualizedDiff.tsx";
+export {
   checklistKindBadgeLabel,
   requiredConfirmationIds,
   shortSha,

@@ -30,6 +30,7 @@
 
 .review-diff-line {
   position: absolute;
+  top: 0;
   left: 0;
   right: 0;
   display: grid;
@@ -42,4 +43,13 @@
   white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.review-diff-line--static {
+  position: static;
+}
+
+.review-diff-line--add,
+.review-diff-line--del {
+  background-color: var(--fill-quaternary);
 }

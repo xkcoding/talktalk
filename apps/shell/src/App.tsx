@@ -46,6 +46,14 @@ const DevLanesDemo =
       })
     : null;
 
+const DevReviewDemo =
+  import.meta.env.VITE_CATALOGUE === "1"
+    ? lazy(async () => {
+        const mod = await import("./review/ReviewDemo.tsx");
+        return { default: mod.ReviewDemo };
+      })
+    : null;
+
 function createLiveIds() {
   return {
     next(): string {
@@ -170,6 +178,13 @@ export function App() {
       return (
         <Suspense fallback={null}>
           <DevLanesDemo mode={demo} />
+        </Suspense>
+      );
+    }
+    if (DevReviewDemo !== null && demo !== null && demo.startsWith("review-")) {
+      return (
+        <Suspense fallback={null}>
+          <DevReviewDemo mode={demo} />
         </Suspense>
       );
     }
