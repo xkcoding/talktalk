@@ -45,3 +45,10 @@ export {
   type VisibleSubjectEntry,
   type WorkSurfaceRoute,
 } from "./routing.ts";
+export {
+  allowedTerminalTaskActions,
+  submitTaskRetry,
+  TerminalTaskCard,
+  type TerminalTaskAction,
+  type TerminalTaskCardProps,
+} from "./TerminalTaskCard.tsx";
