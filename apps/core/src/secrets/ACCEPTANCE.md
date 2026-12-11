@@ -68,3 +68,30 @@ Native placement checks are prepared, **not executed**: the coordinator must pro
 the synthetic item exists in `items.keychain-db` and is absent from the default
 search list, alongside CRUD, denied access, signing identity and cleanup. See
 `NATIVE-SMOKE.md`. Offline tests do not establish native ACL/signing behavior.
+
+## Task verification and invariant consistency (task 4.2)
+
+Each executable task command was rerun with `--randomize --rerun-each 10`.
+Paths below are under `apps/core/src/secrets/` unless noted.
+
+| Task | Verification target                                                                        | Pass | Fail | Exit |
+| ---- | ------------------------------------------------------------------------------------------ | ---- | ---- | ---- |
+| 1.1  | `packages/protocol/test/secrets.test.ts packages/protocol/test/invariant-registry.test.ts` | 70   | 0    | 0    |
+| 1.2  | `keychain-port.test.ts`                                                                    | 70   | 0    | 0    |
+| 1.3  | `keychain-ffi.test.ts`                                                                     | 170  | 0    | 0    |
+| 2.1  | `redaction.test.ts`                                                                        | 580  | 0    | 0    |
+| 2.2  | `stream-redaction.test.ts`                                                                 | 1020 | 0    | 0    |
+| 2.3  | `paste.test.ts`                                                                            | 80   | 0    | 0    |
+| 3.1  | `entitlement.test.ts`                                                                      | 350  | 0    | 0    |
+| 3.2  | `injection.test.ts`                                                                        | 110  | 0    | 0    |
+| 3.3  | `sink-safety.test.ts`                                                                      | 320  | 0    | 0    |
+
+Full command: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`.
+Result: **2710 pass, 0 fail, exit 0**, 874160 assertions across nine files,
+seed 141505416. All four C3 invariants have named tests; the read-only registry
+consistency check passes. Other active changes' pending invariants remain outside
+this lane. No shared registry/schema edits were made.
+
+Task 1.1's row is supporting protocol/registry evidence; owner authorization and
+the approved wording exception remain its manual gate. Task 4.1 is **unrun**, with
+no native smoke evidence. Full native acceptance belongs to the coordinator.
