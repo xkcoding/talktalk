@@ -153,7 +153,11 @@ An action SHALL be allowed automatically only if it has no reasons and matches t
 
 #### Scenario: Exact argv with an option that names a file
 - **WHEN** the template allows the exact argv `grep -f patterns.txt README.md`, or an argv with an option outside its program's grammar
-- **THEN** the decision is owner: an exact argv allows only a non-interpreter with no options, or with every option inside its program's grammar, none naming a file, and no directory operand for a program that descends
+- **THEN** the decision is owner and no grant can be created: an option that names an input file selects more files or behaviour by that file's content
+
+#### Scenario: Program not on the vetted list
+- **WHEN** the template allows the exact argv `eslint src/a.ts` or `pytest tests/test_a.py`, programs that load repository configuration or plugins
+- **THEN** the decision is owner without Allow for task: only the vetted programs listed in the rule table (`rules/RULES.md`), with every option inside their grammar, can be allowed by exact argv or granted without a content digest
 
 #### Scenario: Different argument asks
 - **WHEN** a grant exists for `ls src` and the agent requests `ls src docs`
@@ -198,12 +202,16 @@ A grant SHALL be created only from an owner "Allow for task" answer on a tier 1 
 - **THEN** the decision lists the options Allow once, Allow for task and Deny, and the exact matcher the grant would create
 
 #### Scenario: Grant does not cross tasks
-- **WHEN** task T1 holds a grant for `curl -sS https://api.example.com/health` and task T2 requests the same command
+- **WHEN** task T1 holds a grant for `cat /tmp/notes.txt` and task T2 requests the same command
 - **THEN** T2's decision is owner
 
 #### Scenario: Network grant per destination
 - **WHEN** a grant exists for `GET api.example.com:443/https` and a request targets `api.example.com:8443/https`, or the same destination with method `HEAD`
 - **THEN** the grant does not match, and the HEAD request is not in scope because of the GET grant
+
+#### Scenario: Request body with a read method
+- **WHEN** an agent's command or network approval is `curl -X GET -d x=1 https://example.test/send` (or uses `--data*`, `-F`, `--form*`, `-T`, `--upload-file`, `--json`, or wget `--post-*`/`--body-*`)
+- **THEN** the action carries reason `external` whatever `-X` says, and no grant can be created
 
 #### Scenario: Network request with an unknown method
 - **WHEN** a network request's method is unknown (a network approval whose command is not a curl invocation the grammar reads)
