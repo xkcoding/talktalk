@@ -11,6 +11,7 @@ use tokio::sync::{Mutex, mpsc, watch};
 use super::frames::{
     BridgeError, ClientFrame, ClientInfo, CoreFrame, DownstreamEvent, ProtocolVersion,
 };
+use super::handshake::{WelcomeRead, read_welcome_or_cancel};
 use super::io::{read_capped_line, write_line};
 use super::paths::ControlPaths;
 use super::validate::{validate_inbound_frame, validate_outbound_frame};
@@ -185,51 +186,6 @@ fn version_mismatch() -> AttemptOutcome {
         reason: Some("version_mismatch".to_owned()),
         cause: Some("protocol_mismatch".to_owned()),
     }
-}
-
-enum WelcomeRead {
-    Line(BufReader<tokio::net::unix::OwnedReadHalf>, String),
-    Closed,
-    Timeout,
-    Stop,
-}
-
-async fn read_welcome_or_cancel(
-    mut reader: BufReader<tokio::net::unix::OwnedReadHalf>,
-    close_rx: &watch::Receiver<bool>,
-    timeout: Duration,
-) -> WelcomeRead {
-    if *close_rx.borrow() {
-        return WelcomeRead::Stop;
-    }
-    let (done_tx, mut done_rx) = mpsc::channel::<WelcomeRead>(2);
-
-    let tx_close = done_tx.clone();
-    let mut close_watch = close_rx.clone();
-    let close_task = tokio::spawn(async move {
-        if (*close_watch.borrow() || close_watch.changed().await.is_ok()) && *close_watch.borrow() {
-            let _ = tx_close.send(WelcomeRead::Stop).await;
-        }
-    });
-
-    let read_task = tokio::spawn(async move {
-        let mut line_buf = Vec::new();
-        let res = match read_capped_line(&mut reader, &mut line_buf).await {
-            Ok(Some(line)) => WelcomeRead::Line(reader, line),
-            _ => WelcomeRead::Closed,
-        };
-        let _ = done_tx.send(res).await;
-    });
-
-    let result = match tokio::time::timeout(timeout, done_rx.recv()).await {
-        Ok(Some(outcome)) => outcome,
-        Ok(None) => WelcomeRead::Closed,
-        Err(_) => WelcomeRead::Timeout,
-    };
-    close_task.abort();
-    read_task.abort();
-    let _ = read_task.await;
-    result
 }
 
 async fn run_single_attempt(
