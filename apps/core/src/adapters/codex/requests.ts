@@ -8,11 +8,11 @@ import {
   type SessionIdentity,
   type SourceRef,
 } from "../contract.ts";
-import { wireId, type Redact } from "./content-events.ts";
+import { wireId, type Redact, type EventBody } from "./content-events.ts";
 import type { Envelope } from "./envelope.ts";
 import { validJournalSource } from "./journal-rpc.ts";
 import { actionDetails, APPROVAL_METHODS, decisionList, requestContext } from "./request-context.ts";
-import { requestObservation } from "./request-observations.ts";
+import { requestObservation, resolutionEvent } from "./request-observations.ts";
 import { validRequestState } from "./request-restore.ts";
 import {
   itemKey,
@@ -81,6 +81,11 @@ export class CodexRequests {
   #snapshot: RequestSnapshot;
   #tail: Promise<void> = Promise.resolve();
   #blocked = false;
+  readonly #writing = new Set<string>();
+  writing(key: RequestKey, active: boolean): void {
+    if (active) this.#writing.add(key);
+    else this.#writing.delete(key);
+  }
   private constructor(options: RequestOptions, snapshot: RequestSnapshot) {
     this.#options = { ...options, identity: structuredClone(options.identity) };
     this.#snapshot = structuredClone(snapshot);
@@ -96,7 +101,18 @@ export class CodexRequests {
         items: [],
       };
       if (!validSnapshot(snapshot, options.identity)) return refuse("invalid_origin", "request_snapshot_mismatch");
-      return { ok: true, value: new CodexRequests(options, snapshot) };
+      const book = new CodexRequests(options, snapshot);
+      for (const entry of snapshot.requests) {
+        if (entry.state !== "sending" || entry.resolvedAt === undefined) continue;
+        const recovered = await book.transition(
+          entry.requestKey,
+          entry.requestVersion,
+          (current) => ({ ok: true, value: { ...current, state: "ambiguous" } }),
+          resolutionEvent,
+        );
+        if (!recovered.ok) return recovered;
+      }
+      return { ok: true, value: book };
     } catch {
       return refuse("not_ready", "request_store_load_failed");
     }
@@ -115,6 +131,7 @@ export class CodexRequests {
     key: RequestKey,
     version: number,
     update: (entry: RequestEntry) => OpResult<RequestEntry>,
+    eventsFor: (entry: RequestEntry) => readonly EventBody[] = () => [],
   ): Promise<OpResult<RequestEntry>> {
     const result = this.#tail.then(async (): Promise<OpResult<RequestEntry>> => {
       if (this.#blocked) return refuse("not_ready", "request_store_blocked", key);
@@ -130,7 +147,13 @@ export class CodexRequests {
         requests[index] = nextEntry;
         const committed = await this.#commit(
           { ...this.#snapshot, revision: this.#snapshot.revision + 1, requests },
-          [],
+          eventsFor(nextEntry).map((body) =>
+            Object.assign({}, body, {
+              origin: this.#options.identity,
+              observedAt: this.#options.clock.now(),
+              source: nextEntry.resolvedAt ?? nextEntry.openedAt,
+            }),
+          ),
         );
         return committed.ok ? { ok: true, value: structuredClone(nextEntry) } : committed;
       } catch {
@@ -158,7 +181,7 @@ export class CodexRequests {
       const requests = [...this.#snapshot.requests],
         items = [...this.#snapshot.items];
       const events: AgentEvent[] = [];
-      const observation = requestObservation(requests, envelope, source, this.#options.identity);
+      const observation = requestObservation(requests, envelope, source, this.#options.identity, this.#writing);
       if (!observation.ok) return this.#block(observation);
       for (const body of observation.value)
         events.push({ ...body, origin: this.#options.identity, observedAt: this.#options.clock.now(), source });

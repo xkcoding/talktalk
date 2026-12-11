@@ -94,10 +94,12 @@ Request mapping persisted through injected ports contains `{laneId, connEpoch, r
 |---|---|
 | item/started then requestApproval | Record item first, open request using its own requestKey; fallback to request fields if item missing |
 | Authorized decision, current send gate | Response `{id: requestId, result: {decision: accept or decline}}`; once effect with attempt serial key |
-| Positively recorded host write then matching serverRequest/resolved | request.resolved answered; C13 completes sending to the chosen allowed/denied state |
+| Host write journal offset before matching serverRequest/resolved offset | request.resolved answered; C13 completes sending to the chosen allowed/denied state |
 | resolved with no write, including cleanup on new/completed/interrupted turn | request.resolved cleared; C13 superseded(cleared), queued response invalidated |
 | in_flight write status uncertain | request.resolved ambiguous if resolved arrives; keep outcome unknown, no resend |
 | item/completed | Actual execution status recorded separately; no evidence of which unanswered decision the owner chose |
+
+An in-flight receipt may arrive after the resolved frame has been processed: preserve the resolved source and classify by durable journal order when the receipt settles, never by callback timing. A restored pending resolution without write evidence remains ambiguous.
 
 The host needs a durable nonsecret record of successful write acceptance/order, separate from merely scheduling a write. A crash between writing and recording remains ambiguous. Even positive write evidence plus resolved is the architecture's delivery acknowledgement, not proof of tool execution; clear/answer races and actual item outcomes remain separate. Source: overview §2.5.1, §2.2, §7.2, RC5. Alternative: mark allowed when enqueue succeeds. Rejected because it reports delivery before evidence exists.
 

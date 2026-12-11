@@ -66,6 +66,10 @@ export function validRequestState(entry: RequestEntry, identity: SessionIdentity
       (proof?.source.kind !== "journal" || proof.source.journalOffset >= resolved.journalOffset)
     )
       return false;
-  } else if (entry.resolvedAt !== undefined) return false;
+  } else if (
+    entry.resolvedAt !== undefined &&
+    (entry.state !== "sending" || !validJournalSource(entry.resolvedAt, identity))
+  )
+    return false;
   return true;
 }

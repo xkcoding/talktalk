@@ -10,7 +10,7 @@ import {
   type WriteAccepted,
 } from "../contract.ts";
 import { validJournalSource } from "./journal-rpc.ts";
-import { terminalRequest } from "./request-observations.ts";
+import { terminalRequest, resolutionEvent } from "./request-observations.ts";
 import type { HostWriteEvidence, RequestEntry, ResponseIntent } from "./request-state.ts";
 import type { CodexRequests } from "./requests.ts";
 
@@ -110,6 +110,7 @@ export class CodexResolution {
         : { ok: true, value: { ...entry, state: "sending" } },
     );
     if (!sending.ok) return sending;
+    this.#book.writing(key, true);
     // A crash/exception after this durable transition is uncertain, never automatically retryable.
     try {
       const receipt = await this.#ports.write(structuredClone(sending.value), structuredClone(ctx));
@@ -117,11 +118,33 @@ export class CodexResolution {
         return refuse("protocol_error", "response_write_evidence_invalid", key);
       const latest = this.#book.lookup(key);
       if (latest === undefined) return refuse("not_ready", "response_mapping_lost", key);
+      if (latest.resolvedAt !== undefined && latest.state === "sending") {
+        const settled = await this.#book.transition(
+          key,
+          latest.requestVersion,
+          (entry) => ({
+            ok: true,
+            value: {
+              ...entry,
+              state: !receipt.written
+                ? "cleared"
+                : receipt.evidence.source.kind === "journal" &&
+                    entry.resolvedAt?.kind === "journal" &&
+                    receipt.evidence.source.journalOffset < entry.resolvedAt.journalOffset
+                  ? "answered"
+                  : "ambiguous",
+              ...(receipt.written ? { writeEvidence: receipt.evidence } : {}),
+            },
+          }),
+          resolutionEvent,
+        );
+        if (!settled.ok) return settled;
+      }
       if (!receipt.written && !terminalRequest(latest)) {
         await this.#reopen(key, latest.requestVersion);
         return refuse("invalid_origin", "host_response_refused", key);
       }
-      if (!terminalRequest(latest)) {
+      if (!terminalRequest(latest) && latest.resolvedAt === undefined) {
         const recorded = await this.#book.transition(key, latest.requestVersion, (entry) =>
           entry.state !== "sending"
             ? refuse("invalid_origin", "response_state_changed", key)
@@ -141,6 +164,16 @@ export class CodexResolution {
         : refuse("invalid_origin", "host_response_refused", key);
     } catch {
       return refuse("transport_lost", "response_write_unknown", key);
+    } finally {
+      this.#book.writing(key, false);
+      const unresolved = this.#book.lookup(key);
+      if (unresolved?.state === "sending" && unresolved.resolvedAt !== undefined)
+        await this.#book.transition(
+          key,
+          unresolved.requestVersion,
+          (entry) => ({ ok: true, value: { ...entry, state: "ambiguous" } }),
+          resolutionEvent,
+        );
     }
   }
 

@@ -9,12 +9,27 @@ import type { RequestEntry } from "./request-state.ts";
 export const terminalRequest = (entry: RequestEntry): boolean =>
   entry.state === "answered" || entry.state === "cleared" || entry.state === "ambiguous";
 
+export function resolutionEvent(entry: RequestEntry): EventBody[] {
+  if (entry.state !== "answered" && entry.state !== "cleared" && entry.state !== "ambiguous") return [];
+  return [
+    {
+      type: "request.resolved",
+      requestKey: entry.requestKey,
+      resolution: entry.state,
+      ...(entry.state === "answered" && entry.writeEvidence
+        ? { delivery: { outboxId: entry.writeEvidence.outboxId, claimEpoch: entry.writeEvidence.claimEpoch } }
+        : {}),
+    },
+  ];
+}
+
 /** Resolution is delivery evidence only. Item outcome is a distinct persisted observation. */
 export function requestObservation(
   requests: RequestEntry[],
   envelope: Envelope,
   source: SourceRef,
   identity: SessionIdentity,
+  writing: ReadonlySet<string> = new Set(),
 ): OpResult<readonly EventBody[]> {
   if (envelope.kind !== "notification") return { ok: true, value: [] };
   const params = envelope.params;
@@ -62,6 +77,10 @@ export function requestObservation(
   if (entry === undefined) return { ok: true, value: [] };
   if (entry.threadId !== params["threadId"]) return refuse("protocol_error", "resolution_thread_mismatch");
   if (terminalRequest(entry)) return { ok: true, value: [] };
+  if (entry.state === "sending" && writing.has(entry.requestKey)) {
+    requests[index] = { ...entry, resolvedAt: source, requestVersion: entry.requestVersion + 1 };
+    return { ok: true, value: [] }; // Order the durable receipt before publishing the final classification.
+  }
   const proof = entry.writeEvidence;
   const answered =
     proof !== undefined &&

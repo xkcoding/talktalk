@@ -188,7 +188,7 @@ test("write uncertainty plus resolved stays ambiguous with no resend", async () 
   expect(h.control.attempts).toBe(1);
 });
 
-test("resolved while a write is in flight cannot become answered from a late receipt", async () => {
+test("journal write before resolution is answered even when its receipt arrives later", async () => {
   const h = await fixture(),
     receipt = Promise.withResolvers<ResponseReceipt>();
   await h.queue();
@@ -201,7 +201,7 @@ test("resolved while a write is in flight cannot become answered from a late rec
     evidence: { requestKey: h.key, outboxId: h.ctx.outboxId, claimEpoch: 1, requestVersion: 3, source: h.source(2) },
   });
   expect((await pending).ok).toBe(true);
-  expect(h.book.lookup(h.key)?.state).toBe("ambiguous");
+  expect(h.book.lookup(h.key)?.state).toBe("answered");
   expect(h.store.events.filter((e) => e.type === "request.resolved")).toHaveLength(1);
 });
 
