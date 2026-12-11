@@ -8,6 +8,7 @@ import { fakePorts } from "../../kernel/fakes.ts";
 import { isStoreError } from "../errors.ts";
 import { probeHandler, resultHandler } from "../outbox-rules.ts";
 import { runRecovery } from "../recovery.ts";
+import { recordTableSql } from "../schema.ts";
 import type { StoreHooks } from "../sql.ts";
 import { Store } from "../store.ts";
 import { timerCommandId, timerFiredHandler } from "../timers.ts";
@@ -60,6 +61,14 @@ function withHooks(fixture: Fixture): Fixture {
       audit: [{ entity: "attention", id: `unknown:${row.id}`, to: "open", decider: "rule:test.unknown" }],
     }),
   });
+  // Record writes and a transition observer's writes are fault points of the transaction too.
+  fixture.registry.registerMigrations("attention", [{ version: 1, sql: recordTableSql("attention_items") }]);
+  fixture.registry.registerRecordKind({ kind: "attention.item", table: "attention_items", topic: "attention" });
+  fixture.registry.registerTransitionObserver("attention", (_ctx, t) =>
+    t.to === "running"
+      ? { records: [{ op: "insert", kind: "attention.item", id: `seen:${t.id}`, decider: "rule:test.observer" }] }
+      : undefined,
+  );
   return fixture;
 }
 
@@ -196,6 +205,35 @@ export const OPERATIONS: readonly Operation[] = [
         leases: [
           { op: "release", name: "held", epoch: 1 },
           { op: "acquire", name: "other", holder: "w", ttlMs: 60_000 },
+        ],
+      })
+    ),
+  },
+  {
+    name: "records, a delete and transition observer writes",
+    setup: async (store) => (
+      await commitWrites(store, {
+        changes: [{ op: "insert", entity: "task", id: "task_b", state: "queued", decider: "rule:test.create" }],
+        records: [{ op: "insert", kind: "attention.item", id: "item_a", decider: "rule:test.record" }],
+      }),
+      undefined
+    ),
+    run: async (store, _id, c) => (
+      c.arm(),
+      commitWrites(store, {
+        changes: [
+          { op: "update", entity: "task", id: "task_a", expectedVersion: 1, state: "running", decider: "rule:t" },
+          { op: "delete", entity: "task", id: "task_b", expectedVersion: 1, decider: "rule:test.delete" },
+        ],
+        records: [
+          {
+            op: "update",
+            kind: "attention.item",
+            id: "item_a",
+            expectedVersion: 1,
+            fields: { n: 1 },
+            decider: "rule:t",
+          },
         ],
       })
     ),

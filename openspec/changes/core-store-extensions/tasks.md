@@ -25,8 +25,8 @@ change directory.
 ## 5. Transition observers (gap 4)
 
 - [x] 5.1 Add `registerTransitionObserver` and run observers inside `applyWrites` in at most three rounds; throw `observer_failed` on a throwing observer, refused or secret-bearing writes, a row changed twice, or depth exhaustion (INV-STORE-012). Verify: `bun test apps/core/src/store/observers.test.ts`
-- [ ] 5.2 Recovery re-runs an `in_flight` row's class rule without its hook when the transaction fails with `observer_failed` (audited, unattended marker). Verify: `bun test apps/core/src/store/observers-recovery.test.ts apps/core/src/store/recovery.test.ts`
-- [ ] 5.3 The statement fault matrix still finds no partial commit with the new statement order. Verify: `bun test apps/core/src/store/commit-faults.test.ts apps/core/src/store/fault-matrix.test.ts`
+- [x] 5.2 Recovery re-runs an `in_flight` row's class rule without its hook when the transaction fails with `observer_failed` (audited, unattended marker). Verify: `bun test apps/core/src/store/observers-recovery.test.ts apps/core/src/store/recovery.test.ts`
+- [x] 5.3 The statement fault matrix still finds no partial commit with the new statement order. Verify: `bun test apps/core/src/store/commit-faults.test.ts apps/core/src/store/fault-matrix.test.ts`
 
 ## 6. Change identity (gap 5)
 
