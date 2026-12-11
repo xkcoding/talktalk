@@ -204,10 +204,10 @@ export function VirtualizedDiff({
                   }}
                 >
                   <span className="text-muted select-none text-right tabular-nums">{formatLineNumber(line)}</span>
-                  <span className="truncate">
+                  <code className="truncate font-mono">
                     {linePrefix(line.kind)}
                     {line.text}
-                  </span>
+                  </code>
                 </div>
               );
             })}
@@ -224,10 +224,10 @@ export function VirtualizedDiff({
               data-kind={line.kind}
             >
               <span className="text-muted select-none text-right tabular-nums">{formatLineNumber(line)}</span>
-              <span className="truncate">
+              <code className="truncate font-mono">
                 {linePrefix(line.kind)}
                 {line.text}
-              </span>
+              </code>
             </div>
           ))}
         </div>

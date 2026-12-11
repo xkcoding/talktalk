@@ -295,7 +295,7 @@ function TemplateCard({
         <span className="text-caption text-foreground font-medium">以下对外操作始终由你逐条决定，不可预设放行</span>
         <ul className="m-0 flex list-none flex-wrap gap-3 p-0 text-caption text-muted">
           {ALWAYS_OWNER_EFFECTS.map((effect) => (
-            <li key={effect.id}>{effect.label} · 始终由你决定</li>
+            <li key={effect.id}>{effect.label}：始终由你决定</li>
           ))}
         </ul>
       </section>

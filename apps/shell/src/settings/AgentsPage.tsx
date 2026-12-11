@@ -258,8 +258,7 @@ function AgentCard({
             确认使用未验证版本 {agent.cliVersion}？
           </h4>
           <p id={dialogDescId} className="text-caption text-muted m-0">
-            当前检测到版本 {agent.cliVersion}，已验证版本为 {agent.pinnedVersions.join("、")}。
-            协议细节可能变化，确认后将在派发卡片上标出该版本。
+            {`当前检测到版本 ${agent.cliVersion}，已验证版本为 ${agent.pinnedVersions.join("、")}。协议细节可能变化，确认后将在派发卡片上标出该版本。`}
           </p>
           <div ref={cancelWrapRef} className="flex items-center justify-end gap-2">
             <Button

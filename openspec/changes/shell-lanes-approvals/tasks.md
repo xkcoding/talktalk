@@ -48,7 +48,7 @@ Gating: groups 2 to 7 and 8 need design D1 approved under `design/screens/` (ADR
 ## 7. Surface coverage, copy, gates
 
 - [ ] 7.1 G1 checklists: one filled `screen-checklist.md` table per surface under the PR description (rows drawn or `n/a` with reason). Verify: `manual:` reviewer confirms each row is answered; `bun test apps/shell/test/checklist-evidence.test.ts` asserts every surface has baselines for each state it declares.
-- [ ] 7.2 Copy test for all C14 surfaces, reusing C4's copy checker without editing C4's `apps/shell/test/copy.test.ts` (Chinese-only, spacing, punctuation, internal-term list including lane, outbox, generation, receipt). Verify: `bun test apps/shell/test/review/copy-surfaces.test.ts`.
+- [x] 7.2 Copy test for all C14 surfaces, reusing C4's copy checker without editing C4's `apps/shell/test/copy.test.ts` (Chinese-only, spacing, punctuation, internal-term list including lane, outbox, generation, receipt). Verify: `bun test apps/shell/test/review/copy-surfaces.test.ts`.
 - [ ] 7.3 Baselines light, dark, reduced motion for every state of every surface and contrast. Verify: `bunx playwright test -c apps/shell/playwright.config.ts baseline contrast` passes; owner reviews the gallery (`manual:`).
 - [ ] 7.4 Registry and lint discipline: no state words, colours, glyphs or spinners outside the registry components. Verify: `bun run lint && bun --cwd=design run lint` clean.
 
