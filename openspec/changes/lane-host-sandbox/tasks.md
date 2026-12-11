@@ -49,4 +49,4 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 
 - [x] 7.1 Run the full lane suite with `--rerun-each 10` to prove determinism; verify with `bun test apps/core/src/lanes apps/core/src/tt packages/testkit/src/sandbox --rerun-each 10`.
 - [ ] 7.2 manual: S4 "Not covered" items, run once on macOS with the built binary and a real sandboxed Codex lane after explicit owner authorization (`TT_REAL_AGENTS=1`): core restart during a running turn and during a pending approval with journal replay; two concurrent lanes; the repo's package registry hosts through the lane proxy; token refresh under the profile. The human checks each outcome and attaches the output to the PR; a failure becomes a follow-up before C16.
-- [ ] 7.3 Run the gates: `openspec validate --all --strict` and `bun run check:fast`; both exit 0 and their output is pasted into the PR.
+- [x] 7.3 Run the gates: `openspec validate --all --strict` and `bun run check:fast`; both exit 0 and their output is pasted into the PR.
