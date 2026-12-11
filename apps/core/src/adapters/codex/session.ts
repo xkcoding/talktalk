@@ -1,0 +1,226 @@
+import {
+  refuse,
+  type AgentSession,
+  type EffectContext,
+  type LifecycleSnapshot,
+  type OpResult,
+  type RequestAnswer,
+  type ResumeInstruction,
+  type SessionIdentity,
+  type SourceRef,
+  type TurnInput,
+  type WriteAccepted,
+} from "../contract.ts";
+import type { Envelope } from "./envelope.ts";
+import { validJournalSource, type JournalRpc } from "./journal-rpc.ts";
+import type { LifecycleCheckpoint } from "./lifecycle-state.ts";
+import type { CodexLifecycle } from "./lifecycle.ts";
+import type { CodexRecovery } from "./recovery.ts";
+import { terminalRequest } from "./request-observations.ts";
+import { sameSession, type RequestSnapshot } from "./request-state.ts";
+import type { CodexRequests } from "./requests.ts";
+import type { CodexResolution } from "./resolution.ts";
+import type { TransportCheckpoint } from "./transport-state.ts";
+import type { CodexTransport } from "./transport.ts";
+
+interface SessionComponents {
+  readonly identity: SessionIdentity;
+  readonly lifecycle: CodexLifecycle;
+  readonly requests: CodexRequests;
+  readonly resolution: CodexResolution;
+  readonly recovery: CodexRecovery;
+  readonly rpc: JournalRpc;
+  readonly transport: CodexTransport;
+  /** C13 compares the supplied answer with the current persisted authorized payload, including question arrays. */
+  readonly matchesAuthorizedAnswer: (answer: RequestAnswer, ctx: EffectContext) => Promise<boolean>;
+}
+export interface LiveCheckpoint {
+  readonly lifecycle: LifecycleCheckpoint;
+  readonly requests: RequestSnapshot;
+  readonly transport: TransportCheckpoint;
+  readonly journal: { readonly nextId: number; readonly offset: number };
+}
+export interface LiveCatchup {
+  readonly identity: SessionIdentity;
+  readonly hostAlive: true;
+  readonly initialized: true;
+  /** C7 certifies complete ordered replay through this offset for this exact surviving process epoch. */
+  readonly through: number;
+  readonly records: readonly { readonly line: string; readonly source: SourceRef }[];
+}
+
+/** C2 session assembled from injected C7/C9/C13 ports. No process discovery, spawn or storage implementation. */
+export class CodexSession implements AgentSession {
+  readonly identity: SessionIdentity;
+  readonly #parts: SessionComponents;
+  #tail: Promise<void> = Promise.resolve();
+  #closed = false;
+  constructor(parts: SessionComponents) {
+    this.#parts = parts;
+    this.identity = structuredClone(parts.identity);
+  }
+  /** Wire this to JournalRpc's observer; normalized lifecycle events also feed recovery.observe. */
+  observe(envelope: Envelope, source: SourceRef): void {
+    const frame = structuredClone(envelope),
+      origin = structuredClone(source);
+    this.#parts.lifecycle.fenceIsolation(frame, origin);
+    this.#tail = this.#tail
+      .then(async () => {
+        if (this.#closed) return undefined;
+        const persisted = await this.#parts.requests.consume(frame, origin);
+        if (!persisted.ok) {
+          await this.close();
+          return undefined;
+        }
+        this.#parts.lifecycle.observe(frame, origin);
+        for (const event of persisted.value) {
+          if (event.type === "request.resolved") {
+            const entry = this.#parts.requests.lookup(event.requestKey);
+            if (entry !== undefined) this.#parts.transport.resolveServer(entry.request.rpcId);
+          }
+        }
+        return undefined;
+      })
+      .catch(() => {
+        this.#end();
+      });
+  }
+  async receive(line: string, source: SourceRef): Promise<void> {
+    this.#parts.rpc.receive(line, source);
+    await this.#tail;
+    if (this.#parts.transport.closed) this.#end();
+  }
+  async send(input: TurnInput, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
+    await this.#tail;
+    if (this.#closed) return refuse("transport_lost", "session_closed");
+    return this.#parts.lifecycle.send(input, ctx);
+  }
+  async respond(answer: RequestAnswer, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
+    await this.#tail;
+    if (this.#closed || !this.#parts.lifecycle.workReady)
+      return refuse("not_ready", "isolated_session_required", answer.requestKey);
+    const entry = this.#parts.requests.lookup(answer.requestKey);
+    if (entry === undefined || terminalRequest(entry))
+      return refuse("invalid_origin", "request_not_current", answer.requestKey);
+    try {
+      if (!(await this.#parts.matchesAuthorizedAnswer(structuredClone(answer), structuredClone(ctx))))
+        return refuse("invalid_origin", "answer_not_authorized", answer.requestKey);
+      const queued = await this.#parts.resolution.queue(
+        answer.requestKey,
+        entry.requestVersion,
+        answer.kind === "decision" ? answer.decision : "answers",
+        ctx,
+      );
+      return queued.ok ? this.#parts.resolution.send(answer.requestKey, queued.value.requestVersion) : queued;
+    } catch {
+      return refuse("not_ready", "answer_gate_failed", answer.requestKey);
+    }
+  }
+  interrupt(ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
+    return this.#parts.recovery.interrupt(ctx);
+  }
+  async resume(instruction: ResumeInstruction, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
+    await this.#tail;
+    if (this.#closed || this.#parts.requests.snapshot().requests.length > 0)
+      return refuse("invalid_origin", "resume_requires_new_session");
+    return this.#parts.lifecycle.resume(instruction, ctx);
+  }
+  snapshot(): LifecycleSnapshot {
+    const lifecycle = this.#parts.lifecycle.snapshot(),
+      entries = this.#parts.requests.snapshot().requests;
+    const effects = entries.flatMap((entry) =>
+      entry.effect !== undefined && ["sending", "written", "ambiguous"].includes(entry.state)
+        ? [
+            {
+              outboxId: entry.effect.outboxId,
+              op: "respond" as const,
+              outcome: entry.state === "written" ? ("written" as const) : ("unknown" as const),
+            },
+          ]
+        : [],
+    );
+    return {
+      ...lifecycle,
+      openRequests: entries.filter((entry) => !terminalRequest(entry)).map((entry) => entry.requestKey),
+      inFlight: [...lifecycle.inFlight, ...effects],
+    };
+  }
+  #end(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#parts.recovery.end();
+    this.#parts.lifecycle.close({ kind: "exit", laneId: this.identity.laneId, connEpoch: this.identity.connEpoch });
+    this.#parts.transport.close();
+  }
+  exit(code: number | null, signal: string | null): void {
+    if (this.#closed) return;
+    this.#parts.lifecycle.observeExit(code, signal);
+    this.#end();
+  }
+  eof(): void {
+    this.#parts.transport.eof();
+    this.#end();
+  }
+  close(): Promise<LifecycleSnapshot> {
+    this.#end();
+    return Promise.resolve(this.snapshot());
+  }
+  async checkpoint(): Promise<LiveCheckpoint> {
+    await this.#tail;
+    return {
+      lifecycle: this.#parts.lifecycle.checkpoint(),
+      requests: this.#parts.requests.snapshot(),
+      transport: this.#parts.transport.checkpoint(),
+      journal: this.#parts.rpc.checkpoint(),
+    };
+  }
+
+  /** The caller freezes dispatch and supplies an atomic core-store/outbox checkpoint before attaching. */
+  async restoreLive(saved: LiveCheckpoint, catchup: LiveCatchup): Promise<OpResult<true>> {
+    const current = this.#parts.requests.snapshot();
+    if (
+      !sameSession(catchup.identity, this.identity) ||
+      !catchup.hostAlive ||
+      !catchup.initialized ||
+      !sameSession(saved.requests.identity, this.identity) ||
+      JSON.stringify(current) !== JSON.stringify(saved.requests) ||
+      saved.lifecycle.offset !== saved.requests.journalOffset ||
+      saved.journal.offset !== saved.requests.journalOffset ||
+      !Number.isSafeInteger(catchup.through) ||
+      catchup.through < saved.journal.offset ||
+      catchup.records.length > 100_000
+    )
+      return refuse("invalid_origin", "live_host_checkpoint_mismatch");
+    try {
+      const lifecycle = this.#parts.lifecycle.restore(saved.lifecycle);
+      const transport = lifecycle.ok ? this.#parts.transport.restore(saved.transport) : lifecycle;
+      const journal = transport.ok ? this.#parts.rpc.restore(saved.journal) : transport;
+      if (!journal.ok) {
+        await this.close();
+        return journal;
+      }
+      let cursor = saved.journal.offset;
+      for (const record of catchup.records) {
+        if (
+          !validJournalSource(record.source, this.identity) ||
+          record.source.journalOffset <= cursor ||
+          record.source.journalOffset > catchup.through
+        ) {
+          await this.close();
+          return refuse("invalid_origin", "live_journal_order_invalid");
+        }
+        cursor = record.source.journalOffset;
+        await this.receive(record.line, record.source);
+        if (this.#closed) return refuse("not_ready", "live_replay_failed");
+      }
+      if (cursor !== catchup.through) {
+        await this.close();
+        return refuse("invalid_origin", "live_journal_incomplete");
+      }
+      return this.#parts.lifecycle.recheckIsolation();
+    } catch {
+      await this.close();
+      return refuse("not_ready", "live_restore_failed");
+    }
+  }
+}

@@ -1,25 +1,33 @@
-import { isPlainObject, type Clock, type EffectId } from "@talktalk/protocol";
+import { isPlainObject, type Clock } from "@talktalk/protocol";
 
 import {
-  checkOrigin,
   refuse,
   type AgentEvent,
   type Capabilities,
   type EffectContext,
-  type InFlightEffect,
   type LifecycleSnapshot,
   type OpResult,
   type Readiness,
+  type ResumeInstruction,
   type SessionIdentity,
   type SourceRef,
   type TurnInput,
   type WriteAccepted,
 } from "../contract.ts";
-import { completedItem, contentEvents, wireId, type EventBody, type Redact } from "./content-events.ts";
+import { contentEvents, wireId, type EventBody, type Redact } from "./content-events.ts";
 import type { Envelope } from "./envelope.ts";
 import type { IsolationGate } from "./isolation-gate.ts";
 import { validJournalSource, type LifecycleRpc } from "./journal-rpc.ts";
+import {
+  precheckLifecycle,
+  checkpoint,
+  restoreLifecycle,
+  LifecycleState,
+  type LifecycleCheckpoint,
+} from "./lifecycle-state.ts";
 import type { CodexPolicy } from "./policy.ts";
+import { openThread } from "./thread-lifecycle.ts";
+import { trackTurn } from "./turn-tracker.ts";
 
 interface LifecycleOptions {
   readonly identity: SessionIdentity;
@@ -36,137 +44,172 @@ interface LifecycleOptions {
 /** Lifecycle projections only. Request persistence/decisions and recovery compose alongside it. */
 export class CodexLifecycle {
   readonly #options: LifecycleOptions;
-  readonly #items = new Map<string, { kind: string; turnId: string }>();
-  readonly #completedItems = new Set<string>();
-  readonly #completedTurns = new Set<string>();
-  readonly #effects = new Map<EffectId, InFlightEffect>();
-  readonly #usedEffects = new Set<EffectId>();
-  #threadId: string | undefined;
-  #notifiedThreadId: string | undefined;
-  #turnId: string | undefined;
-  #responseTurnId: string | undefined;
-  #started = false;
-  #starting = false;
-  #requested = false;
-  #closed = false;
-  #offset = -1;
+  #state = new LifecycleState();
+  #catchingUp = false;
 
   constructor(options: LifecycleOptions) {
     this.#options = options;
   }
 
+  get workReady(): boolean {
+    return this.#state.started && !this.#state.closed && !this.#catchingUp && this.#options.isolation.ready;
+  }
+
   get threadId(): string | undefined {
-    return this.#threadId;
+    return this.#state.threadId;
+  }
+
+  checkpoint(): LifecycleCheckpoint {
+    return checkpoint(this.#state, this.#options.identity, JSON.stringify(this.#options.policy.thread()));
+  }
+  restore(saved: LifecycleCheckpoint): OpResult<true> {
+    if (this.#state.started || this.#state.starting) return refuse("busy", "live_restore_requires_new_projection");
+    const restored = restoreLifecycle(saved, this.#options.identity, JSON.stringify(this.#options.policy.thread()));
+    if (!restored.ok) return restored;
+    this.#state = restored.value;
+    this.#catchingUp = true;
+    return { ok: true, value: true };
+  }
+  async recheckIsolation(): Promise<OpResult<true>> {
+    if (!this.#state.started || this.#state.closed || this.#state.threadId === undefined)
+      return refuse("not_ready", "live_thread_required");
+    const before = await this.#options.isolation.beforeThread();
+    const result = before.ok ? await this.#options.isolation.afterThread(this.#state.threadId) : before;
+    if (!result.ok) {
+      this.#state.closed = true;
+      this.#state.broken = true;
+    }
+    this.#catchingUp = false;
+    return result;
+  }
+  observeExit(code: number | null, signal: string | null): void {
+    const snapshot = this.snapshot();
+    this.#emit(
+      { kind: "exit", laneId: this.#options.identity.laneId, connEpoch: this.#options.identity.connEpoch },
+      "process",
+      {
+        type: "process.exited",
+        code: code !== null && Number.isSafeInteger(code) ? code : null,
+        signal: signal === null ? null : /^SIG[A-Z0-9]{1,10}$/.test(signal) ? signal : "unknown",
+        ...(snapshot.activeTurnId === undefined ? {} : { activeTurnId: snapshot.activeTurnId }),
+        openItems: snapshot.openItems,
+      },
+    );
+  }
+  close(source?: SourceRef): LifecycleSnapshot {
+    const previous = this.snapshot();
+    this.#state.closed = true;
+    if (source !== undefined)
+      this.#emit(source, "transport", {
+        type: "session.error",
+        code: "transport_lost",
+        detail: "connection_ended",
+        recoverable: false,
+        lastKnown: previous,
+      });
+    return this.snapshot();
   }
 
   snapshot(): LifecycleSnapshot {
     return {
-      state: this.#closed
+      state: this.#state.closed
         ? "closed"
-        : this.#turnId !== undefined
+        : this.#state.turnId !== undefined
           ? "turn_active"
-          : this.#requested
+          : this.#state.requested
             ? "turn_requested"
-            : this.#started
+            : this.#state.started
               ? "idle"
               : "starting",
-      ...(this.#turnId === undefined ? {} : { activeTurnId: this.#turnId }),
-      openItems: [...this.#items.keys()],
+      ...(this.#state.turnId === undefined ? {} : { activeTurnId: this.#state.turnId }),
+      openItems: this.#state.items.ids(),
       openRequests: [],
-      inFlight: [...this.#effects.values()],
+      inFlight: [...this.#state.effects.values()],
     };
   }
 
-  #precheck(ctx: EffectContext): OpResult<never> | undefined {
-    if (this.#closed) return refuse("transport_lost", "lifecycle_closed");
-    const invalid = checkOrigin(this.#options.identity, ctx);
-    if (invalid !== undefined) return { ok: false, refusal: invalid };
-    if (this.#usedEffects.has(ctx.outboxId)) return refuse("busy", "effect_already_submitted");
-    if (this.#usedEffects.size >= 100_000) return refuse("busy", "lifecycle_effect_limit");
-    return undefined;
+  start(ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
+    return this.#open(ctx);
   }
-
-  async start(ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
-    const refused = this.#precheck(ctx);
+  resume(instruction: ResumeInstruction, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
+    if (
+      (instruction.by !== "owner" && instruction.by !== "recovery_policy") ||
+      !wireId(instruction.threadId) ||
+      !Number.isSafeInteger(instruction.previousConnEpoch) ||
+      instruction.previousConnEpoch < 0 ||
+      instruction.previousConnEpoch >= this.#options.identity.connEpoch
+    )
+      return Promise.resolve(refuse("invalid_origin", "resume_requires_fresh_epoch"));
+    return this.#open(ctx, instruction.threadId);
+  }
+  commandsRunning(): boolean {
+    return this.#state.items.commandsRunning();
+  }
+  async #open(ctx: EffectContext, resumeId?: string): Promise<OpResult<WriteAccepted>> {
+    const refused = precheckLifecycle(this.#state, this.#options.identity, ctx);
     if (refused !== undefined) return refused;
-    if (this.#starting || this.#started) return refuse("busy", "thread_already_started");
-    this.#starting = true;
-    this.#usedEffects.add(ctx.outboxId);
+    if (this.#state.starting || this.#state.started) return refuse("busy", "thread_already_started");
+    this.#state.starting = true;
+    this.#state.usedEffects.add(ctx.outboxId);
     try {
-      const before = await this.#options.isolation.beforeThread();
-      if (!before.ok) {
-        this.#closed = true;
-        return before;
+      const opened = await openThread({ ...this.#options, alive: () => !this.#state.closed }, ctx, resumeId);
+      if (!opened.ok) {
+        this.#state.closed = true;
+        return opened;
       }
-      if (this.#closed) return refuse("not_ready", "lifecycle_closed");
-      const call = this.#options.rpc.submit("thread/start", this.#options.policy.thread(), ctx);
-      const written = await call.written;
-      if (!written.ok) {
-        this.#closed = true;
-        return written;
-      }
-      const reply = await call.response;
-      if (!reply.ok) {
-        this.#closed = true;
-        return reply;
-      }
-      const { value, source } = reply.value;
-      if (
-        !validJournalSource(source, this.#options.identity) ||
-        !isPlainObject(value) ||
-        !isPlainObject(value["thread"]) ||
-        !wireId(value["thread"]["id"]) ||
-        !this.#options.policy.matchesResponse(value) ||
-        value["thread"]["cwd"] !== this.#options.policy.cwd ||
-        (this.#notifiedThreadId !== undefined && this.#notifiedThreadId !== value["thread"]["id"])
-      ) {
-        this.#closed = true;
+      const { threadId, source, written } = opened.value;
+      if (this.#state.notifiedThreadId !== undefined && this.#state.notifiedThreadId !== threadId) {
+        this.#state.closed = true;
         return refuse("protocol_error", "thread_response_mismatch");
       }
-      this.#threadId = value["thread"]["id"];
-      const after = await this.#options.isolation.afterThread(this.#threadId);
-      if (!after.ok) {
-        this.#closed = true;
-        return after;
-      }
-      if (this.#closed || !this.#options.isolation.ready) return refuse("not_ready", "isolation_broken");
-      this.#started = true;
-      this.#emit(source, "thread/start", {
-        type: "session.started",
-        sessionId: this.#threadId,
-        threadId: this.#threadId,
-        readiness: this.#options.readiness,
-        capabilities: this.#options.capabilities,
-      });
-      return written;
+      this.#state.threadId = threadId;
+      this.#state.started = true;
+      this.#state.starting = false;
+      this.#emit(
+        source,
+        resumeId === undefined ? "thread/start" : "thread/resume",
+        resumeId === undefined
+          ? {
+              type: "session.started",
+              sessionId: threadId,
+              threadId,
+              readiness: this.#options.readiness,
+              capabilities: this.#options.capabilities,
+            }
+          : { type: "session.resumed", sessionId: threadId, threadId, connEpoch: this.#options.identity.connEpoch },
+      );
+      return { ok: true, value: written };
     } catch {
-      this.#closed = true;
+      this.#state.closed = true;
       return refuse("protocol_error", "thread_start_failed");
     }
   }
 
   /** Resolves on the host receipt, not on the RPC response or eventual terminal turn. */
   async send(input: TurnInput, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
-    const refused = this.#precheck(ctx);
+    const refused = precheckLifecycle(this.#state, this.#options.identity, ctx);
     if (refused !== undefined) return refused;
-    if (!this.#started || this.#threadId === undefined || !this.#options.isolation.ready)
-      return refuse("not_ready", "isolated_thread_required");
-    if (this.#requested || this.#turnId !== undefined || this.#items.size > 0)
+    if (!this.workReady || this.#state.threadId === undefined) return refuse("not_ready", "isolated_thread_required");
+    if (this.#state.requested || this.#state.turnId !== undefined || this.#state.items.size > 0)
       return refuse("busy", "turn_or_items_active");
     if (typeof input.text !== "string" || input.text.length === 0) return refuse("protocol_error", "empty_turn_input");
-    this.#requested = true;
-    this.#responseTurnId = undefined;
-    this.#usedEffects.add(ctx.outboxId);
-    this.#effects.set(ctx.outboxId, { outboxId: ctx.outboxId, op: "send", outcome: "unknown" });
+    this.#state.requested = true;
+    this.#state.responseTurnId = undefined;
+    this.#state.usedEffects.add(ctx.outboxId);
+    this.#state.effects.set(ctx.outboxId, { outboxId: ctx.outboxId, op: "send", outcome: "unknown" });
     try {
-      const call = this.#options.rpc.submit("turn/start", this.#options.policy.turn(this.#threadId, input.text), ctx);
+      const call = this.#options.rpc.submit(
+        "turn/start",
+        this.#options.policy.turn(this.#state.threadId, input.text),
+        ctx,
+      );
       void call.response
         .then((reply) => {
           if (!reply.ok) {
-            if (this.#effects.has(ctx.outboxId)) {
+            if (this.#state.effects.has(ctx.outboxId)) {
               if (reply.source !== undefined && validJournalSource(reply.source, this.#options.identity))
                 this.#fail(reply.source, "turn_request_rejected");
-              else this.#closed = true;
+              else this.#state.closed = true;
             }
             return undefined;
           }
@@ -177,53 +220,62 @@ export class CodexLifecycle {
             !isPlainObject(value["turn"]) ||
             !wireId(value["turn"]["id"])
           ) {
-            this.#closed = true;
+            this.#state.closed = true;
+            this.#state.broken = true;
             return undefined;
           }
           const turnId = value["turn"]["id"];
-          if (this.#completedTurns.has(turnId)) return undefined;
-          if (this.#turnId !== undefined && this.#turnId !== turnId) this.#fail(source, "turn_response_mismatch");
-          this.#responseTurnId = turnId;
+          if (this.#state.completedTurns.has(turnId)) return undefined;
+          if (this.#state.turnId !== undefined && this.#state.turnId !== turnId)
+            this.#fail(source, "turn_response_mismatch");
+          this.#state.responseTurnId = turnId;
           // The response is not a terminal event and cannot close any open item.
           return undefined;
         })
         .catch(() => {
-          this.#closed = true;
+          this.#state.closed = true;
         });
       const written = await call.written;
       if (written.ok) {
-        if (this.#effects.has(ctx.outboxId))
-          this.#effects.set(ctx.outboxId, { outboxId: ctx.outboxId, op: "send", outcome: "written" });
-      } else if (written.refusal.code === "transport_lost") this.#closed = true;
+        if (this.#state.effects.has(ctx.outboxId))
+          this.#state.effects.set(ctx.outboxId, { outboxId: ctx.outboxId, op: "send", outcome: "written" });
+      } else if (written.refusal.code === "transport_lost") this.#state.closed = true;
       else {
-        this.#effects.delete(ctx.outboxId);
-        this.#requested = false;
+        this.#state.effects.delete(ctx.outboxId);
+        this.#state.requested = false;
       }
       return written;
     } catch {
-      this.#closed = true;
+      this.#state.closed = true;
       return refuse("transport_lost", "write_outcome_unknown");
     }
   }
 
-  /** Called once per host journal line, after the transport registers the envelope's IDs. */
-  observe(envelope: Envelope, source: SourceRef): void {
-    if (this.#closed) return;
-    if (!validJournalSource(source, this.#options.identity)) {
-      this.#closed = true;
-      return;
-    }
-    if (source.kind !== "journal" || source.journalOffset <= this.#offset) return;
-    this.#offset = source.journalOffset;
+  /** Safety fence runs before asynchronous request-store work; normal projection remains journal ordered. */
+  fenceIsolation(envelope: Envelope, source: SourceRef): void {
+    if (this.#state.closed || !validJournalSource(source, this.#options.identity)) return;
     void this.#options.isolation
       .observe(envelope)
       .then((broken) => {
-        if (broken && !this.#closed) this.#fail(source, "isolation_broken");
+        if (broken && !this.#state.closed) this.#fail(source, "isolation_broken");
         return undefined;
       })
       .catch(() => {
-        this.#fail(source, "isolation_observer_failed");
+        if (!this.#state.closed) this.#fail(source, "isolation_observer_failed");
       });
+  }
+
+  /** Called once per host journal line, after the transport registers the envelope's IDs. */
+  observe(envelope: Envelope, source: SourceRef): void {
+    if (this.#state.closed) return;
+    if (!validJournalSource(source, this.#options.identity)) {
+      this.#state.closed = true;
+      this.#state.broken = true;
+      return;
+    }
+    if (source.kind !== "journal" || source.journalOffset <= this.#state.offset) return;
+    this.#state.offset = source.journalOffset;
+    this.fenceIsolation(envelope, source);
     if (envelope.kind !== "notification") return;
     const { method, params } = envelope;
     if (!isPlainObject(params)) {
@@ -246,10 +298,10 @@ export class CodexLifecycle {
         !isPlainObject(thread) ||
         !wireId(thread["id"]) ||
         thread["cwd"] !== this.#options.policy.cwd ||
-        (this.#threadId !== undefined && thread["id"] !== this.#threadId)
+        (this.#state.threadId !== undefined && thread["id"] !== this.#state.threadId)
       )
         this.#fail(source, "thread_notification_mismatch");
-      else this.#notifiedThreadId = thread["id"];
+      else this.#state.notifiedThreadId = thread["id"];
       return;
     }
     const relevant = [
@@ -262,7 +314,11 @@ export class CodexLifecycle {
       "thread/tokenUsage/updated",
     ];
     if (!relevant.includes(method)) return;
-    if (!this.#started || params["threadId"] !== this.#threadId || !this.#options.isolation.ready) {
+    if (
+      !this.#state.started ||
+      params["threadId"] !== this.#state.threadId ||
+      (!this.#options.isolation.ready && !this.#catchingUp)
+    ) {
       this.#fail(source, "notification_thread_or_isolation_mismatch");
       return;
     }
@@ -271,7 +327,7 @@ export class CodexLifecycle {
       return;
     }
     const turnId = params["turnId"];
-    if (!wireId(turnId) || (turnId !== this.#turnId && !this.#completedTurns.has(turnId))) {
+    if (!wireId(turnId) || (turnId !== this.#state.turnId && !this.#state.completedTurns.has(turnId))) {
       this.#fail(source, "notification_turn_mismatch");
       return;
     }
@@ -288,87 +344,27 @@ export class CodexLifecycle {
   }
 
   #turn(method: string, turn: unknown, source: SourceRef): void {
-    if (!isPlainObject(turn) || !wireId(turn["id"])) {
-      this.#fail(source, "turn_shape_invalid");
+    const projected = trackTurn(this.#state, method, turn);
+    if (!projected.ok) {
+      this.#fail(source, projected.refusal.reason);
       return;
     }
-    const turnId = turn["id"];
-    if (this.#completedTurns.has(turnId)) return;
-    if (this.#responseTurnId !== undefined && this.#responseTurnId !== turnId) {
-      this.#fail(source, "turn_response_mismatch");
-      return;
-    }
-    if ((!this.#requested && this.#turnId === undefined) || (this.#turnId !== undefined && this.#turnId !== turnId)) {
-      this.#fail(source, "unexpected_turn");
-      return;
-    }
-    if (method === "turn/started") {
-      if (turn["status"] !== "inProgress") {
-        this.#fail(source, "turn_start_status_invalid");
-        return;
-      }
-      if (this.#turnId === turnId) return;
-      this.#turnId = turnId;
-      this.#requested = false;
-      this.#effects.clear();
-      this.#emit(source, method, {
-        type: "turn.started",
-        ...(this.#threadId === undefined ? {} : { threadId: this.#threadId }),
-        turnId,
-      });
-      return;
-    }
-    const status = turn["status"];
-    if (status !== "completed" && status !== "failed" && status !== "interrupted") {
-      this.#fail(source, "turn_terminal_status_invalid");
-      return;
-    }
-    if (this.#completedTurns.size >= 100_000) {
-      this.#fail(source, "turn_history_limit");
-      return;
-    }
-    this.#completedTurns.add(turnId);
-    this.#turnId = undefined;
-    this.#requested = false;
-    this.#effects.clear();
-    this.#emit(source, method, {
-      type: "turn.completed",
-      turnId,
-      status,
-      ...(status === "failed" ? { error: "codex_turn_failed" } : {}),
-    });
+    for (const event of projected.value) this.#emit(source, method, event);
   }
 
   #item(method: string, item: unknown, turnId: string, source: SourceRef): void {
-    if (!isPlainObject(item) || !wireId(item["id"]) || typeof item["type"] !== "string") {
-      this.#fail(source, "item_shape_invalid");
+    const projected = this.#state.items.observe(
+      method,
+      item,
+      turnId,
+      this.#state.completedTurns.has(turnId),
+      this.#options.redact,
+    );
+    if (!projected.ok) {
+      this.#fail(source, projected.refusal.reason);
       return;
     }
-    const key = JSON.stringify([turnId, item["id"]]);
-    if (this.#completedItems.has(key)) return;
-    const previous = this.#items.get(item["id"]);
-    if (previous !== undefined && (previous.turnId !== turnId || previous.kind !== item["type"])) {
-      this.#fail(source, "item_identity_mismatch");
-      return;
-    }
-    if (method === "item/started") {
-      if (previous !== undefined) return;
-      if (this.#completedTurns.has(turnId) || this.#items.size >= 4096) {
-        this.#fail(source, "unexpected_item_start");
-        return;
-      }
-      this.#items.set(item["id"], { turnId, kind: item["type"] });
-      this.#emit(source, method, { type: "item.started", itemId: item["id"], turnId, kind: item["type"] });
-      return;
-    }
-    const events = completedItem(item, turnId, this.#options.redact);
-    if (events === undefined || this.#completedItems.size >= 100_000) {
-      this.#fail(source, "item_completion_invalid");
-      return;
-    }
-    this.#items.delete(item["id"]);
-    this.#completedItems.add(key);
-    for (const event of events) this.#emit(source, method, event);
+    for (const event of projected.value) this.#emit(source, method, event);
   }
 
   #emit(source: SourceRef, vendor: string, body: EventBody): void {
@@ -381,7 +377,8 @@ export class CodexLifecycle {
     });
   }
   #fail(source: SourceRef, detail: string): void {
-    this.#closed = true;
+    this.#state.closed = true;
+    this.#state.broken = true;
     this.#emit(source, "protocol", {
       type: "session.error",
       code: "protocol_error",

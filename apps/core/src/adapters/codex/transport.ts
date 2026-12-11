@@ -9,6 +9,7 @@ import {
   type WritePort,
 } from "../contract.ts";
 import { CLIENT_METHODS, decodeEnvelope, validId, type Envelope } from "./envelope.ts";
+import { validTransportCheckpoint, type TransportCheckpoint, type ServerState } from "./transport-state.ts";
 
 type Result = OpResult<unknown>;
 type Request = Extract<Envelope, { kind: "request" }>;
@@ -39,9 +40,11 @@ export class CodexTransport {
   readonly #clients = new Map<RpcId, Pending>();
   readonly #usedClientIds = new Set<RpcId>();
   readonly #writes = new Map<Cancel, (result: Result) => void>();
-  readonly #servers = new Map<RpcId, "pending" | "sending" | "sent" | "unknown">();
+  readonly #servers = new Map<RpcId, ServerState>();
+  readonly #orphanedClients = new Set<RpcId>();
   #state: "new" | "initializing" | "ready" | "closed" = "new";
   #partial = false;
+  #initialized = false;
   #nextId = 0;
 
   constructor(options: TransportOptions) {
@@ -49,8 +52,36 @@ export class CodexTransport {
     this.#decoder = new FrameDecoder(options.maxFrameBytes ?? FRAME_LIMITS.lane);
   }
 
+  get closed(): boolean {
+    return this.#state === "closed";
+  }
+
   get ready(): boolean {
     return this.#state === "ready";
+  }
+
+  checkpoint(): TransportCheckpoint {
+    return {
+      identity: structuredClone(this.#options.identity),
+      initialized: this.#initialized,
+      partial: this.#partial,
+      nextId: this.#nextId,
+      usedClientIds: [...this.#usedClientIds],
+      pendingClientIds: [...this.#clients.keys(), ...this.#orphanedClients],
+      servers: [...this.#servers].map(([id, state]) => ({ id, state })),
+    };
+  }
+  /** Attach only to the same initialized live host. Never emit another handshake or resend RPCs. */
+  restore(saved: TransportCheckpoint): Result {
+    if (this.#state !== "new" || !validTransportCheckpoint(saved, this.#options.identity))
+      return refuse("invalid_origin", "transport_checkpoint_mismatch");
+    this.#nextId = saved.nextId;
+    for (const id of saved.usedClientIds) this.#usedClientIds.add(id);
+    for (const id of saved.pendingClientIds) this.#orphanedClients.add(id);
+    for (const entry of saved.servers) this.#servers.set(entry.id, entry.state === "sending" ? "unknown" : entry.state);
+    this.#state = "ready";
+    this.#initialized = true;
+    return { ok: true, value: undefined };
   }
 
   /** The dialect passes generated InitializeParams; this layer does not invent a second schema. */
@@ -70,6 +101,7 @@ export class CodexTransport {
     }
     if (this.#closed()) return refuse("transport_lost", "connection_closed");
     this.#state = "ready";
+    this.#initialized = true;
     return result;
   }
 
@@ -191,6 +223,7 @@ export class CodexTransport {
       this.#options.onRequest(envelope);
       return;
     }
+    if (this.#orphanedClients.delete(envelope.id)) return;
     const pending = this.#clients.get(envelope.id);
     if (pending === undefined) {
       this.#options.onError("unmatched_response");
@@ -260,13 +293,15 @@ export class CodexTransport {
   close(code = "connection_closed"): void {
     if (this.#closed()) return;
     this.#state = "closed";
-    for (const id of this.#clients.keys()) this.#finish(id, refuse("transport_lost", code));
+    for (const id of this.#clients.keys()) {
+      this.#orphanedClients.add(id);
+      this.#finish(id, refuse("transport_lost", code));
+    }
     for (const [cancel, resolve] of this.#writes) {
       cancel();
       resolve(refuse("transport_lost", code));
     }
     this.#writes.clear();
-    this.#servers.clear();
     this.#options.onError(code);
   }
 

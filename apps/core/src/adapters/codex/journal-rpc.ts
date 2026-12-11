@@ -65,6 +65,25 @@ export class JournalRpc implements LifecycleRpc {
     this.#identity = identity;
   }
 
+  checkpoint(): { nextId: number; offset: number } {
+    return { nextId: this.#nextId, offset: this.#offset };
+  }
+  restore(saved: { nextId: number; offset: number }): OpResult<true> {
+    if (
+      this.#nextId !== 0 ||
+      this.#offset !== -1 ||
+      !Number.isSafeInteger(saved.nextId) ||
+      saved.nextId < 0 ||
+      saved.nextId > 100_000 ||
+      !Number.isSafeInteger(saved.offset) ||
+      saved.offset < -1
+    )
+      return refuse("invalid_origin", "journal_checkpoint_mismatch");
+    this.#nextId = saved.nextId;
+    this.#offset = saved.offset;
+    return { ok: true, value: true };
+  }
+
   receive(line: string, source: SourceRef): void {
     if (!validJournalSource(source, this.#identity)) {
       this.#transport.close("invalid_journal_source");

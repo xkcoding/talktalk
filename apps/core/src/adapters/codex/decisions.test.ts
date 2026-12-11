@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { VirtualScheduler } from "../../../../../packages/testkit/src/agents/ports.ts";
-import { decisionFixture } from "./decision-fixture.ts";
+import { decisionFixture } from "./decision-fixture.test.ts";
 import { decisionResponse, type DecisionAuthorization } from "./decisions.ts";
 import { IsolationGate } from "./isolation-gate.ts";
 import { PERMISSION_METHOD, QUESTION_METHOD } from "./structured-requests.ts";
