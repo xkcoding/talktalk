@@ -39,7 +39,7 @@ Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof o
   Lead disposition, 2026-12-11: C7 (`lane-host-sandbox`) is not merged, so the real host bridge is unavailable and the real-Codex acceptance run cannot happen in this change. Owner-approved deviation: defer the run until after C7 merges and obtain explicit owner authorization at that time. Task 4.2 remains unchecked; the required real observations are unchanged. Both `--check` and `--record` refuse a missing real host entry before importing a host or starting native work, even when other opt-in/approval inputs are present. Verify this offline boundary with `bun test apps/core/src/adapters/codex/contract.test.ts --randomize --rerun-each 10`.
 
 - [x] 4.3 Run all owned offline tests and read-only invariant checks, and review schema/S4/real-contract evidence separately; verify: `bun test apps/core/src/adapters/codex packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Any required native/generator gate missing stays unrun/red rather than being counted as replay success.
-- [ ] 4.4 Run final repository gates and attach actual summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. Scope remains C8-owned paths; no product acceptance with a red gate.
+- [x] 4.4 Run final repository gates and attach actual summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. Scope remains C8-owned paths; no product acceptance with a red gate.
 
 ## 5. Owner-requested cross-review corrections (2026-12-11)
 

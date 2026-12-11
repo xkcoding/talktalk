@@ -42,3 +42,52 @@ Actual in-lane execution and post-resume outer-profile confinement remain requir
 
 The downloaded CLI directory was deleted. No downloaded executable or script was run in this
 cross-review follow-up. No push, merge or pull request is part of this work.
+
+## Final repository gates
+
+`bun run check:fast` (2026-12-11):
+
+| step                  | status | time  | note                                                                             |
+| --------------------- | ------ | ----- | -------------------------------------------------------------------------------- |
+| format                | PASS   | 0.2s  | 1230 changed file(s)                                                             |
+| lint                  | PASS   | 5.5s  | lint config changed: whole repo                                                  |
+| css-motion            | SKIP   | 0.0s  | no changed CSS                                                                   |
+| typecheck             | PASS   | 2.1s  | 6 project(s)                                                                     |
+| tests                 | PASS   | 90.5s | talktalk, @talktalk/core, @talktalk/shell, @talktalk/protocol, @talktalk/testkit |
+| tests --rerun-each 10 | PASS   | 22.4s | 27 new/changed test file(s)                                                      |
+
+check:fast: all green
+
+`bun run check` (2026-12-11):
+
+| step            | status | time   | note                                                                                |
+| --------------- | ------ | ------ | ----------------------------------------------------------------------------------- |
+| format          | PASS   | 2.5s   |
+| lint            | PASS   | 9.7s   |
+| css-motion      | PASS   | 0.1s   |
+| typecheck       | PASS   | 3.2s   | 6 project(s)                                                                        |
+| tests           | PASS   | 107.9s |
+| knip            | PASS   | 19.6s  | ratchet, baseline in scripts/ratchet                                                |
+| ratchets        | PASS   | 14.2s  | suppressions, max file lines                                                        |
+| typos           | PASS   | 6.3s   |
+| commit messages | PASS   | 0.2s   | 42ab2d3eda3c58d1f906c6121e233d606edce6aa..HEAD                                      |
+| gitleaks        | PASS   | 6.1s   | gitleaks git, gitleaks dir                                                          |
+| boundaries      | PASS   | 12.2s  |
+| openspec        | PASS   | 0.9s   |
+| shell build     | PASS   | 3.2s   |
+| core compile    | PASS   | 0.8s   |
+| rust            | PASS   | 111.0s | cargo fmt --check, cargo clippy, cargo nextest, cargo deny, cargo shear             |
+| actionlint      | PASS   | 0.3s   |
+| zizmor          | PASS   | 0.3s   |
+| design          | SKIP   | 0.0s   | design/node_modules missing — run `bun install --cwd=design` to enable design gates |
+
+check: all green
+
+The full gate used a workspace-local copy of the installed Cargo cache and a local build
+directory, with CARGO_NET_OFFLINE=true and RUSTUP_AUTO_INSTALL=0. No Rust toolchain or
+executable download was needed. Design dependencies were absent; the built-in optional design
+step skipped as shown, without installing them. The optional visual gate was not requested.
+
+`openspec validate --all --strict`: 17 passed, zero failed. `committed --config committed.toml
+origin/main..HEAD`: exit 0. Subsequent evidence-only commits run the normal commit hooks and
+receive a final committed range check.
