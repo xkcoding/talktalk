@@ -50,7 +50,12 @@ export interface FakeTauriChannel {
  * `channel_subscribe`, `channel_command`, `channel_close`) so TS client tests exercise the real
  * `@tauri-apps/api/core` `invoke` + `Channel` path.
  */
-export function installFakeTauriChannel(): FakeTauriChannel {
+export interface FakeChannelOptions {
+  readonly onCommand?: (frame: unknown) => unknown;
+  readonly onSubscribe?: (frame: unknown) => unknown;
+}
+
+export function installFakeTauriChannel(options: FakeChannelOptions = {}): FakeTauriChannel {
   const createdWindow = Reflect.get(globalThis, "window") === undefined;
   if (createdWindow) {
     Reflect.set(globalThis, "window", globalThis);
@@ -73,8 +78,14 @@ export function installFakeTauriChannel(): FakeTauriChannel {
       }
       return null;
     }
-    if (cmd === "channel_subscribe" || cmd === "channel_command") {
+    if (cmd === "channel_subscribe") {
       sentFrames.push(payload["frame"]);
+      if (options.onSubscribe !== undefined) return options.onSubscribe(payload["frame"]);
+      return null;
+    }
+    if (cmd === "channel_command") {
+      sentFrames.push(payload["frame"]);
+      if (options.onCommand !== undefined) return options.onCommand(payload["frame"]);
       return null;
     }
     if (cmd === "channel_close") {

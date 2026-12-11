@@ -66,6 +66,7 @@ export interface CommandClient {
   onConnected(protocolMajor: number): void;
   onDisconnected(): void;
   handleResult(frame: ResultMessage): void;
+  rejectCommand(commandId: CommandId, error: ProtocolError): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -201,6 +202,15 @@ export function createCommandClient(options: CommandClientOptions): CommandClien
         commandId: frame.commandId,
         value: decoded.value,
         duplicate: frame.receipt.duplicate,
+      });
+    },
+
+    rejectCommand(commandId, error) {
+      settle(commandId, {
+        ok: false,
+        commandId,
+        error,
+        display: formatCommandError(error),
       });
     },
 

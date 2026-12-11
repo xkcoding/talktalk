@@ -152,4 +152,107 @@ describe("shared golden transcripts via mockIPC channel fake", () => {
 
     await client.close();
   });
+
+  test("rejected channel_command settles with typed error, releases busy control, and never retries on reconnect", async () => {
+    let commandAttempts = 0;
+    const fake = installFakeTauriChannel({
+      onCommand: () => {
+        commandAttempts += 1;
+        throw { code: "frame_too_large", message: "frame exceeds 1 MiB", retryable: false };
+      },
+    });
+    cleanup = () => fake.cleanup();
+
+    const client = createShellChannelClient({
+      ids: makeTranscriptIds(),
+      clock: {
+        nowMs: () => 1_765_368_000_000,
+        now: () => "2026-12-10T12:00:00.000Z",
+      },
+    });
+
+    await client.connect();
+    const welcomeFrame = {
+      type: "welcome",
+      coreVersion: "0.1.0",
+      protocolVersion: { major: 1, minor: 0 },
+      bootId: "boot_01J00000000000000000000001",
+      serverTime: "2026-12-10T12:00:00.000Z",
+    };
+    fake.emit({ kind: "state", state: "connected" });
+    fake.emit({ kind: "frame", frame: welcomeFrame });
+
+    const outcome = await client.sendCommand(
+      "task.cancel",
+      { taskId: "task_01J00000000000000000000001" },
+      { controlKey: "cancel-btn" },
+    );
+
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.error.code).toBe("frame_too_large");
+      expect(outcome.display.message.length).toBeGreaterThan(0);
+    }
+    expect(client.isControlBusy("cancel-btn")).toBe(false);
+    expect(commandAttempts).toBe(1);
+
+    // Reconnect MUST NOT resend the rejected payload.
+    fake.emit({ kind: "state", state: "reconnecting", cause: "closed" });
+    fake.emit({ kind: "state", state: "connected" });
+    fake.emit({ kind: "frame", frame: welcomeFrame });
+    await Promise.resolve();
+    expect(commandAttempts).toBe(1);
+
+    await client.close();
+  });
+
+  test("rejected channel_subscribe surfaces typed error and is not retried on reconnect", async () => {
+    let subscribeAttempts = 0;
+    const fake = installFakeTauriChannel({
+      onSubscribe: () => {
+        subscribeAttempts += 1;
+        throw { code: "malformed_frame", message: "bad subscribe frame", retryable: false };
+      },
+    });
+    cleanup = () => fake.cleanup();
+
+    const firstError = Promise.withResolvers<string>();
+    const client = createShellChannelClient({
+      ids: makeTranscriptIds(),
+      clock: {
+        nowMs: () => 1_765_368_000_000,
+        now: () => "2026-12-10T12:00:00.000Z",
+      },
+      onTransportError: (err) => {
+        firstError.resolve(err.code);
+      },
+    });
+
+    await client.connect();
+    const welcomeFrame = {
+      type: "welcome",
+      coreVersion: "0.1.0",
+      protocolVersion: { major: 1, minor: 0 },
+      bootId: "boot_01J00000000000000000000001",
+      serverTime: "2026-12-10T12:00:00.000Z",
+    };
+    fake.emit({ kind: "state", state: "connected" });
+    fake.emit({ kind: "frame", frame: welcomeFrame });
+
+    const sub = client.subscribeTopics(["tasks"]);
+    const errorCode = await firstError.promise;
+
+    expect(subscribeAttempts).toBe(1);
+    expect(errorCode).toBe("malformed_frame");
+    expect(sub.getError()?.code).toBe("malformed_frame");
+
+    // Reconnect must not resend the rejected subscribe payload.
+    fake.emit({ kind: "state", state: "reconnecting", cause: "closed" });
+    fake.emit({ kind: "state", state: "connected" });
+    fake.emit({ kind: "frame", frame: welcomeFrame });
+    await Promise.resolve();
+    expect(subscribeAttempts).toBe(1);
+
+    await client.close();
+  });
 });

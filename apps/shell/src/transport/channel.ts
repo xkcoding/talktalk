@@ -1,9 +1,13 @@
 import {
   CoreFrame,
+  ERROR_CODES,
+  errorFrom,
   newId,
   type CommandArgs,
   type CommandName,
+  type ErrorCode,
   type IdSource,
+  type ProtocolError,
   type SubscriptionId,
   type Topic,
 } from "@talktalk/protocol";
@@ -36,10 +40,30 @@ interface ShellClock {
   now(): string;
 }
 
+const KNOWN_ERROR_CODES = new Set<string>(ERROR_CODES);
+
+function isErrorCode(value: unknown): value is ErrorCode {
+  return typeof value === "string" && KNOWN_ERROR_CODES.has(value);
+}
+
+function decodeBridgeError(raw: unknown): { readonly error: ProtocolError; readonly retryable: boolean } {
+  if (typeof raw === "object" && raw !== null) {
+    const code = Reflect.get(raw, "code");
+    const msg = Reflect.get(raw, "message");
+    const retryable = Reflect.get(raw, "retryable") === true;
+    const message = typeof msg === "string" && msg.length > 0 ? msg : "IPC command rejected";
+    const resolvedCode: ErrorCode = isErrorCode(code) ? code : "internal";
+    return { error: errorFrom(resolvedCode, message), retryable };
+  }
+  const message = typeof raw === "string" && raw.length > 0 ? raw : "IPC command rejected";
+  return { error: errorFrom("internal", message), retryable: false };
+}
+
 interface ShellSubscription {
   readonly id: SubscriptionId;
   readonly topics: readonly Topic[];
   getState(): TopicState;
+  getError(): ProtocolError | null;
   subscribe(listener: () => void): () => void;
   unsubscribe(): void;
 }
@@ -63,16 +87,19 @@ interface SubRecord {
   readonly id: SubscriptionId;
   readonly topics: readonly Topic[];
   state: TopicState;
+  rejected: boolean;
+  error: ProtocolError | null;
   readonly listeners: Set<() => void>;
 }
 
 export interface ShellChannelOptions {
   readonly clock: ShellClock;
   readonly ids: IdSource;
+  readonly onTransportError?: (error: ProtocolError) => void;
 }
 
 export function createShellChannelClient(options: ShellChannelOptions): ShellChannelClient {
-  const { clock, ids } = options;
+  const { clock, ids, onTransportError } = options;
   let connection = initialConnectionState(clock.nowMs(), clock.now());
   const connectionListeners = new Set<(state: CoreConnectionState) => void>();
   const subscriptions = new Map<SubscriptionId, SubRecord>();
@@ -83,7 +110,12 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     sender: {
       sendCommand(frame) {
         if (!shouldSendTraffic(connection)) return;
-        void invoke("channel_command", { frame }).catch(() => undefined);
+        void invoke("channel_command", { frame }).catch((rawErr: unknown) => {
+          const { error, retryable } = decodeBridgeError(rawErr);
+          if (!retryable) {
+            commandClient.rejectCommand(frame.commandId, error);
+          }
+        });
       },
     },
   });
@@ -103,19 +135,28 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
   }
 
   function sendSubscribeFrame(sub: SubRecord): void {
-    if (!shouldSendTraffic(connection)) return;
+    if (sub.rejected || !shouldSendTraffic(connection)) return;
     void invoke("channel_subscribe", {
       frame: {
         type: "subscribe",
         subscriptionId: sub.id,
         topics: [...sub.topics],
       },
-    }).catch(() => undefined);
+    }).catch((rawErr: unknown) => {
+      const { error, retryable } = decodeBridgeError(rawErr);
+      if (!retryable) {
+        sub.rejected = true;
+        sub.error = error;
+        onTransportError?.(error);
+        for (const listener of sub.listeners) listener();
+        maybeMarkSnapshotsApplied();
+      }
+    });
   }
 
   function hasPendingSnapshots(): boolean {
     for (const sub of subscriptions.values()) {
-      if (!sub.state.hasSnapshot) return true;
+      if (!sub.rejected && !sub.state.hasSnapshot) return true;
     }
     return false;
   }
@@ -152,13 +193,16 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     const frame = decoded.value;
 
     if (frame.type === "welcome") {
+      let activeCount = 0;
       for (const sub of subscriptions.values()) {
+        if (sub.rejected) continue;
         sub.state = markReconnectPending(sub.state);
+        activeCount += 1;
       }
       const next = reduceConnection(connection, {
         type: "welcome",
         protocolVersion: frame.protocolVersion,
-        pendingSnapshots: subscriptions.size > 0,
+        pendingSnapshots: activeCount > 0,
         nowMs: clock.nowMs(),
         nowIso: clock.now(),
       });
@@ -236,6 +280,8 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
         id,
         topics: [...topics],
         state: initialTopicState(),
+        rejected: false,
+        error: null,
         listeners: new Set(),
       };
       subscriptions.set(id, sub);
@@ -245,6 +291,9 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
         topics: sub.topics,
         getState() {
           return sub.state;
+        },
+        getError() {
+          return sub.error;
         },
         subscribe(listener) {
           sub.listeners.add(listener);
