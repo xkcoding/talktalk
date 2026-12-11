@@ -191,22 +191,22 @@ test("review 7: every native query pins service, account and dedicated scope", (
   expect(f.port.remove(ref).ok).toBe(true);
   expect(f.queries.map((query) => query.operation)).toEqual(["add", "update", "copy", "copy", "delete"]);
   for (const { operation, entries } of f.queries) {
-    expect(entries.kSecClass).toBe("kSecClassGenericPassword");
-    expect(entries.kSecAttrService).toBe(ref.service);
-    expect(entries.kSecAttrAccount).toBe(ref.account);
-    expect(entries.kSecUseAuthenticationUI).toBe("kSecUseAuthenticationUIFail");
+    expect(entries["kSecClass"]).toBe("kSecClassGenericPassword");
+    expect(entries["kSecAttrService"]).toBe(ref.service);
+    expect(entries["kSecAttrAccount"]).toBe(ref.account);
+    expect(entries["kSecUseAuthenticationUI"]).toBe("kSecUseAuthenticationUIFail");
     if (operation === "add") {
-      expect(entries.kSecUseKeychain).toBe("dedicated-keychain");
-      expect(entries.kSecMatchSearchList).toBeUndefined();
+      expect(entries["kSecUseKeychain"]).toBe("dedicated-keychain");
+      expect(entries["kSecMatchSearchList"]).toBeUndefined();
     } else {
-      expect(entries.kSecMatchSearchList).toBe("dedicated-search-list");
-      expect(entries.kSecUseKeychain).toBeUndefined();
+      expect(entries["kSecMatchSearchList"]).toBe("dedicated-search-list");
+      expect(entries["kSecUseKeychain"]).toBeUndefined();
     }
   }
-  expect(f.queries[2]?.entries.kSecReturnData).toBe("kCFBooleanTrue");
-  expect(f.queries[3]?.entries.kSecReturnData).toBeUndefined();
-  expect(f.queries[3]?.entries.kSecReturnAttributes).toBeUndefined();
-  expect(f.queries[3]?.entries.kSecMatchLimit).toBe("kSecMatchLimitOne");
+  expect(f.queries[2]?.entries["kSecReturnData"]).toBe("kCFBooleanTrue");
+  expect(f.queries[3]?.entries["kSecReturnData"]).toBeUndefined();
+  expect(f.queries[3]?.entries["kSecReturnAttributes"]).toBeUndefined();
+  expect(f.queries[3]?.entries["kSecMatchLimit"]).toBe("kSecMatchLimitOne");
   expect(f.owned.size).toBe(0);
   value.dispose();
   f.backend.close();
