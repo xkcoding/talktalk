@@ -43,8 +43,8 @@ Never allowed by prefix; a grant matches only identical argv, cwd and content di
 - Shells (with `-c`: inline code, no digest; with a script: digest of the script): sh, bash, zsh, dash, ksh, fish, csh, tcsh
 - Runtimes (`-c/-e/-m/--eval`: no digest; with a file: digest of the file): python, node, bun, deno, ruby, perl, php, lua, osascript, pwsh
 - Package runners (no digest): npx, bunx, pnpx
-- Package managers `run`/`run-script`, `test`/`start`, yarn/pnpm script shorthand (digest of the script body and named files); `exec`/`x`/`dlx`/`create` (no digest): npm, pnpm, yarn, bun
-- Recipe runners (digest of the recipe and its prerequisites): make, gmake, just
+- Package managers `run`/`run-script`, `test`/`start`, yarn/pnpm script shorthand with the script named alone (digest of the script body, its lifecycle scripts, named files and `bunfig.toml` preloads; any option or argument after the name, a `.npmrc` or a yarnrc: no digest); `exec`/`x`/`dlx`/`create` (no digest): npm, pnpm, yarn, bun
+- Recipe runners with a closed option grammar (one file, one target, `-s`/`-k`/`-q`-style flags) and a closed file subset (`normalize/recipes.ts`): digest of the whole file, the recipe and its prerequisites; anything else: no digest: make, gmake, just
 - Program-text tools (inline program: no digest; `-f FILE`: digest of the file): awk, gawk, mawk, nawk, sed, gsed
 - `run` subcommand (no digest): cargo, go
 - Wrappers (no digest; the hard list also classifies the command after env, nice, timeout, nohup, command, exec, time): env, xargs, nohup, time, nice, timeout, command, exec, watch
