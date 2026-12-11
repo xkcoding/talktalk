@@ -273,6 +273,7 @@ by an older binary (`schema_too_new`, C1 INV-STORE-009) — acceptable before an
 
 ## Open Questions
 
-1. Should the store also freeze event row images (`Object.freeze`) for runtime immutability? Types are
-   `readonly`; C5 may ask for freezing if it shares images across subscribers.
+1. Resolved (review Task B): change-event images are deep-frozen before delivery, so subscribers
+   share one immutable committed image; cost is one walk over each event's row (not measured as a
+   concern at single-user rates).
 2. C10 may want observers to see the command's actor; not added (YAGNI) until C10 asks.

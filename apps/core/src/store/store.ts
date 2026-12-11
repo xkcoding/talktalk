@@ -50,6 +50,13 @@ type Listener = (event: ChangeEvent) => void;
 /** Delay before a timer firing refused by a busy writer is tried again. */
 const TIMER_RETRY_MS = 1_000;
 
+/** Freeze an event image and everything below it (plain JSON-shaped objects and arrays). */
+function deepFreeze(value: unknown): void {
+  if (typeof value !== "object" || value === null || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const child of Object.values(value)) deepFreeze(child);
+}
+
 export class Store {
   readonly path: string;
   readonly registry: Registry;
@@ -308,6 +315,8 @@ export class Store {
 
   #publish(events: readonly ChangeEvent[]): void {
     for (const event of events.toSorted((a, b) => a.seq - b.seq)) {
+      deepFreeze(event); // subscribers share one committed image
+
       for (const [listener, topics] of this.#subscribers) {
         if (!topics.has(event.topic)) continue;
         try {

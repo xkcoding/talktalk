@@ -278,7 +278,8 @@ its own audit row and `topic`) are `kind: "row"` (a state row inserted or update
 `kind: "record"` (a record of a topic kind, with `op`), `kind: "deleted"` (tombstone: `entity` or
 record kind, `id`, the removed row's last `version`) or `kind: "outbox"` (topic `outbox`: an outbox
 status change the store decided and audited, such as `unknown`, `superseded`, a retry or a probe
-round). Row images are read inside the transaction that made the change. Change identity for the
+round). Row images are read inside the transaction that made the change and deep-frozen before
+delivery (subscribers share them). Change identity for the
 wire (`changed{op, rowVersion}`, protocol 1.1): `(seq, entity, id, version, op)`. After recovery
 `seq >= 1` (the boot audit row).
 

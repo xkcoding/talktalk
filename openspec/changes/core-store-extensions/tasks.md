@@ -55,3 +55,4 @@ change directory.
 - [x] 10.6 Refuse deleting a row or record referenced by an armed timer, held lease or pending/claimed effect unless the same write set disarms, releases or supersedes it (finding 6). Verify: `bun test apps/core/src/store/delete-dependencies.test.ts`
 - [x] 10.7 Keep versions monotonic per key across delete and re-insert with store migration v5 `deleted_keys`; add the `store-v5.sql` fixture (finding 7). Verify: `bun test apps/core/src/store/delete.test.ts apps/core/src/store/migrate.test.ts`
 - [x] 10.8 Run the commit-time validation and persist filters on `store.transact()` writes (finding 8). Verify: `bun test apps/core/src/store/records.test.ts apps/core/src/store/recovery.test.ts`
+- [x] 10.9 Deep-freeze change-event images before delivery (review Task B). Verify: `bun test apps/core/src/store/publication-order.test.ts`

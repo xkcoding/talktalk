@@ -123,3 +123,23 @@ test("a subscriber that commits while a change is being delivered does not overt
   });
   expect(seen).toEqual([2, 3]);
 });
+
+test("change-event images are frozen: one subscriber cannot change what the next one sees", async () => {
+  const { store } = fakeStore();
+  const tampered: boolean[] = [];
+  const seen: unknown[] = [];
+  store.subscribe(["tasks"], (event) => {
+    if (event.kind !== "row") return;
+    tampered.push(Reflect.set(event.row, "state", "done"), Reflect.set(event.row.fields, "nested", 1));
+    const tags = event.row.fields["tags"];
+    if (Array.isArray(tags)) tampered.push(Reflect.set(tags, 0, "changed"));
+  });
+  store.subscribe(["tasks"], (event) => event.kind === "row" && seen.push(event.row));
+  await commitWrites(store, {
+    changes: [
+      { op: "insert", entity: "task", id: "task_a", state: "queued", fields: { tags: ["a"] }, decider: "rule:t" },
+    ],
+  });
+  expect(tampered).toEqual([false, false, false]);
+  expect(seen).toMatchObject([{ state: "queued", fields: { tags: ["a"] } }]);
+});
