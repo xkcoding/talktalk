@@ -32,6 +32,12 @@ export {
   type SendBackPanelProps,
 } from "./SendBackDiscard.tsx";
 export {
+  submitResolveUnknown,
+  UnknownOutcomeView,
+  type UnknownEvidenceAttachment,
+  type UnknownOutcomeViewProps,
+} from "./UnknownOutcomeView.tsx";
+export {
   computeVisibleDiffRange,
   DIFF_ROW_HEIGHT,
   DIFF_VIRTUALIZE_THRESHOLD,
