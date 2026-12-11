@@ -91,3 +91,7 @@ step skipped as shown, without installing them. The optional visual gate was not
 `openspec validate --all --strict`: 17 passed, zero failed. `committed --config committed.toml
 origin/main..HEAD`: exit 0. Subsequent evidence-only commits run the normal commit hooks and
 receive a final committed range check.
+
+Task 5.9 closure: the downloaded CLI absence check passes, both repository gates are green,
+and the explicit committed range check passes through `d9b143f`. Only tasks 1.3 (manual
+integration sub-check) and 4.2 (real acceptance) remain unchecked, by the lead's disposition.
