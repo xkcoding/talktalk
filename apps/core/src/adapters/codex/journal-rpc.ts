@@ -20,7 +20,8 @@ type Method =
   | "thread/backgroundTerminals/clean"
   | "account/read"
   | "hooks/list"
-  | "mcpServerStatus/list";
+  | "mcpServerStatus/list"
+  | "skills/list";
 type RpcParams = { [M in Method]: Extract<ClientRequest, { method: M }>["params"] };
 
 export function validJournalSource(
