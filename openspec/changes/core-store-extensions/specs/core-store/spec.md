@@ -150,8 +150,9 @@ Observer writes and effects pass the same checks and send gate as a command's (I
 
 ### Requirement: Observer failure and bounds
 Transitions produced by observer writes SHALL be passed to observers in the next round, at most three
-observer rounds per transaction. A throwing observer, refused or secret-bearing writes, a row or
-record changed twice in the transaction, or transitions left after the third round SHALL abort the
+observer rounds per transaction. A throwing observer, refused or secret-bearing writes, writes that
+fail when applied (e.g. a module's unique index), a row or record changed twice in the transaction,
+or transitions left after the third round SHALL abort the
 whole transaction with `observer_failed` naming the observer; nothing is written, receipted or
 published. Recovery SHALL still complete.
 

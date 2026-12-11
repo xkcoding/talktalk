@@ -120,9 +120,13 @@ registry.registerTransitionObserver("attention", (ctx, t) => /* Writes | undefin
   `MAX_OBSERVER_ROUNDS = 3` observer rounds run; if round 3 still produces transitions, the commit
   aborts. This bounds work while still letting an observer's own state change reach the other
   observers (a state change made by an observer is not exempt from C10's rule).
-- Fail closed: an observer that throws, writes that fail validation or a persist filter, a row changed
-  twice, or the depth limit → `StoreError("observer_failed", …, {observer, cause})`; the transaction
-  rolls back; nothing is receipted, written or published. Wire code `internal`.
+- Fail closed: an observer that throws, writes that fail validation or a persist filter, writes that
+  fail while being applied (a constraint such as a module's unique index, or a StoreError; review
+  finding #2), a row changed twice, or the depth limit → `StoreError("observer_failed", …, {observer, cause})`; the transaction
+  rolls back; nothing is receipted, written or published. Wire code `internal`. Each observer's writes
+  are applied separately so the failure names its observer. An environment failure (a non-constraint
+  SQLite code such as disk full) is not the observer's refusal: it stays `store_unavailable` and
+  read-only mode, as for any commit.
 - Recovery: C1 guarantees a faulty module hook cannot stop start-up. If a recovery `in_flight`
   transaction fails with `observer_failed`, recovery re-runs that row's class rule without its module
   hook (audited as refused with code `observer_failed`), exactly like a refused hook today. The

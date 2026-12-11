@@ -48,3 +48,4 @@ change directory.
 ## 10. Cross-review rework (Codex findings 1–8, Task B)
 
 - [x] 10.1 Publish in the writer's continuation of each COMMIT and queue re-entrant deliveries, so publication follows audit seq order across busy retries and nested commits (finding 1). Verify: `bun test apps/core/src/store/publication-order.test.ts apps/core/src/store/committed-view.test.ts`
+- [x] 10.2 Classify failures while applying observer writes (constraints, StoreErrors) as `observer_failed`, so commits roll back and recovery takes the refused-hook fallback (finding 2). Verify: `bun test apps/core/src/store/observers-recovery.test.ts`

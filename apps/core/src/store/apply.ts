@@ -5,13 +5,13 @@
 // k + 1, whose writes are checked like a command's and applied; at most MAX_OBSERVER_ROUNDS rounds.
 // Any refusal throws `observer_failed`: the transaction rolls back and nothing is written.
 import type { WriteScope } from "./audit.ts";
-import { StoreError, type FailureCode } from "./errors.ts";
+import { isConstraint, sqliteCode, StoreError, type FailureCode } from "./errors.ts";
 import { findSecret } from "./persist-filter.ts";
 import type { Transition, TransitionObserver } from "./registry.ts";
 import { createReadContext } from "./rows.ts";
 import type { ReadContext, Writes } from "./types.ts";
 import { validateWrites, writtenKeys } from "./validate.ts";
-import { applyWriteSet, mergeWrites, type Applied, type InternalWrites } from "./writes.ts";
+import { applyWriteSet, type Applied, type InternalWrites } from "./writes.ts";
 
 const MAX_OBSERVER_ROUNDS = 3;
 
@@ -50,9 +50,9 @@ function observe(
   observers: Observers,
   transitions: readonly Transition[],
   seen: Set<string>,
-): InternalWrites {
+): { readonly name: string; readonly writes: Writes }[] {
   const ctx = createReadContext(scope);
-  const parts: Writes[] = [];
+  const parts: { readonly name: string; readonly writes: Writes }[] = [];
   for (const transition of transitions) {
     for (const { name, fn } of observers) {
       let writes: Writes | undefined;
@@ -63,10 +63,25 @@ function observe(
       }
       if (writes === undefined) continue;
       check(scope, ctx, name, writes, seen);
-      parts.push(writes);
+      parts.push({ name, writes });
     }
   }
-  return mergeWrites(...parts);
+  return parts;
+}
+
+/**
+ * Apply one observer's checked writes. A failure while applying them (a module's unique index, a
+ * StoreError) is the observer's refusal; an environment failure (I/O, disk full: a non-constraint
+ * SQLite code) is rethrown so the writer enters read-only mode as for any commit.
+ */
+function applyObserved(scope: WriteScope, name: string, writes: Writes): ReturnType<typeof applyWriteSet> {
+  try {
+    return applyWriteSet(scope, writes);
+  } catch (error) {
+    const code = sqliteCode(error);
+    if (code !== undefined && !isConstraint(error)) throw error;
+    throw observerFailed(name, error instanceof StoreError ? error.code : (code ?? "apply_failed"));
+  }
 }
 
 function combine(parts: readonly Applied[]): Applied {
@@ -88,8 +103,13 @@ export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied 
     if (round > MAX_OBSERVER_ROUNDS) {
       throw observerFailed(observers.map((observer) => observer.name).join(","), "observer_depth");
     }
-    step = applyWriteSet(scope, observe(scope, observers, step.transitions, seen));
-    parts.push(step.applied);
+    const transitions: Transition[] = [];
+    for (const { name, writes: observed } of observe(scope, observers, step.transitions, seen)) {
+      const applied = applyObserved(scope, name, observed);
+      parts.push(applied.applied);
+      transitions.push(...applied.transitions);
+    }
+    step = { applied: combine([]), transitions };
   }
   return combine(parts);
 }
