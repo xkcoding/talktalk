@@ -4,6 +4,7 @@ import type { CommandArgs, CredentialRow, Infer } from "@talktalk/protocol";
 
 import type { StatusKey } from "../status/index.ts";
 import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
+import { outcomeOf, type SettingsOutcome } from "./outcome.ts";
 
 export type CredentialProjectionRow = Infer<typeof CredentialRow>;
 export type CredentialStatusKey = Extract<StatusKey, `credential.${string}`>;
@@ -22,6 +23,16 @@ export function submitCredentialSet(
 ): Promise<CommandOutcome> {
   // Not async: no frame of this helper (holding `args`) waits for the result.
   return client.issueOnce("credential.set", args);
+}
+
+/**
+ * The credential-write callback the settings pane hands to the page: the value goes out through the
+ * one-shot path and no frame here holds `args` while the result is outstanding.
+ */
+export function credentialSetCallback(
+  client: Pick<CommandClient, "issueOnce">,
+): (args: CommandArgs<"credential.set">) => Promise<SettingsOutcome> {
+  return (args) => submitCredentialSet(client, args).then(outcomeOf);
 }
 
 export async function submitCredentialRemove(

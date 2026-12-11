@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { commandsOf, rowsOf, useTopicRows, type WorkSurfaceChannel } from "../lanes/use-topic-rows.ts";
 import type { CommandOutcome } from "../transport/command-client.ts";
 import { submitAgentConfigure, submitAgentOptIn, submitAgentRecheck, submitSettingsUpdate } from "./agent-model.ts";
-import { submitCredentialRemove, submitCredentialSet } from "./credential-model.ts";
+import { credentialSetCallback, submitCredentialRemove } from "./credential-model.ts";
 import { outcomeOf } from "./outcome.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 import { submitRepoConfirmChecks, submitTemplateSave } from "./template-model.ts";
@@ -76,7 +76,7 @@ export function SettingsModule({ channel, stale }: SettingsModuleProps) {
           templateNames,
           stale,
           // No async frame holds `args` (the secret) while the result is outstanding.
-          onSetCredential: (args) => submitCredentialSet(commands, args).then(outcomeOf),
+          onSetCredential: credentialSetCallback(commands),
           onRemoveCredential: async (args) => outcomeOf(await submitCredentialRemove(commands, args)),
         }}
       />
