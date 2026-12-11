@@ -1,0 +1,28 @@
+/* Settings screens: layout only (tokens only). */
+
+.settings-rows > li + li {
+  border-top: 1px solid var(--separator);
+}
+
+.settings-kv {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px 16px;
+}
+
+.settings-checkbox-ink .checkbox [data-slot="checkbox-default-indicator--checkmark"] {
+  color: var(--foreground);
+}
+
+.settings-checkbox-ink .checkbox[data-selected="true"] .checkbox__control {
+  background-color: var(--foreground);
+  color: var(--background);
+}
+
+.settings-checkbox-ink .checkbox[data-selected="true"] .checkbox__control::before {
+  background-color: var(--foreground);
+}
+
+.settings-checkbox-ink .checkbox[data-selected="true"] [data-slot="checkbox-default-indicator--checkmark"] {
+  color: var(--background);
+}

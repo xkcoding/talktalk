@@ -41,7 +41,7 @@ Gating: groups 2 to 7 and 8 need design D1 approved under `design/screens/` (ADR
 
 ## 6. Settings: agents, templates, credentials (blocked on D1)
 
-- [ ] 6.1 Agents page: readiness words, coverage gaps, untested opt-in dialog, path, model, PATH and proxy fields. Verify: `bun test apps/shell/test/settings/agents.test.ts` for the four readiness states and the opt-in command; PATH/proxy save command with the "applies to lanes started afterwards" text.
+- [x] 6.1 Agents page: readiness words, coverage gaps, untested opt-in dialog, path, model, PATH and proxy fields. Verify: `bun test apps/shell/test/settings/agents.test.ts` for the four readiness states and the opt-in command; PATH/proxy save command with the "applies to lanes started afterwards" text.
 - [ ] 6.2 Repo template editor: fields, budget cap of 2, core validation errors, external effects not editable, credential injection confirmation, versioning note. Verify: `bun test apps/shell/test/settings/templates.test.ts` including core rejection of `bun` in the prefix list shown as the cause.
 - [ ] 6.3 Credentials page: states, masked entry sent once, never shown back, alert on remove, keychain-denied banner action. Verify: `bun test apps/shell/test/settings/credentials.test.ts` with the canary: after submit the DOM, console spy, storage and the `CommandClient` pending map hold no canary (INV-SURFACE-005); remove dialog restates the reference and dependents.
 
