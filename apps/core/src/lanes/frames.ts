@@ -110,6 +110,8 @@ export function frameHandlers(maxBytes: number, opened: (frames: SocketFrames) =
     },
     data: (socket: Socket<SocketFrames>, chunk: Uint8Array) => socket.data.data(chunk),
     drain: (socket: Socket<SocketFrames>) => socket.data.drain(),
+    /** The peer half-closed (a caller that gave up): treat it as closed. */
+    end: (socket: Socket<SocketFrames>) => socket.data.ended(),
     close: (socket: Socket<SocketFrames>) => socket.data.ended(),
     error: (socket: Socket<SocketFrames>) => socket.data.ended(),
   };

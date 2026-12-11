@@ -27,8 +27,12 @@ export type TtReply =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly error: ProtocolError };
 
-/** Handles a `tt` call forwarded by a lane host (C11/C13); must be idempotent per call id. */
-export type TtHandler = (laneId: LaneId, call: TtFrame) => Promise<TtReply>;
+/**
+ * Handles a `tt` call forwarded by a lane host (C11/C13); must be idempotent per call id. `deferred`
+ * (a `tt ask` waiting for the owner) sends nothing now: the answer goes out later via `deliver`,
+ * which reports `delivered` or `no_waiter`.
+ */
+export type TtHandler = (laneId: LaneId, call: TtFrame) => Promise<TtReply | "deferred">;
 
 export interface EndpointOptions {
   readonly store: Store;
@@ -228,14 +232,14 @@ export class LaneEndpoint {
 
   async #tt(connection: Connection, call: TtFrame): Promise<void> {
     const handler = this.#options.tt;
-    const reply: TtReply =
+    const reply: TtReply | "deferred" =
       handler === undefined
         ? { ok: false, error: { code: "unavailable", message: "no tt handler", retryable: true } }
-        : await handler(connection.laneId, call).catch((): TtReply => ({
+        : await handler(connection.laneId, call).catch((): TtReply | "deferred" => ({
             ok: false,
             error: { code: "internal", message: "tt handler failed", retryable: false },
           }));
-    connection.port.send({ type: "lane.ttReply", callId: call.callId, ...reply });
+    if (reply !== "deferred") connection.port.send({ type: "lane.ttReply", callId: call.callId, ...reply });
   }
 
   /** Sends a fenced write; resolves with the lane host's written / refused / failed result. */

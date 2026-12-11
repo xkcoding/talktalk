@@ -32,6 +32,8 @@ export interface TtServerOptions {
   readonly generation: number;
   /** The lane's worktree (a real path): artifacts must resolve inside it. */
   readonly worktree: string;
+  /** Diagnostics: a waiting caller hung up before its reply (e.g. `tt ask` timed out). */
+  readonly onHangUp?: (callId: CallId) => void;
 }
 
 type WireError = Infer<typeof ErrorSchema>;
@@ -126,14 +128,18 @@ export class TtServer {
     if (known?.reply !== undefined) return answer(frames, call.callId, known.reply);
     if (known !== undefined) {
       known.waiters.add(frames);
-      frames.onClose(() => known.waiters.delete(frames));
+      frames.onClose(() => this.#hangUp(known, frames));
       return;
     }
     const pending: Pending = { call, waiters: new Set([frames]) };
-    frames.onClose(() => pending.waiters.delete(frames));
+    frames.onClose(() => this.#hangUp(pending, frames));
     this.#calls.set(call.callId, pending);
     this.#forget();
     this.#forward(call);
+  }
+
+  #hangUp(pending: Pending, frames: SocketFrames): void {
+    if (pending.waiters.delete(frames) && pending.reply === undefined) this.#options.onHangUp?.(pending.call.callId);
   }
 
   #check(call: Call): { readonly reason: string; readonly error: ProtocolError } | undefined {
