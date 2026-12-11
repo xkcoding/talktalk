@@ -129,6 +129,13 @@ test("INV-CRED-001: store.transact() writes get the same record validation and p
   }));
   expect(twice).rejects.toMatchObject({ code: "handler_failed" });
   await twice.catch(() => undefined);
+  // Only validation refuses this one: SQL would store `asOf` inside the fields JSON without complaint.
+  const reserved = store.transact("test.internal", "code:test", () => ({
+    value: null,
+    writes: records(insert("item_c", { asOf: "2026-01-01T00:00:00.000Z" })),
+  }));
+  expect(reserved).rejects.toMatchObject({ code: "handler_failed", message: expect.stringMatching(/reserved/) });
+  await reserved.catch(() => undefined);
   expect([count(path, "attention_items"), events.length, store.health]).toEqual([0, 0, "ok"]);
 });
 

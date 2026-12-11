@@ -180,25 +180,33 @@ const acquire =
   (_ctx, t) =>
     t.from === null ? { leases: [{ op: "acquire", name: "lane:1", holder, ttlMs: 60_000 }] } : undefined;
 
-test.each<[string, [string, TransitionObserver][], Writes]>([
+// Each case passes ordinary lease validation (every op is checked against the lease as committed
+// before its round), so only the one-op-per-lease-per-transaction rule refuses it.
+const holdLane: Writes = { leases: [{ op: "acquire", name: "lane:1", holder: "w", ttlMs: 60_000 }] };
+test.each<[string, [string, TransitionObserver][], Writes | undefined, Writes, Readonly<Record<string, unknown>>[]]>([
   [
-    "two observers in one round",
+    "two observers acquiring in one round",
     [
       ["first", acquire("first")],
       ["second", acquire("second")],
     ],
+    undefined,
     createTask("task_a"),
+    [],
   ],
   [
-    "an observer and the decision",
+    "the decision releasing and an observer acquiring",
     [["second", acquire("second")]],
-    { ...createTask("task_a"), leases: [{ op: "acquire", name: "lane:1", holder: "decision", ttlMs: 60_000 }] },
+    holdLane,
+    { ...createTask("task_a"), leases: [{ op: "release", name: "lane:1", epoch: 1 }] },
+    [{ holder: "w", epoch: 1 }],
   ],
-])("conflicting lease acquires by %s abort the commit", async (_name, observers, writes) => {
+])("two ops on one lease by %s abort the commit", async (_name, observers, setup, writes, leases) => {
   const { store, path } = observed(observers);
+  if (setup !== undefined) expect((await commitWrites(store, setup)).ok).toBe(true);
   const outcome = await commitWrites(store, writes);
   expect(outcome).toMatchObject({ ok: false, error: { code: "observer_failed", details: { observer: "second" } } });
-  expect(query(path, "SELECT holder, epoch FROM leases")).toEqual([]);
+  expect(query(path, "SELECT holder, epoch FROM leases")).toEqual(leases);
 });
 
 test("INV-CRED-001: an observer's exception text never reaches the outcome or the wire error", async () => {
