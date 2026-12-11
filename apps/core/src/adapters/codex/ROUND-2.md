@@ -1,0 +1,38 @@
+# Second cross-review evidence — 2026-12-11
+
+| Finding | Disposition and evidence                                                                                                                                                                                                                                                               | Fix commit           |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| N1      | FIXED: real session/transport permits a fresh decline after stale_claim, superseded or lane_closed no-byte refusal. Pre-fix Expected true, Received false.                                                                                                                             | `d979d10`            |
+| N2      | FIXED in the offline contract: requested settings match the bound policy; skills/changed forces a scoped rescan and pauses new work. Pre-fix Expected false, Received true for expected settings and empty skills. Actual native notification ordering remains a task 4.2 observation. | `01fee39`, `b3a38fb` |
+| N3      | FIXED: definitive item evidence replaces a provisional interruption; commands remain potentially running until item/host evidence. Pre-fix commandsRunning Expected true, Received false; later completion consume Expected true, Received false.                                      | `2959d85`            |
+| N4      | FIXED: lifecycle closure no longer skips elicitation declines while transport is writable. Pre-fix two expected declines, Received [].                                                                                                                                                 | `b2cd803`            |
+| N5      | FIXED: byte/stream limits report recoverable message gaps instead of closing; restore reports held-text loss. Pre-fix transport.closed Expected false, Received true; restore lacked message_gap_restore.                                                                              | `1a29066`            |
+| N6      | FIXED: queued journal work precedes rejection; session end persists one terminal outcome per pending request. Pre-fix openRequests contained a key; error position Expected greater than 3, Received 2. Uncertain writes stay ambiguous.                                               | `b9ece5c`            |
+| N7      | FIXED: runtime/lifecycle require original driver proofs bound to identity/policy; inventory also checks exact launch context and runs after version inspection. Pre-fix forged runtime Expected false, Received true; lifecycle Expected refused, Received thread-written.             | `015245b`            |
+| S8      | FIXED: both the requested item-prefixed name and the actual generated canonical autoApprovalReview/strictReviewRequired stop work. Pre-fix canonical signal Expected true, Received false.                                                                                             | `f8094c8`            |
+
+Each fix commit quotes its pre-fix regression. N2's typed JournalRpc omission was detected
+by TS2345 during verification and repaired in a separate follow-up commit, without amending.
+Fixture expectations now preserve fresh decisions after known refusals, distinguish provisional
+interruption from definitive completion, expose actual coverage gaps, and terminalize closed
+session requests. Ordinary tests use fake ports and never execute Codex.
+
+## Offline command exit codes
+
+| Command                                                                                                             | Exit | Evidence                                        |
+| ------------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------------------------- |
+| bun test adapters/codex --rerun-each 10                                                                             | 0    | 4120 pass, 0 fail; seed 726542255               |
+| bun test apps/core/src/adapters/codex packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10 | 0    | 4130 pass, 0 fail; seed 2906592825              |
+| replay.test.ts / protocol-guard.test.ts / record.test.ts --randomize --rerun-each 10                                | 0    | 920 pass; 73/73 variants; zero forbidden writes |
+| openspec validate --all --strict                                                                                    | 0    | 17 passed, 0 failed                             |
+| bun run typecheck                                                                                                   | 0    | 6 projects                                      |
+
+## Deferred acceptance and boundaries
+
+Task 1.3's manual CI/pin-maintenance sub-check belongs to the integrating change (C16/CI
+follow-up). Task 4.2 needs C7 lane-host-sandbox merged, a real host entry, and fresh explicit
+owner authorization. It also checks expected settings changes and cwd-scoped skill invalidation
+in the native lane. Both tasks remain unchecked; their required observations were not weakened.
+
+No native Codex or downloaded executable was run. The cached Codex binary remains deleted.
+Only C8 source/artifacts were edited. No push, merge, rebase, amend or pull request was performed.

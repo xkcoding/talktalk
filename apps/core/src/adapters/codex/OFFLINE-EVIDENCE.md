@@ -43,3 +43,16 @@ The review corrections and their failing pre-fix assertions are recorded in `CRO
 The downloaded `.codex-pin-0.173.0` directory was deleted on 2026-12-11 after the offline work;
 no new generator or native Codex invocation was performed. Task 1.3's integration sub-check and
 task 4.2's real acceptance remain unchecked by explicit lead disposition.
+
+## Second cross-review verification (2026-12-11)
+
+Following implementation commit `015245b`, the exact requested command
+`bun test adapters/codex --rerun-each 10` exited 0: 4,120 pass, zero fail,
+seed 726542255. Including invariant-registry verification exited 0: 4,130 pass,
+zero fail, seed 2906592825, across 30 test files. Replay/protocol/record verification
+exited 0: 920/920 executions, 73/73 variants and zero forbidden writes.
+
+Round-two corrections and subsequent repository gate exit codes are in `ROUND-2.md`.
+The generator was not re-executed and the downloaded binary remains absent. Tasks 1.3
+(manual integration sub-check) and 4.2 (real acceptance, including the new settings/skills
+checklist) remain unchecked. No replay result is presented as native evidence.
