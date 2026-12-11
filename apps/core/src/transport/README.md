@@ -19,3 +19,25 @@ underlying exception payloads. Unsafe existing paths are never chmod-repaired.
 `nativeBindIO` brackets the synchronous listener creation in a restrictive umask
 and restores it even when binding fails. Native server and peer checks are wired
 by transport's server adapter; C6/C16 retain startup/composition ownership.
+
+## Authentication registration
+
+Call `registerTransport(registry)` before opening the store. `HelperRegistry.put`
+is a trusted C7/C16 spawn-time operation: provide the lane/task/attempt/generation,
+kernel host PID/UID, expiry, and `tokenVerifier("helper", rawToken)`. Generate the
+32-byte raw token via `newToken(ports.random)` and pass it only in memory to the
+trusted host. The private record kind has no topic. Terminal task transitions
+delete matching registrations in the same transaction; explicit replacement and
+`revoke` notify active sessions. Authenticator also rechecks authority on ingress.
+
+`OwnerTokenFile.load` creates the control file atomically or reads its existing
+0600 regular file without following symlinks. Normal restart reuses it. Explicit
+rotation calls `rotate`, then `Authenticator.rotateOwner` with the new value;
+the latter closes active owner sessions. Verifier comparisons use fixed-width
+constant-time comparison, with separate owner/helper domains. No hello payload or
+token is a log record. An invalid peer/token is always the same public rejection.
+
+`macPeerAPI` uses checked `getpeereid`, `LOCAL_PEERPID`, and S4's
+`sandbox_check(pid, NULL, 0)` classification; unknown, failed or changing peer
+identity rejects. The syscall fake matrix is not native acceptance. Task 3.1
+separately verifies real kernel peers and cites the real S4 sandbox evidence.
