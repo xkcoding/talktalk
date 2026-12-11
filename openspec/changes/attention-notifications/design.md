@@ -147,6 +147,22 @@ Provided: `raiseItem`, `closeItem`, `attention.answer`, `needsYouCount()` query 
 notification worker, the `NotificationPoster` port (implemented by C15) with its result enum, the
 `NotifierRequestPort` used by the onboarding step (implemented by C15), the `PresenceSink` port (fed by C5 through C16's wiring); it reads (does not provide) C4's `registerVisibleItems` registry.
 
+## Synthetic U2 acceptance corpus (owner direction 2026-12-11)
+
+Task 2.5 uses only committed `scripts/baseline/out/baseline.json` aggregates. The 27 scripted,
+in-process fake-agent transcripts are not historical messages. Repository buckets match
+`evalInventory.U2.byRepo` (5/1/16/5); 26 notice delays preserve seven zeros, nearest-rank median 2,
+p90 6 and maximum 9, with one unmapped value kept null. These are event counts, not elapsed time.
+The seven lane-question authorizations use approval origins; the other 20 use question origins.
+The 16 synthetic lane labels stay within their assigned repository buckets.
+
+The six action-class weights describe a larger 31-question/grant population, so the corpus uses
+largest-remainder allocation to 27 cases (5/10/3/4/2/3). No historical U2 category cross-tabulation
+is claimed. Wording, ordering, lane allocation, cross-category correlations and values between
+the reported delay quantiles are invented. Tests verify both these aggregate constraints and the
+unchanged acceptance counts through actual store commits and the outbox send gate, including
+stale-before-answer and stale-before-send variants. No private baseline data is accessed.
+
 ## Risks / Trade-offs
 
 - [Do Not Disturb or Focus hides banners] → undetectable; the count and badge are the fallback.

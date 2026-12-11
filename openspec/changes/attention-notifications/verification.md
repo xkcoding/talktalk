@@ -37,11 +37,13 @@ old item's closure with its successor creation. Both write orders pass for both 
   `CI first green must create one candidate in its commit`, actual 0, expected 1. The agreed
   `fieldsChanged` callback contract is tested, but actual field-only delivery awaits
   `store-observer-field-updates`. This dependency does not block other C10 work.
-- **2.5:** the checkout has the aggregate count of 27, but no historical question transcripts.
-  A repo-local redacted export is needed to implement and verify the historical U2 replay. The
-  synthetic tests are not presented as historical replay evidence.
+Task **2.5**: owner authorized an aggregate-only synthetic corpus on 2026-12-11.
+`bun test apps/core/src/attention/u2-replay.test.ts` passes 4 tests and 1299 assertions. Each of
+three schedules (current, stale-before-answer, stale-before-send) reports 27/27 same-commit items,
+27/27 named contexts, 0 duplicates and 0 stale deliveries. Current origins deliver exactly one
+answer each; stale origins deliver none. No historical/private transcripts are used.
 
 Task **3.3**: owner approved 2026-12-11, as-is, for all 19 states in
 `apps/core/src/attention/wording-catalogue.md`. The completeness test passes.
 
-Tasks 1.3a and 2.5 remain unticked. No push, merge, PR or archive was performed.
+Only task 1.3a remains unticked. No push, merge, PR or archive was performed.

@@ -277,7 +277,7 @@ The listed failures SHALL never happen and SHALL be caught by tests. Each is a s
 Acceptance SHALL be measured as counts and rates on the U2 and U5 eval inventories (`B:evalInventory`) and on synthetic registry transitions, never as human time. Baseline: median 2 and p90 6 coordinator events before a lane question was noticed, 42 relays, 25 repeat asks across lanes, 7 within a lane, 3 silent digest failures, 55 manual polls.
 
 #### Scenario: Targets
-- **WHEN** the 27 historical answered lane questions are replayed through fake-agent transcripts
+- **WHEN** 27 synthetic fake-agent transcripts derived only from the committed U2 aggregates are replayed (owner direction 2026-12-11; no private historical transcripts)
 - **THEN** 27 of 27 produce an open item in the same commit as `waiting_approval`, `question.pending` (G-18) or `blocked(owner_input)` (events to notice 0, baseline median 2), 0 produce a second item, 0 answers reach a stale origin, and 27 of 27 items name agent, lane and change (baseline: not logged)
 
 #### Scenario: Notification completeness and exclusivity
