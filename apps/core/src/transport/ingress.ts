@@ -1,0 +1,317 @@
+import {
+  ClientFrame,
+  CoreFrame,
+  CoreToLaneFrame,
+  LaneHostFrame,
+  FrameDecoder,
+  FRAME_LIMITS,
+  PROTOCOL_VERSION,
+  decodeCommand,
+  decodeTtCall,
+  errorFrom,
+  invalidTopics,
+  isCompatible,
+  notifyOnlyAllows,
+  parseFrame,
+  type BootId,
+  type CommandId,
+  type DecodedCommand,
+  type ErrorCode,
+  type Infer,
+  type ProtocolError,
+} from "@talktalk/protocol";
+
+import type { Ports } from "../kernel/ports.ts";
+import { Authenticator, type Principal, type Session } from "./auth.ts";
+import type { Peer } from "./peer.ts";
+
+export type WireFrame = CoreFrame | Infer<typeof CoreToLaneFrame>;
+type Owner = Extract<Principal, { kind: "owner" }>;
+type Helper = Extract<Principal, { kind: "helper" }>;
+type Client = ClientFrame;
+type Lane = Infer<typeof LaneHostFrame>;
+
+export interface IngressHooks {
+  /** C3/C16 must supply a refs-only/redaction check; false or exceptions fail closed. */
+  safe(value: unknown): boolean;
+  send(frame: WireFrame): void;
+  close(): void;
+  command(actor: Owner, commandId: CommandId, command: DecodedCommand): Promise<CoreFrame>;
+  subscribe(frame: Extract<Client, { type: "subscribe" }>): void;
+  unsubscribe(subscriptionId: string): void;
+  laneWelcome(actor: Helper, hello: Extract<Lane, { type: "lane.hello" }>): Promise<number>;
+  lane(actor: Helper, frame: Exclude<Lane, { type: "lane.hello" }>): Promise<Infer<typeof CoreToLaneFrame> | undefined>;
+  disconnected(): void;
+}
+
+export interface IngressOptions {
+  readonly endpoint: "owner" | "helper";
+  readonly peer: Peer | undefined;
+  readonly auth: Authenticator;
+  readonly ports: Ports;
+  readonly bootId: BootId;
+  readonly coreVersion: string;
+  readonly hooks: IngressHooks;
+}
+
+/** Serial authenticated ingress. Raw hello bytes live only in the bounded decoding queue. */
+export class Ingress {
+  readonly #options: IngressOptions;
+  readonly #decoder = new FrameDecoder(FRAME_LIMITS.owner);
+  readonly #queue: string[] = [];
+  readonly #cancelHello: () => void;
+  #bytes = 0;
+  #draining: Promise<void> | undefined;
+  #session: Session | undefined;
+  #hello: Extract<Client, { type: "hello" }> | undefined;
+  #laneEpoch = 0;
+  #closed = false;
+
+  constructor(options: IngressOptions) {
+    this.#options = options;
+    this.#cancelHello = options.ports.scheduler.after(5000, () => this.fail("timeout", true));
+  }
+
+  get closed(): boolean {
+    return this.#closed;
+  }
+
+  close(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#cancelHello();
+    this.#session?.close();
+    this.#queue.length = 0;
+    this.#bytes = 0;
+    try {
+      this.#options.hooks.disconnected();
+    } finally {
+      this.#options.hooks.close();
+    }
+  }
+
+  fail(code: ErrorCode, fatal = false): void {
+    this.send({ type: "error", error: errorFrom(code, code), fatal });
+    if (fatal) this.close();
+  }
+
+  send(frame: WireFrame): void {
+    if (this.#closed) return;
+    const schema = this.#options.endpoint === "owner" || frame.type === "error" ? CoreFrame : CoreToLaneFrame;
+    try {
+      if (!schema.decode(frame).ok || !this.#options.hooks.safe(frame)) {
+        this.close();
+        return;
+      }
+      this.#options.hooks.send(frame);
+    } catch {
+      this.close();
+    }
+  }
+
+  receive(chunk: Uint8Array): Promise<void> {
+    // Copy bounded pieces: FrameDecoder's pending slices never retain an enormous caller buffer.
+    for (let offset = 0; offset < chunk.length && !this.#closed; offset += 64 * 1024) {
+      for (const event of this.#decoder.push(chunk.slice(offset, offset + 64 * 1024))) {
+        if (event.kind === "error") {
+          this.fail(event.error.code, true);
+          break;
+        }
+        this.#bytes += Buffer.byteLength(event.line);
+        if (this.#queue.length >= 64 || this.#bytes > 2 * FRAME_LIMITS.owner) {
+          this.fail("frame_too_large", true);
+          break;
+        }
+        this.#queue.push(event.line);
+      }
+    }
+    if (!this.#draining && !this.#closed && this.#queue.length) this.#draining = this.#drain();
+    return this.#draining ?? Promise.resolve();
+  }
+
+  async #drain(): Promise<void> {
+    try {
+      while (this.#queue.length && !this.#closed) {
+        const line = this.#queue.shift();
+        if (line === undefined) break;
+        this.#bytes -= Buffer.byteLength(line);
+        await this.#line(line);
+      }
+    } catch {
+      this.fail("internal", true);
+    } finally {
+      this.#draining = undefined;
+    }
+  }
+
+  async #line(line: string): Promise<void> {
+    const owner = this.#options.endpoint === "owner";
+    const decoded = owner ? parseFrame(ClientFrame, line) : parseFrame(LaneHostFrame, line);
+    if (!decoded.ok) {
+      this.fail(
+        this.#session ? decoded.error.code : "hello_required",
+        !this.#session || decoded.error.code !== "unknown_message_type",
+      );
+      return;
+    }
+    const frame = decoded.frame;
+    if (!this.#session) {
+      await this.#authenticate(frame);
+      return;
+    }
+    if (!(await this.#session.valid()) || this.#closed) return;
+    if (frame.type === "hello" || frame.type === "lane.hello") {
+      this.fail("not_permitted");
+      return;
+    }
+    if (!this.#options.hooks.safe(frame)) {
+      this.fail("not_permitted");
+      return;
+    }
+    if (this.#session.principal.kind === "owner") {
+      const parsed = ClientFrame.decode(frame);
+      if (!parsed.ok) {
+        this.fail("not_permitted");
+        return;
+      }
+      await this.#owner(parsed.value, this.#session.principal);
+    } else {
+      const parsed = LaneHostFrame.decode(frame);
+      if (!parsed.ok || parsed.value.type === "lane.hello") {
+        this.fail("not_permitted");
+        return;
+      }
+      await this.#helper(parsed.value, this.#session.principal);
+    }
+  }
+
+  async #authenticate(frame: Client | Lane): Promise<void> {
+    const { auth, endpoint, peer, ports, hooks, bootId, coreVersion } = this.#options;
+    if (
+      frame.type !== (endpoint === "owner" ? "hello" : "lane.hello") ||
+      (frame.type !== "hello" && frame.type !== "lane.hello")
+    ) {
+      this.fail("hello_required", true);
+      return;
+    }
+    const session = await auth.authenticate({
+      endpoint,
+      peer,
+      token: frame.type === "hello" ? frame.token : frame.laneToken,
+      ...(frame.type === "lane.hello" ? { laneId: frame.laneId, hostPid: frame.hostPid } : {}),
+      disconnect: () => this.close(),
+    });
+    if (this.#closed) {
+      session?.close();
+      return;
+    }
+    if (!session) {
+      this.fail("unauthorized", true);
+      return;
+    }
+    this.#session = session;
+    if (!isCompatible(frame.protocolVersion)) {
+      this.send({
+        type: "error",
+        error: errorFrom("protocol_mismatch", "protocol_mismatch", {
+          details: { core: PROTOCOL_VERSION, client: frame.protocolVersion },
+        }),
+        fatal: true,
+      });
+      this.close();
+      return;
+    }
+    if (frame.type === "hello") {
+      // Keep client metadata only; discard authentication bytes immediately.
+      this.#hello = { ...frame, token: null };
+      this.send({
+        type: "welcome",
+        coreVersion,
+        protocolVersion: PROTOCOL_VERSION,
+        bootId,
+        serverTime: ports.clock.now(),
+      });
+    } else if (session.principal.kind === "helper") {
+      const ackedOffset = await hooks.laneWelcome(session.principal, frame);
+      if (!(await session.valid()) || this.#closed) return;
+      this.#laneEpoch = frame.connEpoch;
+      this.send({ type: "lane.welcome", coreVersion, protocolVersion: PROTOCOL_VERSION, ackedOffset });
+    }
+    this.#cancelHello();
+  }
+
+  #result(commandId: CommandId, error: ProtocolError): void {
+    this.send({ type: "result", commandId, ok: false, error: errorFrom(error.code, error.code) });
+  }
+
+  async #owner(frame: Client, actor: Owner): Promise<void> {
+    const hooks = this.#options.hooks;
+    if (this.#hello?.mode === "notify-only" && !notifyOnlyAllows(frame)) {
+      if (frame.type === "command") this.#result(frame.commandId, errorFrom("not_permitted", "not_permitted"));
+      else this.fail("not_permitted");
+      return;
+    }
+    switch (frame.type) {
+      case "ping":
+        this.send({ type: "pong", nonce: frame.nonce });
+        return;
+      case "subscribe":
+        if (invalidTopics(frame.topics).length) {
+          this.send({
+            type: "error",
+            error: errorFrom("invalid_args", "invalid_args"),
+            fatal: false,
+            ref: { subscriptionId: frame.subscriptionId },
+          });
+          return;
+        }
+        hooks.subscribe(frame);
+        return;
+      case "unsubscribe":
+        hooks.unsubscribe(frame.subscriptionId);
+        return;
+      case "command": {
+        // The value-bearing credential path is composed separately by C16, never receipted here.
+        if (frame.name === "credential.set") {
+          this.#result(frame.commandId, errorFrom("not_permitted", "not_permitted"));
+          return;
+        }
+        const decoded = decodeCommand(frame.name, frame.args);
+        if (!decoded.ok) {
+          this.#result(frame.commandId, decoded.error);
+          return;
+        }
+        const result = await hooks.command(actor, frame.commandId, decoded.command);
+        if (await this.#session?.valid()) this.send(result);
+        return;
+      }
+      default:
+        this.fail("not_permitted");
+    }
+  }
+
+  async #helper(frame: Exclude<Lane, { type: "lane.hello" }>, actor: Helper): Promise<void> {
+    if ("connEpoch" in frame && frame.connEpoch !== this.#laneEpoch) {
+      this.fail("stale_epoch");
+      return;
+    }
+    if (frame.type === "lane.tt") {
+      const registration = actor.registration;
+      const error =
+        frame.taskId !== registration.taskId || frame.attemptId !== registration.attemptId
+          ? "lane_mismatch"
+          : frame.generation !== registration.generation
+            ? "stale_generation"
+            : undefined;
+      const decoded = decodeTtCall(frame.op, frame.args);
+      if (error || !decoded.ok) {
+        const code = error ?? (!decoded.ok ? decoded.error.code : "not_permitted");
+        this.send({ type: "lane.ttReply", callId: frame.callId, ok: false, error: errorFrom(code, code) });
+        return;
+      }
+      frame = { ...frame, args: decoded.call.args };
+    }
+    const response = await this.#options.hooks.lane(actor, frame);
+    if (response && (await this.#session?.valid())) this.send(response);
+  }
+}
