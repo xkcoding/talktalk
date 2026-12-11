@@ -105,7 +105,7 @@ export type RecoveryHook = (ctx: RecoveryContext) => void | Promise<void>;
 
 /**
  * One state-row transition inside a transaction: an insert (`from: null`), a delete (`to: null`), or
- * an update that changed `state` or `reason`. `version` is the row's version after the change (the
+ * an update that changed `state`, `reason` or a top-level field. `version` is the row's version after the change (the
  * removed row's last version for a delete).
  */
 export interface Transition {
@@ -117,6 +117,12 @@ export interface Transition {
   readonly reason: string | null;
   readonly version: number;
   readonly decider: string;
+  /**
+   * Sorted top-level field keys whose JSON value changed: every key of the inserted fields for an
+   * insert, `[]` for a delete or an update with identical fields. An update with the same state and
+   * reason is a transition only when this is non-empty (change store-observer-field-updates).
+   */
+  readonly fieldsChanged: readonly string[];
 }
 
 /**

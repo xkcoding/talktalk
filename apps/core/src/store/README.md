@@ -160,8 +160,10 @@ the record table has `id, version, as_of, fields` and no state machine (keep a s
 
 ```ts
 registry.registerTransitionObserver("attention", (ctx, t) => {
-  // t = { entity, id, from, to, fromReason, reason, version, decider }; from null = insert, to null = delete
-  if (t.to !== "blocked" || t.reason !== "owner_input") return undefined;
+  // t = { entity, id, from, to, fromReason, reason, version, decider, fieldsChanged }
+  // from null = insert, to null = delete; react to *entering* a state, not to field updates while in it
+  const entered = t.from !== t.to || t.fromReason !== t.reason;
+  if (!entered || t.to !== "blocked" || t.reason !== "owner_input") return undefined;
   return {
     records: [
       { op: "insert", kind: "attention.item", id: `blocked:${t.id}`, fields: {}, decider: "rule:attention.open" },
@@ -171,8 +173,15 @@ registry.registerTransitionObserver("attention", (ctx, t) => {
 ```
 
 - Called inside every store transaction (commands, outbox results and hooks, timers, recovery) for
-  every state-row insert, delete, and update that changes `state` or `reason`; field-only updates and
-  record writes are not transitions. `ctx` reads the transaction so far; no I/O, deterministic.
+  every state-row insert, delete, and update that changes `state`, `reason` or a top-level field's
+  JSON value (change `store-observer-field-updates`); an update that changes none of them, and record
+  writes, are not transitions. `ctx` reads the transaction so far; no I/O, deterministic.
+- `t.fieldsChanged` lists the sorted top-level keys whose JSON value changed (added, removed or
+  different; nested key order does not count): every key of the inserted fields for an insert, `[]`
+  for a delete and for an update with identical fields. `fields.pr.ci` turning green arrives as
+  `["pr"]` with `from === to`; read the new value with `ctx.get(t.entity, t.id)`. An observer that
+  tests only `t.to` also fires on field updates of a row already in that state; guard as above.
+  The transition and its key list are frozen (every observer of a round shares them).
 - The returned writes are validated and persist-filtered per observer, then one round's writes are
   merged and applied like a single decision (supersede before enqueue), so registration order does
   not change the outcome; all in the same transaction (INV-STORE-012). Their transitions go to the

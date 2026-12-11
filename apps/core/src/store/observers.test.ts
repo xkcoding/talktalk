@@ -66,7 +66,7 @@ test("INV-STORE-012: observer writes commit in the transition's transaction, or 
   expect(store.auditTrail(ITEM, "task_a")).toMatchObject([{ seq: 4, decider: "rule:attention.open" }]);
 });
 
-test("observers see inserts, state and reason changes and deletes, never field-only updates", async () => {
+test("observers see inserts, state, reason and field changes and deletes", async () => {
   const seen: Transition[] = [];
   const { store } = observed([["log", (_ctx, t) => void seen.push(t)]]);
   await commitWrites(store, createTask("task_a"));
@@ -79,12 +79,13 @@ test("observers see inserts, state and reason changes and deletes, never field-o
   await commitWrites(store, {
     changes: [{ op: "delete", entity: "task", id: "task_a", expectedVersion: 5, decider: "rule:t" }],
   });
-  expect(seen.map((t) => [t.from, t.fromReason, t.to, t.reason, t.version])).toEqual([
-    [null, null, "queued", null, 1],
-    ["queued", null, "running", null, 2],
-    ["running", null, "blocked", "dependency", 3],
-    ["blocked", "dependency", "blocked", "owner_input", 4],
-    ["blocked", "owner_input", null, null, 5],
+  expect(seen.map((t) => [t.from, t.fromReason, t.to, t.reason, t.version, t.fieldsChanged])).toEqual([
+    [null, null, "queued", null, 1, ["generation"]],
+    ["queued", null, "running", null, 2, []],
+    ["running", null, "blocked", "dependency", 3, []],
+    ["blocked", "dependency", "blocked", "owner_input", 4, []],
+    ["blocked", "owner_input", "blocked", "owner_input", 5, ["n"]],
+    ["blocked", "owner_input", null, null, 5, []],
   ]);
   expect(seen.every((t) => t.entity === "task" && t.id === "task_a")).toBe(true);
 });

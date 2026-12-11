@@ -11,12 +11,12 @@ must fail on the pre-change code (R11); the failure is quoted in the commit body
 
 ## 2. Red-first tests
 
-- [ ] 2.1 Add `observers-fields.test.ts` covering every scenario of the delta (field-only update fires with `fieldsChanged`, no-op update does not fire, mixed change lists both, inserts list their fields and deletes none, observer field updates feed the next round and loops stop at the cap, frozen transition) and update the old "never field-only updates" expectation in `observers.test.ts`; run them against the unchanged store and record the failures. Verify: `bun test apps/core/src/store/observers-fields.test.ts apps/core/src/store/observers.test.ts` (fails before 3.1, passes after)
+- [x] 2.1 Add `observers-fields.test.ts` covering every scenario of the delta (field-only update fires with `fieldsChanged`, no-op update does not fire, mixed change lists both, inserts list their fields and deletes none, observer field updates feed the next round and loops stop at the cap, frozen transition) and update the old "never field-only updates" expectation in `observers.test.ts`; run them against the unchanged store and record the failures. Verify: `bun test apps/core/src/store/observers-fields.test.ts apps/core/src/store/observers.test.ts` (fails before 3.1, passes after)
 
 ## 3. Implementation
 
-- [ ] 3.1 Add `fieldsChanged` to `Transition`; compute it in `applyUpsert` (insert: sorted keys of the inserted fields; update: sorted keys whose `canonicalJson` differs between the stored fields before and after) and in `applyDelete` (`[]`); report an update as a transition when state, reason or a field changed; freeze each transition and its key list. Verify: `bun test apps/core/src/store/observers-fields.test.ts apps/core/src/store/observers.test.ts apps/core/src/store/observers-recovery.test.ts`
-- [ ] 3.2 Document the new contract (field updates fire, `fieldsChanged`, how to guard "entered a state") in `apps/core/src/store/README.md`. Verify: `grep -n "fieldsChanged" apps/core/src/store/README.md`
+- [x] 3.1 Add `fieldsChanged` to `Transition`; compute it in `applyUpsert` (insert: sorted keys of the inserted fields; update: sorted keys whose `canonicalJson` differs between the stored fields before and after) and in `applyDelete` (`[]`); report an update as a transition when state, reason or a field changed; freeze each transition and its key list. Verify: `bun test apps/core/src/store/observers-fields.test.ts apps/core/src/store/observers.test.ts apps/core/src/store/observers-recovery.test.ts`
+- [x] 3.2 Document the new contract (field updates fire, `fieldsChanged`, how to guard "entered a state") in `apps/core/src/store/README.md`. Verify: `grep -n "fieldsChanged" apps/core/src/store/README.md`
 
 ## 4. Review and gates
 
