@@ -38,7 +38,7 @@ Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table a
 
 - [x] 5.1 App frame, title bar, rail, content pane, banner slot per pane, module registry, first-launch empty state with the voice.md poem. Verify: `bunx playwright test -c apps/shell/playwright.config.ts frame` for no-module, one-module, unknown-icon refusal and resize cases.
 - [x] 5.2 Banner host (one per pane, highest priority wins, `role="alert"` for errors, one polite live region) and stale stamp `更新于 hh:mm` with inactive-but-focusable actions. Verify: `bunx playwright test -c apps/shell/playwright.config.ts connection` drives the fake channel through connect, flap, disconnect, recover and asserts banner, stamp, `aria-disabled` and that no toast exists.
-- [ ] 5.3 Copy test over every frame and catalogue state (voice.md rules, internal-term list). Verify: `bun test apps/shell/test/copy.test.ts` fails on a fixture string containing an English sentence, a missing half-width space, a straight quote and the word “outbox”.
+- [x] 5.3 Copy test over every frame and catalogue state (voice.md rules, internal-term list). Verify: `bun test apps/shell/test/copy.test.ts` fails on a fixture string containing an English sentence, a missing half-width space, a straight quote and the word “outbox”.
 
 ## 6. State catalogue and baselines
 
