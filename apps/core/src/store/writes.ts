@@ -5,7 +5,6 @@
 import type { EffectId } from "@talktalk/protocol";
 
 import { insertAudit, json, type WriteScope } from "./audit.ts";
-import { assertDeletable } from "./dependencies.ts";
 import { StoreError } from "./errors.ts";
 import { assertOutboxTransition } from "./outbox-states.ts";
 import { applyRecords } from "./records.ts";
@@ -348,7 +347,6 @@ export function applyWriteSet(
   scope: WriteScope,
   writes: InternalWrites,
 ): { readonly applied: Applied; readonly transitions: readonly Transition[] } {
-  assertDeletable(scope, writes);
   const { events, transitions } = applyChanges(scope, writes);
   const recordEvents = applyRecords(scope, writes.records ?? []);
   for (const entry of writes.audit ?? []) insertAudit(scope, entry);

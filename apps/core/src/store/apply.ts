@@ -5,6 +5,7 @@
 // k + 1, whose writes are checked like a command's and applied; at most MAX_OBSERVER_ROUNDS rounds.
 // Any refusal throws `observer_failed`: the transaction rolls back and nothing is written.
 import type { WriteScope } from "./audit.ts";
+import { danglingDependents, type Contribution } from "./dependencies.ts";
 import { isConstraint, sqliteCode, StoreError, type FailureCode } from "./errors.ts";
 import { findSecret, WITHHELD } from "./persist-filter.ts";
 import type { Transition, TransitionObserver } from "./registry.ts";
@@ -117,12 +118,29 @@ export function checkWrites(scope: WriteScope, writes: InternalWrites): void {
   }
 }
 
+/**
+ * Deletion safety on the transaction's final state (design.md D1b): `conflict` when the decision is
+ * at fault, `observer_failed` when an observer deleted the row or created one of its dependents.
+ */
+function assertNoDangling(scope: WriteScope, contributions: readonly Contribution[]): void {
+  const dangling = danglingDependents(scope, contributions);
+  if (dangling === undefined) return;
+  const { entity, id, timers, leases, effects, observer } = dangling;
+  if (observer !== undefined) throw observerFailed(scope, observer, "conflict", { entity, id });
+  throw new StoreError(
+    "conflict",
+    `${entity}:${id} still has active dependents; disarm, release or supersede them in the same transaction`,
+    { entity, id, timers, leases, effects },
+  );
+}
+
 /** Apply validated writes and run the transition observers' rounds in the same transaction. */
 export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied {
   const observers = scope.registry.transitionObservers();
   const seen = writtenKeys(writes);
   let step = applyWriteSet(scope, writes);
   const parts = [step.applied];
+  const contributions: Contribution[] = [{ observer: undefined, writes }];
   for (let round = 1; step.transitions.length > 0 && observers.length > 0; round += 1) {
     if (round > MAX_OBSERVER_ROUNDS) {
       throw observerFailed(scope, observers.map((observer) => observer.name).join(","), "observer_depth");
@@ -130,10 +148,12 @@ export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied 
     const transitions: Transition[] = [];
     for (const { name, writes: observed } of observe(scope, observers, step.transitions, seen)) {
       const applied = applyObserved(scope, name, observed);
+      contributions.push({ observer: name, writes: observed });
       parts.push(applied.applied);
       transitions.push(...applied.transitions);
     }
     step = { applied: combine([]), transitions };
   }
+  assertNoDangling(scope, contributions);
   return combine(parts);
 }

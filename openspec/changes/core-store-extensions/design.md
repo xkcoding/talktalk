@@ -62,12 +62,17 @@ them that safely. The tombstone row is small and never deleted (v1 keeps all, ov
 
 Timer subjects, lease names and effect subjects are free strings, so a reference to a deleted row is
 not a fence: the timer would still fire, the lease stay held and the effect pass the send gate unless
-its module registered an existence precondition. The store therefore refuses a delete (state row or
-record) with `conflict`, nothing written, while an armed timer's subject, a held lease's name or a
-`pending`/`claimed` effect's subject is the row's `<id>` or `<entity>:<id>` (`<kind>:<id>` for a
-record), unless the same write set disarms that timer, releases that lease or supersedes that
-effect's serial key (`dependencies.ts`, checked before any write of the set is applied). The refusal
-is not receipted: it is a module's cleanup mistake, like a missing decider. `in_flight` effects are
+its module registered an existence precondition. The store therefore refuses a transaction that
+deletes a row (state row or record) and ends with an armed timer whose subject, a held lease whose
+name or a `pending`/`claimed` effect whose subject is the row's `<id>` or `<entity>:<id>`
+(`<kind>:<id>` for a record). The check reads the transaction's final state, after the decision's
+writes and every observer round (`dependencies.ts`, review round 2): cleanup anywhere in the
+transaction counts (a disarm, a release, a supersede, and the firing timer itself, so a timer
+handler may delete its own subject), and so does a dependent created, acquired or re-armed in the
+same transaction (including by an observer, and a disarm followed by a re-arm). The refusal is
+`conflict` when the decision is at fault, or `observer_failed` (cause `conflict`) naming the observer
+that deleted the row or created the dependent; nothing is written either way. It is not receipted:
+it is a module's cleanup mistake, like a missing decider. `in_flight` effects are
 not dependents (they cannot be withdrawn; their class rules apply). The `<id>` / `<entity>:<id>`
 convention is the contract modules use for subjects that refer to rows.
 

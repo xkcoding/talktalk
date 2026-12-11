@@ -106,10 +106,10 @@ from an earlier incarnation never matches the new one.
 - **THEN** the new K has version 2 and the delayed delete is rejected with `stale_version`
 
 ### Requirement: Deletion safety
-A delete of a state row or record SHALL be refused with `conflict` (nothing written) while an armed
-timer's subject, a held lease's name or a `pending`/`claimed` effect's subject refers to it (as `<id>`
-or `<entity>:<id>`), unless the same write set disarms, releases or supersedes each of them; the
-refusal names the dependents.
+A transaction that deletes a state row or record SHALL be refused (nothing written) if its final
+state, after every observer round, has an armed timer, held lease or `pending`/`claimed` effect
+whose subject or name refers to the deleted row (`<id>` or `<entity>:<id>`). The refusal SHALL be
+`conflict` naming the dependents, or `observer_failed` naming an observer at fault.
 
 #### Scenario: Delete with active dependents is refused
 - **GIVEN** task T with an armed timer whose subject is T, a held lease `task:T` and a pending effect whose subject is T
@@ -124,6 +124,20 @@ refusal names the dependents.
 #### Scenario: Records are protected the same way
 - **WHEN** a command deletes record `attention.item/I` while a timer with subject `attention.item:I` is armed
 - **THEN** it is refused with `conflict` naming the timer
+
+#### Scenario: Dependents created in the same transaction count
+- **WHEN** one write set deletes task T and arms a timer on T, acquires lease `task:T`, enqueues an effect for T, or disarms and then re-arms T's timer
+- **THEN** it is refused with `conflict` and T still exists
+
+#### Scenario: An observer's dependent is attributed to it
+- **GIVEN** an observer that arms a timer on every row it sees deleted
+- **WHEN** a command deletes task T
+- **THEN** the commit aborts with `observer_failed` naming the observer (cause `conflict`) and T still exists
+
+#### Scenario: A timer may delete its own subject
+- **GIVEN** an armed timer on task T whose handler deletes T
+- **WHEN** the timer fires
+- **THEN** T is gone and the timer is `fired`
 
 ### Requirement: Module record kinds
 A module SHALL be able to register a record kind `{kind: "<namespace>.<name>", table, topic?}` whose

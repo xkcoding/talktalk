@@ -60,3 +60,4 @@ change directory.
 ## 11. Cross-review round 2 (Codex)
 
 - [x] 11.1 Collapse the unreleased store migrations into one v4 (`receipts.seq` backfill and `deleted_keys`), regenerate `store-v4.sql` from the v3 fixture, drop `store-v5.sql`, and test v3 → v4 covering both (round-2 findings 1, 4). Verify: `bun test apps/core/src/store/migrate.test.ts apps/core/src/store/receipts.test.ts`
+- [x] 11.2 Check deletion safety on the transaction's final state (after the write set and every observer round), counting dependents created or re-armed in it and attributing observer-made ones to the observer; a firing timer may delete its own subject (round-2 findings 2, 5). Verify: `bun test apps/core/src/store/delete-dependencies.test.ts`
