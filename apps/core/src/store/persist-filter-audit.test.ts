@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import { withhold } from "./persist-filter.ts";
 import { commitWrites, createTask, effect, enqueue, fakeStore, fixtureRegistry, FX } from "./testing/fixture.ts";
 import { dumpDatabase } from "./testing/schema-fixtures.ts";
 import { OutboxWorker } from "./worker.ts";
@@ -60,4 +61,12 @@ test("INV-OUTBOX-004: a send-gate mismatch whose detail holds a secret supersede
   expect(store.outbox.row(id)?.status).toBe("superseded");
   expect(log).toEqual([]);
   assertNotPersisted(store, path);
+});
+
+test("a filtered object key is withheld in the value and in every recorded path below it", () => {
+  const withheld: string[] = [];
+  const filters = [(value: string) => value.includes(SECRET)];
+  const safe = withhold(filters, { [SECRET]: { nested: SECRET }, plain: "ok" }, "refs", withheld);
+  expect(JSON.stringify({ safe, withheld }).includes(SECRET)).toBe(false);
+  expect(withheld).toEqual(["refs.<key>", "refs.[withheld].nested"]);
 });

@@ -43,8 +43,9 @@ export function withhold(filters: readonly PersistFilter[], value: unknown, path
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => {
+        // A flagged key is withheld in the value and in every path recorded below it.
         const safeKey = filters.some((matches) => matches(key)) ? (withheld.push(`${path}.<key>`), WITHHELD) : key;
-        return [safeKey, withhold(filters, item, path === "" ? key : `${path}.${key}`, withheld)];
+        return [safeKey, withhold(filters, item, path === "" ? safeKey : `${path}.${safeKey}`, withheld)];
       }),
     );
   }
