@@ -6,6 +6,11 @@ import type { Failure } from "./errors.ts";
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 export type JsonObject = { readonly [key: string]: JsonValue };
+/**
+ * A state-row update's shallow merge patch: a key set to `undefined` is removed from the row's fields
+ * (change store-observer-field-updates). Stored rows are always `JsonObject`.
+ */
+export type FieldPatch = { readonly [key: string]: JsonValue | undefined };
 
 /** The owner's actor id; every other actor is a code path (`code:<path>`) or a module (`module:<id>`). */
 export const OWNER = "owner";
@@ -167,8 +172,8 @@ export type Change =
       readonly state?: string;
       /** `null` clears the reason. */
       readonly reason?: string | null;
-      /** Shallow merge into the row's fields. */
-      readonly fields?: JsonObject;
+      /** Shallow merge into the row's fields; a key set to `undefined` is removed. */
+      readonly fields?: FieldPatch;
       readonly decider: string;
       readonly refs?: JsonObject;
     }

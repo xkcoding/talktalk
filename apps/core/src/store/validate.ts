@@ -8,7 +8,7 @@ import { stateSpec, statesOf, transition } from "@talktalk/protocol";
 import { failure, StoreError, type Failure } from "./errors.ts";
 import { isPrecondition } from "./record.ts";
 import { validateRecords, versionProblem } from "./records.ts";
-import type { JsonObject, ReadContext } from "./types.ts";
+import type { FieldPatch, ReadContext } from "./types.ts";
 import type { InternalWrites } from "./writes.ts";
 
 const RESERVED_FIELDS = new Set(["entity", "id", "version", "state", "since", "reason", "asOf"]);
@@ -19,7 +19,7 @@ function requireDecider(decider: string | undefined, where: string): void {
   }
 }
 
-function checkFields(fields: JsonObject | undefined, where: string): void {
+function checkFields(fields: FieldPatch | undefined, where: string): void {
   for (const key of Object.keys(fields ?? {})) {
     if (RESERVED_FIELDS.has(key))
       throw new StoreError("handler_failed", `${where}: field "${key}" is reserved`, { where });

@@ -7,7 +7,7 @@ import type { Transition, TransitionObserver } from "./registry.ts";
 import { recordTableSql } from "./schema.ts";
 import { commitWrites, count, fakeStore, fixtureRegistry, query } from "./testing/fixture.ts";
 import { changedFields } from "./transitions.ts";
-import type { JsonObject, Writes } from "./types.ts";
+import type { JsonObject, JsonValue, Writes } from "./types.ts";
 
 const ITEM = "attention.item";
 
@@ -31,8 +31,8 @@ const insert = (id: string, state: string, fields: JsonObject): Writes => ({
 const update = (
   id: string,
   expectedVersion: number,
-  patch: { state?: string; reason?: string | null; fields?: JsonObject },
-) => ({
+  patch: { state?: string; reason?: string | null; fields?: { readonly [key: string]: JsonValue | undefined } },
+): Writes => ({
   changes: [
     { op: "update" as const, entity: "task" as const, id, expectedVersion, ...patch, decider: "rule:test.update" },
   ],
@@ -161,6 +161,20 @@ test("an observer that updates the next row's fields on every transition stops a
   expect(rounds).toBe(3);
   expect(count(path, "fixture_tasks", "json_extract(fields, '$.from') IS NOT NULL")).toBe(0);
   expect(query(path, "SELECT version FROM fixture_tasks WHERE id = 'task_0'")).toEqual([{ version: 1 }]);
+});
+
+test("a typed patch removes keys with undefined, and the removed keys are in fieldsChanged", async () => {
+  const { seen, log } = logged();
+  const { store, path } = observed([["log", log]]);
+  const fields = own('{"generation":1,"pr":{"ci":"green"},"__proto__":{},"toString":null,"constructor":null}');
+  await commitWrites(store, insert("task_a", "awaiting_merge", fields));
+  await commitWrites(store, update("task_a", 1, { fields: { pr: undefined, ["__proto__"]: undefined } }));
+  await commitWrites(store, update("task_a", 2, { fields: { toString: undefined, constructor: undefined } }));
+  expect(seen.slice(1).map((t) => [t.from, t.to, t.fieldsChanged])).toEqual([
+    ["awaiting_merge", "awaiting_merge", ["__proto__", "pr"]],
+    ["awaiting_merge", "awaiting_merge", ["constructor", "toString"]],
+  ]);
+  expect(query(path, "SELECT fields FROM fixture_tasks")).toEqual([{ fields: '{"generation":1}' }]);
 });
 
 test("the round cap blames the observer whose writes made the last transitions, not a read-only one", async () => {

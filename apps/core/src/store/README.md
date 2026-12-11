@@ -178,7 +178,8 @@ registry.registerTransitionObserver("attention", (ctx, t) => {
   writes, are not transitions. `ctx` reads the transaction so far; no I/O, deterministic.
 - `t.fieldsChanged` lists the sorted top-level keys whose JSON value changed (added, removed or
   different; nested key order does not count): every key of the inserted fields for an insert, `[]`
-  for a delete and for an update with identical fields. `fields.pr.ci` turning green arrives as
+  for a delete and for an update with identical fields. An update patch (`FieldPatch`) removes a key
+  set to `undefined` (`fields: {pr: undefined}`), and the removed key is listed. `fields.pr.ci` turning green arrives as
   `["pr"]` with `from === to`; read the new value with `ctx.get(t.entity, t.id)`. An observer that
   tests only `t.to` also fires on field updates of a row already in that state; guard as above.
   The transition and its key list are frozen (every observer of a round shares them).

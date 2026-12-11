@@ -47,6 +47,12 @@ update when `state` changed, `reason` changed, or `fieldsChanged` is non-empty.
   compared by `canonicalJson`, so nested objects with the same members in another key order are equal
   (JSON value equality, not text equality). Only top-level keys are listed: `fields.pr.ci` turning
   green appears as `"pr"`; the observer reads the new value from `ctx.get(entity, id)`.
+- Removal is typed (review finding 3): the update patch is `FieldPatch`
+  (`{[key]: JsonValue | undefined}`), so `fields: {pr: undefined}` removes `pr` without bypassing the
+  type; stored rows stay `JsonObject`. Runtime behaviour is unchanged (the merge is serialized with
+  `JSON.stringify`, which drops `undefined`). Record-kind update patches keep `JsonObject`.
+- Keys are own properties only (review finding 1): a field named `__proto__`, `toString` or
+  `constructor` is compared with `Object.hasOwn`, never against `Object.prototype`.
 - Insert lists every key so an observer can treat "a field appeared" the same way whether the row was
   created with it or received it later. Delete lists none: the row is gone, and `to: null` already
   says so; this keeps the existing delete semantics exactly.
