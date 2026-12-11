@@ -105,7 +105,14 @@ const outcome = await store.commit({ commandId, name: "task.cancel", args: { tas
 - `changes`: `insert` (version 1), `update` with `expectedVersion` (CAS; `fields` merge shallowly;
   `since` moves only when `state` changes) or `delete` with `expectedVersion` (audited `from` the last
   state `to: null`, refs `{op: "delete", version}`; the stream carries a `deleted` tombstone).
-  `audit`: extra rows (non-transition records). A row or record changes at most once per transaction.
+  `audit`: extra rows (non-transition records). A row, record or lease is written at most once per
+  transaction.
+- Deleting (a row or a record) is refused with `conflict`, nothing written, while an armed timer's
+  `subject`, a held lease's `name` or a pending/claimed effect's `subject` is `<id>` or
+  `<entity>:<id>` (`<kind>:<id>`), unless the same write set disarms, releases or supersedes it. Use
+  that form for subjects that refer to rows.
+- A key inserted again after a delete continues from its last version (store migration v5,
+  `deleted_keys`), so an `expectedVersion` from the earlier incarnation fails with `stale_version`.
 
 ## Module record kinds
 
