@@ -74,12 +74,40 @@ export class CodexTransport {
   }
 
   request(method: string, params: unknown, ctx: EffectContext, id?: RpcId): Promise<Result> {
-    if (!this.ready) return Promise.resolve(refuse("not_ready", "handshake_incomplete"));
-    if (!CLIENT_METHODS.has(method)) return Promise.resolve(refuse("unsupported", "forbidden_method"));
-    return this.#request(method, params, ctx, id ?? this.#nextId++);
+    return this.submit(method, params, ctx, id).response;
   }
 
-  #request(method: string, params: unknown, ctx: EffectContext, id: RpcId): Promise<Result> {
+  /** Local host acceptance and remote RPC acknowledgement are separate observations. */
+  submit(
+    method: string,
+    params: unknown,
+    ctx: EffectContext,
+    id?: RpcId,
+  ): {
+    written: Promise<Result>;
+    response: Promise<Result>;
+  } {
+    const written = Promise.withResolvers<Result>();
+    const response = !this.ready
+      ? Promise.resolve(refuse("not_ready", "handshake_incomplete"))
+      : !CLIENT_METHODS.has(method)
+        ? Promise.resolve(refuse("unsupported", "forbidden_method"))
+        : this.#request(method, params, ctx, id ?? this.#nextId++, written.resolve);
+    // Pre-write validation and connection shutdown also settle the submission waiter.
+    void response.then((result) => {
+      if (!result.ok) written.resolve(result);
+      return undefined;
+    });
+    return { written: written.promise, response };
+  }
+
+  #request(
+    method: string,
+    params: unknown,
+    ctx: EffectContext,
+    id: RpcId,
+    onWrite?: (result: Result) => void,
+  ): Promise<Result> {
     if (!validId(id) || this.#usedClientIds.has(id))
       return Promise.resolve(refuse("protocol_error", "client_id_conflict"));
     if (this.#usedClientIds.size >= 100_000) return Promise.resolve(refuse("busy", "connection_id_limit"));
@@ -93,6 +121,7 @@ export class CodexTransport {
     this.#clients.set(id, pending);
     this.#usedClientIds.add(id);
     void this.#write({ id, method, params }, ctx).then((receipt) => {
+      onWrite?.(receipt);
       if (this.#clients.get(id) !== pending) return undefined;
       if (!receipt.ok) {
         this.#finish(id, receipt);

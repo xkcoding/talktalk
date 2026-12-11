@@ -41,6 +41,11 @@ only fixed error codes leave this layer. Unknown method names are not printed. T
 allowlist excludes config reads/writes/imports, shell commands, steering, forks and rollback.
 Unknown notifications are handed to the dialect for bounded handling and isolation checks.
 
+`submit` exposes separate `written` and `response` promises. C2 `send` uses the first for local
+acceptance; the second retains the RPC lifetime and timeout. A response cannot imply terminal
+execution. `JournalRpc` supplies the original journal source for both successful and rejected RPCs,
+and registers server IDs before invoking observers that may immediately decline a request.
+
 ## Verification
 
 ```sh
@@ -56,4 +61,5 @@ All eight forbidden-method cases write zero bytes beyond the handshake.
 
 Fixtures are explicitly **synthetic**, derived from S1/S4 envelope evidence. Their fingerprint
 `synthetic-s1-s4-envelope-v1` is not a claim of generated-schema or real-agent certification.
-Task 1.2/1.3 and the authorized real-contract gate remain separate and incomplete.
+The captured schema is now covered by task 1.2. Task 1.3's integration review and the authorized
+real-contract gate remain separate and incomplete.
