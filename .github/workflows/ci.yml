@@ -7,6 +7,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      shell-baselines:
+        description: Regenerate the shell pixel baselines on the pinned macos-15 runner and upload them
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -99,8 +104,28 @@ jobs:
         run: |
           bun install --cwd=design --frozen-lockfile
           cd design && bunx playwright install webkit
+      # Pixel baselines are pinned to this runner (docs/dev/README.md): a manual run with
+      # shell-baselines=true rewrites them here, uploads them, and the check below uses them.
+      - name: Shell baselines on the pinned runner
+        if: github.event_name == 'workflow_dispatch' && inputs.shell-baselines
+        run: bunx playwright test -c apps/shell/playwright.config.ts baseline --update-snapshots=all
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' && inputs.shell-baselines
+        with:
+          name: shell-baselines
+          path: apps/shell/test/baseline
+          if-no-files-found: error
+          retention-days: 14
       - name: bun run check (rust, shell, visual design)
         run: scripts/check --group=rust,shell,design --visual
+      # Actual, expected and diff images of failed shell Playwright tests, for review.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: shell-playwright-results
+          path: apps/shell/test-results
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Tauri app bundle (unsigned)
         run: bun --cwd=apps/shell run tauri build --bundles app --no-sign
 
