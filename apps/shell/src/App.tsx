@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 import { BannerHost, type BannerItem } from "./app/BannerHost.tsx";
 import { AppFrame, createModuleRegistry } from "./app/index.ts";
+import { registerWorkSurfaces } from "./lanes/register.tsx";
 import { labelOf, STATUS } from "./status/index.ts";
 import { createShellChannelClient } from "./transport/channel.ts";
 import {
@@ -62,6 +63,14 @@ const DevWorkSurfacesDemo =
       })
     : null;
 
+const DevWorkSurfacesFlow =
+  import.meta.env.VITE_CATALOGUE === "1"
+    ? lazy(async () => {
+        const mod = await import("./lanes/WorkSurfacesFlowDemo.tsx");
+        return { default: mod.WorkSurfacesFlowDemo };
+      })
+    : null;
+
 function createLiveIds() {
   return {
     next(): string {
@@ -72,8 +81,23 @@ function createLiveIds() {
   };
 }
 
+function createLiveChannelClient() {
+  return createShellChannelClient({
+    clock: {
+      nowMs: () => Date.now(),
+      now: () => new Date().toISOString(),
+    },
+    ids: createLiveIds(),
+  });
+}
+
 function LiveTauriShell() {
-  const [registry] = useState(() => createModuleRegistry());
+  const [client] = useState(createLiveChannelClient);
+  const [registry] = useState(() => {
+    const created = createModuleRegistry();
+    registerWorkSurfaces(created, client);
+    return created;
+  });
   const [startController] = useState(() => createStartActionController(createTauriCoreControl()));
   const [conn, setConn] = useState<CoreConnectionState>(() => {
     const now = Date.now();
@@ -84,13 +108,6 @@ function LiveTauriShell() {
 
   useEffect(() => {
     const unsubStart = startController.subscribe(() => setStartVersion((v) => v + 1));
-    const client = createShellChannelClient({
-      clock: {
-        nowMs: () => Date.now(),
-        now: () => new Date().toISOString(),
-      },
-      ids: createLiveIds(),
-    });
     const unsubConn = client.onConnection((next) => {
       setConn(next);
       setNowMs(Date.now());
@@ -103,7 +120,7 @@ function LiveTauriShell() {
       unsubStart();
       void client.close();
     };
-  }, [startController]);
+  }, [client, startController]);
 
   useEffect(() => {
     if (conn.status !== "core.reconnecting" && !conn.awaitingSnapshots) return undefined;
@@ -186,6 +203,13 @@ export function App() {
       return (
         <Suspense fallback={null}>
           <DevLanesDemo mode={demo} />
+        </Suspense>
+      );
+    }
+    if (DevWorkSurfacesFlow !== null && demo === "work-surfaces-flow") {
+      return (
+        <Suspense fallback={null}>
+          <DevWorkSurfacesFlow />
         </Suspense>
       );
     }

@@ -14,7 +14,8 @@ export interface ReviewDeniedCounts {
 
 export interface ReviewEvidenceBundle {
   readonly evidence: EvidenceProjectionRow;
-  readonly deniedCounts: ReviewDeniedCounts;
+  /** Paths and hosts the sandbox denied; absent until the core sends them (the evidence row has none). */
+  readonly deniedCounts?: ReviewDeniedCounts;
   readonly fixRounds: { readonly used: number; readonly max: number };
   readonly unmergedCommitCount?: number;
   readonly diffStats?: { readonly files: number; readonly added: number; readonly deleted: number };

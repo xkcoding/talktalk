@@ -18,14 +18,14 @@ export function credentialStatusKey(state: CredentialProjectionRow["state"]): Cr
 }
 
 export async function submitCredentialSet(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"credential.set">,
 ): Promise<CommandOutcome> {
   return await client.issue("credential.set", args);
 }
 
 export async function submitCredentialRemove(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"credential.remove">,
 ): Promise<CommandOutcome> {
   return await client.issue("credential.remove", args);

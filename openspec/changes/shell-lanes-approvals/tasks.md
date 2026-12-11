@@ -54,5 +54,5 @@ Gating: groups 2 to 7 and 8 need design D1 approved under `design/screens/` (ADR
 
 ## 8. Integration
 
-- [ ] 8.1 Register destinations (lanes, settings) through the C4 module registry and verify against the fake channel with the C16-style transcripts of a dispatch, approval and acceptance. Verify: `bunx playwright test -c apps/shell/playwright.config.ts work-surfaces-flow`.
+- [x] 8.1 Register destinations (lanes, settings) through the C4 module registry and verify against the fake channel with the C16-style transcripts of a dispatch, approval and acceptance. Verify: `bunx playwright test -c apps/shell/playwright.config.ts work-surfaces-flow`.
 - [ ] 8.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast`; paste both outputs in the PR (AGENTS R6). `manual:` owner records the D1 approval commit in the PR (G1).

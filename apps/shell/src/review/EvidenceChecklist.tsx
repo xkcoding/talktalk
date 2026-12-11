@@ -123,9 +123,11 @@ export function EvidenceChecklist({
         <span data-testid="evidence-ignored-reused">
           {evidence.ignoredFilesReused ? "已复用忽略文件" : "未复用忽略文件"}
         </span>
-        <span className="tabular-nums" data-testid="evidence-denied-counts">
-          拦截路径 {deniedCounts.paths} 处 · 拦截主机 {deniedCounts.hosts} 处
-        </span>
+        {deniedCounts !== undefined && (
+          <span className="tabular-nums" data-testid="evidence-denied-counts">
+            拦截路径 {deniedCounts.paths} 处 · 拦截主机 {deniedCounts.hosts} 处
+          </span>
+        )}
         <span className="tabular-nums" data-testid="evidence-fix-rounds">
           自动修复 {fixRounds.used}/{fixRounds.max} 轮
         </span>

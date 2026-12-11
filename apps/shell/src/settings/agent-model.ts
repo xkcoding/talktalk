@@ -12,28 +12,28 @@ export function agentStatusKey(state: AgentProjectionRow["state"]): AgentStatusK
 }
 
 export async function submitAgentConfigure(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"agent.configure">,
 ): Promise<CommandOutcome> {
   return await client.issue("agent.configure", args);
 }
 
 export async function submitAgentRecheck(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"agent.recheck">,
 ): Promise<CommandOutcome> {
   return await client.issue("agent.recheck", args);
 }
 
 export async function submitAgentOptIn(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"agent.optIn">,
 ): Promise<CommandOutcome> {
   return await client.issue("agent.optIn", args);
 }
 
 export async function submitSettingsUpdate(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"settings.update">,
 ): Promise<CommandOutcome> {
   return await client.issue("settings.update", args);

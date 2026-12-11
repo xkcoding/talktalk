@@ -82,14 +82,14 @@ export interface CredentialOption {
 }
 
 export async function submitTemplateSave(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"template.save">,
 ): Promise<CommandOutcome> {
   return await client.issue("template.save", args);
 }
 
 export async function submitRepoConfirmChecks(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"repo.confirmChecks">,
 ): Promise<CommandOutcome> {
   return await client.issue("repo.confirmChecks", args);
