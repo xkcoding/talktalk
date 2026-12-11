@@ -41,7 +41,9 @@ export type CommandOutcome<V = unknown> =
 interface PendingCommand {
   readonly commandId: CommandId;
   readonly name: CommandName;
+  /** `null` for a one-shot command: its args were sent once and not kept. */
   readonly args: unknown;
+  readonly oneShot: boolean;
   readonly createdAt: string;
   readonly controlKey: string | undefined;
   readonly promise: Promise<CommandOutcome>;
@@ -56,6 +58,16 @@ export interface CommandClientOptions {
 
 export interface CommandClient {
   issue<N extends CommandName>(
+    name: N,
+    args: CommandArgs<N>,
+    options?: { readonly controlKey?: string },
+  ): Promise<CommandOutcome>;
+  /**
+   * Send a command carrying a secret exactly once. The args are handed to the sender and not
+   * kept: no resend on reconnect, and a drop before the result settles it as failed
+   * (`unavailable`). Refused at once when not connected.
+   */
+  issueOnce<N extends CommandName>(
     name: N,
     args: CommandArgs<N>,
     options?: { readonly controlKey?: string },
@@ -130,6 +142,7 @@ export function createCommandClient(options: CommandClientOptions): CommandClien
         name,
         args,
         createdAt: clock.now(),
+        oneShot: false,
         controlKey,
         promise,
         resolve,
@@ -139,6 +152,35 @@ export function createCommandClient(options: CommandClientOptions): CommandClien
       notify();
 
       if (connected) transmit(entry);
+      return promise;
+    },
+
+    issueOnce(name, args, issueOptions) {
+      const controlKey = issueOptions?.controlKey;
+      if (controlKey !== undefined) {
+        const existingId = busyControls.get(controlKey);
+        const existing = existingId === undefined ? undefined : pending.get(existingId);
+        if (existing !== undefined) return existing.promise;
+      }
+      const commandId = newId("cmd", ids);
+      if (!connected || incompatibleMajor) {
+        const error = errorFrom("unavailable", "core not connected; the value was not sent");
+        return Promise.resolve({ ok: false, commandId, error, display: formatCommandError(error) });
+      }
+      sender.sendCommand({ type: "command", commandId, name, args });
+      const { promise, resolve } = Promise.withResolvers<CommandOutcome>();
+      pending.set(commandId, {
+        commandId,
+        name,
+        args: null,
+        oneShot: true,
+        createdAt: clock.now(),
+        controlKey,
+        promise,
+        resolve,
+      });
+      if (controlKey !== undefined) busyControls.set(controlKey, commandId);
+      notify();
       return promise;
     },
 
@@ -164,12 +206,18 @@ export function createCommandClient(options: CommandClientOptions): CommandClien
       connected = true;
       // Resend every pending command once in createdAt (insertion) order with its original commandId.
       for (const entry of pending.values()) {
-        transmit(entry);
+        if (!entry.oneShot) transmit(entry);
       }
     },
 
     onDisconnected() {
       connected = false;
+      // A one-shot write cut off before its result may or may not have landed; it is never resent.
+      for (const entry of pending.values()) {
+        if (!entry.oneShot) continue;
+        const error = errorFrom("unavailable", "connection lost before the result; the value was not resent");
+        settle(entry.commandId, { ok: false, commandId: entry.commandId, error, display: formatCommandError(error) });
+      }
     },
 
     handleResult(frame) {

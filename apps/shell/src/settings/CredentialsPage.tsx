@@ -17,11 +17,12 @@ function credentialStatusKey(state: CredentialProjectionRow["state"]): Credentia
   return `credential.${state}`;
 }
 
+/** A secret goes out once through the one-shot path: never queued, never resent (finding 1). */
 export async function submitCredentialSet(
-  client: Pick<CommandClient, "issue">,
+  client: Pick<CommandClient, "issueOnce">,
   args: CommandArgs<"credential.set">,
 ): Promise<CommandOutcome> {
-  return await client.issue("credential.set", args);
+  return await client.issueOnce("credential.set", args);
 }
 
 export async function submitCredentialRemove(

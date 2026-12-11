@@ -11,11 +11,15 @@ export interface WorkSurfaceChannel {
     unsubscribe(): void;
   };
   sendCommand: CommandClient["issue"];
+  sendCommandOnce: CommandClient["issueOnce"];
 }
 
 /** Adapts the channel to the `CommandClient.issue` shape the submit helpers take. */
-export function commandsOf(channel: WorkSurfaceChannel): Pick<CommandClient, "issue"> {
-  return { issue: (name, args, options) => channel.sendCommand(name, args, options) };
+export function commandsOf(channel: WorkSurfaceChannel): Pick<CommandClient, "issue" | "issueOnce"> {
+  return {
+    issue: (name, args, options) => channel.sendCommand(name, args, options),
+    issueOnce: (name, args, options) => channel.sendCommandOnce(name, args, options),
+  };
 }
 
 export type RowOf<E extends Row["entity"]> = Extract<Row, { readonly entity: E }>;

@@ -80,6 +80,12 @@ export interface ShellChannelClient {
     args: CommandArgs<N>,
     options?: { readonly controlKey?: string },
   ): Promise<CommandOutcome>;
+  /** One-shot send for secrets (`CommandClient.issueOnce`). */
+  sendCommandOnce<N extends CommandName>(
+    name: N,
+    args: CommandArgs<N>,
+    options?: { readonly controlKey?: string },
+  ): Promise<CommandOutcome>;
   isControlBusy(controlKey: string): boolean;
 }
 
@@ -319,6 +325,9 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     },
     sendCommand(name, args, cmdOptions) {
       return commandClient.issue(name, args, cmdOptions);
+    },
+    sendCommandOnce(name, args, cmdOptions) {
+      return commandClient.issueOnce(name, args, cmdOptions);
     },
     isControlBusy(controlKey) {
       return commandClient.isControlBusy(controlKey);
