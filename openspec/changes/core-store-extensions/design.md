@@ -51,7 +51,7 @@ tombstone shape.
 ### D1a. Version fence across incarnations (review finding #7)
 
 A delete followed by a re-insert would restart the key at version 1, so a delayed command holding
-`expectedVersion: 1` from the first incarnation would act on the second. Store migration v5 adds
+`expectedVersion: 1` from the first incarnation would act on the second. Store migration v4 also adds
 `deleted_keys (entity, id, version)`: a delete records the row's last version (for records `entity` is
 the kind), and an insert takes `MAX(version) + 1` from it (1 for a never-deleted key). Versions of a
 key are therefore monotonic for its lifetime. Alternative: forbid key reuse. Rejected: modules
@@ -267,9 +267,20 @@ applied or that the snapshot does not reflect).
 
 ## Migration Plan
 
-Store migration v4 (`ALTER TABLE receipts ADD COLUMN seq …`), a `store-v4.sql` released-schema
-fixture, protocol minor 1.1. Rollback: revert the change; v4 is additive, but a v4 database is refused
-by an older binary (`schema_too_new`, C1 INV-STORE-009) — acceptable before any release.
+One store migration, v4: `receipts.seq` with the watermark backfill (D2) and the empty
+`deleted_keys` table (D1a); a `store-v4.sql` released-schema fixture (the v3 fixture migrated), a
+migration test from the real v3 fixture covering both, protocol minor 1.1.
+
+- v4 was never released: `main` is at store v3, and only this change's branch ever ran v4. Earlier
+  revisions of this branch edited v4 in place and then added a v5; both are collapsed here into one
+  v4 (review round 2, findings 1 and 4). That is safe because no released database can be at v4 or
+  v5, so no one holds a ledger row with the old checksums. A database created by an earlier revision
+  of this branch is refused with `migration_checksum_mismatch` (C1 INV-STORE-009) and must be
+  recreated; that is development data only.
+- `deleted_keys` starts empty, and it can: the delete op is introduced by this same change, so no
+  database before v4 has a deleted row or record whose old version would need fencing.
+- Rollback: revert the change; v4 is additive, but a v4 database is refused by an older binary
+  (`schema_too_new`, C1 INV-STORE-009) — acceptable before any release.
 
 ## Open Questions
 

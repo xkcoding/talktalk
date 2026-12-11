@@ -7,7 +7,7 @@ import { isStoreError } from "./errors.ts";
 import { migrationChecksum, type Migration } from "./migrate.ts";
 import { Registry } from "./registry.ts";
 import { Store } from "./store.ts";
-import { fixtureRegistry, query, tempDb } from "./testing/fixture.ts";
+import { commitWrites, createTask, fakeStore, fixtureRegistry, query, tempDb } from "./testing/fixture.ts";
 import { dumpDatabase, runSchemaFixture, schemaFixtures } from "./testing/schema-fixtures.ts";
 
 const M1: Migration = { version: 1, sql: "CREATE TABLE dispatch_a (id TEXT PRIMARY KEY);" };
@@ -118,9 +118,25 @@ describe("released-schema fixtures", () => {
     expect(result.missing).toEqual(["fixture_tasks#0", "fixture_tasks#1"]);
   });
 
+  test("store v4 on the released v3 fixture: one migration backfills receipts and starts the version fence", async () => {
+    const v3 = schemaFixtures().find((file) => file.endsWith("store-v3.sql")) ?? "";
+    const { file } = runSchemaFixture(v3, fixtureRegistry().registry);
+    const versions = query(file, "SELECT version FROM schema_migrations WHERE namespace = 'store' ORDER BY version");
+    expect(versions.map((row) => row["version"])).toEqual([1, 2, 3, 4]);
+    expect(query(file, "SELECT DISTINCT seq FROM receipts")).toEqual([{ seq: 8 }]);
+    const { store } = fakeStore(1, { path: file });
+    const remove = await commitWrites(store, {
+      changes: [{ op: "delete", entity: "task", id: "task_b", expectedVersion: 1, decider: "rule:test.remove" }],
+    });
+    expect(remove.ok).toBe(true);
+    await commitWrites(store, createTask("task_b"));
+    expect(store.snapshot(["tasks"]).rows.find((row) => row.id === "task_b")?.version).toBe(2);
+    store.close();
+  });
+
   test("the fixture at the current schema dumps back to the same text after opening", () => {
     const fixture = schemaFixtures().at(-1) ?? "";
-    expect(fixture.endsWith("store-v5.sql")).toBe(true);
+    expect(fixture.endsWith("store-v4.sql")).toBe(true);
     const { file } = runSchemaFixture(fixture, fixtureRegistry().registry);
     expect(dumpDatabase(file)).toBe(readFileSync(fixture, "utf8"));
   });

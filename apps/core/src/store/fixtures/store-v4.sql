@@ -19,6 +19,12 @@ INSERT INTO audit (seq, at, command_id, actor, entity, entity_id, from_state, to
 INSERT INTO audit (seq, at, command_id, actor, entity, entity_id, from_state, to_state, reason, decider, refs) VALUES (6, '2026-12-10T09:00:00.000Z', 'cmd_01M9FJWKM0FV2W8Y649YTJGQRH', 'code:test', 'outbox', 'effect_01M9FJWKM04N0TJ48XT5QKS069', 'pending', 'superseded', 'cancelled', 'rule:fixture.cancel', '{"serialKey":"attempt:B"}');
 INSERT INTO audit (seq, at, command_id, actor, entity, entity_id, from_state, to_state, reason, decider, refs) VALUES (7, '2026-12-10T09:00:01.000Z', 'cmd_Q50V80VZPHQV0SWVJK0R2P2QK3', 'code:store.timers', 'timer', 'timer_2', 'armed', 'fired', NULL, 'code:store.timers', '{"kind":"fixture","subject":"task_b"}');
 INSERT INTO audit (seq, at, command_id, actor, entity, entity_id, from_state, to_state, reason, decider, refs) VALUES (8, '2026-12-10T09:00:01.000Z', 'cmd_Q50V80VZPHQV0SWVJK0R2P2QK3', 'code:store.timers', 'fixture', 'task_b', NULL, 'expired', NULL, 'rule:fixture.timer', '{}');
+CREATE TABLE deleted_keys (
+  entity TEXT NOT NULL,
+  id TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  PRIMARY KEY (entity, id)
+) STRICT;
 CREATE TABLE fixture_tasks (
   id TEXT PRIMARY KEY,
   version INTEGER NOT NULL CHECK (version >= 1),
@@ -103,7 +109,7 @@ INSERT INTO schema_migrations (namespace, version, checksum, applied_at) VALUES 
 INSERT INTO schema_migrations (namespace, version, checksum, applied_at) VALUES ('store', 2, 'ede0f1c1b471a2de885eb790e9277d13b13c2176b7263f0813cc53bb75052411', '2026-12-10T09:00:00.000Z');
 INSERT INTO schema_migrations (namespace, version, checksum, applied_at) VALUES ('store', 3, '9f8598f375509faa070c445bc5cb4be09e196ca35a2b891f53affb57b973c965', '2026-12-10T09:00:00.000Z');
 INSERT INTO schema_migrations (namespace, version, checksum, applied_at) VALUES ('fixture', 1, '04f773eee93c55df6ab7345dbd3f049906760b0267efb1fe26682fa3cefd51e0', '2026-12-10T09:00:00.000Z');
-INSERT INTO schema_migrations (namespace, version, checksum, applied_at) VALUES ('store', 4, 'f8424c1e99bb6302e10ac6d2930f9195b7d16c4165edb34c40750e35b3cb4d89', '2026-12-10T09:00:00.000Z');
+INSERT INTO schema_migrations (namespace, version, checksum, applied_at) VALUES ('store', 4, '5ae50e1aa8692c526406347fccc302b3c1555dd2c5efb21250b61a345b069df4', '2026-12-10T09:00:00.000Z');
 CREATE TABLE timers (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL,

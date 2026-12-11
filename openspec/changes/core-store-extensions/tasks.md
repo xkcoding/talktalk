@@ -53,6 +53,10 @@ change directory.
 - [x] 10.4 Backfill receipts written before store v4 with the audit watermark at migration (at least 1) and floor new receipt seqs at 1; regenerate the store-v4 fixture (finding 4). Verify: `bun test apps/core/src/store/receipts.test.ts apps/core/src/store/migrate.test.ts`
 - [x] 10.5 Allow at most one lease op per lease name per transaction (decision and all observer rounds), so conflicting acquires abort with `observer_failed` (finding 5). Verify: `bun test apps/core/src/store/observers.test.ts`
 - [x] 10.6 Refuse deleting a row or record referenced by an armed timer, held lease or pending/claimed effect unless the same write set disarms, releases or supersedes it (finding 6). Verify: `bun test apps/core/src/store/delete-dependencies.test.ts`
-- [x] 10.7 Keep versions monotonic per key across delete and re-insert with store migration v5 `deleted_keys`; add the `store-v5.sql` fixture (finding 7). Verify: `bun test apps/core/src/store/delete.test.ts apps/core/src/store/migrate.test.ts`
+- [x] 10.7 Keep versions monotonic per key across delete and re-insert with `deleted_keys` (store migration v4) (finding 7). Verify: `bun test apps/core/src/store/delete.test.ts apps/core/src/store/migrate.test.ts`
 - [x] 10.8 Run the commit-time validation and persist filters on `store.transact()` writes (finding 8). Verify: `bun test apps/core/src/store/records.test.ts apps/core/src/store/recovery.test.ts`
 - [x] 10.9 Deep-freeze change-event images before delivery (review Task B). Verify: `bun test apps/core/src/store/publication-order.test.ts`
+
+## 11. Cross-review round 2 (Codex)
+
+- [x] 11.1 Collapse the unreleased store migrations into one v4 (`receipts.seq` backfill and `deleted_keys`), regenerate `store-v4.sql` from the v3 fixture, drop `store-v5.sql`, and test v3 → v4 covering both (round-2 findings 1, 4). Verify: `bun test apps/core/src/store/migrate.test.ts apps/core/src/store/receipts.test.ts`

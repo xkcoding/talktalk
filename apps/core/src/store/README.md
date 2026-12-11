@@ -111,7 +111,7 @@ const outcome = await store.commit({ commandId, name: "task.cancel", args: { tas
   `subject`, a held lease's `name` or a pending/claimed effect's `subject` is `<id>` or
   `<entity>:<id>` (`<kind>:<id>`), unless the same write set disarms, releases or supersedes it. Use
   that form for subjects that refer to rows.
-- A key inserted again after a delete continues from its last version (store migration v5,
+- A key inserted again after a delete continues from its last version (store migration v4,
   `deleted_keys`), so an `expectedVersion` from the earlier incarnation fails with `stale_version`.
 
 ## Module record kinds
