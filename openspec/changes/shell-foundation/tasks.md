@@ -49,6 +49,6 @@ Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table a
 ## 7. Integration
 
 - [x] 7.1 Dependency boundaries: the shell imports only `@talktalk/protocol` for the core. Verify: `bun run deps:check`.
-- [ ] 7.2 Record the G1 evidence table in the PR: the `design/system/screen-checklist.md` rows for the frame (states drawn, baselines, commands). Verify: `manual:` reviewer checks the table lists every row of `design/system/screen-checklist.md` as drawn or `n/a` with a reason.
+- [x] 7.2 Record the G1 evidence table in the PR: the `design/system/screen-checklist.md` rows for the frame (states drawn, baselines, commands). Verify: `manual:` reviewer checks the table lists every row of `design/system/screen-checklist.md` as drawn or `n/a` with a reason.
 - [ ] 7.3 `manual:` smoke on the built app (`bun --cwd=apps/shell run tauri build --debug`) against a hand-started core or the fake owner socket: the window opens, the banner shows 核心未运行 with 启动 when nothing listens, and DevTools shows no network request. The human checks the three observations and records them in the PR.
 - [ ] 7.4 Run the full gate. Verify: `openspec validate --all --strict` and `bun run check:fast`; paste both outputs in the PR (AGENTS R6).
