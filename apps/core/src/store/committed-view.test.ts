@@ -1,7 +1,8 @@
 // C5's `openCommittedView(topics)` is `subscribe()` + `snapshot()` in one synchronous turn, dropping
 // events with `seq <= snapshot.seq` (change core-store-extensions, design.md D6). Commits run their
-// whole transaction synchronously, so none can fall between the two calls; a commit whose
-// publication is still pending is already in the snapshot and its late events are filtered.
+// whole transaction synchronously and publish in the same continuation, so none can fall between
+// the two calls; a view opened while a commit is being published already contains it, and that
+// commit's events still on their way to the new subscriber are filtered.
 import { expect, test } from "bun:test";
 
 import type { Store } from "./store.ts";
@@ -34,15 +35,19 @@ function replay(snapshot: Snapshot, events: readonly ChangeEvent[]): StateRow[] 
   return [...rows.values()].toSorted((a, b) => a.id.localeCompare(b.id));
 }
 
-test("a commit with publication still pending is in the snapshot; its late events are filtered out", async () => {
+test("a view opened while a commit is being published contains it; that commit's later events are filtered out", async () => {
   const { store } = fakeStore();
   for (let n = 1; n <= 3; n += 1) await commitWrites(store, createTask(id(n)));
-  const pending = commitWrites(store, createTask(id(4))); // committed; published after an await
   const events: ChangeEvent[] = [];
-  const view = openCommittedView(store, (event) => events.push(event));
+  let view: ReturnType<typeof openCommittedView> | undefined;
+  // The earlier subscriber opens the view while seq 4 is being delivered to subscribers.
+  store.subscribe(["tasks"], (event) => {
+    if (event.seq === 4) view ??= openCommittedView(store, (late) => events.push(late));
+  });
+  await commitWrites(store, createTask(id(4)));
+  if (view === undefined) throw new Error("the view was not opened");
   expect(view.snapshot).toMatchObject({ seq: 4 });
   expect(view.snapshot.rows.map((row) => row.id)).toContain(id(4));
-  await pending;
   await commitWrites(store, start(1));
   await commitWrites(store, {
     changes: [{ op: "delete", entity: "task", id: id(2), expectedVersion: 1, decider: "rule:t" }],

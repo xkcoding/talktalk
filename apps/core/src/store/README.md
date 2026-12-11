@@ -284,8 +284,9 @@ wire (`changed{op, rowVersion}`, protocol 1.1): `(seq, entity, id, version, op)`
 
 **Committed view** (C5's `openCommittedView`): call `subscribe()` and `snapshot()` in the same
 synchronous turn and drop events with `seq <= snapshot.seq`. Commits run their transaction
-synchronously, so none can fall between the two calls; a commit whose publication is still pending
-is already in the snapshot (`committed-view.test.ts`).
+synchronously and publish in the same continuation, in seq order (also after busy retries and
+nested commits), so none can fall between the two calls; a view opened from a subscriber while a
+commit is being delivered already contains it (`committed-view.test.ts`, `publication-order.test.ts`).
 
 ````ts
 let cut = Number.POSITIVE_INFINITY;

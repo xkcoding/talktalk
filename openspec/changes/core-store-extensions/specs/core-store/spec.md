@@ -24,13 +24,24 @@ different payload digest SHALL be rejected (INV-STORE-010).
 ### Requirement: Snapshot and change stream
 The store SHALL serve a snapshot of requested topics from one read transaction together with the
 highest committed audit sequence at that read, never including deleted rows, and SHALL publish each
-committed change with its sequence, after commit and in sequence order, so that a client applying the
-snapshot and then live changes above that sequence misses nothing and duplicates nothing.
+committed change with its sequence, after commit and in sequence order across commands (also after
+busy retries and nested commits), so that a client applying the snapshot and then live changes above
+that sequence misses nothing and duplicates nothing.
 
 #### Scenario: Snapshot taken between commits
 - **GIVEN** commits with sequences up to 40 and a commit with sequence 41 in progress
 - **WHEN** a snapshot is taken
 - **THEN** it contains the effects of sequences ≤ 40 only and reports `seq = 40`, and the change tagged 41 is published after it
+
+#### Scenario: Busy retry does not reorder publication
+- **GIVEN** command A's first `BEGIN` is busy and command B starts right after A's retried transaction committed
+- **WHEN** both commit (A with sequence 2, B with sequence 3)
+- **THEN** every subscriber receives sequence 2 before 3, and a protocol client store fed those changes holds both rows
+
+#### Scenario: A subscriber that commits does not overtake the change it is handling
+- **GIVEN** two subscribers, the first of which commits a new command while handling sequence 2
+- **WHEN** that nested command commits with sequence 3
+- **THEN** the second subscriber receives sequence 2 before 3
 
 #### Scenario: Deleted row leaves the snapshot and the stream says so
 - **GIVEN** a subscriber to `tasks` and task T at version 3
@@ -64,10 +75,10 @@ Calling `subscribe(topics)` and `snapshot(topics)` in one synchronous turn and d
 `seq ≤ snapshot.seq` SHALL give a committed view: no committed change falls between the snapshot and
 the subscription, and none is delivered twice.
 
-#### Scenario: Committed view with publication still pending
-- **GIVEN** a command whose transaction committed but whose change events are not yet published
-- **WHEN** a consumer subscribes and takes a snapshot in one synchronous turn, then more commands commit
-- **THEN** the pending events have `seq ≤ snapshot.seq` and are dropped by the filter, every later event has `seq > snapshot.seq`, and snapshot plus filtered events equal the final state
+#### Scenario: Committed view opened while a commit is being delivered
+- **GIVEN** a subscriber handling the change events of a committed command
+- **WHEN** it subscribes and takes a snapshot in one synchronous turn, then more commands commit
+- **THEN** that command's events reaching the new listener have `seq ≤ snapshot.seq` and are dropped by the filter, every later event has `seq > snapshot.seq`, and snapshot plus filtered events equal the final state
 
 ### Requirement: State-row deletion
 A decision SHALL be able to delete a state row with `{op: "delete", entity, id, expectedVersion,

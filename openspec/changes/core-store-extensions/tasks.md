@@ -44,3 +44,7 @@ change directory.
 ## 9. Gates
 
 - [x] 9.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check && committed --config committed.toml origin/main..HEAD`
+
+## 10. Cross-review rework (Codex findings 1–8, Task B)
+
+- [x] 10.1 Publish in the writer's continuation of each COMMIT and queue re-entrant deliveries, so publication follows audit seq order across busy retries and nested commits (finding 1). Verify: `bun test apps/core/src/store/publication-order.test.ts apps/core/src/store/committed-view.test.ts`

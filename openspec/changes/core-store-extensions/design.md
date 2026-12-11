@@ -156,16 +156,32 @@ for the tuple. We pick the tuple on the wire:
 - Alternative: guarantee distinct `seq` and keep the client rule. Rejected as the only defence: it
   would constrain every future derived row to own an audit row, and a violation loses rows silently.
 
+### D6a. Publication follows commit order (review finding #1)
+
+The merged C1 published after `await writer.run(...)`, so a command whose `COMMIT` happened inside a
+busy-retry continuation needed more promise hops to reach publication than a command that committed
+right after it; publication order could invert (`[3, 2]`), and the protocol client then drops the
+lower sequence. Fix: `Writer.run(label, body, after)` calls `after` synchronously in the same
+continuation as the `COMMIT` (also after a busy retry), and the store publishes there. A subscriber
+that commits while handling an event re-enters the store; its work is queued behind the current
+commit's delivery (`Store.#afterCommit` drain loop), so every subscriber sees sequence order.
+
+- Alternative considered: a FIFO writer queue so a busy-retrying command keeps its place. Not
+  adopted: publication order is already guaranteed without it, and it changes C1's tested timer
+  semantics (two INV-STORE-011 tests rely on a disarm overtaking a firing that waits on a busy
+  writer; with a FIFO they deadlock). A reorder buffer keyed by sequence was also unnecessary once
+  publication is synchronous with the commit.
+
 ### D6. `openCommittedView(topics)` is satisfiable with `subscribe()` + `snapshot()`; no new method
 
-Argument from the code: commits happen in synchronous blocks (`Writer.run` → `db.transaction()`), and
-`snapshot()` is synchronous on its own read connection. If a caller calls `subscribe(topics, l)` and
-then `snapshot(topics)` in the same synchronous turn, no transaction's statements can run between the
-two calls. Two cases remain:
+Argument from the code: commits happen in synchronous blocks (`Writer.run` → `db.transaction()`) and
+are published in the same continuation (D6a); `snapshot()` is synchronous on its own read
+connection. If a caller calls `subscribe(topics, l)` and then `snapshot(topics)` in the same
+synchronous turn, no transaction can commit between the two calls. Two cases remain:
 
-1. A transaction committed before the turn but has not been published yet (its `await` has not
-   resumed): its rows are in the snapshot (`seq ≤ cut`) and its events arrive later. They must be
-   dropped by `seq ≤ snapshot.seq` — the same rule the client applies (D5).
+1. The view is opened from a subscriber while a commit is being delivered: that commit's rows are in
+   the snapshot (`seq ≤ cut`) and its events may still reach the new listener. They must be dropped
+   by `seq ≤ snapshot.seq` — the same rule the client applies (D5).
 2. A transaction that commits after the turn has every `seq > cut` and is published to the already
    registered listener.
 
@@ -184,8 +200,8 @@ function openCommittedView(store: Store, topics: readonly string[], onEvent: (e:
 
 Events carry row images read inside their own transaction (`readState` after the write), never
 re-read later, so they are committed images (C5: "not lazily read the newest rows after the event").
-A test (`committed-view.test.ts`) commits with publication still pending, opens the view, keeps
-committing, and checks that snapshot + filtered events equal the final state with no miss and no
+A test (`committed-view.test.ts`) opens the view from a subscriber while a commit is being delivered
+and after every position of a batch of unawaited commits, keeps committing, and checks that snapshot + filtered events equal the final state with no miss and no
 duplicate. Alternative: add `Store.openCommittedView`. Not needed; the composition is five lines and
 the rule (`seq > cut`) is the protocol's own.
 

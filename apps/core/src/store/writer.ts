@@ -12,6 +12,8 @@ export const BUSY_MAX_ATTEMPTS = 8;
 const BUSY_BASE_MS = 2;
 const BUSY_CAP_MS = 100;
 
+type Settled<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: unknown };
+
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class Writer {
@@ -42,18 +44,37 @@ export class Writer {
     for (const listener of this.#listeners) listener(health);
   }
 
-  /** Run `body` in one `BEGIN IMMEDIATE` transaction; see the file comment for failure handling. */
-  async run<T>(label: string, body: () => T): Promise<T> {
+  /**
+   * Run `body` in one `BEGIN IMMEDIATE` transaction; see the file comment for failure handling.
+   * `after` runs synchronously in the same continuation as the COMMIT (also after a busy retry), so
+   * no other transaction can commit between a commit and its `after`: whatever `after` publishes
+   * is published in commit (audit seq) order.
+   */
+  run<T>(label: string, body: () => T, after?: (result: T) => void): Promise<T> {
     if (this.#health === "read_only") {
-      throw new StoreError("store_unavailable", `${label}: the store is read-only after a failed commit`);
+      return Promise.reject(
+        new StoreError("store_unavailable", `${label}: the store is read-only after a failed commit`),
+      );
     }
-    return this.#attempt(label, body, 1);
+    return new Promise<T>((resolve, reject) => {
+      this.#attempt(label, body, 1, (settled) => {
+        let outcome = settled;
+        try {
+          if (outcome.ok) after?.(outcome.value);
+        } catch (error) {
+          outcome = { ok: false, error };
+        }
+        if (outcome.ok) resolve(outcome.value);
+        else reject(outcome.error);
+      });
+    });
   }
 
-  async #attempt<T>(label: string, body: () => T, attempt: number): Promise<T> {
+  #attempt<T>(label: string, body: () => T, attempt: number, finish: (settled: Settled<T>) => void): void {
+    let value: T;
     try {
       this.#hooks.beforeBegin?.(attempt);
-      return this.sql.db
+      value = this.sql.db
         .transaction(() => {
           this.sql.begin();
           const result = body();
@@ -64,11 +85,13 @@ export class Writer {
     } catch (error) {
       if (isBusy(error) && attempt < BUSY_MAX_ATTEMPTS) {
         const delay = Math.min(BUSY_CAP_MS, BUSY_BASE_MS * 2 ** (attempt - 1));
-        await new Promise<void>((resolve) => this.#scheduler.after(delay, resolve));
-        return this.#attempt(label, body, attempt + 1);
+        this.#scheduler.after(delay, () => this.#attempt(label, body, attempt + 1, finish));
+        return;
       }
-      throw this.#classify(label, error);
+      finish({ ok: false, error: this.#classify(label, error) });
+      return;
     }
+    finish({ ok: true, value });
   }
 
   #classify(label: string, error: unknown): StoreError {
