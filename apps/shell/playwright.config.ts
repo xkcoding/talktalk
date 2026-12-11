@@ -24,7 +24,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "VITE_CATALOGUE=1 bun run build && bun run preview",
+    command: "VITE_CATALOGUE=1 bun run build -- --outDir dist-preview && bun run preview -- --outDir dist-preview",
     cwd: import.meta.dirname,
     url: `http://127.0.0.1:${PORT}/`,
     reuseExistingServer: !process.env["CI"],
