@@ -124,8 +124,11 @@ CREATE TABLE leases (
   },
   {
     // The receipt sequence (highest audit seq at the command's commit), returned again on duplicates.
+    // Receipts written before v4 get the audit watermark at migration time: it covers every change of
+    // every earlier command, and it is at least 1, as the protocol's Receipt requires.
     version: 4,
-    sql: "ALTER TABLE receipts ADD COLUMN seq INTEGER NOT NULL DEFAULT 0;",
+    sql: `ALTER TABLE receipts ADD COLUMN seq INTEGER NOT NULL DEFAULT 0;
+UPDATE receipts SET seq = MAX(1, (SELECT COALESCE(MAX(seq), 0) FROM audit));`,
   },
 ];
 

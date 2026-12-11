@@ -61,8 +61,11 @@ handler rejection or a domain refusal; absent for unreceipted refusals such as `
   writes no audit row gets the current watermark. After `startStore()` the boot audit row exists, so
   `seq ≥ 1` as the protocol requires.
 - `at` = the transaction time already stored in `receipts.at`.
-- Store migration v4 adds `receipts.seq INTEGER NOT NULL DEFAULT 0`; the receipt insert moves after
-  the writes (same transaction, so atomicity is unchanged). A duplicate reads both columns back.
+- Store migration v4 adds `receipts.seq` and backfills every existing receipt with the audit
+  watermark at migration time, `MAX(1, MAX(audit.seq))` (review finding #4): it covers every change of
+  every earlier command and satisfies the protocol's `seq >= 1`, and duplicates of those commands keep
+  returning it. New receipts use the same `MAX(1, …)` floor. The receipt insert moves after the writes
+  (same transaction, so atomicity is unchanged). A duplicate reads both columns back.
 - Alternative: one extra audit row per command so each command owns a `seq`. Rejected: it doubles the
   audit volume and changes every existing audit trail and test for no consumer benefit.
 

@@ -15,8 +15,11 @@ import { tempDb } from "./fixture.ts";
 const FIXTURES_DIR = path.join(import.meta.dir, "..", "fixtures");
 
 type Row = Readonly<Record<string, unknown>>;
-/** Maps a pre-migration row of `table` to its expected migrated form (identity when absent). */
-export type RowTransforms = Readonly<Record<string, (row: Row) => Row>>;
+/**
+ * Maps a pre-migration row of `table` to its expected migrated form (identity when absent); `before`
+ * holds every table's pre-migration rows.
+ */
+export type RowTransforms = Readonly<Record<string, (row: Row, before: ReadonlyMap<string, Row[]>) => Row>>;
 
 const literal = (value: unknown): string => {
   if (value === null || value === undefined) return "NULL";
@@ -100,7 +103,7 @@ export function runSchemaFixture(
     const migrated = after.get(table) ?? [];
     for (const [index, row] of list.entries()) {
       rows += 1;
-      const expected = transforms[table]?.(row) ?? row;
+      const expected = transforms[table]?.(row, before) ?? row;
       if (migrated.some((candidate) => same(candidate, expected))) preserved += 1;
       else missing.push(`${table}#${index}`);
     }
@@ -110,9 +113,13 @@ export function runSchemaFixture(
 
 /**
  * The migrated form of each released fixture's rows, per table, when a later migration changed it.
- * store v2 added `timers.generation` (default 0); store v4 added `receipts.seq` (default 0).
+ * store v2 added `timers.generation` (default 0); store v4 added `receipts.seq`, backfilled with the
+ * audit watermark at migration time (at least 1).
  */
-const receiptSeq = (row: Row): Row => ({ ...row, seq: 0 });
+const receiptSeq = (row: Row, before: ReadonlyMap<string, Row[]>): Row => ({
+  ...row,
+  seq: Math.max(1, ...(before.get("audit") ?? []).map((audit) => Number(audit["seq"]))),
+});
 const MIGRATED_FORMS: Readonly<Record<string, RowTransforms>> = {
   "store-v1.sql": { timers: (row) => ({ ...row, generation: 0 }), receipts: receiptSeq },
   "store-v2.sql": { receipts: receiptSeq },

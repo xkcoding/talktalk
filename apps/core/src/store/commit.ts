@@ -135,12 +135,13 @@ export function runCommand<R extends JsonValue>(
   }
 
   const reject = "reject" in decision ? decision.reject : refused;
-  // Inserted after the writes so that `seq` is the highest audit sequence of this transaction.
+  // Inserted after the writes so that `seq` is the highest audit sequence of this transaction (at
+  // least 1, as the protocol's Receipt requires, even on a store that has no audit row yet).
   const receipt = (ok: boolean, result: unknown): CommitReceipt => {
     const row = env.sql.writeReturning(
       "receipt.insert",
       `INSERT INTO receipts (command_id, name, actor, digest, ok, result, at, seq)
-       VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) FROM audit)) RETURNING seq`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, MAX(1, (SELECT COALESCE(MAX(seq), 0) FROM audit))) RETURNING seq`,
       command.commandId,
       command.name,
       command.actor,

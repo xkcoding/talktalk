@@ -1,8 +1,27 @@
 import { expect, test } from "bun:test";
 
+import { Receipt } from "@talktalk/protocol";
+
 import { failure } from "./errors.ts";
-import { commitWrites, createTask, fakeStore } from "./testing/fixture.ts";
+import { commitWrites, createTask, fakeStore, fixtureRegistry, query } from "./testing/fixture.ts";
+import { runSchemaFixture, schemaFixtures } from "./testing/schema-fixtures.ts";
 import type { ChangeEvent, Command } from "./types.ts";
+
+test("receipts recorded before store v4 get the audit watermark at migration and decode as protocol receipts", () => {
+  const legacy = schemaFixtures().filter((file) => !file.endsWith("store-v4.sql"));
+  expect(legacy.length).toBeGreaterThan(0);
+  for (const fixture of legacy) {
+    const { file } = runSchemaFixture(fixture, fixtureRegistry().registry);
+    const watermark = Math.max(1, Number(query(file, "SELECT COALESCE(MAX(seq), 0) AS m FROM audit")[0]?.["m"]));
+    const receipts = query(file, "SELECT command_id, seq, at FROM receipts");
+    expect(receipts.length).toBeGreaterThan(0);
+    for (const row of receipts) {
+      expect({ fixture, seq: row["seq"] }).toEqual({ fixture, seq: watermark });
+      const wire = { commandId: row["command_id"], seq: row["seq"], at: row["at"], duplicate: true };
+      expect(Receipt.decode(wire).ok).toBe(true);
+    }
+  }
+});
 
 function command(store: ReturnType<typeof fakeStore>["store"]): Command {
   return { commandId: store.ports.ids.id("cmd"), name: "test.cmd", args: {}, actor: "owner" };
