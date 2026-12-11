@@ -10,6 +10,8 @@ pub mod validate;
 #[cfg(test)]
 mod commands_tests;
 #[cfg(test)]
+mod isolation_tests;
+#[cfg(test)]
 mod paths_tests;
 #[cfg(test)]
 mod tests;
