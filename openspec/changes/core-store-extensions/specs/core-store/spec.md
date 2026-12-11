@@ -224,6 +224,11 @@ Recovery SHALL still complete.
 - **WHEN** recovery runs
 - **THEN** the row becomes `unknown` without its hook, the refusal is audited with code `observer_failed`, an unattended marker is recorded, and recovery completes
 
+#### Scenario: A deletion-safety refusal does not stop recovery
+- **GIVEN** an `in_flight` once effect whose `onUnknown` hook deletes task T and arms a timer on T
+- **WHEN** recovery runs
+- **THEN** the row becomes `unknown` without its hook, the refusal is audited with code `conflict`, an unattended marker with code `conflict` is recorded, T still exists, and recovery completes
+
 ### Requirement: Critical errors of the store extensions
 The conditions below SHALL never happen and SHALL each be caught by at least one automated test.
 

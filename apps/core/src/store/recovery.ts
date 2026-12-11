@@ -64,6 +64,11 @@ function checkedRule(registry: Registry, ctx: ReadContext, row: OutboxRow, force
   return mergeWrites(inFlightRule(registry, ctx, row, "crash", refused), { audit: [audit] });
 }
 
+/** A deterministic refusal of a recovery transaction's writes, as opposed to an environment failure. */
+function isHookRefusal(error: unknown): error is StoreError {
+  return error instanceof StoreError && !isStoreError(error, "store_unavailable") && !isStoreError(error, "store_busy");
+}
+
 export async function runRecovery(store: Store, options: RecoveryOptions = {}): Promise<BootId> {
   const after = (step: RecoveryStep) => options.afterStep?.(step);
   const bootId = store.ports.ids.id("boot");
@@ -138,10 +143,12 @@ export async function runRecovery(store: Store, options: RecoveryOptions = {}): 
     try {
       await recover();
     } catch (error) {
-      // A transition observer refused the hook's writes (the transaction rolled back): treat it like
-      // any refused hook, so a faulty observer cannot stop start-up either.
-      if (!isStoreError(error, "observer_failed")) throw error;
-      await recover("observer_failed");
+      // Applying the hook's writes was refused and the transaction rolled back: a transition observer
+      // (`observer_failed`), the final-state deletion check (`conflict`), a module constraint, … Treat
+      // it like any refused hook, so neither a faulty hook nor an observer can stop start-up. Only an
+      // environment failure (read-only after an I/O error, a database that stayed busy) stops recovery.
+      if (!isHookRefusal(error)) throw error;
+      await recover(error.code);
     }
   }
   after("in_flight");

@@ -136,3 +136,40 @@ test("INV-STORE-012: a SQL failure applying observer writes during recovery take
   expect(restarted.outbox.row(id)?.status).toBe("unknown");
   expect(restarted.unattended()).toEqual([{ id, type: "fx.hooked", subject: null, code: "observer_failed" }]);
 });
+
+// Round-3 review: any deterministic refusal while applying a recovery hook's writes (here the
+// final-state deletion check's `conflict`) takes the refused-hook fallback; only environment
+// failures may stop recovery.
+test("a deletion-safety refusal of a recovery hook's writes takes the refused-hook fallback", async () => {
+  const fixture = fixtureRegistry();
+  fixture.registry.registerEffect({
+    type: "fx.hooked",
+    class: "once",
+    deadlineMs: 1_000,
+    onUnknown: (ctx) => ({
+      changes: [
+        {
+          op: "delete",
+          entity: "task",
+          id: "task_a",
+          expectedVersion: ctx.get("task", "task_a")?.version ?? 0,
+          decider: "rule:test.unknown",
+        },
+      ],
+      timers: [{ op: "arm", id: "timer_a", kind: "fixture", subject: "task_a", dueAt: 9_999_999_999_999 }],
+    }),
+  });
+  const { store, path, ports } = fakeStore(1, { fixture });
+  await commitWrites(store, createTask("task_a"));
+  const id = await enqueue(store, effect("fx.hooked", "turn-1"));
+  await store.outbox.markInFlight(id, (await store.outbox.claim(id, "dead", 60_000)) ?? 0, "dead");
+  store.close();
+
+  const restarted = Store.open({ path, registry: fixture.registry, ports });
+  await runRecovery(restarted);
+  expect(restarted.outbox.row(id)?.status).toBe("unknown");
+  expect(restarted.unattended()).toEqual([{ id, type: "fx.hooked", subject: null, code: "conflict" }]);
+  const trail = restarted.auditTrail("outbox", id).map((row) => [row.decider, row.refs["refused"] ?? null]);
+  expect(trail.at(-2)).toEqual(["code:store.recovery.hook_refused", "conflict"]);
+  expect(restarted.snapshot(["tasks"]).rows.map((row) => row.id)).toEqual(["task_a"]);
+});

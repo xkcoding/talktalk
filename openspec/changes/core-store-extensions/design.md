@@ -166,9 +166,12 @@ registry.registerTransitionObserver("attention", (ctx, t) => /* Writes | undefin
   An environment failure (a non-constraint
   SQLite code such as disk full) is not the observer's refusal: it stays `store_unavailable` and
   read-only mode, as for any commit.
-- Recovery: C1 guarantees a faulty module hook cannot stop start-up. If a recovery `in_flight`
-  transaction fails with `observer_failed`, recovery re-runs that row's class rule without its module
-  hook (audited as refused with code `observer_failed`), exactly like a refused hook today. The
+- Recovery: C1 guarantees a faulty module hook cannot stop start-up. If applying a recovery
+  `in_flight` transaction's writes is refused (`observer_failed`, the final-state deletion check's
+  `conflict`, a module constraint: any StoreError other than the environment failures
+  `store_unavailable` and `store_busy`; review round 3, finding 1), recovery re-runs that row's class
+  rule without its module hook (audited as refused with that code, unattended marker with that code),
+  exactly like a refused hook today. The
   worker already turns a non-transient result failure into `effect.unrecordable` (no hooks, no state
   changes, so no observers).
 - Authorization scope: observers decide nothing the owner has not authorized elsewhere; they only add

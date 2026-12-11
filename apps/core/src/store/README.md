@@ -180,7 +180,9 @@ registry.registerTransitionObserver("attention", (ctx, t) => {
 - Fail closed: a throwing observer, refused or secret-bearing writes, a row changed twice, or
   transitions left after round 3 abort the commit with `observer_failed`
   (`details: {observer, cause}`); nothing is written, receipted or published. In recovery the row
-  then takes its class rule without its module hook (audited, unattended marker).
+  then takes its class rule without its module hook (audited, unattended marker), as it does for any
+  other refusal while applying the hook's writes (e.g. deletion safety's `conflict`); only
+  `store_unavailable` and `store_busy` stop recovery.
 - `effects`: `{type, payload (refs only), dedupeKey, serialKey?, preconditions?, subject?, id?}`.
 - `supersede`: marks `pending | claimed` rows of the key `superseded` before this decision's own
   effects are inserted; `in_flight` rows finish under their class rules.
