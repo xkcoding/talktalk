@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { TerminalTaskCard } from "../../lanes/index.ts";
 import { AwaitingMergeView } from "../AwaitingMergeView.tsx";
@@ -29,6 +29,33 @@ const reviewBase = {
   onOpenDiscard: noop,
 } as const;
 
+/** The discard alert over the review, closable and reopenable (modal-dialogs.spec.ts). */
+function DiscardDemo() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <ReviewScreen
+        {...reviewBase}
+        task={DEMO_TASKS.review}
+        bundle={DEMO_EVIDENCE}
+        onOpenDiscard={() => setOpen(true)}
+      />
+      <DiscardDialog
+        open={open}
+        taskId={DEMO_TASKS.review.id}
+        changeId="add-approval-relay"
+        branch="change/add-approval-relay"
+        unmergedCommitCount={3}
+        filesChanged={9}
+        addedLines={221}
+        removedLines={44}
+        onConfirmDiscard={noop}
+        onCancel={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
 export const REVIEW_STATES: Record<WorkSurfaceStateId<"review">, () => ReactNode> = {
   verifying: () => <ReviewScreen {...reviewBase} task={DEMO_TASKS.verifying} bundle={DEMO_EVIDENCE} />,
   review: () => <ReviewScreen {...reviewBase} task={DEMO_TASKS.review} bundle={DEMO_EVIDENCE} />,
@@ -48,23 +75,7 @@ export const REVIEW_STATES: Record<WorkSurfaceStateId<"review">, () => ReactNode
       }
     />
   ),
-  discard: () => (
-    <>
-      <ReviewScreen {...reviewBase} task={DEMO_TASKS.review} bundle={DEMO_EVIDENCE} />
-      <DiscardDialog
-        open
-        taskId={DEMO_TASKS.review.id}
-        changeId="add-approval-relay"
-        branch="change/add-approval-relay"
-        unmergedCommitCount={3}
-        filesChanged={9}
-        addedLines={221}
-        removedLines={44}
-        onConfirmDiscard={noop}
-        onCancel={noop}
-      />
-    </>
-  ),
+  discard: () => <DiscardDemo />,
   finalizing: () => (
     <FinalizeView
       task={DEMO_TASKS.finalizing}

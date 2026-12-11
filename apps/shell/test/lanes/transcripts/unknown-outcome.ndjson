@@ -16,6 +16,18 @@
 {"dir":"owner","click":{"testId":"unknown-mark-result"}}
 {"dir":"owner","click":{"testId":"mark-failed-btn"}}
 {"dir":"client","frame":{"type":"command","commandId":"cmd_01J00000000000000000000001","name":"task.resolveUnknown","args":{"taskId":"task_01J00000000000000000000005","resolution":"failed"}}}
+{"dir":"owner","press":"Escape"}
+{"dir":"owner","expect":{"testId":"mark-failed-btn"}}
 {"dir":"core","frame":{"type":"result","commandId":"cmd_01J00000000000000000000001","ok":false,"error":{"code":"invalid_transition","message":"task is no longer outcome_unknown","retryable":false}}}
 {"dir":"owner","expect":{"testId":"unknown-resolve-error"}}
 {"dir":"owner","expect":{"testId":"mark-failed-btn"}}
+{"dir":"owner","press":"Escape"}
+{"dir":"owner","expect":{"noTestId":"mark-failed-btn"}}
+{"dir":"owner","expect":{"focused":"unknown-mark-result"}}
+{"dir":"owner","click":{"testId":"unknown-redispatch"}}
+{"dir":"owner","click":{"testId":"confirm-redispatch-btn"}}
+{"dir":"client","frame":{"type":"command","commandId":"cmd_01J00000000000000000000002","name":"task.resolveUnknown","args":{"taskId":"task_01J00000000000000000000005","resolution":"redispatch"}}}
+{"dir":"owner","press":"Escape"}
+{"dir":"owner","expect":{"testId":"confirm-redispatch-btn"}}
+{"dir":"core","frame":{"type":"result","commandId":"cmd_01J00000000000000000000002","ok":true,"receipt":{"commandId":"cmd_01J00000000000000000000002","seq":90,"at":"2026-12-10T12:00:09.000Z","duplicate":false},"value":{}}}
+{"dir":"owner","expect":{"noTestId":"confirm-redispatch-btn"}}

@@ -134,6 +134,7 @@ export function TemplateCredentialSection({
             type="button"
             variant="tertiary"
             size="sm"
+            data-testid="add-credential-injection"
             onPress={() => {
               const env = draftEnvName.trim();
               const cred = credentials.find((item) => item.id === draftCredId);
