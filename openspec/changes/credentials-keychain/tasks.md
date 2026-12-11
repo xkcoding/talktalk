@@ -50,3 +50,11 @@ Reopened tasks 1.2, 2.1, 2.2, 2.3, 3.3, 4.2 and 4.3 for recall,
 write authorization and repository ratchet regressions. The owner explicitly
 allows `knip.jsonc` entries for opt-in native/C16 wiring, with removal ownership.
 Restore ticks only after verification; task 4.1 remains unchecked and unrun.
+
+
+Round 2 verification: all owned task commands pass, as do OpenSpec strict,
+ratchet and branch commit-message checks. Task 4.3 remains incomplete: the full
+fast gate finds the missing shared `apps/core/bunfig.toml` isolation preload.
+Automatic approval review rejected staging that out-of-scope file; owner
+approval to restore the exact `origin/main` config is pending. The unapproved
+local draft was removed. See ACCEPTANCE.md for command exit codes and evidence.

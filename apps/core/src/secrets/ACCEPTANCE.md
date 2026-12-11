@@ -86,11 +86,39 @@ seed 560057830. Read-only C3 invariant consistency passes; no shared registry
 wording/schema edit was made. Native smoke remains unrun and coordinator-owned.
 Task 1.1's executable check supports the already recorded manual owner exception.
 
-## Repository gate status
+## Repository gate status (task 4.3 remains incomplete)
 
-Round 2 reopened task 4.3. Ratchet and branch commit-message checks pass. The
-expanded fast gate requires the shared `apps/core/bunfig.toml` isolation preload,
-which exists on `origin/main` at `0c68779` but is absent from this lane's history.
-A local draft makes the gate pass with loopback listeners permitted. Automatic
-approval review rejected staging that file outside the secrets/knip scope;
-owner approval is pending. Task 4.3 remains unticked until this is resolved.
+All four commands were run as `cmd > log 2>&1; echo $?`:
+
+| Command                                               | Exit | Result                                                                  |
+| ----------------------------------------------------- | ---- | ----------------------------------------------------------------------- |
+| `openspec validate --all --strict`                    | 0    | 17 passed, 0 failed                                                     |
+| `bun run ratchet`                                     | 0    | Suppressions, oversized files and knip findings: 0, unchanged baselines |
+| `committed --config committed.toml origin/main..HEAD` | 0    | Branch commit-message validation passes                                 |
+| `bun run check:fast`                                  | 1    | Missing shared core test preload; task 4.3 stays unchecked              |
+
+Final fast-gate summary on the authorized tree, with local loopback listeners
+permitted and all test isolation guards enabled:
+
+| Step                  | Status | Scope                                        |
+| --------------------- | ------ | -------------------------------------------- |
+| format                | PASS   | 33 changed files                             |
+| lint                  | PASS   | 25 source/test files                         |
+| css-motion            | SKIP   | No changed CSS                               |
+| typecheck             | PASS   | 6 affected projects                          |
+| tests                 | FAIL   | Test-root guard: apps/core lacks bunfig.toml |
+| tests --rerun-each 10 | PASS   | 8 new/changed test files                     |
+
+The root knip configuration change expands the affected test scope to testkit.
+Its existing test-root guard fails with Expected `[]`, Received `["apps/core"]`.
+The shared `apps/core/bunfig.toml` already exists on `origin/main` at `0c68779`,
+but is absent from this lane's history. A minimal local preload draft made the
+full fast gate pass; native smoke was never invoked. Sandbox-only loopback failure
+was resolved by running the identical gate with local listeners permitted.
+
+Automatic approval review rejected staging `apps/core/bunfig.toml` because it is
+outside the secrets/knip scope and was classified under shared-file restrictions.
+Owner approval to restore the exact main-branch config is pending. The unapproved
+draft was removed so the committed lane stays clean. No gate, ignore rule, hook
+or ratchet baseline was weakened to work around the rejection. Task 4.3 and the
+round 2 goal are not complete; task 4.1 remains separately coordinator-owned.
