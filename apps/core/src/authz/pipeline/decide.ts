@@ -53,6 +53,8 @@ export interface DecideInput {
 }
 
 const ERROR_OPTIONS: readonly OwnerOption[] = ["allow_once", "deny"];
+/** Round 5 F5: an unvetted environment is never allowed automatically, by grant or scope. */
+const ENVIRONMENT_RULE = "scope.environment";
 const valid = new WeakMap<readonly Rule[], boolean>();
 
 function ruleSetUsable(rules: readonly Rule[], secretFound: (text: string) => boolean): boolean {
@@ -126,7 +128,7 @@ function scopeRule(action: Action, mandate: Mandate, classification: Classificat
 function grantPreview(action: Action, classification: Classification): Decision["grantPreview"] {
   if (classification.ownerOnly || classification.tier === 3) return undefined;
   const inherent = classification.ruleIds.some(
-    (id) => id.startsWith("external.") && id !== "external.host-outside-mandate",
+    (id) => (id.startsWith("external.") && id !== "external.host-outside-mandate") || id === ENVIRONMENT_RULE,
   );
   if (inherent) return undefined;
   const matcher = matcherFor(action);
@@ -191,6 +193,7 @@ export function decide(input: DecideInput): Decision {
       denyMessage: `Denied by ${denyId}: ${why}.`,
     };
   }
+  if (ruleIds.includes(ENVIRONMENT_RULE)) return owner(["scope"]);
   const grant = matchGrant(action, mandate.grants);
   if (grant !== undefined)
     return { ...decided, outcome: "allow", reasons, decider: { kind: "grant", id: grant.id }, options: [] };

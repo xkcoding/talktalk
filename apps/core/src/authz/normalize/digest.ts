@@ -26,7 +26,13 @@ function configs(runner: string, cwd: string, scriptDir: string, worktree: strin
 }
 
 /** `sha256:<hex>` over the code an interpreter action runs, or `null` when it is not bound. */
-export function contentDigest(target: InterpreterTarget, cwd: string, ctx: NormalizeContext): string | null {
+export function contentDigest(
+  target: InterpreterTarget,
+  cwd: string,
+  ctx: NormalizeContext,
+  /** Real path the runner resolved to through PATH (round 5 F7); part of the digest. */
+  runner?: string,
+): string | null {
   if (target.type !== "file") return null;
   const file = canonical(target.file, cwd, ctx.fs);
   if (!inside(file, ctx.worktree)) return null;
@@ -39,5 +45,5 @@ export function contentDigest(target: InterpreterTarget, cwd: string, ctx: Norma
     entries.set(relative(path, ctx.worktree), ABSENT);
   }
   const sorted = [...entries].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `sha256:${sha256(JSON.stringify([target.runner, sorted]))}`;
+  return `sha256:${sha256(JSON.stringify([target.runner, runner ?? null, sorted]))}`;
 }

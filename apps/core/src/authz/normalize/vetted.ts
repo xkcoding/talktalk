@@ -6,6 +6,34 @@ import { programName } from "../rules/interpreters.ts";
 import { parseVetted } from "../rules/readonly.ts";
 import { canonical, lexical, type NormalizeContext } from "./fs.ts";
 
+/**
+ * Directories a vetted program must resolve to (round 5 F7): root-owned system directories (SIP-protected
+ * on macOS), outside any worktree, not writable by the lane. Homebrew and /usr/local are not here.
+ */
+export const VETTED_BIN: readonly string[] = ["/bin", "/usr/bin"];
+
+/**
+ * The real path of the executable `argv0` names (round 5 F7): a path is resolved against cwd, a bare
+ * name through the effective PATH (an empty or relative entry is resolved against cwd, as the shell
+ * does); the first entry holding a regular file wins. `undefined` when nothing resolves.
+ */
+export function resolveProgram(argv0: string, cwd: string, ctx: NormalizeContext): string | undefined {
+  const candidates = argv0.includes("/")
+    ? [argv0]
+    : (ctx.env["PATH"] ?? "").split(":").map((dir) => `${dir === "" ? "." : dir}/${argv0}`);
+  for (const candidate of candidates) {
+    const real = ctx.fs.realpath(canonical(candidate, cwd, ctx.fs));
+    if (real !== undefined && ctx.fs.stat(real) === "file") return real;
+  }
+  return undefined;
+}
+
+/** Resolves to an executable directly inside one of VETTED_BIN. */
+function systemProgram(argv0: string, cwd: string, ctx: NormalizeContext): boolean {
+  const real = resolveProgram(argv0, cwd, ctx);
+  return real !== undefined && VETTED_BIN.some((dir) => real.slice(0, real.lastIndexOf("/")) === dir);
+}
+
 /** Exists and is not a regular file once resolved (a directory, a device, a FIFO). */
 const notRegularFile = (operand: string, cwd: string, ctx: NormalizeContext): boolean => {
   const type = ctx.fs.stat(canonical(operand, cwd, ctx.fs));
@@ -28,6 +56,7 @@ const regularOperand = (operand: string, cwd: string, ctx: NormalizeContext): bo
 export function readOnly(argv: readonly string[], cwd: string, ctx: NormalizeContext): boolean {
   const parsed = parseVetted(argv);
   if (parsed === undefined || parsed.namesFile) return false;
+  if (!systemProgram(argv[0] ?? "", cwd, ctx)) return false;
   const { spec, files } = parsed;
   if (spec.input === "files") {
     if (files.length === 0 || (spec.exactOperands !== undefined && files.length !== spec.exactOperands)) return false;

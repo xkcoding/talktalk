@@ -24,10 +24,29 @@ export interface RealWorktree {
   decide(request: unknown, overrides?: Partial<TemplateScopeValue>, grants?: readonly Grant[]): Decision;
 }
 
-export function realWorktree(files: Readonly<Record<string, string>> = {}): RealWorktree {
-  const root = path.join(realpathSync(mkdtempSync(path.join(tmpdir(), "authz-wt-"))), "wt");
-  mkdirSync(root);
-  const ctx: NormalizeContext = { worktree: root, fs: nodeFs };
+/** Runners outside the worktree on the test PATH, so `node`/`bun`/`python3 <file>` resolve on any machine. */
+const FAKE_RUNNERS = ["node", "bun", "python3"];
+
+/**
+ * The effective environment of the lane's commands (round 5 F5, F7): PATH is a runner directory beside
+ * the worktree, then /usr/bin and /bin; HOME and TMPDIR are siblings of the worktree. `env` adds to it.
+ */
+export function laneEnv(base: string, env: Readonly<Record<string, string>> = {}): Record<string, string> {
+  return { PATH: `${base}/bin:/usr/bin:/bin`, HOME: `${base}/home`, TMPDIR: `${base}/tmp`, ...env };
+}
+
+export function realWorktree(
+  files: Readonly<Record<string, string>> = {},
+  env: Readonly<Record<string, string>> = {},
+): RealWorktree {
+  const base = realpathSync(mkdtempSync(path.join(tmpdir(), "authz-wt-")));
+  const root = path.join(base, "wt");
+  for (const dir of ["wt", "bin", "home", "tmp"]) mkdirSync(path.join(base, dir));
+  for (const runner of FAKE_RUNNERS) {
+    writeFileSync(path.join(base, "bin", runner), "#!/bin/sh\n");
+    chmodSync(path.join(base, "bin", runner), 0o755);
+  }
+  const ctx: NormalizeContext = { worktree: root, fs: nodeFs, env: laneEnv(base, env) };
   const write = (name: string, content: string, executable = false) => {
     const file = path.join(root, name);
     mkdirSync(path.dirname(file), { recursive: true });

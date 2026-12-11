@@ -7,7 +7,7 @@ import { CREDENTIAL_RULES, TRUST_RULES } from "./protected.ts";
 import { exec, file, FIXTURE_SCOPE, kind, net, type Rule, type RuleContext } from "./rule.ts";
 
 /** Bump whenever a rule, matcher or the interpreter list changes. */
-export const RULE_SET_VERSION = "authz-rules/2026-12-11.13";
+export const RULE_SET_VERSION = "authz-rules/2026-12-11.14";
 
 const PRIVILEGE = new Set(["sudo", "su", "doas", "pkexec"]);
 
@@ -36,6 +36,22 @@ const SCOPE_RULES: readonly Rule[] = [
         { ...net("registry.npmjs.org", 443, "GET"), paths: ["/etc/hosts"] },
       ],
       negative: [file("write", "/wt/src/a.ts"), exec("ls src"), net("registry.npmjs.org", 443, "GET")],
+    },
+  },
+  {
+    id: "scope.environment",
+    effect: "classify",
+    reasons: ["scope"],
+    matches:
+      "a command whose environment holds a variable outside the allowlist (normalize/env.ts) other than the mandate's own credential variables, or HOME / TMPDIR inside the worktree: owner, never exact-allowed, never granted",
+    source: "round 5 F5 (GREP_OPTIONS, MAGIC, NODE_OPTIONS change what a command reads or runs)",
+    match: (action, ctx) => {
+      const own = new Set(ctx.scope.secrets.map((secret) => secret.envName));
+      return (action.unvettedEnv ?? []).some((name) => !own.has(name));
+    },
+    fixtures: {
+      positive: [exec("grep -e x README.md", { unvettedEnv: ["GREP_OPTIONS"] })],
+      negative: [exec("grep -e x README.md"), exec("ls", { unvettedEnv: [] })],
     },
   },
   {

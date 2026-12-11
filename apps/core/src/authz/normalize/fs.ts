@@ -24,6 +24,12 @@ export interface NormalizeContext {
   /** Canonical worktree of the mandate (programs inside it are interpreters). */
   readonly worktree: string;
   readonly fs: FsPort;
+  /**
+   * The effective environment the agent's commands run with, as the lane host sets it (round 5 F5,
+   * F7): PATH resolves bare program names, and variables outside the allowlist (env.ts) send the
+   * action to the owner. Required, so a caller cannot forget it.
+   */
+  readonly env: Readonly<Record<string, string>>;
 }
 
 const code = (error: unknown): unknown => (error instanceof Error ? Reflect.get(error, "code") : undefined);

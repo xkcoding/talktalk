@@ -55,6 +55,12 @@ export interface Action {
    * grantable; absent fails closed.
    */
   readonly recursiveRead?: boolean;
+  /**
+   * Names (never values) of variables in the command's environment outside the allowlist
+   * (normalize/env.ts; round 5 F5). Rule scope.environment sends such an action to the owner with no
+   * exact allow and no grant, unless the name is one of the mandate's own credential variables.
+   */
+  readonly unvettedEnv?: readonly string[];
 }
 
 export const FileChangeSchema = s.object({
@@ -81,6 +87,7 @@ const ActionSchema = s.object({
   contentDigest: s.nullable(s.string({ min: 1, max: 128 })),
   readOnly: s.optional(s.boolean()),
   recursiveRead: s.optional(s.boolean()),
+  unvettedEnv: s.optional(s.array(s.string({ min: 1, max: 256 }), { max: 256 })),
 });
 
 /** A value that is a well-formed action; an unknown kind or a missing field is `undefined`. */

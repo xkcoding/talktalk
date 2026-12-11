@@ -1,5 +1,7 @@
 // Renders the rule table and the interpreter list as markdown for the owner's review (task 3.2).
 import type { Action } from "../action.ts";
+import { ENV_ALLOWLIST } from "../normalize/env.ts";
+import { VETTED_BIN } from "../normalize/vetted.ts";
 import {
   BUILD_TOOLS,
   DIGEST_RUNNERS,
@@ -100,8 +102,19 @@ export function renderRules(rules: readonly Rule[]): string {
     "- Every other program (eslint, pytest, cp, mkdir, curl, git, build tools, …) asks the owner every",
     "  time: never allowed by prefix or exact argv, and no Allow for task.",
     "",
-    "Options outside a program's grammar (for example `sort -o`, `grep --exclude-from`, `diff --from-file`)",
-    "make the invocation unvetted, so it asks the owner.",
+    "Options outside a program's grammar (for example `tail -f`, `grep --exclude-from`, `diff --from-file`)",
+    "make the invocation unvetted, so it asks the owner. `sort` (spills temporary files) and `tr` (reads",
+    "only stdin) are not vetted.",
+    "",
+    `A vetted program must resolve, through the command's effective PATH, to an executable directly in ${VETTED_BIN.map((dir) => `\`${dir}\``).join(" or ")} (round 5 F7); a bare name found in the worktree, the lane's TMPDIR or anywhere else asks the owner. A \`<runner> <file>\` runner must resolve through PATH outside the worktree and TMPDIR, and its real path is part of the digest.`,
+    "",
+    "## Environment allowlist (`normalize/env.ts`)",
+    "",
+    "Round 5 F5: a command whose environment holds any other variable (other than the mandate's own",
+    "credential variables), or whose HOME or TMPDIR is inside the worktree, asks the owner every time:",
+    "never allowed by exact argv, prefix or grant. Only variable names are recorded.",
+    "",
+    ENV_ALLOWLIST.map((name) => `\`${name}\``).join(", "),
     "",
     "A command that may read file contents below a directory — a recursive flag (`-r`, `-R`, `--recursive`,",
     "`-d recurse`), any directory operand, or a program that recurses by default (`rg`, `ag`, `ack`, `ug`) —",

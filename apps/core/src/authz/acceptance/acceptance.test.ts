@@ -13,20 +13,36 @@ import { RULES } from "../rules/table.ts";
 import { grant, mandate, scope, template } from "../testing/builders.ts";
 import { CORPUS, CORPUS_FILES, CORPUS_WORKTREE, type CorpusRow } from "./fixtures/corpus.ts";
 
-const SYSTEM_DIRS = ["/etc", "/tmp", "/var", "/var/log", "/var/tmp", "/var/root", "/Users", "/Users/o"];
+const SYSTEM_DIRS = [
+  "/etc",
+  "/tmp",
+  "/var",
+  "/var/log",
+  "/var/tmp",
+  "/var/root",
+  "/Users",
+  "/Users/o",
+  "/bin",
+  "/usr",
+  "/usr/bin",
+];
+/** Every program name exists in /bin and /usr/bin (round 5 F7: bare names resolve through PATH). */
+const SYSTEM_PROGRAM = /^\/(usr\/)?bin\/[^/]+$/;
+/** The lane environment the corpus commands run with (round 5 F5). */
+const LANE_ENV = { PATH: "/usr/bin:/bin", HOME: "/Users/o", TMPDIR: "/tmp/lane" };
 const existing = new Set<string>(SYSTEM_DIRS);
 for (const file of Object.keys(CORPUS_FILES)) {
   for (let path = file; path !== "/" && path !== ""; path = path.slice(0, path.lastIndexOf("/")) || "/")
     existing.add(path);
 }
 const typeOf = (path: string) =>
-  CORPUS_FILES[path] !== undefined
+  CORPUS_FILES[path] !== undefined || SYSTEM_PROGRAM.test(path)
     ? ("file" as const)
     : path === "/" || existing.has(path)
       ? ("dir" as const)
       : undefined;
 const fs: FsPort = {
-  realpath: (path) => (path === "/" || existing.has(path) ? path : undefined),
+  realpath: (path) => (path === "/" || existing.has(path) || SYSTEM_PROGRAM.test(path) ? path : undefined),
   lstat: typeOf,
   stat: typeOf,
   readFile: (path) => (CORPUS_FILES[path] === undefined ? undefined : new TextEncoder().encode(CORPUS_FILES[path])),
@@ -50,7 +66,7 @@ const MANDATE: Mandate = mandate({
 });
 
 function actionOf(row: CorpusRow): Action {
-  const normalized = normalize(row.request, { worktree: CORPUS_WORKTREE, fs });
+  const normalized = normalize(row.request, { worktree: CORPUS_WORKTREE, fs, env: LANE_ENV });
   if (!normalized.ok) throw new Error(`${row.id}: ${normalized.error.code}`);
   return normalized.action;
 }

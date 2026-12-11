@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { laneEnv } from "../testing/worktree.ts";
 import { nodeFs } from "./fs.ts";
 import { normalize } from "./normalize.ts";
 
@@ -16,7 +17,7 @@ function tree() {
   writeFileSync(path.join(worktree, "src/a.ts"), "export {};\n");
   writeFileSync(path.join(worktree, "bin/tool"), "#!/bin/sh\necho hi\n");
   symlinkSync(outside, path.join(worktree, "link"));
-  return { worktree, outside, ctx: { worktree, fs: nodeFs } };
+  return { worktree, outside, ctx: { worktree, fs: nodeFs, env: laneEnv(root) } };
 }
 
 describe("command strings and argv", () => {
@@ -116,6 +117,7 @@ describe("request kinds", () => {
         interpreter: false,
         contentDigest: null,
         network: { host: "registry.npmjs.org", port: 443, protocol: "https" },
+        unvettedEnv: [],
       },
     });
   });

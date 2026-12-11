@@ -10,10 +10,11 @@ import { inside } from "../paths.ts";
 import { pathCandidates } from "../rules/argv.ts";
 import { interpreterTarget, programName, SHELLS, SYSTEM_BIN } from "../rules/interpreters.ts";
 import { contentDigest } from "./digest.ts";
+import { unvettedEnv } from "./env.ts";
 import { bothPaths, canonical, type FsPort, type NormalizeContext } from "./fs.ts";
 import { commandRequest } from "./method.ts";
 import { tokenize } from "./tokenize.ts";
-import { readOnly, recursiveRead } from "./vetted.ts";
+import { readOnly, recursiveRead, resolveProgram } from "./vetted.ts";
 
 const text = (max: number) => s.string({ min: 1, max });
 const destination = { host: text(255), port: s.int({ min: 1, max: 65_535 }), protocol: text(32) };
@@ -69,22 +70,28 @@ export type Normalized =
 
 const fail = (code: NormalizeErrorCode, detail: string): Normalized => ({ ok: false, error: { code, detail } });
 
-/** A program named by path that resolves inside the worktree: the agent chose its code. */
-function worktreeProgram(argv0: string, cwd: string, ctx: NormalizeContext): boolean {
-  return argv0.includes("/") && inside(canonical(argv0, cwd, ctx.fs), ctx.worktree);
+/**
+ * A program the agent controls: a path, or a bare name resolved through the effective PATH (round 5
+ * F7: a worktree `ls` on PATH), that lands inside the worktree or the lane's TMPDIR.
+ */
+function agentProgram(argv0: string, cwd: string, ctx: NormalizeContext): boolean {
+  const real = resolveProgram(argv0, cwd, ctx) ?? (argv0.includes("/") ? canonical(argv0, cwd, ctx.fs) : undefined);
+  const tmp = ctx.env["TMPDIR"];
+  return real !== undefined && (inside(real, ctx.worktree) || (tmp !== undefined && tmp !== "" && inside(real, tmp)));
 }
 
 /**
- * `[sh|bash|…, -c|-lc, script]` with a simple script is that script's argv — only when the shell is a
- * bare name or a system path (review #1: `./bash -lc …` runs the worktree's `bash`, so it stays).
+ * `[sh|bash|…, -c|-lc, script]` with a simple script is that script's argv — only when the shell
+ * resolves (through PATH for a bare name) to a system directory (review #1: `./bash -lc …` runs the
+ * worktree's `bash`, so it stays; round 5 F7: so does a worktree `bash` found through PATH).
  */
 function unwrapShell(argv: readonly string[], cwd: string, ctx: NormalizeContext): readonly string[] {
   const [shell, flag, script] = argv;
   if (argv.length !== 3 || shell === undefined || script === undefined) return argv;
   if (!SHELLS.some((name) => name === programName(shell)) || (flag !== "-c" && flag !== "-lc")) return argv;
+  const real = resolveProgram(shell, cwd, ctx);
   const system =
-    !shell.includes("/") ||
-    (SYSTEM_BIN.has(shell.slice(0, shell.lastIndexOf("/"))) && !worktreeProgram(shell, cwd, ctx));
+    real !== undefined && SYSTEM_BIN.has(real.slice(0, real.lastIndexOf("/"))) && !agentProgram(shell, cwd, ctx);
   if (!system) return argv;
   const inner = tokenize(script);
   return inner.ok ? inner.argv : argv;
@@ -115,21 +122,28 @@ function operandPaths(argv: readonly string[], cwd: string, fs: FsPort): string[
 
 function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext): Action {
   const argv0 = argv[0] ?? "";
-  // A worktree program runs code the agent chose whatever its name (review #1: `./bash`); it has no
-  // digest (owner decision 2026-12-11: only `<runner> <file>` is bound).
-  const target = worktreeProgram(argv0, cwd, ctx)
+  // A program the agent controls runs code it chose whatever its name (review #1: `./bash`; round 5
+  // F7: found through PATH); it has no digest (owner decision 2026-12-11: only `<runner> <file>`).
+  const target = agentProgram(argv0, cwd, ctx)
     ? { type: "unresolvable" as const, why: "a program inside the worktree" }
     : interpreterTarget(argv);
   const interpreter = target !== undefined;
+  // The runner of a bound `<runner> <file>` must resolve through PATH; its real path is in the digest.
+  const runner = target?.type === "file" ? resolveProgram(argv0, cwd, ctx) : undefined;
+  const digest =
+    target === undefined || (target.type === "file" && runner === undefined)
+      ? null
+      : contentDigest(target, cwd, ctx, runner);
   return {
     kind: "exec",
     argv,
     cwd,
     paths: operandPaths(argv, cwd, ctx.fs),
     interpreter,
-    contentDigest: target !== undefined ? contentDigest(target, cwd, ctx) : null,
+    contentDigest: digest,
     readOnly: !interpreter && readOnly(argv, cwd, ctx),
     recursiveRead: !interpreter && recursiveRead(argv, cwd, ctx),
+    unvettedEnv: unvettedEnv(ctx.env, ctx.worktree),
   };
 }
 
@@ -161,6 +175,7 @@ function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
             argv: parsed.argv,
             paths,
             network: method === undefined ? network : { ...network, method },
+            unvettedEnv: unvettedEnv(ctx.env, ctx.worktree),
           },
         };
       }

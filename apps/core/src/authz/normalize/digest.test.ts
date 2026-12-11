@@ -3,18 +3,26 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { laneEnv } from "../testing/worktree.ts";
 import { nodeFs } from "./fs.ts";
 import { normalize } from "./normalize.ts";
 
 function worktree(files: Record<string, string>) {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "authz-digest-")));
+  const base = realpathSync(mkdtempSync(path.join(tmpdir(), "authz-digest-")));
+  const root = path.join(base, "wt");
+  // Runners on PATH outside the worktree (round 5 F7: a runner must resolve to be bound).
+  mkdirSync(path.join(base, "bin"), { recursive: true });
+  for (const runner of ["node", "bun", "python3"]) writeFileSync(path.join(base, "bin", runner), "#!/bin/sh\n");
   const write = (name: string, content: string) => {
     mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     writeFileSync(path.join(root, name), content);
   };
   for (const [name, content] of Object.entries(files)) write(name, content);
   const digest = (command: string) => {
-    const result = normalize({ type: "command", command, cwd: root }, { worktree: root, fs: nodeFs });
+    const result = normalize(
+      { type: "command", command, cwd: root },
+      { worktree: root, fs: nodeFs, env: laneEnv(base) },
+    );
     if (!result.ok) throw new Error(result.error.detail);
     expect(result.action.interpreter).toBe(true);
     return result.action.contentDigest;
