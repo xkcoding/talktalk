@@ -50,8 +50,8 @@ plus the coordination file in 1.2.
 ## 8. Acceptance metrics and documentation
 
 - [x] 8.1 Write the acceptance metrics suite that runs the property, fault-injection and crash suites and prints each count against the targets of the "Acceptance metrics" requirement, failing on any miss. Verify: `bun test apps/core/src/store/acceptance.test.ts`
-- [ ] 8.2 Document the registration interfaces (migrations, entities, effects, preconditions, resolvers, recovery hooks, persist filters) for consuming changes in `apps/core/src/store/README.md`. Verify: manual: the lead checks that each interface in design.md "Interfaces provided" is documented with one example and that C9–C13 authors can register without editing `store/`
-- [ ] 8.3 Review the crash-matrix and acceptance outputs. Verify: manual: the lead reads the output of 7.2, 7.3 and 8.1 and confirms every overview §8.1 row has a passing test and every metric meets its target
+- [x] 8.2 Document the registration interfaces (migrations, entities, effects, preconditions, resolvers, recovery hooks, persist filters) for consuming changes in `apps/core/src/store/README.md`. Verify: manual: the lead checks that each interface in design.md "Interfaces provided" is documented with one example and that C9–C13 authors can register without editing `store/`
+- [x] 8.3 Review the crash-matrix and acceptance outputs. Verify: manual: the lead reads the output of 7.2, 7.3 and 8.1 and confirms every overview §8.1 row has a passing test and every metric meets its target
 
 ## 9. Gates
 
