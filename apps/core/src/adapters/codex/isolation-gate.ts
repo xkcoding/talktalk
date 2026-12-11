@@ -23,6 +23,7 @@ function dangerous(envelope: Envelope): boolean {
       "hook/completed",
       "item/mcpToolCall/progress",
       "mcpServer/startupStatus/updated",
+      "autoApprovalReview/strictReviewRequired",
       "thread/settings/updated",
       "skills/changed",
     ].includes(envelope.method) ||

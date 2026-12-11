@@ -366,3 +366,12 @@ test("every elicitation is declined after an earlier isolation violation", async
     await h.gate.observe({ kind: "request", id, method: "mcpServer/elicitation/request", params: {} });
   expect(h.declines).toHaveLength(3);
 });
+
+test.each(["autoApprovalReview/strictReviewRequired", "item/autoApprovalReview/strictReviewRequired"])(
+  "strict review signal %s stops isolated work",
+  async (method) => {
+    const h = gateHarness();
+    expect(await h.gate.observe({ kind: "notification", method, params: {} })).toBe(true);
+    expect(h.stopped).toEqual(["isolation_broken"]);
+  },
+);
