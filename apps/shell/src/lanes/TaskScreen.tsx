@@ -17,6 +17,7 @@ import {
   submitTaskSendBack,
   UnknownOutcomeView,
 } from "../review/index.ts";
+import { outcomeOf } from "../settings/outcome.ts";
 import { LaneDetail } from "./LaneDetail.tsx";
 import { commandsOf, rowsOf, useTopicRows, type WorkSurfaceChannel } from "./use-topic-rows.ts";
 import {
@@ -111,7 +112,9 @@ export function TaskScreen({ channel, rows, taskId, stale, onBack }: TaskScreenP
           stale={stale}
           onCancel={() => setPanel("none")}
           onConfirmDiscard={async (args) => {
-            if ((await submitTaskDiscard(commands, args)).ok) setPanel("none");
+            const outcome = await submitTaskDiscard(commands, args);
+            if (outcome.ok) setPanel("none");
+            return outcomeOf(outcome);
           }}
         />
       </>
@@ -146,9 +149,7 @@ export function TaskScreen({ channel, rows, taskId, stale, onBack }: TaskScreenP
           evidence={unknownEvidence(steps)}
           stale={stale}
           onViewRecords={openLane}
-          onResolve={async (args) => {
-            await submitResolveUnknown(commands, args);
-          }}
+          onResolve={async (args) => outcomeOf(await submitResolveUnknown(commands, args))}
         />
       </WithBack>
     );

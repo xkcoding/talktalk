@@ -2,9 +2,10 @@ import { Button } from "@heroui/react";
 import type { CommandArgs, TaskId } from "@talktalk/protocol";
 import { useEffect, useId, useRef, useState } from "react";
 
-import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
+import { outcomeError, type SettingsOutcome } from "../settings/outcome.ts";
 
 import "./review.css";
+import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
 import { ModalDialog } from "./ModalDialog.tsx";
 
 export async function submitTaskSendBack(
@@ -125,7 +126,8 @@ export interface DiscardDialogProps {
   readonly addedLines?: number;
   readonly removedLines?: number;
   readonly stale?: boolean;
-  readonly onConfirmDiscard: (args: CommandArgs<"task.discard">) => Promise<void> | void;
+  /** Reports the core's refusal; the dialog then stays open and shows it. */
+  readonly onConfirmDiscard: (args: CommandArgs<"task.discard">) => Promise<SettingsOutcome> | SettingsOutcome;
   readonly onCancel: () => void;
 }
 
@@ -143,6 +145,7 @@ export function DiscardDialog({
   onCancel,
 }: DiscardDialogProps) {
   const [submitting, setSubmitting] = useState(false);
+  const [discardError, setDiscardError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
   const cancelWrapRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -169,7 +172,7 @@ export function DiscardDialog({
     inFlightRef.current = true;
     setSubmitting(true);
     try {
-      await onConfirmDiscard({ taskId });
+      setDiscardError(outcomeError(await onConfirmDiscard({ taskId })));
     } finally {
       inFlightRef.current = false;
       setSubmitting(false);
@@ -205,6 +208,11 @@ export function DiscardDialog({
         )}
         。这一步不能撤销。
       </p>
+      {discardError !== null && (
+        <p role="alert" data-testid="discard-error" className="text-ui text-foreground m-0">
+          没有放弃：{discardError}
+        </p>
+      )}
 
       <div ref={cancelWrapRef} className="flex items-center justify-end gap-2 pt-1">
         <Button

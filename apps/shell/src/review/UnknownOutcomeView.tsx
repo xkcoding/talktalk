@@ -4,10 +4,11 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { Icon } from "../icons/Icon.tsx";
 import type { TaskProjectionRow } from "../lanes/board-model.ts";
+import { outcomeError, type SettingsOutcome } from "../settings/outcome.ts";
 import { labelOf, StatusIndicator, type ReasonOf } from "../status/index.ts";
-import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
 
 import "./review.css";
+import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
 import { ModalDialog } from "./ModalDialog.tsx";
 
 export async function submitResolveUnknown(
@@ -24,6 +25,14 @@ export interface UnknownEvidenceAttachment {
   readonly journalTail?: readonly string[];
 }
 
+function ResolveError({ text }: { readonly text: string }) {
+  return (
+    <p role="alert" data-testid="unknown-resolve-error" className="text-ui text-foreground m-0">
+      核心拒绝了这次处理：{text}
+    </p>
+  );
+}
+
 export interface UnknownOutcomeViewProps {
   readonly task: TaskProjectionRow;
   readonly repoLabel: string;
@@ -32,7 +41,8 @@ export interface UnknownOutcomeViewProps {
   readonly stale?: boolean;
   readonly initialPanel?: "none" | "mark" | "redispatch";
   readonly onViewRecords?: () => void;
-  readonly onResolve: (args: CommandArgs<"task.resolveUnknown">) => Promise<void> | void;
+  /** Reports the core's refusal; the dialog then stays open and shows it. */
+  readonly onResolve: (args: CommandArgs<"task.resolveUnknown">) => Promise<SettingsOutcome> | SettingsOutcome;
 }
 
 function unknownReasonFromTask(task: TaskProjectionRow): ReasonOf<"task.outcome_unknown"> | undefined {
@@ -66,6 +76,7 @@ export function UnknownOutcomeView({
   const [markNote, setMarkNote] = useState("");
   const [showRecords, setShowRecords] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
   const cancelWrapRef = useRef<HTMLDivElement>(null);
   const markTitleId = useId();
@@ -99,12 +110,15 @@ export function UnknownOutcomeView({
     setBusy(true);
     try {
       const trimmed = markNote.trim();
-      await onResolve({
-        taskId: task.id,
-        resolution,
-        ...(resolution !== "redispatch" && trimmed.length > 0 ? { note: trimmed } : {}),
-      });
-      setPanel("none");
+      const error = outcomeError(
+        await onResolve({
+          taskId: task.id,
+          resolution,
+          ...(resolution !== "redispatch" && trimmed.length > 0 ? { note: trimmed } : {}),
+        }),
+      );
+      setResolveError(error);
+      if (error === null) setPanel("none");
     } finally {
       inFlightRef.current = false;
       setBusy(false);
@@ -208,7 +222,10 @@ export function UnknownOutcomeView({
             {...(stale ? { "aria-disabled": true } : {})}
             aria-label={stale ? "标记结果（核心未连接）" : "标记结果"}
             onPress={() => {
-              if (!stale) setPanel("mark");
+              if (!stale) {
+                setResolveError(null);
+                setPanel("mark");
+              }
             }}
           >
             标记结果
@@ -254,6 +271,7 @@ export function UnknownOutcomeView({
               className="bg-surface border-separator text-ui text-foreground rounded-[var(--radius)] border px-3 py-1.5"
             />
           </div>
+          {resolveError !== null && <ResolveError text={resolveError} />}
           <div ref={cancelWrapRef} className="flex flex-wrap items-center justify-end gap-2">
             <Button
               type="button"
@@ -309,6 +327,7 @@ export function UnknownOutcomeView({
           <p id={redispatchDescId} className="text-caption text-muted m-0">
             上一次操作可能已经发生。重新派发会新建一次尝试，旧尝试记录与工作区仍会保留便于对照。
           </p>
+          {resolveError !== null && <ResolveError text={resolveError} />}
           <div ref={cancelWrapRef} className="flex flex-wrap items-center justify-end gap-2">
             <Button
               type="button"
