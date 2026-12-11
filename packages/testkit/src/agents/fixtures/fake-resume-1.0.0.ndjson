@@ -1,0 +1,6 @@
+{"formatVersion":1,"agent":"fake","cliVersion":"1.0.0","protocolFingerprint":"fake-dialect-v1","scenario":"resume","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":true}}
+{"ordinal":1,"connEpoch":2,"direction":"client-to-agent","frame":{"id":1,"method":"session/resume","params":{"threadId":"th1"}}}
+{"ordinal":2,"connEpoch":2,"direction":"agent-to-client","frame":{"method":"session/resumed","params":{"sessionId":"s1","threadId":"th1"}}}
+{"ordinal":3,"connEpoch":2,"direction":"agent-to-client","frame":{"method":"turn/started","params":{"turnId":"t0","historical":true}}}
+{"ordinal":4,"connEpoch":2,"direction":"agent-to-client","frame":{"method":"message/completed","params":{"messageId":"m0","turnId":"t0","text":"earlier","historical":true}}}
+{"ordinal":5,"connEpoch":2,"direction":"agent-to-client","frame":{"id":7,"method":"request/approval","params":{"turnId":"t0","action":"exec","historical":true}}}

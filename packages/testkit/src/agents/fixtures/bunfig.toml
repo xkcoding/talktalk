@@ -1,0 +1,3 @@
+# Used only by safety.test.ts, which runs real-cli.fixture.test.ts in a child process.
+[test]
+preload = ["../../preload.ts"]
