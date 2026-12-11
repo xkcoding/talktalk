@@ -8,12 +8,12 @@ export { AgentsPage } from "./AgentsPage.tsx";
 export {
   CREDENTIALS_EMPTY_POEM,
   CREDENTIALS_EMPTY_SOURCE,
-  CredentialsPage,
   readAndClearSecretInput,
   submitCredentialRemove,
   submitCredentialSet,
   type CredentialProjectionRow,
-} from "./CredentialsPage.tsx";
+} from "./credential-model.ts";
+export { CredentialsPage } from "./CredentialsPage.tsx";
 export { RepoTemplatesPage } from "./RepoTemplatesPage.tsx";
 export { SettingsScreen } from "./SettingsScreen.tsx";
 export {

@@ -1,39 +1,19 @@
 import { Button } from "@heroui/react";
-import type { CommandArgs, CredentialId, CredentialRow, Infer } from "@talktalk/protocol";
+import type { CommandArgs, CredentialId } from "@talktalk/protocol";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { ModalDialog } from "../review/ModalDialog.tsx";
-import { RISKS, StatusIndicator, type StatusKey } from "../status/index.ts";
+import { RISKS, StatusIndicator } from "../status/index.ts";
 
 import "./settings.css";
-import type { CommandClient, CommandOutcome } from "../transport/command-client.ts";
+import {
+  credentialStatusKey,
+  CREDENTIALS_EMPTY_POEM,
+  CREDENTIALS_EMPTY_SOURCE,
+  readAndClearSecretInput,
+  type CredentialProjectionRow,
+} from "./credential-model.ts";
 import { outcomeError, outcomeUnknown, type SettingsOutcome } from "./outcome.ts";
-
-export type CredentialProjectionRow = Infer<typeof CredentialRow>;
-export type CredentialStatusKey = Extract<StatusKey, `credential.${string}`>;
-
-export const CREDENTIALS_EMPTY_POEM = "君子藏器于身，待时而动。";
-export const CREDENTIALS_EMPTY_SOURCE = "《周易·系辞下》";
-
-function credentialStatusKey(state: CredentialProjectionRow["state"]): CredentialStatusKey {
-  return `credential.${state}`;
-}
-
-/** A secret goes out once through the one-shot path: never queued, never resent (finding 1). */
-export function submitCredentialSet(
-  client: Pick<CommandClient, "issueOnce">,
-  args: CommandArgs<"credential.set">,
-): Promise<CommandOutcome> {
-  // Not async: no frame of this helper (holding `args`) waits for the result.
-  return client.issueOnce("credential.set", args);
-}
-
-export async function submitCredentialRemove(
-  client: Pick<CommandClient, "issue">,
-  args: CommandArgs<"credential.remove">,
-): Promise<CommandOutcome> {
-  return await client.issue("credential.remove", args);
-}
 
 export interface CredentialsPageProps {
   readonly credentials: readonly CredentialProjectionRow[];
@@ -47,13 +27,6 @@ export interface CredentialsPageProps {
 }
 
 const EMPTY_TEMPLATE_NAMES: Readonly<Record<string, string>> = {};
-
-export function readAndClearSecretInput(input: { value: string } | null): string {
-  if (input === null) return "";
-  const raw = input.value;
-  input.value = "";
-  return raw;
-}
 
 function clearInputRef(ref: { current: HTMLInputElement | null }): void {
   if (ref.current !== null) {

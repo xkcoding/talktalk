@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { commandsOf, rowsOf, useTopicRows, type WorkSurfaceChannel } from "../lanes/use-topic-rows.ts";
 import type { CommandOutcome } from "../transport/command-client.ts";
 import { submitAgentConfigure, submitAgentOptIn, submitAgentRecheck, submitSettingsUpdate } from "./agent-model.ts";
-import { submitCredentialRemove, submitCredentialSet } from "./CredentialsPage.tsx";
+import { submitCredentialRemove, submitCredentialSet } from "./credential-model.ts";
 import { outcomeOf } from "./outcome.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 import { submitRepoConfirmChecks, submitTemplateSave } from "./template-model.ts";
