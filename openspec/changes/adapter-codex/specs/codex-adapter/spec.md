@@ -22,6 +22,15 @@ The initial supported CLI SHALL be codex-cli 0.173.0 (exercised by S1 and S4), w
 - **THEN** work stops before that action and explicit owner approval is requested for the download or execution
 - **AND** the one-time acceptance of the prior 0.173.0 download does not authorize later downloads or executions
 
+#### Scenario: Production driver verifies the executable and server
+- **WHEN** the Codex AgentDriver discovers or starts an instance
+- **THEN** its capabilities declare testedVersions and approval coverage, and its host executes `--version` on the validated lane profile's agentRealPath
+- **AND** initialize must report that same version; an unpinned version is untested and workReady refuses thread/start, thread/resume and turns until exact-version owner opt-in, with all other readiness gates retained
+
+#### Scenario: Approval policy leaves a coverage gap
+- **WHEN** the mandate uses approvalPolicy never or granular approvals with every approval field false
+- **THEN** the driver reports the ungated actions as coverage gaps and does not claim complete approval coverage
+
 ### Requirement: Bidirectional stdio initialization
 
 The adapter SHALL use newline-delimited JSON-RPC envelopes over lane-host stdio, omitting jsonrpc on the wire. It SHALL complete initialize then initialized before operational calls, route by method/id presence, and separate client request IDs from server request IDs. Malformed frames SHALL not be echoed raw. Invariants: INV-CRED-001; new INV-ADAPTER-005 (wire identity and lifecycle fidelity).
@@ -31,6 +40,10 @@ The adapter SHALL use newline-delimited JSON-RPC envelopes over lane-host stdio,
 - **THEN** the method-bearing frame is treated as a server request, the result/error frame resolves only the client request, and notification frames do neither
 - **AND** string "0" is not conflated with numeric 0; handshake failure prevents thread/turn start
 
+#### Scenario: Experimental cleanup is declared at initialization
+- **WHEN** the production initialize parameters are built
+- **THEN** capabilities.experimentalApi is true before operational calls, including thread/backgroundTerminals/clean
+
 ### Requirement: Thread turn and item lifecycles remain distinct
 
 The adapter SHALL bind a persistent thread to the current session, track each turn and its open items, and emit normalized lifecycle/message/plan/usage events. It SHALL retain completed, failed and interrupted turn statuses and actual item statuses. A turn response or agent message SHALL NOT establish task completion. Invariants: INV-ADAPTER-005, INV-DISPATCH-001, INV-DISPATCH-005.
@@ -38,7 +51,12 @@ The adapter SHALL bind a persistent thread to the current session, track each tu
 #### Scenario: Streaming and terminal evidence
 - **WHEN** thread/start returns a thread, turn/start returns an inProgress turn, and item/started, deltas, item/completed and turn/completed follow
 - **THEN** stable threadId, turnId and itemId identities accompany their normalized observations, repeated observations do not duplicate logical entities, and only turn/completed supplies the terminal turn status
-- **AND** a turn with an unclosed item remains non-quiescent for dispatch even after turn/completed
+- **AND** a non-interrupted turn with an unclosed item remains non-quiescent for dispatch even after turn/completed
+
+#### Scenario: Secret spans message chunks
+- **WHEN** an exact secret value is split across message deltas
+- **THEN** streaming redaction withholds the undecided suffix so neither emitted events nor their persisted journal contain a secret fragment that could reconstruct the value
+- **AND** the production driver requires the host's streaming scanner before raw journal persistence; an incomplete message may discard its withheld suffix on interruption or close
 
 #### Scenario: Attempted mid-turn send
 - **WHEN** send is requested while a turn is still active
@@ -76,6 +94,11 @@ serverRequest/resolved SHALL correlate by threadId and requestId within its sour
 - **THEN** the adapter reports the evidence as ambiguous rather than treating resolution alone as proof the intended answer was delivered
 - **AND** it performs no automatic resend and escalates the unknown outcome to the owner
 
+#### Scenario: Receipt callback arrives after resolution
+- **WHEN** processing receives serverRequest/resolved before the host returns its durable write receipt
+- **THEN** a write evidence offset before the first resolved offset produces answered, while a later write or uncertain receipt remains ambiguous
+- **AND** duplicate resolved notifications cannot move that first boundary or emit another resolution event
+
 ### Requirement: Decision mapping does not delegate policy to Codex
 
 The adapter SHALL map authorized Allow once to accept and Deny to decline. Allow for task SHALL remain a core grant, with accept sent separately for each eligible request. It SHALL never send acceptForSession or policy amendments. Supplied availableDecisions SHALL constrain accept; decline SHALL always be allowed, even when not listed (S4). Invariants: INV-ADAPTER-004, INV-AUTHZ-001, INV-OUTBOX-004.
@@ -88,6 +111,11 @@ The adapter SHALL map authorized Allow once to accept and Deny to decline. Allow
 #### Scenario: Deny when decline is not listed
 - **WHEN** the owner denies a command request whose availableDecisions is `["accept", {acceptWithExecpolicyAmendment}, "cancel"]`
 - **THEN** the adapter sends `decline` for that requestId, never `cancel` or an amendment
+
+#### Scenario: Refused acceptance leaves the owner a denial path
+- **WHEN** an accept is refused before dispatch by a stale current-state gate or the host conclusively reports not_written
+- **THEN** the request remains open for a fresh owner decline with a new effect identity, and that decline is written when its current fences pass
+- **AND** the refused effect cannot be replayed and uncertain writes remain non-retryable
 
 ### Requirement: Network approval retains destination uncertainty
 
@@ -119,6 +147,7 @@ Cancellation SHALL register the turn-completion waiter, call turn/interrupt for 
 #### Scenario: Interrupt with an approval pending
 - **WHEN** turn/interrupt is sent while a command approval is pending
 - **THEN** the adapter accepts turn/completed(interrupted) arriving before serverRequest/resolved for that request, and the request's item ending with no item/completed, as the documented order (S4); the request becomes cleared and the item's outcome is recorded as interrupted without completion evidence
+- **AND** interrupted open items are closed without fabricating item/completed; after request cleanup and a clear host process check, the next authorized turn may start without an unnecessary tree kill
 
 #### Scenario: Running command survives interrupt
 - **WHEN** a command (for example `sleep 45`) is still running after turn/completed(interrupted)
@@ -150,6 +179,11 @@ Every Codex launch SHALL use the S4-measured `-c` recipe (design "Launch isolati
 - **WHEN** isolation queries fail, return a hook, return an MCP entry with tools or a non-null serverInfo, or hook/started or mcpServer/elicitation/request occurs
 - **THEN** readiness is blocked or session.error is raised and further work is stopped through the host
 - **AND** an elicitation receives the pinned decline response, never acceptance; no owner opt-in can waive OD7
+
+#### Scenario: Isolation evidence is incomplete or a runtime feature activates
+- **WHEN** hooks/list omits the queried cwd, MCP exposes starting/connected runtimeStatus, a pluginId or resources, or the session observes mcpServer/startupStatus/updated, item/autoApprovalReview/*, thread/settings/updated, skills/changed or a hookPrompt item
+- **THEN** readiness or further work is refused and the host is asked to stop
+- **AND** every new elicitation receives a decline even after isolation is already broken
 
 ### Requirement: Sandbox and approval policy are explicit and pin-correct
 
@@ -185,6 +219,14 @@ Unknown notifications SHALL produce bounded redacted diagnostics. Unknown reques
 - **THEN** the request gets -32601 with its original typed ID within the bound, the notification is safely summarized and ignored, and the malformed frame causes a typed transport error without raw logging
 - **AND** blocked writes or disconnects surface failure rather than waiting indefinitely or choosing an allow decision
 
+#### Scenario: Live requests cannot masquerade as history or another thread
+- **WHEN** a live server request contains an invented historical flag or an approval names another threadId
+- **THEN** historical does not suppress request handling, and a mismatched thread request is declined and flagged rather than reaching authorization for the current session
+
+#### Scenario: Lifecycle protocol error is terminal
+- **WHEN** a lifecycle protocol error occurs and later server requests arrive
+- **THEN** the transport closes, the host is asked to stop, and requests are declined while writable or explicitly flagged after close; none is silently discarded or accepted
+
 ### Requirement: Replay fixtures and real contracts are separate gates
 
 Replay SHALL use the pin's sanitized versioned NDJSON fixtures and deterministic expectations for lifecycle, correlation, clear/ack, interrupt, resume, isolation, drift and loss. Missing fixtures SHALL fail offline without record fallback. Real contracts SHALL be opt-in and cannot count as run merely because replay passes. Invariants: INV-ADAPTER-001 through INV-ADAPTER-005, INV-CRED-001.
@@ -193,6 +235,11 @@ Replay SHALL use the pin's sanitized versioned NDJSON fixtures and deterministic
 - **WHEN** a supported CLI pin is upgraded
 - **THEN** the same change includes regenerated types and newly recorded/sanitized contract fixtures for the new version, with old/new schema and behaviour differences reviewed
 - **AND** ordinary tests never spawn the installed Codex; record mode requires explicit authorization and TT_REAL_AGENTS=1
+
+#### Scenario: Real harness exercises the shipped adapter
+- **WHEN** an authorized real-contract run drives command/file approvals, interruption and resume
+- **THEN** it uses production CodexSession, CodexRequests, CodexResolution, decisionResponse and CodexRecovery.cancel through injected real host ports
+- **AND** missing real host entry refuses startup before native work; a parallel harness implementation or synthetic host cannot establish real acceptance
 
 ### Requirement: Critical errors
 

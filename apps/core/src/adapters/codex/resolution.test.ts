@@ -317,6 +317,6 @@ test("duplicate resolution cannot move the first journal boundary while a receip
   });
   await pending;
   expect(h.book.lookup(h.key)?.state).toBe("ambiguous");
-  expect(h.book.lookup(h.key)?.resolvedAt?.journalOffset).toBe(3);
+  expect(h.book.lookup(h.key)?.resolvedAt).toMatchObject({ kind: "journal", journalOffset: 3 });
   expect(h.store.events.filter((event) => event.type === "request.resolved")).toHaveLength(1);
 });
