@@ -74,7 +74,7 @@ function LiveTauriShell() {
   }, [startController]);
 
   useEffect(() => {
-    if (conn.status !== "core.reconnecting") return undefined;
+    if (conn.status !== "core.reconnecting" && !conn.awaitingSnapshots) return undefined;
     const delayMs = STATUS["core.reconnecting"].showAfterMs ?? 1_000;
     const waitMs = Math.max(0, conn.sinceMs + delayMs - nowMs);
     if (waitMs === 0) return undefined;

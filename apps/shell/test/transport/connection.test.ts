@@ -131,4 +131,39 @@ describe("core.* connection reducer", () => {
     expect(banner?.status).toBe("core.disconnected");
     expect(banner?.canStart).toBe(false);
   });
+
+  test("stays stale with reconnecting banner after welcome until snapshots_applied", () => {
+    const clock = new FakeClock();
+    let state = initialConnectionState(clock.ms, clock.iso());
+    state = reduceConnection(state, {
+      type: "welcome",
+      protocolVersion: PROTOCOL_VERSION,
+      nowMs: clock.ms,
+      nowIso: clock.iso(),
+    });
+    clock.advance(2_000);
+    state = reduceConnection(state, { type: "dropped", nowMs: clock.ms, nowIso: clock.iso() });
+    clock.advance(1_200);
+    expect(visibleCoreBanner(state, clock.ms)?.status).toBe("core.reconnecting");
+
+    state = reduceConnection(state, {
+      type: "welcome",
+      protocolVersion: PROTOCOL_VERSION,
+      pendingSnapshots: true,
+      nowMs: clock.ms,
+      nowIso: clock.iso(),
+    });
+    expect(state.status).toBe("core.connected");
+    expect(state.awaitingSnapshots).toBe(true);
+    expect(shouldSendTraffic(state)).toBe(true);
+    expect(isConnectionStale(state)).toBe(true);
+    expect(visibleCoreBanner(state, clock.ms)?.status).toBe("core.reconnecting");
+
+    clock.advance(500);
+    state = reduceConnection(state, { type: "snapshots_applied", nowMs: clock.ms, nowIso: clock.iso() });
+    expect(state.awaitingSnapshots).toBe(false);
+    expect(isConnectionStale(state)).toBe(false);
+    expect(state.staleSince).toBeNull();
+    expect(visibleCoreBanner(state, clock.ms)).toBeNull();
+  });
 });

@@ -113,12 +113,31 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     }).catch(() => undefined);
   }
 
+  function hasPendingSnapshots(): boolean {
+    for (const sub of subscriptions.values()) {
+      if (!sub.state.hasSnapshot) return true;
+    }
+    return false;
+  }
+
+  function maybeMarkSnapshotsApplied(): void {
+    if (!connection.awaitingSnapshots || hasPendingSnapshots()) return;
+    setConnection(
+      reduceConnection(connection, {
+        type: "snapshots_applied",
+        nowMs: clock.nowMs(),
+        nowIso: clock.now(),
+      }),
+    );
+  }
+
   function handleDownstream(event: DownstreamBridgeEvent): void {
     if (event.kind === "state") {
       setConnection(
         reduceConnection(connection, {
           type: "bridge_state",
           state: event.state,
+          ...(event.state === "connected" ? { pendingSnapshots: hasPendingSnapshots() } : {}),
           ...(event.reason !== undefined ? { reason: event.reason } : {}),
           ...(event.cause !== undefined ? { cause: event.cause } : {}),
           nowMs: clock.nowMs(),
@@ -133,16 +152,19 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     const frame = decoded.value;
 
     if (frame.type === "welcome") {
+      for (const sub of subscriptions.values()) {
+        sub.state = markReconnectPending(sub.state);
+      }
       const next = reduceConnection(connection, {
         type: "welcome",
         protocolVersion: frame.protocolVersion,
+        pendingSnapshots: subscriptions.size > 0,
         nowMs: clock.nowMs(),
         nowIso: clock.now(),
       });
       setConnection(next);
       if (shouldSendTraffic(next)) {
         for (const sub of subscriptions.values()) {
-          sub.state = markReconnectPending(sub.state);
           sendSubscribeFrame(sub);
         }
         commandClient.onConnected(frame.protocolVersion.major);
@@ -162,6 +184,9 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
       }
       if (result.action !== "ignored") {
         for (const listener of sub.listeners) listener();
+      }
+      if (frame.type === "snapshot" && result.action === "applied") {
+        maybeMarkSnapshotsApplied();
       }
       return;
     }
@@ -234,6 +259,7 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
               frame: { type: "unsubscribe", subscriptionId: id },
             }).catch(() => undefined);
           }
+          maybeMarkSnapshotsApplied();
         },
       };
     },

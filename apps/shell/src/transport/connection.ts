@@ -12,18 +12,26 @@ export interface CoreConnectionState {
   readonly protocolMajor: number | null;
   readonly canSendTraffic: boolean;
   readonly staleSince: string | null;
+  readonly awaitingSnapshots: boolean;
 }
 
 export type ConnectionEvent =
   | {
       readonly type: "welcome";
       readonly protocolVersion: ProtocolVersion;
+      readonly pendingSnapshots?: boolean;
+      readonly nowMs: number;
+      readonly nowIso: string;
+    }
+  | {
+      readonly type: "snapshots_applied";
       readonly nowMs: number;
       readonly nowIso: string;
     }
   | {
       readonly type: "bridge_state";
       readonly state: "connected" | "reconnecting" | "disconnected";
+      readonly pendingSnapshots?: boolean;
       readonly reason?: string;
       readonly cause?: string;
       readonly nowMs: number;
@@ -48,6 +56,7 @@ export function initialConnectionState(nowMs: number, nowIso: string): CoreConne
     protocolMajor: null,
     canSendTraffic: false,
     staleSince: nowIso,
+    awaitingSnapshots: false,
   };
 }
 
@@ -76,6 +85,7 @@ function enterState(
     readonly reason?: ReasonOf<"core.disconnected">;
     readonly cause?: string;
     readonly protocolMajor?: number | null;
+    readonly pendingSnapshots?: boolean;
   } = {},
 ): CoreConnectionState {
   const prevName = stateName(prev.status);
@@ -87,21 +97,35 @@ function enterState(
   const reason = nextName === "disconnected" ? extra.reason : undefined;
   const cause = nextName === "connected" ? undefined : extra.cause;
   const protocolMajor = extra.protocolMajor !== undefined ? extra.protocolMajor : prev.protocolMajor;
-  const staleSince = nextName === "connected" ? null : (prev.staleSince ?? nowIso);
+  const awaitingSnapshots = nextName === "connected" ? (extra.pendingSnapshots ?? false) : false;
+  const staleSince = nextName === "connected" && !awaitingSnapshots ? null : (prev.staleSince ?? nowIso);
   const canSendTraffic = nextName === "connected" && reason === undefined;
+  // Preserve sinceMs across reconnecting -> connected(awaitingSnapshots) so the 1 s banner
+  // threshold does not reset while replacement snapshots are still in flight.
+  const sinceMs = nextName === "connected" && awaitingSnapshots ? prev.sinceMs : changed ? nowMs : prev.sinceMs;
 
   return {
     status: nextStatus,
-    sinceMs: changed ? nowMs : prev.sinceMs,
+    sinceMs,
     reason,
     cause,
     protocolMajor,
     canSendTraffic,
     staleSince,
+    awaitingSnapshots,
   };
 }
 
 export function reduceConnection(state: CoreConnectionState, event: ConnectionEvent): CoreConnectionState {
+  if (event.type === "snapshots_applied") {
+    if (state.status !== "core.connected" || !state.awaitingSnapshots) return state;
+    return {
+      ...state,
+      sinceMs: event.nowMs,
+      staleSince: null,
+      awaitingSnapshots: false,
+    };
+  }
   if (event.type === "welcome") {
     if (!isCompatible(event.protocolVersion)) {
       return enterState(state, "disconnected", event.nowMs, event.nowIso, {
@@ -112,6 +136,7 @@ export function reduceConnection(state: CoreConnectionState, event: ConnectionEv
     }
     return enterState(state, "connected", event.nowMs, event.nowIso, {
       protocolMajor: event.protocolVersion.major,
+      pendingSnapshots: event.pendingSnapshots ?? false,
     });
   }
   if (event.type === "dropped") {
@@ -127,14 +152,19 @@ export function reduceConnection(state: CoreConnectionState, event: ConnectionEv
     );
   }
   const reason = mapReason(event.reason);
-  const extra: { reason?: ReasonOf<"core.disconnected">; cause?: string } = {};
+  const extra: {
+    reason?: ReasonOf<"core.disconnected">;
+    cause?: string;
+    pendingSnapshots?: boolean;
+  } = {};
   if (reason !== undefined) extra.reason = reason;
   if (event.cause !== undefined) extra.cause = event.cause;
+  if (event.pendingSnapshots !== undefined) extra.pendingSnapshots = event.pendingSnapshots;
   return enterState(state, event.state, event.nowMs, event.nowIso, extra);
 }
 
 export function isConnectionStale(state: CoreConnectionState): boolean {
-  return state.status !== "core.connected";
+  return state.status !== "core.connected" || state.awaitingSnapshots;
 }
 
 export function shouldSendTraffic(state: CoreConnectionState): boolean {
@@ -142,8 +172,8 @@ export function shouldSendTraffic(state: CoreConnectionState): boolean {
 }
 
 export function visibleCoreBanner(state: CoreConnectionState, nowMs: number): VisibleCoreBanner | null {
-  if (state.status === "core.connected") return null;
-  if (state.status === "core.reconnecting") {
+  if (state.status === "core.connected" && !state.awaitingSnapshots) return null;
+  if (state.status === "core.reconnecting" || (state.status === "core.connected" && state.awaitingSnapshots)) {
     const delay = STATUS["core.reconnecting"].showAfterMs;
     if (nowMs - state.sinceMs < delay) return null;
     return {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { rowKey, type IdSource } from "@talktalk/protocol";
 
 import { createShellChannelClient } from "../../src/transport/channel.ts";
+import { visibleCoreBanner } from "../../src/transport/connection.ts";
 import { installFakeTauriChannel, loadGoldenTranscript } from "./fake-channel.ts";
 
 function makeTranscriptIds(): IdSource {
@@ -84,6 +85,71 @@ describe("shared golden transcripts via mockIPC channel fake", () => {
 
     // Outbound frames sent through mockIPC match subscribe + command.
     expect(fake.sentFrames.length).toBe(2);
+    await client.close();
+  });
+
+  test("reconnect keeps stale state and banner active until replacement snapshot lands", async () => {
+    const fake = installFakeTauriChannel();
+    cleanup = () => fake.cleanup();
+
+    let nowMs = 1_765_368_000_000;
+    const client = createShellChannelClient({
+      ids: makeTranscriptIds(),
+      clock: {
+        nowMs: () => nowMs,
+        now: () => new Date(nowMs).toISOString(),
+      },
+    });
+
+    await client.connect();
+    const sub = client.subscribeTopics(["tasks"]);
+
+    const welcomeFrame = {
+      type: "welcome",
+      coreVersion: "0.1.0",
+      protocolVersion: { major: 1, minor: 0 },
+      bootId: "boot_01J00000000000000000000001",
+      serverTime: "2026-12-10T12:00:00.000Z",
+    };
+    const makeSnap = (seq: number, asOf: string) => ({
+      type: "snapshot",
+      subscriptionId: sub.id,
+      asOf,
+      seq,
+      chunk: { index: 0, last: true },
+      rows: [],
+    });
+
+    // Initial connect: stays stale until first snapshot lands.
+    fake.emit({ kind: "state", state: "connected" });
+    fake.emit({ kind: "frame", frame: welcomeFrame });
+    expect(client.isStale()).toBe(true);
+
+    fake.emit({ kind: "frame", frame: makeSnap(1, "2026-12-10T12:00:00.000Z") });
+    expect(client.isStale()).toBe(false);
+    expect(visibleCoreBanner(client.getConnection(), nowMs)).toBeNull();
+
+    // Disconnect and pass 1 s banner threshold.
+    nowMs += 5_000;
+    fake.emit({ kind: "state", state: "reconnecting", cause: "closed" });
+    nowMs += 1_200;
+    expect(client.isStale()).toBe(true);
+    expect(visibleCoreBanner(client.getConnection(), nowMs)?.status).toBe("core.reconnecting");
+
+    // Reconnect welcome arrives, but replacement snapshot is delayed: MUST remain stale with banner.
+    fake.emit({ kind: "state", state: "connected" });
+    fake.emit({ kind: "frame", frame: welcomeFrame });
+    expect(client.isStale()).toBe(true);
+    expect(client.getConnection().staleSince).not.toBeNull();
+    expect(visibleCoreBanner(client.getConnection(), nowMs)?.status).toBe("core.reconnecting");
+
+    // Replacement snapshot finally lands -> now recovered and fresh.
+    nowMs += 2_000;
+    fake.emit({ kind: "frame", frame: makeSnap(2, "2026-12-10T12:00:08.000Z") });
+    expect(client.isStale()).toBe(false);
+    expect(client.getConnection().staleSince).toBeNull();
+    expect(visibleCoreBanner(client.getConnection(), nowMs)).toBeNull();
+
     await client.close();
   });
 });
