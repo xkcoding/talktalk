@@ -1,33 +1,20 @@
-// Property suites (spec "Critical errors"): INV-AUTHZ-001, -002 and -009 over random actions and
-// mandates that allow, prefix-allow, deny and grant those very actions.
+// Structural properties over random actions and mandates that allow, prefix-allow, deny and grant
+// those very actions: tier-3 options, digest-bound grant matching and determinism. The S5 and
+// interpreter properties use an independent oracle through normalize() (oracle.test.ts, review #12).
 import { expect, test } from "bun:test";
 
 import * as fc from "fast-check";
 
 import { matchGrant, matcherFor } from "../grants/match.ts";
-import { classify, hasS5, secretScanner } from "../rules/classify.ts";
 import { actionArb, mandateArb } from "../testing/arbitraries.ts";
 import { grant, mandateWith } from "../testing/builders.ts";
 import { decide } from "./decide.ts";
 
 const RUNS = { numRuns: 400, seed: 20_261_210 };
-const secretFound = secretScanner();
 /** Mandates seeded with the action under test, so every allow path is available to it. */
 const pair = actionArb.chain((action) =>
   fc.tuple(fc.constant(action), mandateArb(fc.array(actionArb, { maxLength: 3 }).map((rest) => [action].concat(rest)))),
 );
-
-test("INV-AUTHZ-001: an action with any S5 reason or sandbox widening is never allowed or denied, only owner", () => {
-  fc.assert(
-    fc.property(pair, ([action, mandate]) => {
-      const { reasons, ownerOnly } = classify(action, { scope: mandate.scope, grants: mandate.grants, secretFound });
-      const decision = decide({ action, mandate });
-      if (hasS5(reasons) || ownerOnly || action.kind === "sandbox_widen") expect(decision.outcome).toBe("owner");
-      if (decision.outcome === "allow") expect(hasS5(decision.reasons)).toBe(false);
-    }),
-    RUNS,
-  );
-});
 
 test("INV-AUTHZ-001: tier 3 never offers allow_for_task", () => {
   fc.assert(
@@ -37,22 +24,6 @@ test("INV-AUTHZ-001: tier 3 never offers allow_for_task", () => {
         expect(decision.options).not.toContain("allow_for_task");
         expect(decision.grantPreview).toBeUndefined();
       }
-    }),
-    RUNS,
-  );
-});
-
-test("INV-AUTHZ-002: an interpreter action is allowed only by a grant with its identical non-null digest", () => {
-  fc.assert(
-    fc.property(pair, ([action, mandate]) => {
-      const decision = decide({ action, mandate });
-      if (!action.interpreter || decision.outcome !== "allow") return;
-      expect(decision.decider.kind).toBe("grant");
-      const used = mandate.grants.find(
-        (held) => held.id === (decision.decider.kind === "grant" ? decision.decider.id : ""),
-      );
-      expect(action.contentDigest).not.toBeNull();
-      expect(used?.matcher).toMatchObject({ type: "exec", digest: action.contentDigest });
     }),
     RUNS,
   );
