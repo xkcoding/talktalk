@@ -11,8 +11,8 @@ verification. Host, persistence, authorization and integration remain injected d
 - `packages/protocol/invariants.json` contains all five `INV-ADAPTER-001` through `005` registrations.
 - `git show main:apps/core/src/adapters/contract.ts` exposes `AgentDriver`, `AgentSession` and
   `LaneControlPort` with `agentRealPath`, `commandProcesses()` and `killCommandTree()`.
-- Task 1.1's lead confirmation remains pending. Machine inspection does not stand in for that
-  explicitly requested manual check.
+- The lead confirmed task 1.1 on 2026-12-11 after checking C2 interfaces on main
+  (`42ab2d3eda3c58d1f906c6121e233d606edce6aa`), including `SessionPorts`, `EffectContext` and `AgentEvent`.
 
 ## Pin maintenance
 
@@ -56,7 +56,7 @@ replay comparison, S4 compatibility and authorized real-contract results in the 
 
 | Gate                                 | Status                                                    |
 | ------------------------------------ | --------------------------------------------------------- |
-| S4 recipe / registry / C2 interfaces | Inspected; task 1.1 lead confirmation pending             |
+| S4 recipe / registry / C2 interfaces | PASS; lead confirmed on 2026-12-11                        |
 | Offline comparison tests             | 21 cases repeated 10 times; synthetic and captured schema |
 | Transport task 2.1                   | Committed as b38caff; 30 cases repeated 10 times          |
 | Generated capture / manifest         | 972 experimental files; acceptance correction approved    |

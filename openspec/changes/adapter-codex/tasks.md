@@ -10,7 +10,7 @@ Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof o
 
 ## 1. Prerequisites, pin and schema
 
-- [ ] 1.1 Confirm the S4 recipe and variant this change implements (design "Launch isolation recipe"): verify `grep -n 'plugins._default.enabled=false' spikes/s4-sandboxed-codex/REPORT.md` matches and `grep -E 'INV-ADAPTER-00[1-5]' packages/protocol/invariants.json` lists all five ids; manual: lead checks the C2 interfaces exist on main.
+- [x] 1.1 Confirm the S4 recipe and variant this change implements (design "Launch isolation recipe"): verify `grep -n 'plugins._default.enabled=false' spikes/s4-sandboxed-codex/REPORT.md` matches and `grep -E 'INV-ADAPTER-00[1-5]' packages/protocol/invariants.json` lists all five ids; manual: lead checks the C2 interfaces exist on main.
 - [x] 1.2 Add CODEX_VERSION, generator manifest, generated types using `--experimental` and complete-file-set drift runner, with pin/type-absence and add/change/delete negative tests; document pin maintenance locally. Verify: `bun test apps/core/src/adapters/codex/schema.test.ts --randomize --rerun-each 10`.
 - [ ] 1.3 Validate regeneration against an explicitly supplied 0.173.0 generator without starting an agent; verify: `bun apps/core/src/adapters/codex/check-drift.ts --check --binary "$TT_CODEX_SCHEMA_BINARY"`. Missing binary/version mismatch is failure, never skip; manual: lead verifies the CI/pin-maintenance invocation is supplied by its owning integration change and includes a deliberate generated-file drift negative control, without C8 editing root CI.
 

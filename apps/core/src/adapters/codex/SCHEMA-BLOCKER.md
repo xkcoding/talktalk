@@ -108,5 +108,5 @@ duplicate union constituents in upstream output; the line ratchet rejects `gener
 (708 lines versus the 400-line limit); knip reported 802 default-generation files not yet imported.
 The policy resolves these conflicts without dropping or rewriting any generated file.
 
-Task 1.1's lead check and task 1.3's owning-integration invocation review remain explicit manual
-gates. No task is checked off solely because the generator ran successfully.
+The lead confirmed task 1.1 on 2026-12-11. Task 1.3's owning-integration invocation review
+remains an explicit manual gate. No task is checked off solely because the generator ran successfully.
