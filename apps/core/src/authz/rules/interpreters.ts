@@ -56,7 +56,12 @@ const operands = (args: readonly string[]): string[] => args.filter((arg) => !ar
 function runtimeTarget(name: string, args: readonly string[]): InterpreterTarget {
   if (name === "bun") {
     const [sub, ...rest] = args;
-    if (sub === "run") return scriptOrFile(rest, true);
+    if (sub === "run") {
+      const redirected = rest.some((arg) =>
+        PM_REDIRECTS.some((option) => arg === option || arg.startsWith(`${option}=`)),
+      );
+      return redirected ? { type: "unresolvable", why: "bun run in another package" } : scriptOrFile(rest, true);
+    }
     if (sub === undefined || sub === "test" || sub === "x" || sub === "repl" || sub.startsWith("-")) {
       return { type: "unresolvable", why: `bun ${sub ?? ""}`.trim() };
     }
@@ -98,15 +103,34 @@ function scriptOrFile(args: readonly string[], fileFallback: boolean): Interpret
     : { type: "package_script", name, fileFallback };
 }
 
+/** Options that make a package manager run another package's scripts (the digest would be of the wrong one). */
+const PM_REDIRECTS = [
+  "--prefix",
+  "-C",
+  "--dir",
+  "--cwd",
+  "--workspace",
+  "-w",
+  "--workspaces",
+  "-ws",
+  "--filter",
+  "-F",
+].concat(["--recursive", "-r", "--global", "-g", "--include-workspace-root", "--top-level"]);
+
 function packageManagerTarget(name: string, args: readonly string[]): InterpreterTarget | undefined {
   const [sub, ...rest] = args;
   if (sub === undefined) return undefined;
+  // Review #5: any option before the subcommand hides it (`npm --silent run build`): never guess.
+  if (sub.startsWith("-")) return { type: "unresolvable", why: `${name} with options before the subcommand` };
+  if (args.some((arg) => PM_REDIRECTS.some((option) => arg === option || arg.startsWith(`${option}=`)))) {
+    return { type: "unresolvable", why: `${name} running another package` };
+  }
   if (sub === "run" || sub === "run-script") return scriptOrFile(rest, false);
   if (PM_EXEC.has(sub)) return { type: "unresolvable", why: `${name} ${sub}` };
   if (NPM_SCRIPT_ALIASES.has(sub)) {
     return { type: "package_script", name: sub === "t" || sub === "tst" ? "test" : sub, fileFallback: false };
   }
-  if (name === "npm" || sub.startsWith("-") || PM_BUILTINS.has(sub)) return undefined;
+  if (name === "npm" || PM_BUILTINS.has(sub)) return undefined;
   return { type: "package_script", name: sub, fileFallback: false };
 }
 

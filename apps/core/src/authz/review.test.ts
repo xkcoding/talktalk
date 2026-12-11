@@ -96,3 +96,24 @@ describe("review #4 and #9 option-attached paths", () => {
     expect(wt.decide(["git", "diff", "AGENTS.md"], { prefixAllowlist: [["git", "diff"]] }).outcome).toBe("allow");
   });
 });
+
+describe("review #5 package-manager global options", () => {
+  const pkg = JSON.stringify({ scripts: { build: "echo build" } });
+
+  test.each(
+    [
+      ["npm", "--silent", "run", "build"],
+      ["npm", "run", "build", "--prefix", "../other"],
+      ["pnpm", "--filter", "web", "run", "build"],
+      ["yarn", "--cwd", "../other", "build"],
+    ].map((argv) => ({ argv, text: argv.join(" ") })),
+  )("review #5: `$text` is an interpreter with no digest, never allowed by the exact template argv", ({ argv }) => {
+    const wt = realWorktree({ "package.json": pkg });
+    expect(wt.action(argv)).toMatchObject({ interpreter: true, contentDigest: null });
+    expect(wt.decide(argv, { exec: { allow: [argv], deny: [] } }).outcome).toBe("owner");
+  });
+
+  test("review #5 (control): `npm run build` stays digest-bound", () => {
+    expect(realWorktree({ "package.json": pkg }).action(["npm", "run", "build"]).contentDigest).toMatch(/^sha256:/);
+  });
+});
