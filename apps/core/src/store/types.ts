@@ -190,9 +190,20 @@ export interface Rejected {
 export type Decision<R extends JsonValue> = Accepted<R> | Rejected;
 export type Handler<R extends JsonValue> = (ctx: HandlerContext) => Decision<R>;
 
+/**
+ * The receipt of a committed command: `seq` is the highest audit sequence at the end of its
+ * transaction (every change it published has `seq <= receipt.seq`), `at` the commit time. A duplicate
+ * returns the original values.
+ */
+export interface CommitReceipt {
+  readonly seq: number;
+  readonly at: Timestamp;
+}
+
+/** `receipt` is present on every receipted outcome; refusals that leave no receipt carry none. */
 export type CommitOutcome<R extends JsonValue> =
-  | { readonly ok: true; readonly value: R; readonly duplicate: boolean }
-  | { readonly ok: false; readonly error: Failure; readonly duplicate: boolean };
+  | { readonly ok: true; readonly value: R; readonly duplicate: boolean; readonly receipt: CommitReceipt }
+  | { readonly ok: false; readonly error: Failure; readonly duplicate: boolean; readonly receipt?: CommitReceipt };
 
 /** Topic of outbox status changes the store decided (each with an audit row): unknown, superseded, … */
 export const OUTBOX_TOPIC = "outbox";

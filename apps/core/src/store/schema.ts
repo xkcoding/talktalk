@@ -122,6 +122,11 @@ CREATE TABLE leases (
   created_at TEXT NOT NULL
 ) STRICT;`,
   },
+  {
+    // The receipt sequence (highest audit seq at the command's commit), returned again on duplicates.
+    version: 4,
+    sql: "ALTER TABLE receipts ADD COLUMN seq INTEGER NOT NULL DEFAULT 0;",
+  },
 ];
 
 const TABLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;

@@ -110,10 +110,13 @@ export function runSchemaFixture(
 
 /**
  * The migrated form of each released fixture's rows, per table, when a later migration changed it.
- * store v2 added `timers.generation` (default 0).
+ * store v2 added `timers.generation` (default 0); store v4 added `receipts.seq` (default 0).
  */
+const receiptSeq = (row: Row): Row => ({ ...row, seq: 0 });
 const MIGRATED_FORMS: Readonly<Record<string, RowTransforms>> = {
-  "store-v1.sql": { timers: (row) => ({ ...row, generation: 0 }) },
+  "store-v1.sql": { timers: (row) => ({ ...row, generation: 0 }), receipts: receiptSeq },
+  "store-v2.sql": { receipts: receiptSeq },
+  "store-v3.sql": { receipts: receiptSeq },
 };
 
 export function schemaFixtures(dir = FIXTURES_DIR): string[] {

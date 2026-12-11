@@ -12,7 +12,7 @@ import { isRecord, parseJson } from "./record.ts";
 import type { Registry } from "./registry.ts";
 import { createContext } from "./rows.ts";
 import { canonicalJson, type Sql } from "./sql.ts";
-import type { Accepted, Command, CommitOutcome, HandlerContext, JsonValue, Rejected } from "./types.ts";
+import type { Accepted, Command, CommitOutcome, CommitReceipt, HandlerContext, JsonValue, Rejected } from "./types.ts";
 import { validateWrites } from "./validate.ts";
 import { applyWrites, insertAudit, type Applied, type InternalWrites, type WriteScope } from "./writes.ts";
 
@@ -87,13 +87,17 @@ export function runCommand<R extends JsonValue>(
 ): CommandRun<R> {
   const scope: WriteScope = { ...env, commandId: command.commandId, actor: command.actor };
   const digest = commandDigest(command);
-  const existing = env.sql.get("SELECT digest, ok, result FROM receipts WHERE command_id = ?", command.commandId);
+  const existing = env.sql.get(
+    "SELECT digest, ok, result, seq, at FROM receipts WHERE command_id = ?",
+    command.commandId,
+  );
   if (existing !== undefined) {
     if (existing.str("digest") === digest) {
       const recorded = parseJson(existing.str("result"));
+      const receipt = { seq: existing.num("seq"), at: existing.str("at") };
       if (existing.num("ok") === 1 && isResultOf(handler, recorded))
-        return { outcome: { ok: true, value: recorded, duplicate: true } };
-      if (isFailure(recorded)) return { outcome: { ok: false, error: recorded, duplicate: true } };
+        return { outcome: { ok: true, value: recorded, duplicate: true, receipt } };
+      if (isFailure(recorded)) return { outcome: { ok: false, error: recorded, duplicate: true, receipt } };
       throw new StoreError("handler_failed", `receipt ${command.commandId} holds an unreadable result`);
     }
     insertAudit(scope, {
@@ -129,10 +133,12 @@ export function runCommand<R extends JsonValue>(
   }
 
   const reject = "reject" in decision ? decision.reject : refused;
-  const receipt = (ok: boolean, result: unknown) =>
-    env.sql.write(
+  // Inserted after the writes so that `seq` is the highest audit sequence of this transaction.
+  const receipt = (ok: boolean, result: unknown): CommitReceipt => {
+    const row = env.sql.writeReturning(
       "receipt.insert",
-      "INSERT INTO receipts (command_id, name, actor, digest, ok, result, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      `INSERT INTO receipts (command_id, name, actor, digest, ok, result, at, seq)
+       VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) FROM audit)) RETURNING seq`,
       command.commandId,
       command.name,
       command.actor,
@@ -141,13 +147,18 @@ export function runCommand<R extends JsonValue>(
       JSON.stringify(result ?? null),
       env.at,
     );
+    if (row === undefined) throw new StoreError("handler_failed", "receipt insert returned no sequence");
+    return { seq: row.num("seq"), at: env.at };
+  };
   if (reject !== undefined) {
-    receipt(false, reject);
     const applied = refused === undefined ? applyWrites(scope, writes) : undefined;
-    return { outcome: { ok: false, error: reject, duplicate: false }, ...(applied === undefined ? {} : { applied }) };
+    const outcome = { ok: false, error: reject, duplicate: false, receipt: receipt(false, reject) } as const;
+    return { outcome, ...(applied === undefined ? {} : { applied }) };
   }
   if ("reject" in decision) throw new StoreError("handler_failed", "unreachable: rejection without failure");
-  receipt(true, decision.result);
   const applied = applyWrites(scope, decision);
-  return { outcome: { ok: true, value: decision.result, duplicate: false }, applied };
+  return {
+    outcome: { ok: true, value: decision.result, duplicate: false, receipt: receipt(true, decision.result) },
+    applied,
+  };
 }

@@ -120,7 +120,7 @@ describe("released-schema fixtures", () => {
 
   test("the fixture at the current schema dumps back to the same text after opening", () => {
     const fixture = schemaFixtures().at(-1) ?? "";
-    expect(fixture.endsWith("store-v3.sql")).toBe(true);
+    expect(fixture.endsWith("store-v4.sql")).toBe(true);
     const { file } = runSchemaFixture(fixture, fixtureRegistry().registry);
     expect(dumpDatabase(file)).toBe(readFileSync(fixture, "utf8"));
   });

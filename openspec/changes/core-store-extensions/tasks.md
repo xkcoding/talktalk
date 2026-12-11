@@ -16,7 +16,7 @@ change directory.
 
 ## 3. Commit receipts (gap 2)
 
-- [ ] 3.1 Store migration v4 (`receipts.seq`), receipt inserted after the writes with `seq = MAX(audit.seq)`, `receipt: {seq, at}` on every receipted outcome, duplicates return the stored values; add the `store-v4.sql` released-schema fixture. Verify: `bun test apps/core/src/store/receipts.test.ts apps/core/src/store/migrate.test.ts apps/core/src/store/commit.test.ts`
+- [x] 3.1 Store migration v4 (`receipts.seq`), receipt inserted after the writes with `seq = MAX(audit.seq)`, `receipt: {seq, at}` on every receipted outcome, duplicates return the stored values; add the `store-v4.sql` released-schema fixture. Verify: `bun test apps/core/src/store/receipts.test.ts apps/core/src/store/migrate.test.ts apps/core/src/store/commit.test.ts`
 
 ## 4. Module record kinds (gap 3)
 

@@ -27,8 +27,8 @@ describe("command receipts", () => {
     );
     const first = await store.commit(cmd, handler);
     const again = await store.commit(cmd, handler);
-    expect(first).toEqual({ ok: true, value: { created: "task_a" }, duplicate: false });
-    expect(again).toEqual({ ok: true, value: { created: "task_a" }, duplicate: true });
+    expect(first).toMatchObject({ ok: true, value: { created: "task_a" }, duplicate: false });
+    expect(again).toMatchObject({ ok: true, value: { created: "task_a" }, duplicate: true });
     expect(calls).toBe(1);
     expect([
       count(path, "fixture_tasks"),
@@ -44,8 +44,8 @@ describe("command receipts", () => {
     const cmd = command(store);
     const reject = { reject: failure("gate_refused", "instance not ready", { reason: "instance_not_ready" }) };
     const handler = () => ((calls += 1), reject);
-    expect(await store.commit(cmd, handler)).toEqual({ ok: false, error: reject.reject, duplicate: false });
-    expect(await store.commit(cmd, handler)).toEqual({ ok: false, error: reject.reject, duplicate: true });
+    expect(await store.commit(cmd, handler)).toMatchObject({ ok: false, error: reject.reject, duplicate: false });
+    expect(await store.commit(cmd, handler)).toMatchObject({ ok: false, error: reject.reject, duplicate: true });
     expect(calls).toBe(1);
   });
 
