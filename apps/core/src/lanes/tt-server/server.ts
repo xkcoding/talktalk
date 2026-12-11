@@ -209,35 +209,40 @@ export class TtServer {
     const received = parsed.frame;
     const checked = this.#check(received);
     const redacted = checked.ok ? this.#redactArgs(received) : checked;
-    const refusal = redacted.ok ? this.#attachSnapshot(received, redacted.call) : redacted;
-    if (!refusal.ok) {
-      answer(frames, received.callId, { ok: false, error: refusal.error });
-      // An op outside the allowlist is never echoed: it is lane-supplied text (it may be a secret).
-      const op = ttOpAllowed(received.op) ? received.op : "(not permitted)";
-      await this.#host.record({
-        dir: "meta",
-        event: "tt.refused",
-        detail: { callId: received.callId, op, generation: received.generation, reason: refusal.reason },
-      });
-      return;
-    }
-    const call = refusal.call;
-    const known = this.#calls.get(call.callId);
-    if (known?.reply !== undefined) return answer(frames, call.callId, known.reply);
-    if (call.op === "ask" && this.#askWaiters() >= MAX_ASK_WAITERS) return answer(frames, call.callId, busy());
+    if (!redacted.ok) return this.#refuse(frames, received, redacted);
+    // Admission (repeats, caps) comes before any side effect: only an admitted new call is
+    // snapshotted, so a refused or repeated artifact call copies nothing.
+    const known = this.#calls.get(received.callId);
+    if (known?.reply !== undefined) return answer(frames, received.callId, known.reply);
+    if (received.op === "ask" && this.#askWaiters() >= MAX_ASK_WAITERS) return answer(frames, received.callId, busy());
     if (known !== undefined) {
-      if (known.waiters.size >= MAX_WAITERS_PER_CALL) return answer(frames, call.callId, busy());
+      if (known.waiters.size >= MAX_WAITERS_PER_CALL) return answer(frames, received.callId, busy());
       known.waiters.add(frames);
       frames.onClose(() => this.#hangUp(known, frames));
       return;
     }
-    if (!this.#makeRoom(call.op)) return answer(frames, call.callId, busy());
+    if (!this.#makeRoom(received.op)) return answer(frames, received.callId, busy());
+    const ready = this.#attachSnapshot(received, redacted.call);
+    if (!ready.ok) return this.#refuse(frames, received, ready);
+    const call = ready.call;
     const pending: Pending = { call, waiters: new Set([frames]) };
     frames.onClose(() => this.#hangUp(pending, frames));
     this.#calls.set(call.callId, pending);
     pending.expire = this.#host.options.scheduler.after(expiryOf(call), () => this.#expire(pending));
     this.#forget();
     this.#forward(call);
+  }
+
+  /** Answers a refused call and journals the refusal for the core's audit (INV-DISPATCH-009). */
+  async #refuse(frames: SocketFrames, received: Call, refusal: Refusal): Promise<void> {
+    answer(frames, received.callId, { ok: false, error: refusal.error });
+    // An op outside the allowlist is never echoed: it is lane-supplied text (it may be a secret).
+    const op = ttOpAllowed(received.op) ? received.op : "(not permitted)";
+    await this.#host.record({
+      dir: "meta",
+      event: "tt.refused",
+      detail: { callId: received.callId, op, generation: received.generation, reason: refusal.reason },
+    });
   }
 
   /** A caller hung up; the call stays (a late reply is kept for a repeat) until evicted or expired. */

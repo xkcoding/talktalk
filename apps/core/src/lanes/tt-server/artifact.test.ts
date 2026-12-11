@@ -7,7 +7,7 @@ import path from "node:path";
 import { isPlainObject } from "@talktalk/protocol";
 
 import { tempDir } from "../testing/support.ts";
-import { refusalAudits, removeTtRoots, rigWithTt, send, ttCall } from "../testing/tt.ts";
+import { callId, refusalAudits, removeTtRoots, rigWithTt, send, ttCall } from "../testing/tt.ts";
 
 afterAll(removeTtRoots);
 
@@ -86,4 +86,48 @@ describe("artifact.add walks the worktree by descriptor, refusing a symlink in a
     expect(file.startsWith(artifactDir)).toBe(true);
     expect(fs.readFileSync(file, "utf8")).toBe("inside\n");
   });
+});
+
+describe("artifact.add is admitted before anything is copied", () => {
+  test("30 repeats of one artifact call id take one snapshot, shared by the admitted callers", async () => {
+    let walks = 0;
+    const { socketPath, calls, worktree } = await rigWithTt(
+      () => "deferred",
+      undefined,
+      (_worktree, depth) => {
+        if (depth === 1) walks += 1;
+      },
+    );
+    fs.mkdirSync(path.join(worktree, "dir"));
+    fs.writeFileSync(path.join(worktree, "dir", "a.txt"), "artifact\n");
+    const frame = ttCall("artifact.add", { path: "dir/a.txt" });
+    const replies = Array.from({ length: 30 }, () => send(socketPath, frame));
+    let answered = 0;
+    await new Promise<void>((resolve) => {
+      for (const reply of replies)
+        void reply.then((value) => {
+          answered += 1;
+          if (answered === 22) resolve(); // 8 wait on the call id, 22 are refused
+          return value;
+        });
+    });
+    expect(walks).toBe(1);
+    expect(calls).toHaveLength(1);
+  }, 5_000);
+
+  test("an artifact call refused by the waiting-call cap leaves no snapshot behind", async () => {
+    const full: { resolve?: () => void } = {};
+    const sixtyFour = new Promise<void>((resolve) => (full.resolve = resolve));
+    const { socketPath, calls, worktree, artifactDir } = await rigWithTt(() => {
+      if (calls.length >= 64) full.resolve?.();
+      return "deferred";
+    });
+    for (let n = 1; n <= 64; n += 1)
+      void send(socketPath, ttCall("report", { kind: "progress", summary: `r${n}` }, { callId: callId(n) }));
+    await sixtyFour;
+    fs.writeFileSync(path.join(worktree, "late.txt"), "late\n");
+    const reply = await send(socketPath, ttCall("artifact.add", { path: "late.txt" }, { callId: callId(65) }));
+    expect(reply).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(fs.existsSync(artifactDir) ? fs.readdirSync(artifactDir) : []).toEqual([]);
+  }, 5_000);
 });
