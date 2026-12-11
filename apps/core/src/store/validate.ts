@@ -88,8 +88,15 @@ function changes(ctx: ReadContext, writes: InternalWrites, seen: Set<string>): F
   return undefined;
 }
 
-function leasesAndTimers(ctx: ReadContext, writes: InternalWrites): Failure | undefined {
-  for (const op of writes.leases ?? []) {
+const leaseKey = (name: string): string => `lease#${name}`;
+
+function leasesAndTimers(ctx: ReadContext, writes: InternalWrites, seen: Set<string>): Failure | undefined {
+  for (const [i, op] of (writes.leases ?? []).entries()) {
+    // Each check reads the lease as committed so far; two ops on one name in a transaction would each
+    // pass against the same old row, so a lease is operated on at most once per transaction.
+    if (seen.has(leaseKey(op.name)))
+      throw new StoreError("handler_failed", `leases[${i}]: lease ${op.name} used twice in one transaction`);
+    seen.add(leaseKey(op.name));
     const lease = ctx.lease(op.name);
     if (op.op === "acquire") {
       if (!(op.ttlMs > 0)) throw new StoreError("handler_failed", `lease ${op.name}: ttlMs must be > 0`);
@@ -128,11 +135,12 @@ function effectShapes(writes: InternalWrites): void {
   });
 }
 
-/** The `entity:id` / `kind:id` keys a write set changes (the keys `validateWrites` tracks in `seen`). */
+/** The `entity:id` / `kind:id` / lease keys a write set changes (the keys `validateWrites` tracks in `seen`). */
 export function writtenKeys(writes: InternalWrites): Set<string> {
   return new Set([
     ...(writes.changes ?? []).map((change) => `${change.entity}:${change.id}`),
     ...(writes.records ?? []).map((op) => `${op.kind}:${op.id}`),
+    ...(writes.leases ?? []).map((op) => leaseKey(op.name)),
   ]);
 }
 
@@ -147,5 +155,7 @@ export function validateWrites(
 ): Failure | undefined {
   deciders(writes);
   effectShapes(writes);
-  return changes(ctx, writes, seen) ?? validateRecords(ctx, writes.records ?? [], seen) ?? leasesAndTimers(ctx, writes);
+  return (
+    changes(ctx, writes, seen) ?? validateRecords(ctx, writes.records ?? [], seen) ?? leasesAndTimers(ctx, writes, seen)
+  );
 }

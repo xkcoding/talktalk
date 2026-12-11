@@ -51,3 +51,4 @@ change directory.
 - [x] 10.2 Classify failures while applying observer writes (constraints, StoreErrors) as `observer_failed`, so commits roll back and recovery takes the refused-hook fallback (finding 2). Verify: `bun test apps/core/src/store/observers-recovery.test.ts`
 - [x] 10.3 Report observer refusals with the observer name and a code-defined cause only, persist-filtered; never the exception text (finding 3). Verify: `bun test apps/core/src/store/observers.test.ts`
 - [x] 10.4 Backfill receipts written before store v4 with the audit watermark at migration (at least 1) and floor new receipt seqs at 1; regenerate the store-v4 fixture (finding 4). Verify: `bun test apps/core/src/store/receipts.test.ts apps/core/src/store/migrate.test.ts`
+- [x] 10.5 Allow at most one lease op per lease name per transaction (decision and all observer rounds), so conflicting acquires abort with `observer_failed` (finding 5). Verify: `bun test apps/core/src/store/observers.test.ts`

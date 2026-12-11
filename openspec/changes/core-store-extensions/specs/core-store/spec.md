@@ -149,17 +149,21 @@ Observer writes and effects pass the same checks and send gate as a command's (I
 - **THEN** no observer is called
 
 ### Requirement: Observer failure and bounds
-Transitions produced by observer writes SHALL be passed to observers in the next round, at most three
-observer rounds per transaction. A throwing observer, refused or secret-bearing writes, writes that
-fail when applied (e.g. a module's unique index), a row or record changed twice in the transaction,
-or transitions left after the third round SHALL abort the
-whole transaction with `observer_failed` naming the observer; nothing is written, receipted or
-published. Recovery SHALL still complete.
+Observer writes' transitions SHALL go to observers in the next round, at most three rounds. A
+throwing observer, writes that are refused, secret-bearing or fail when applied, a row, record or
+lease written twice in the transaction, or transitions left after round three SHALL abort the
+transaction with `observer_failed` naming the observer; nothing is written, receipted or published.
+Recovery SHALL still complete.
 
 #### Scenario: Throwing observer aborts the commit
 - **GIVEN** an observer that throws on every transition
 - **WHEN** a command moves task T to `running`
 - **THEN** the outcome is `observer_failed` naming the observer, T is unchanged, no receipt exists, and no subscriber receives anything
+
+#### Scenario: Conflicting lease acquires are refused
+- **GIVEN** two observers that both acquire lease `lane:1` for a transition, and the lease is free
+- **WHEN** a command makes that transition
+- **THEN** the commit aborts with `observer_failed` naming the second observer and the lease stays free
 
 #### Scenario: Observer loop is bounded
 - **GIVEN** an observer that inserts a new task row for every transition it sees

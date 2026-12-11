@@ -175,6 +175,32 @@ test("observer names are unique", () => {
   expect(() => registry.registerTransitionObserver("a", () => undefined)).toThrow(/already registered/);
 });
 
+const acquire =
+  (holder: string): TransitionObserver =>
+  (_ctx, t) =>
+    t.from === null ? { leases: [{ op: "acquire", name: "lane:1", holder, ttlMs: 60_000 }] } : undefined;
+
+test.each<[string, [string, TransitionObserver][], Writes]>([
+  [
+    "two observers in one round",
+    [
+      ["first", acquire("first")],
+      ["second", acquire("second")],
+    ],
+    createTask("task_a"),
+  ],
+  [
+    "an observer and the decision",
+    [["second", acquire("second")]],
+    { ...createTask("task_a"), leases: [{ op: "acquire", name: "lane:1", holder: "decision", ttlMs: 60_000 }] },
+  ],
+])("conflicting lease acquires by %s abort the commit", async (_name, observers, writes) => {
+  const { store, path } = observed(observers);
+  const outcome = await commitWrites(store, writes);
+  expect(outcome).toMatchObject({ ok: false, error: { code: "observer_failed", details: { observer: "second" } } });
+  expect(query(path, "SELECT holder, epoch FROM leases")).toEqual([]);
+});
+
 test("INV-CRED-001: an observer's exception text never reaches the outcome or the wire error", async () => {
   const { store } = observed([
     [
