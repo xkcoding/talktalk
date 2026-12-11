@@ -1,6 +1,7 @@
 // The per-lane filtering proxy (task 4.4) against loopback stand-in upstreams.
 import { describe, expect, test } from "bun:test";
 
+import { fakePorts } from "../../kernel/fakes.ts";
 import { CODEX_HOSTS, startLaneProxy, type UpstreamProxy } from "./proxy.ts";
 
 /** A stand-in upstream proxy: answers CONNECT with 200 (or `status`), then echoes the tunnel. */
@@ -152,4 +153,72 @@ describe("lane proxy", () => {
     proxy.stop();
     upstream.stop();
   });
+});
+
+/** An upstream proxy that accepts connections and never answers (a stalled CONNECT handshake). */
+function stalledUpstream() {
+  const opened: { resolve?: () => void } = {};
+  const connected = new Promise<void>((resolve) => (opened.resolve = resolve));
+  let received = 0;
+  const server = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: { open: () => opened.resolve?.(), data: (_socket, chunk) => void (received += chunk.length) },
+  });
+  return { port: server.port, connected, received: () => received, stop: () => server.stop(true) };
+}
+
+/** Opens a CONNECT and resolves with everything the proxy sent before it closed the connection. */
+function untilClosed(proxyPort: number, request: string, flood?: Uint8Array) {
+  return new Promise<string>((resolve) => {
+    let text = "";
+    void Bun.connect({
+      hostname: "127.0.0.1",
+      port: proxyPort,
+      socket: {
+        open(socket) {
+          socket.write(request);
+          if (flood !== undefined) socket.write(flood);
+        },
+        // A partial write drains later: keep pouring until the proxy closes the connection.
+        drain(socket) {
+          if (flood !== undefined) socket.write(flood);
+        },
+        data: (_socket, chunk) => void (text += Buffer.from(chunk).toString("latin1")),
+        close: () => resolve(text),
+        error: () => resolve(text),
+      },
+    });
+  });
+}
+
+describe("lane proxy bounds on the unsandboxed lane host", () => {
+  test("data sent before the tunnel is established is capped: past the cap the client is closed", async () => {
+    const upstream = stalledUpstream();
+    const { proxy, log } = proxyWith(CODEX_HOSTS, { host: "127.0.0.1", port: upstream.port });
+    const closed = untilClosed(proxy.port, connect("chatgpt.com"), new Uint8Array(1024 * 1024));
+    expect(await closed).toBe("");
+    expect(log.at(-1)).toBe(JSON.stringify({ decision: "buffer_limit", host: "chatgpt.com", port: "443" }));
+    proxy.stop();
+    upstream.stop();
+  }, 3_000);
+
+  test("a CONNECT handshake that does not complete within the deadline is answered 504", async () => {
+    const upstream = stalledUpstream();
+    const ports = fakePorts();
+    const log: string[] = [];
+    const proxy = startLaneProxy({
+      allow: CODEX_HOSTS,
+      upstream: { host: "127.0.0.1", port: upstream.port },
+      scheduler: ports.scheduler,
+      log: (entry) => log.push(JSON.stringify(entry)),
+    });
+    const closed = untilClosed(proxy.port, connect("chatgpt.com"));
+    await upstream.connected;
+    ports.time.advanceToNext();
+    expect((await closed).split("\r\n")[0]).toBe("HTTP/1.1 504 Gateway Timeout");
+    expect(log.at(-1)).toBe(JSON.stringify({ decision: "handshake_timeout", host: "chatgpt.com", port: "443" }));
+    proxy.stop();
+    upstream.stop();
+  }, 3_000);
 });

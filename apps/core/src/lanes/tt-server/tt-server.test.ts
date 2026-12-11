@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { PROTOCOL_VERSION, type CallId } from "@talktalk/protocol";
 
+import { drive } from "../../kernel/fakes.ts";
 import type { TtFrame, TtReply } from "../endpoint/endpoint.ts";
 import { lineRedactor } from "../host/redact.ts";
 import { ATTEMPT, nextEvent, shortRoot, TASK } from "../testing/core.ts";
@@ -49,7 +50,7 @@ export function send(socketPath: string, frame: object): Promise<Record<string, 
 }
 
 async function rigWithTt(
-  handler: (call: TtFrame) => TtReply = () => ({ ok: true, value: { applied: true } }),
+  handler: (call: TtFrame) => TtReply | "deferred" = () => ({ ok: true, value: { applied: true } }),
   redact?: (line: string) => string,
 ) {
   const calls: TtFrame[] = [];
@@ -192,5 +193,57 @@ describe("INV-LANE-004 tt calls are redacted before they are journaled or forwar
     const rig = await hostRig({ redact });
     await rig.host.record({ dir: "meta", event: "process.start_failed", detail: { reason: `bad ${INJECTED}` } });
     expect(JSON.stringify(rig.journal.after(-1))).not.toContain(INJECTED);
+  });
+});
+
+const callId = (n: number): CallId => `call_01JF00000000000000000${String(n).padStart(5, "0")}`;
+
+describe("tt.sock bounds on the unsandboxed lane host", () => {
+  test("at most 64 calls wait unanswered; the next one is answered unavailable and not forwarded", async () => {
+    const forwarded: { count: number; at?: { n: number; resolve: () => void } } = { count: 0 };
+    const until = (n: number) => new Promise<void>((resolve) => (forwarded.at = { n, resolve }));
+    const { socketPath, calls } = await rigWithTt((call) => {
+      forwarded.count = calls.length;
+      if (forwarded.at !== undefined && calls.length >= forwarded.at.n) forwarded.at.resolve();
+      return call.op === "ask" ? "deferred" : { ok: true, value: { applied: true } };
+    });
+    const sixtyFour = until(64);
+    for (let n = 1; n <= 64; n += 1) void send(socketPath, ttCall("ask", { question: `q${n}` }, { callId: callId(n) }));
+    await sixtyFour;
+    const next = send(socketPath, ttCall("ask", { question: "one too many" }, { callId: callId(65) }));
+    const outcome = await Promise.race([next, until(65).then(() => "forwarded" as const)]);
+    expect(outcome).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(calls).toHaveLength(64);
+  });
+
+  test("a call left unanswered past its bound is answered unavailable and forgotten", async () => {
+    const seen: { resolve?: () => void } = {};
+    const forwarded = new Promise<void>((resolve) => (seen.resolve = resolve));
+    const { rig, socketPath, calls } = await rigWithTt(() => (seen.resolve?.(), "deferred"));
+    const pending = send(socketPath, ttCall("report", { kind: "progress", summary: "x" }));
+    await forwarded; // the call is waiting before fake time moves
+    const reply = await drive(rig.ports.time, pending);
+    expect(reply).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(calls).toHaveLength(1);
+  });
+
+  test("a connection carries one call: a second call on it closes the connection unforwarded", async () => {
+    const { rig, socketPath, calls } = await rigWithTt();
+    const two = [
+      ttCall("report", { kind: "progress", summary: "a" }),
+      ttCall("report", { kind: "progress", summary: "b" }, { callId: callId(2) }),
+    ];
+    await new Promise<void>((resolve) => {
+      void Bun.connect({
+        unix: socketPath,
+        socket: {
+          open: (socket) => void socket.write(two.map((frame) => `${JSON.stringify(frame)}\n`).join("")),
+          data: () => undefined,
+          close: () => resolve(),
+        },
+      });
+    });
+    await rig.endpoint.probe(LANE_A, 1_000); // frames are handled in order: both calls came first
+    expect(calls.map((call) => call.callId)).toEqual([CALL]);
   });
 });

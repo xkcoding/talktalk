@@ -191,6 +191,10 @@ Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering 
 - **WHEN** a profile and proxy are generated from a mandate listing host H1
 - **THEN** the proxy allows H1 in addition to the agent kind's model hosts and refuses every other host
 
+#### Scenario: Stalled or flooded tunnel
+- **WHEN** a lane process streams data through an admitted CONNECT whose upstream handshake stalls
+- **THEN** the proxy closes the client once 256 KiB are buffered, and answers 504 when the tunnel is not established within 10 s
+
 #### Scenario: Subdomain of an allowed host
 - **WHEN** a command in the lane sends `CONNECT attacker.H1:443` or `CONNECT x.chatgpt.com:443` through the lane proxy
 - **THEN** the proxy refuses it and nothing reaches the upstream proxy
@@ -245,6 +249,10 @@ The lane host SHALL serve `<laneRuntime>/<laneId>/tt.sock`, reachable only from 
 #### Scenario: Socket closed at terminal attempt
 - **WHEN** the lane's attempt becomes terminal
 - **THEN** `tt.sock` is removed and a later `tt` call fails with a lane-closed error
+
+#### Scenario: Lane floods tt.sock
+- **WHEN** a lane process keeps more than 64 `tt` calls waiting for the core (for example while the core is down), sends a second call on one connection, or leaves a call unanswered past its bound
+- **THEN** the call beyond the cap is answered unavailable and not forwarded, the second call closes its connection unforwarded, and the expired call is answered unavailable and forgotten; the lane host's memory stays bounded
 
 #### Scenario: Repeated call is processed once
 - **WHEN** the same `tt report` call (same client call id) arrives twice

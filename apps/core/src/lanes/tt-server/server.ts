@@ -1,6 +1,9 @@
 // The lane's `tt.sock` server (design D6, spec "Lane tt socket", "tt carries no owner capability",
 // INV-DISPATCH-009). The socket path is the capability: only this lane's profile may connect.
-// One `tt.call` per connection. The lane host rejects locally, and journals the refusal for the
+// One `tt.call` per connection (a second line closes it). Host memory is bounded: at most 64 calls
+// wait unanswered (a new one evicts the oldest nobody waits for, else it is answered `unavailable`),
+// an unanswered call expires after its bound, and a connection that sends no call within 10 s is
+// closed. The lane host rejects locally, and journals the refusal for the
 // core's audit, every op outside report/ask/artifact.add (owner commands included), a call for
 // another attempt or generation, and an artifact outside the worktree; it forwards the rest to
 // the core once per client call id and answers every waiting caller with the same reply.
@@ -8,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  type Cancel,
   decodeTtCall,
   ErrorSchema,
   errorFrom,
@@ -48,10 +52,25 @@ interface Pending {
   readonly call: Call;
   readonly waiters: Set<SocketFrames>;
   reply?: Reply;
+  expire?: Cancel;
 }
 
 /** Replies kept for repeated calls with the same client call id. */
 const REMEMBERED = 256;
+/** Calls waiting for the core's reply at once; the next is answered `unavailable`. */
+export const MAX_PENDING_CALLS = 64;
+/** A connection must send its one call within this bound. */
+const CALL_LINE_MS = 10_000;
+/** An unanswered report or artifact call is answered `unavailable` after this bound. */
+const REPLY_BOUND_MS = 15 * 60_000;
+/** An ask waits at most its own timeout, or this bound without one (the protocol maximum). */
+const ASK_BOUND_MS = 86_400_000;
+
+const expiryOf = (call: Call): number => {
+  if (call.op !== "ask" || typeof call.args !== "object" || call.args === null) return REPLY_BOUND_MS;
+  const timeout: unknown = Reflect.get(call.args, "timeoutMs");
+  return Number.isSafeInteger(timeout) ? Math.min(Number(timeout), ASK_BOUND_MS) : ASK_BOUND_MS;
+};
 
 export class TtServer {
   readonly #host: LaneHost;
@@ -77,7 +96,7 @@ export class TtServer {
     this.#options = options;
     this.#listener = Bun.listen<SocketFrames>({
       unix: options.socketPath,
-      socket: frameHandlers(FRAME_LIMITS.tt, (frames) => frames.onLine((line) => void this.#call(frames, line))),
+      socket: frameHandlers(FRAME_LIMITS.tt, (frames) => this.#accept(frames)),
     });
     host.on("lane.ttReply", (frame) =>
       this.#reply(
@@ -114,6 +133,25 @@ export class TtServer {
     return this.closing;
   }
 
+  /** One call per connection, within CALL_LINE_MS; anything more closes the connection. */
+  #accept(frames: SocketFrames): void {
+    let used = false;
+    const deadline = this.#host.options.scheduler.after(CALL_LINE_MS, () => frames.close());
+    frames.onClose(deadline);
+    frames.onLine((line) => {
+      if (used) return frames.close();
+      used = true;
+      deadline();
+      void this.#call(frames, line);
+    });
+  }
+
+  get #unanswered(): number {
+    let count = 0;
+    for (const pending of this.#calls.values()) if (pending.reply === undefined) count += 1;
+    return count;
+  }
+
   async #call(frames: SocketFrames, line: string): Promise<void> {
     const parsed = parseFrame(TtCall, line);
     if (!parsed.ok) return frames.close();
@@ -139,15 +177,42 @@ export class TtServer {
       frames.onClose(() => this.#hangUp(known, frames));
       return;
     }
+    if (!this.#makeRoom())
+      return answer(frames, call.callId, {
+        ok: false,
+        error: errorFrom("unavailable", "too many tt calls are waiting; retry later"),
+      });
     const pending: Pending = { call, waiters: new Set([frames]) };
     frames.onClose(() => this.#hangUp(pending, frames));
     this.#calls.set(call.callId, pending);
+    pending.expire = this.#host.options.scheduler.after(expiryOf(call), () => this.#expire(pending));
     this.#forget();
     this.#forward(call);
   }
 
+  /** A caller hung up; the call stays (a late reply is kept for a repeat) until evicted or expired. */
   #hangUp(pending: Pending, frames: SocketFrames): void {
     if (pending.waiters.delete(frames) && pending.reply === undefined) this.#options.onHangUp?.(pending.call.callId);
+  }
+
+  /** Room for one more unanswered call: evicts the oldest one nobody waits for; false when none. */
+  #makeRoom(): boolean {
+    if (this.#unanswered < MAX_PENDING_CALLS) return true;
+    for (const [callId, pending] of this.#calls)
+      if (pending.reply === undefined && pending.waiters.size === 0) {
+        pending.expire?.();
+        this.#calls.delete(callId);
+        return true;
+      }
+    return false;
+  }
+
+  #expire(pending: Pending): void {
+    if (pending.reply !== undefined || this.#calls.get(pending.call.callId) !== pending) return;
+    this.#calls.delete(pending.call.callId);
+    const error = errorFrom("unavailable", "no reply from the core in time; retry later");
+    for (const waiter of pending.waiters) answer(waiter, pending.call.callId, { ok: false, error });
+    pending.waiters.clear();
   }
 
   #check(call: Call): { readonly ok: true } | Refusal {
@@ -200,6 +265,7 @@ export class TtServer {
     const waiters = pending === undefined ? [] : [...pending.waiters];
     if (pending !== undefined) {
       pending.reply = reply;
+      pending.expire?.();
       pending.waiters.clear();
     }
     for (const waiter of waiters) answer(waiter, callId, reply);

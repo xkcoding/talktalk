@@ -1,9 +1,14 @@
+import type { Cancel } from "@talktalk/protocol";
 // The per-lane filtering proxy (design D5a, spec "Per-lane filtering proxy"). Seatbelt filters by
 // address and port, not hostname, so the lane profile allows exactly one loopback port, this
 // proxy's, and the proxy (run by the lane host, outside the sandbox) admits only HTTPS CONNECT to
 // the agent kind's model hosts plus the mandate's hosts, chained to the owner's upstream proxy.
-// Decisions are logged with host and port only, never payloads or upstream credentials.
+// Decisions are logged with host and port only, never payloads or upstream credentials. Host
+// resources are bounded: at most 128 client connections, a CONNECT head and an upstream reply head
+// of 8 KiB each, 256 KiB buffered before a tunnel exists, and a 10 s deadline for the handshake.
 import type { Socket } from "bun";
+
+import { systemPorts, type Scheduler } from "../../kernel/ports.ts";
 
 /** Codex's model hosts (S4 criterion 10), matched exactly: no subdomain of either is allowed. */
 export const CODEX_HOSTS = ["chatgpt.com", "auth.openai.com"] as const;
@@ -22,6 +27,8 @@ export interface LaneProxyOptions {
   readonly upstream?: UpstreamProxy;
   /** Loopback port; 0 picks a free one. */
   readonly port?: number;
+  /** Runs the handshake deadline (default: the system scheduler). */
+  readonly scheduler?: Scheduler;
   readonly log: (decision: { readonly decision: string; readonly host?: string; readonly port?: string }) => void;
 }
 
@@ -31,10 +38,26 @@ export interface LaneProxy {
 }
 
 const MAX_HEAD = 8 * 1024;
+/** Bytes a client may send after its CONNECT and before the tunnel exists. */
+export const MAX_PENDING_BYTES = 256 * 1024;
+/** From accepting a client to an established tunnel. */
+export const HANDSHAKE_MS = 10_000;
+const MAX_CONNECTIONS = 128;
 const FORBIDDEN = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 const BAD_GATEWAY = "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+const GATEWAY_TIMEOUT = "HTTP/1.1 504 Gateway Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
-type Client = { head: Buffer; tunnel?: Socket<Upstream>; established: boolean; pending: Buffer[] };
+type Client = {
+  head: Buffer;
+  tunnel?: Socket<Upstream>;
+  /** The CONNECT was admitted; data now waits for (or flows through) the tunnel. */
+  admitted: boolean;
+  target?: { readonly host: string; readonly port: string };
+  pending: Buffer[];
+  pendingBytes: number;
+  deadline: Cancel;
+  closed: boolean;
+};
 type Upstream = { client: Socket<Client>; open: boolean; head: Buffer };
 
 /** One exact, lower-case, fully qualified host name: at least two labels, no wildcard, no port. */
@@ -49,6 +72,8 @@ export function startLaneProxy(options: LaneProxyOptions): LaneProxy {
   for (const entry of options.allow)
     if (!HOST_NAME.test(entry)) throw new Error(`lane proxy: invalid allow entry ${JSON.stringify(entry)}`);
   const allow = new Set(options.allow);
+  const scheduler = options.scheduler ?? systemPorts().scheduler;
+  let connections = 0;
   const deny = (socket: Socket<Client>, decision: string, host?: string, port?: string) => {
     options.log({ decision, ...(host === undefined ? {} : { host }), ...(port === undefined ? {} : { port }) });
     socket.end(FORBIDDEN);
@@ -69,6 +94,7 @@ export function startLaneProxy(options: LaneProxyOptions): LaneProxy {
             open: upstream === undefined,
             head: Buffer.alloc(0),
           };
+          if (client.data.closed) return void socket.end();
           if (upstream === undefined) return established(client, socket);
           const auth = upstream.authorization === undefined ? "" : `Proxy-Authorization: ${upstream.authorization}\r\n`;
           socket.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n${auth}\r\n`);
@@ -80,6 +106,12 @@ export function startLaneProxy(options: LaneProxyOptions): LaneProxy {
           }
           socket.data.head = Buffer.concat([socket.data.head, chunk]);
           const end = socket.data.head.indexOf("\r\n\r\n");
+          if (end < 0 && socket.data.head.length > MAX_HEAD) {
+            options.log({ decision: "upstream_head_too_large", host, port });
+            client.end(BAD_GATEWAY);
+            socket.end();
+            return;
+          }
           if (end < 0) return;
           const status = socket.data.head.subarray(0, end).toString("latin1").split("\r\n")[0] ?? "";
           if (!/^HTTP\/1\.[01] 200/.test(status)) {
@@ -101,10 +133,34 @@ export function startLaneProxy(options: LaneProxyOptions): LaneProxy {
   };
 
   const established = (client: Socket<Client>, upstream: Socket<Upstream>, early?: Buffer) => {
+    client.data.deadline();
     client.data.tunnel = upstream;
     client.write("HTTP/1.1 200 Connection established\r\n\r\n");
     if (early !== undefined && early.length > 0) client.write(early);
     for (const buffered of client.data.pending.splice(0)) upstream.write(buffered);
+    client.data.pendingBytes = 0;
+  };
+
+  /** Buffers data until the tunnel exists; past MAX_PENDING_BYTES the client is closed. */
+  const buffer = (socket: Socket<Client>, chunk: Uint8Array) => {
+    const state = socket.data;
+    state.pendingBytes += chunk.length;
+    if (state.pendingBytes > MAX_PENDING_BYTES) {
+      options.log({ decision: "buffer_limit", ...state.target });
+      state.pending = [];
+      socket.end();
+      state.tunnel?.end();
+      return;
+    }
+    state.pending.push(Buffer.from(chunk));
+  };
+
+  const closed = (socket: Socket<Client>) => {
+    if (socket.data.closed) return;
+    socket.data.closed = true;
+    connections -= 1;
+    socket.data.deadline();
+    socket.data.tunnel?.end();
   };
 
   const listener = Bun.listen<Client>({
@@ -112,12 +168,23 @@ export function startLaneProxy(options: LaneProxyOptions): LaneProxy {
     port: options.port ?? 0,
     socket: {
       open(socket) {
-        socket.data = { head: Buffer.alloc(0), established: false, pending: [] };
+        connections += 1;
+        const deadline = scheduler.after(HANDSHAKE_MS, () => {
+          if (socket.data.tunnel !== undefined || socket.data.closed) return;
+          options.log({ decision: "handshake_timeout", ...socket.data.target });
+          socket.end(socket.data.admitted ? GATEWAY_TIMEOUT : FORBIDDEN);
+        });
+        socket.data = { head: Buffer.alloc(0), admitted: false, pending: [], pendingBytes: 0, deadline, closed: false };
+        if (connections > MAX_CONNECTIONS) {
+          options.log({ decision: "too_many_connections" });
+          socket.end();
+        }
       },
       data(socket, chunk) {
         const state = socket.data;
-        if (state.established) {
-          if (state.tunnel === undefined) state.pending.push(Buffer.from(chunk));
+        if (state.closed) return;
+        if (state.admitted) {
+          if (state.tunnel === undefined) buffer(socket, chunk);
           else state.tunnel.write(chunk);
           return;
         }
@@ -133,13 +200,15 @@ export function startLaneProxy(options: LaneProxyOptions): LaneProxy {
         const [, host = "", port = ""] = match;
         if (port !== "443" || !allowedHost(allow, host)) return deny(socket, "host_not_allowed", host, port);
         options.log({ decision: "allow", host, port });
-        state.established = true;
+        state.admitted = true;
+        state.target = { host, port };
         const rest = state.head.subarray(end + 4);
-        if (rest.length > 0) state.pending.push(Buffer.from(rest));
-        tunnel(socket, host, port);
+        state.head = Buffer.alloc(0);
+        if (rest.length > 0) buffer(socket, rest);
+        if (!state.closed) tunnel(socket, host, port);
       },
-      close: (socket) => void socket.data.tunnel?.end(),
-      error: (socket) => void socket.data.tunnel?.end(),
+      close: closed,
+      error: closed,
     },
   });
   return { port: listener.port, stop: () => listener.stop(true) };
