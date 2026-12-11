@@ -1,11 +1,14 @@
 import { CoreFrame, SubscriptionStore, type Row } from "@talktalk/protocol";
 
-import { commitWrites, fakeStore } from "../../store/testing/fixture.ts";
+import { commitWrites, fakeStore, fixtureRegistry } from "../../store/testing/fixture.ts";
 import type { Writes } from "../../store/types.ts";
+import { registerTransport } from "../helper-registry.ts";
 import { projection, SnapshotStream, type Projection, type SnapshotSink } from "../snapshot.ts";
 
 export function transportStore(seed = 1, file?: string) {
-  const fixture = fakeStore(seed, file ? { path: file } : {});
+  const registered = fixtureRegistry();
+  registerTransport(registered.registry);
+  const fixture = fakeStore(seed, { fixture: registered, ...(file ? { path: file } : {}) });
   const { store, ports } = fixture;
   const repoId = ports.ids.id("repo"),
     instanceId = ports.ids.id("agent"),

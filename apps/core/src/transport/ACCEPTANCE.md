@@ -103,3 +103,29 @@ Final `bun run check:fast`: **all green**, exit 0.
 
 Only transport files and this change's task ticks were edited. Store/protocol,
 test isolation guards, CI, governance and ratchet configuration remain unchanged.
+
+## Cross-review native acceptance (task 5.3)
+
+The initial counts above are historical; the final review gate is recorded separately.
+The expanded native suite passed 9/9 scenarios (18 parent assertions), exit 0,
+seed 2853110909. Added actual socket checks cover:
+
+- Own-process `lsof` inventory has no TCP listeners while both endpoints serve.
+  A temporary loopback TCP listener is a negative control proving detection;
+  closing it restores an empty inventory. It exists only in this fixture.
+- Native stale inode takeover requires explicit singleton stale authority;
+  refusal preserves the inode and authorized replacement accepts a real client.
+- The real HelperRegistry closes a live helper on revocation without another
+  inbound frame. A second lane stays usable. Same-lane takeover closes the older
+  connection despite its higher client epoch.
+- A paused Unix reader recovers 50 ordered changes through observed native
+  `drain` events. A second pause exceeds the queue byte cap and receives the
+  resnapshot error, while another client receives all 1,000 committed changes
+  and a pong. Temporarily enlarging the production queue bound makes this test
+  fail: expected `closed`, received `unbounded`. The mutation was restored.
+
+These are coverage additions for existing native behavior, not new claims that
+all corresponding behaviors were broken. The pressure fixture uses real SQLite
+commits, real socket writes and native peer inspection; no synthetic writable
+flags or timer sleeps drive the test. The reviewed S4 evidence boundary above
+still applies; the audit-token residual risk is documented in the change design.

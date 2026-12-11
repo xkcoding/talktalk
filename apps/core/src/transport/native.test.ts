@@ -9,7 +9,17 @@ import { macPeerAPI } from "./peer-native.ts";
 // isolation guards and supplies the scrubbed environment and a checkout-local root.
 const probe = new URL("./testing/native.ts", import.meta.url).pathname;
 
-test.each(["server", "cleanup", "unsupported", "admission", "rejected-peer"])(
+test.each([
+  "server",
+  "cleanup",
+  "unsupported",
+  "admission",
+  "rejected-peer",
+  "inet",
+  "stale",
+  "revocation",
+  "pressure",
+])(
   "INV-TRANSPORT-001 native Unix %s platform contract",
   async (scenario) => {
     // Ubuntu CI checks refusal, not macOS acceptance; no UID-only or TCP fallback.
@@ -47,4 +57,5 @@ test.each(["server", "cleanup", "unsupported", "admission", "rejected-peer"])(
       rmSync(root, { recursive: true, force: true });
     }
   },
+  30_000,
 );

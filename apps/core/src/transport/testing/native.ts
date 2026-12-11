@@ -8,11 +8,13 @@ import { CoreFrame, CoreToLaneFrame, FrameDecoder, parseFrame } from "@talktalk/
 import { Authenticator } from "../auth.ts";
 import { nativeBindIO } from "../bind-native.ts";
 import { bindEndpoint } from "../bind.ts";
+import { HelperRegistry } from "../helper-registry.ts";
 import { nativeListener } from "../listener-native.ts";
 import { CommandReceipts } from "../receipts.ts";
 import { serveEndpoint, type ServerOptions } from "../server.ts";
 import { UnixClient } from "./client.ts";
 import { harness } from "./harness.ts";
+import { extraCheck } from "./native-extra.ts";
 import { transportStore } from "./store.ts";
 
 async function exchange(file: string, frames: unknown[], count: number): Promise<unknown[]> {
@@ -53,12 +55,9 @@ async function serverCheck(root: string, scenario = "server") {
   const taskId = h.ports.ids.id("task");
   await h.commit(h.insert(taskId));
   const registration = { ...wire.registration, uid, hostPid: process.pid };
-  const auth = new Authenticator(
-    uid,
-    String(wire.ownerHello.token),
-    { read: (id) => Promise.resolve(id === registration.laneId ? registration : undefined), watch: () => () => {} },
-    h.ports,
-  );
+  const registry = new HelperRegistry(h.store);
+  await registry.put(registration);
+  const auth = new Authenticator(uid, String(wire.ownerHello.token), registry, h.ports);
   const commands = new CommandReceipts(h.store, (v) => wire.hooks.safe(v));
   commands.register("task.cancel", () => ({
     result: {},
@@ -119,6 +118,10 @@ async function serverCheck(root: string, scenario = "server") {
       client.send(wire.ownerHello);
       await client.closed;
       assert.equal(client.frames.length, 0, "uninspectable peers must be rejected at accept without hello output");
+      return;
+    }
+    if (["inet", "stale", "revocation", "pressure"].includes(scenario)) {
+      await extraCheck(scenario, base, h, wire, registry, registration);
       return;
     }
     owner = await serveEndpoint({ ...base, endpoint: "owner" });
@@ -219,7 +222,7 @@ const root = process.argv[2];
 assert(root && path.dirname(root) === process.cwd() && path.basename(root).startsWith(".transport-"));
 if (process.argv[3] === "server") await serverCheck(root);
 else if (process.argv[3] === "unsupported") await serverCheck(root, "unsupported");
-else if (process.argv[3] === "admission" || process.argv[3] === "rejected-peer")
+else if (["admission", "rejected-peer", "inet", "stale", "revocation", "pressure"].includes(process.argv[3] ?? ""))
   await serverCheck(root, process.argv[3]);
 else if (process.argv[3] === "cleanup") await cleanupCheck(root);
 else throw new Error("unknown_native_check");

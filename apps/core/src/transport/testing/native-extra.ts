@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import { chmodSync, mkdirSync, statSync } from "node:fs";
+import net from "node:net";
+import path from "node:path";
+
+import type { HelperRegistration, HelperRegistry } from "../helper-registry.ts";
+import { nativeListener } from "../listener-native.ts";
+import { macPeerAPI } from "../peer-native.ts";
+import { inspectPeer } from "../peer.ts";
+import { serveEndpoint, type ServerOptions } from "../server.ts";
+import { UnixClient } from "./client.ts";
+import type { harness } from "./harness.ts";
+import type { transportStore } from "./store.ts";
+
+function sequence(frame: unknown): unknown {
+  assert(frame && typeof frame === "object");
+  return Reflect.get(frame, "seq");
+}
+
+function inetListeners(): string {
+  const result = Bun.spawnSync({
+    cmd: ["/usr/sbin/lsof", "-nP", "-a", "-p", String(process.pid), "-iTCP", "-sTCP:LISTEN", "-Fn"],
+    env: { ...process.env },
+  });
+  assert(result.exitCode === 0 || result.exitCode === 1);
+  assert.equal(result.stderr.toString(), "");
+  return result.stdout.toString();
+}
+
+export async function extraCheck(
+  scenario: string,
+  base: Omit<ServerOptions, "endpoint">,
+  h: ReturnType<typeof transportStore>,
+  wire: ReturnType<typeof harness>,
+  registry: HelperRegistry,
+  registration: HelperRegistration,
+) {
+  const clients: UnixClient[] = [];
+  const api = scenario === "pressure" ? macPeerAPI() : undefined;
+  let drains = 0;
+  const endpoints: Awaited<ReturnType<typeof serveEndpoint>>[] = [];
+  const connect = async (file: string, hello: unknown) => {
+    const client = new UnixClient(file);
+    clients.push(client);
+    await client.ready;
+    client.send(hello);
+    await client.take(1);
+    return client;
+  };
+  try {
+    if (scenario === "stale") {
+      const run = path.join(base.root, "run");
+      mkdirSync(run, { mode: 0o700 });
+      const file = path.join(run, "core.sock");
+      const abandoned = nativeListener(
+        file,
+        (socket) => socket.destroy(),
+        () => {},
+      );
+      chmodSync(file, 0o600);
+      abandoned.close(); // Native descriptor listener leaves an actual stale socket inode.
+      const inode = statSync(file).ino;
+      await assert.rejects(serveEndpoint({ ...base, endpoint: "owner" }), { code: "endpoint_collision" });
+      assert.equal(statSync(file).ino, inode);
+      const endpoint = await serveEndpoint({
+        ...base,
+        endpoint: "owner",
+        authority: { owns: () => true, stale: () => Promise.resolve(true) },
+      });
+      endpoints.push(endpoint);
+      const client = await connect(endpoint.file, wire.ownerHello);
+      assert.partialDeepStrictEqual(client.frames, [{ type: "welcome" }]);
+      return;
+    }
+    const owner = await serveEndpoint({
+      ...base,
+      endpoint: "owner",
+      ...(api
+        ? {
+            peerInspection: (socket: net.Socket) => {
+              socket.on("drain", () => {
+                drains += 1;
+              });
+              const handle: unknown = Reflect.get(socket, "_handle");
+              assert(handle && typeof handle === "object");
+              const fd: unknown = Reflect.get(handle, "fd");
+              assert(typeof fd === "number");
+              return inspectPeer(api, fd);
+            },
+          }
+        : {}),
+    });
+    endpoints.push(owner);
+    if (scenario === "inet") {
+      const helper = await serveEndpoint({ ...base, endpoint: "helper" });
+      endpoints.push(helper);
+      assert.equal(inetListeners(), "", "transport must not own any INET listener");
+      // Negative control proves the inventory detects a real loopback TCP listener.
+      const control = net.createServer();
+      await new Promise<void>((resolve) => control.listen(0, "127.0.0.1", resolve));
+      try {
+        assert.match(inetListeners(), /127\.0\.0\.1:/);
+      } finally {
+        await new Promise<void>((resolve, reject) => control.close((error) => (error ? reject(error) : resolve())));
+      }
+      assert.equal(inetListeners(), "");
+      return;
+    }
+    if (scenario === "revocation") {
+      const helper = await serveEndpoint({
+        ...base,
+        endpoint: "helper",
+        lane: (_actor, frame) =>
+          Promise.resolve(frame.type === "lane.journal" ? { type: "lane.ack", offset: frame.offset } : undefined),
+      });
+      endpoints.push(helper);
+      const hello = { ...wire.laneHello, hostPid: process.pid };
+      const old = await connect(helper.file, { ...hello, connEpoch: 99 });
+      const current = await connect(helper.file, hello);
+      await old.closed;
+      const otherLane = h.ports.ids.id("lane");
+      await registry.put({ ...registration, laneId: otherLane });
+      const other = await connect(helper.file, { ...hello, laneId: otherLane });
+      await registry.revoke(registration.laneId);
+      await current.closed;
+      other.send({ type: "lane.journal", connEpoch: 1, offset: 0, at: h.ports.clock.now(), line: "{}" });
+      await other.take(2);
+      assert.partialDeepStrictEqual(other.frames, [{ type: "lane.welcome" }, { type: "lane.ack", offset: 0 }]);
+      return;
+    }
+    const slow = await connect(owner.file, wire.ownerHello);
+    const healthy = await connect(owner.file, wire.ownerHello);
+    for (const client of [slow, healthy]) {
+      client.send({ type: "subscribe", subscriptionId: h.ports.ids.id("sub"), topics: ["tasks"] });
+      await client.take(2);
+    }
+    const row = h.store.snapshot(["tasks"]).rows[0];
+    assert(row);
+    let version = row.version;
+    const change = async () => {
+      await h.commit({
+        changes: [
+          {
+            op: "update",
+            entity: "task",
+            id: row.id,
+            expectedVersion: version++,
+            decider: "rule:fixture",
+            fields: { coverageGaps: Array.from({ length: 64 }, () => "x".repeat(200)) },
+          },
+        ],
+      });
+      await healthy.take(version + 1);
+    };
+    slow.socket.pause();
+    for (let i = 0; i < 50; i += 1) await change();
+    slow.socket.resume();
+    await slow.take(version + 1);
+    assert.deepEqual(
+      slow.frames.slice(2).map(sequence),
+      healthy.frames.slice(2).map(sequence),
+      "drain must preserve ordered changes",
+    );
+    assert(drains > 0, "real socket drain must resume the subscription");
+    slow.socket.pause();
+    for (let i = 0; i < 950; i += 1) await change();
+    slow.socket.resume();
+    const slowOutcome = await Promise.race([
+      slow.closed.then(() => "closed"),
+      slow.take(1002).then(
+        () => "unbounded",
+        () => "closed",
+      ),
+    ]);
+    assert.equal(slowOutcome, "closed", "slow reader must hit the bounded queue before all 1000 changes");
+    assert.partialDeepStrictEqual(slow.frames.at(-1), {
+      type: "error",
+      fatal: true,
+      error: { code: "unavailable", details: { resnapshotRequired: true } },
+    });
+    assert.equal(healthy.frames.length, 1002, "healthy client must receive every committed change");
+    healthy.send({ type: "ping", nonce: 1001 });
+    await healthy.take(1003);
+    assert.partialDeepStrictEqual(healthy.frames.at(-1), { type: "pong", nonce: 1001 });
+  } finally {
+    for (const client of clients) client.close();
+    await Promise.all(clients.map((client) => client.closed));
+    for (const endpoint of endpoints) endpoint.close();
+    api?.close();
+  }
+}
