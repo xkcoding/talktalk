@@ -62,6 +62,30 @@ Native placement, CRUD, denied access, signing identity and cleanup remain
 **unrun**. The coordinator must prove the synthetic item is in
 `items.keychain-db` and absent from the default search list. See `NATIVE-SMOKE.md`.
 
+## Task verification (task 4.2)
+
+Every executable task was run as `cmd > log 2>&1; echo $?`; every exit code below
+is the command's own status. All test commands use `--randomize --rerun-each 10`.
+Paths are under `apps/core/src/secrets/` unless marked otherwise.
+
+| Task | Target                                                                | Pass | Fail | Exit |
+| ---- | --------------------------------------------------------------------- | ---- | ---- | ---- |
+| 1.1  | `packages/protocol/test/secrets.test.ts + invariant-registry.test.ts` | 70   | 0    | 0    |
+| 1.2  | `keychain-port.test.ts`                                               | 130  | 0    | 0    |
+| 1.3  | `keychain-ffi.test.ts`                                                | 170  | 0    | 0    |
+| 2.1  | `redaction.test.ts`                                                   | 800  | 0    | 0    |
+| 2.2  | `stream-redaction.test.ts`                                            | 1530 | 0    | 0    |
+| 2.3  | `paste.test.ts`                                                       | 100  | 0    | 0    |
+| 3.1  | `entitlement.test.ts`                                                 | 350  | 0    | 0    |
+| 3.2  | `injection.test.ts`                                                   | 110  | 0    | 0    |
+| 3.3  | `sink-safety.test.ts`                                                 | 320  | 0    | 0    |
+
+Full command: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10 > log; echo $?`.
+Result: **3520 pass, 0 fail, exit 0**, 1398610 assertions across nine files,
+seed 560057830. Read-only C3 invariant consistency passes; no shared registry
+wording/schema edit was made. Native smoke remains unrun and coordinator-owned.
+Task 1.1's executable check supports the already recorded manual owner exception.
+
 ## Repository gate status
 
 Round 2 reopened task 4.3. Ratchet and branch commit-message checks pass. The
