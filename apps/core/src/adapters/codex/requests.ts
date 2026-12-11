@@ -23,6 +23,7 @@ import {
   type RequestSnapshot,
   type RequestStore,
 } from "./request-state.ts";
+import { structuredRequest, questionEvent, QUESTION_METHOD, PERMISSION_METHOD } from "./structured-requests.ts";
 
 interface RequestOptions {
   readonly identity: SessionIdentity;
@@ -183,7 +184,9 @@ export class CodexRequests {
               old.turnId !== entry.turnId ||
               old.itemId !== entry.itemId ||
               JSON.stringify(old.context.request) !== JSON.stringify(entry.context.request) ||
-              JSON.stringify(old.availableDecisions) !== JSON.stringify(entry.availableDecisions)
+              JSON.stringify(old.availableDecisions) !== JSON.stringify(entry.availableDecisions) ||
+              JSON.stringify(old.permissions) !== JSON.stringify(entry.permissions) ||
+              JSON.stringify(old.questions) !== JSON.stringify(entry.questions)
             )
               return this.#block(refuse("protocol_error", "request_id_reused"));
           } else {
@@ -268,9 +271,17 @@ export class CodexRequests {
     const observed = wireId(itemId)
       ? items.find((item) => itemKey(item) === itemKey({ threadId, turnId, itemId }))
       : undefined;
+    let redacted = false;
+    const extra = structuredRequest(method, params, (text) => {
+      const safe = this.#options.redact(text);
+      redacted ||= safe !== text;
+      return safe;
+    });
+    const context = requestContext(method, params, observed, this.#options.redact);
     return {
       ok: true,
       value: {
+        ...extra,
         requestKey: keyed.value,
         request,
         threadId,
@@ -280,7 +291,9 @@ export class CodexRequests {
         method,
         requestVersion: 1,
         state: "open",
-        context: requestContext(method, params, observed, this.#options.redact),
+        context: redacted
+          ? { ...context, redacted: true, problems: [...context.problems, "context_redacted"] }
+          : context,
         ...decisionList(params["availableDecisions"]),
         network: params["networkApprovalContext"] != null,
         openedAt: source,
@@ -289,6 +302,14 @@ export class CodexRequests {
   }
 
   #opened(entry: RequestEntry, source: SourceRef): AgentEvent {
+    if (entry.method === QUESTION_METHOD)
+      return {
+        ...questionEvent(entry),
+        origin: this.#options.identity,
+        observedAt: this.#options.clock.now(),
+        source,
+        vendor: entry.method,
+      };
     const summary = entry.context.request.command ?? entry.context.item?.command;
     return {
       type: "request.opened",
@@ -304,7 +325,13 @@ export class CodexRequests {
       turnId: entry.turnId,
       ...(entry.itemId === undefined ? {} : { itemId: entry.itemId }),
       action: {
-        kind: entry.network ? "network" : entry.method === "item/commandExecution/requestApproval" ? "exec" : "write",
+        kind: entry.network
+          ? "network"
+          : entry.method === PERMISSION_METHOD
+            ? "sandbox_widen"
+            : entry.method === "item/commandExecution/requestApproval"
+              ? "exec"
+              : "write",
         ...(summary === undefined ? {} : { summary }),
       },
       ...(entry.availableDecisions === undefined ? {} : { availableDecisions: entry.availableDecisions }),

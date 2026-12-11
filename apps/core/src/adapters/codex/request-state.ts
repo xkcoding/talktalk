@@ -1,18 +1,17 @@
 import type { RequestKey } from "@talktalk/protocol";
 
-import type {
-  AgentDecision,
-  AgentEvent,
-  EffectContext,
-  ItemStatus,
-  RequestRef,
-  SessionIdentity,
-  SourceRef,
-} from "../contract.ts";
+import type { AgentEvent, EffectContext, ItemStatus, RequestRef, SessionIdentity, SourceRef } from "../contract.ts";
 import type { FileUpdateChange } from "./generated/v2/FileUpdateChange.ts";
 import type { NetworkApprovalContext } from "./generated/v2/NetworkApprovalContext.ts";
+import type { RequestPermissionProfile } from "./generated/v2/RequestPermissionProfile.ts";
+import type { ToolRequestUserInputQuestion } from "./generated/v2/ToolRequestUserInputQuestion.ts";
 
-export type ApprovalMethod = "item/commandExecution/requestApproval" | "item/fileChange/requestApproval";
+export type ApprovalMethod =
+  | "item/commandExecution/requestApproval"
+  | "item/fileChange/requestApproval"
+  | "item/permissions/requestApproval"
+  | "item/tool/requestUserInput";
+export type ResponseIntent = "accept" | "decline" | "answers";
 /** Sanitized display context. Redacted or incomplete context cannot justify an automatic grant. */
 export interface ActionDetails {
   readonly command?: string;
@@ -38,7 +37,9 @@ export interface RequestEntry {
   readonly method: ApprovalMethod;
   readonly requestVersion: number;
   readonly state: "open" | "queued" | "sending" | "written" | "not_written" | "answered" | "cleared" | "ambiguous";
-  readonly authorizedDecision?: AgentDecision;
+  readonly authorizedDecision?: ResponseIntent;
+  readonly permissions?: RequestPermissionProfile;
+  readonly questions?: readonly ToolRequestUserInputQuestion[];
   readonly effect?: EffectContext;
   readonly writeEvidence?: HostWriteEvidence;
   readonly resolvedAt?: SourceRef;

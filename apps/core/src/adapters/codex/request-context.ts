@@ -9,21 +9,47 @@ import type { ActionDetails, ApprovalMethod, ObservedItem, RequestContext } from
 export const APPROVAL_METHODS = [
   "item/commandExecution/requestApproval",
   "item/fileChange/requestApproval",
+  "item/permissions/requestApproval",
+  "item/tool/requestUserInput",
 ] as const satisfies readonly ServerRequest["method"][];
 const DECISIONS = new Set(["accept", "decline", "cancel", "acceptForSession"]);
+function amendmentChoice(value: unknown): string | undefined {
+  if (!isPlainObject(value) || Object.keys(value).length !== 1) return undefined;
+  const exec = value["acceptWithExecpolicyAmendment"];
+  if (
+    isPlainObject(exec) &&
+    Object.keys(exec).length === 1 &&
+    Array.isArray(exec["execpolicy_amendment"]) &&
+    exec["execpolicy_amendment"].length <= 1024 &&
+    exec["execpolicy_amendment"].every((part) => typeof part === "string" && part.length <= 8192)
+  )
+    return "acceptWithExecpolicyAmendment";
+  const network = value["applyNetworkPolicyAmendment"];
+  const policy = isPlainObject(network) ? network["network_policy_amendment"] : undefined;
+  if (
+    isPlainObject(network) &&
+    Object.keys(network).length === 1 &&
+    isPlainObject(policy) &&
+    Object.keys(policy).length === 2 &&
+    typeof policy["host"] === "string" &&
+    policy["host"].length > 0 &&
+    policy["host"].length <= 8192 &&
+    (policy["action"] === "allow" || policy["action"] === "deny")
+  )
+    return "applyNetworkPolicyAmendment";
+  return undefined;
+}
 export function decisionList(value: unknown): { availableDecisions?: readonly string[]; decisionsValid: boolean } {
   if (value === undefined || value === null) return { decisionsValid: true };
   if (!Array.isArray(value) || value.length > 64) return { decisionsValid: false, availableDecisions: [] };
   const decisions: string[] = [];
   for (const choice of value) {
     if (typeof choice === "string" && DECISIONS.has(choice)) decisions.push(choice);
-    else if (
-      isPlainObject(choice) &&
-      Object.keys(choice).length === 1 &&
-      (Object.hasOwn(choice, "acceptWithExecpolicyAmendment") || Object.hasOwn(choice, "applyNetworkPolicyAmendment"))
-    )
-      decisions.push(Object.keys(choice)[0] ?? "unsupported");
-    else return { decisionsValid: false, availableDecisions: [] };
+    else {
+      const amendment = amendmentChoice(choice);
+      if (amendment === undefined) return { decisionsValid: false, availableDecisions: [] };
+      decisions.push(amendment);
+    }
   }
   return { decisionsValid: true, availableDecisions: decisions };
 }
@@ -99,6 +125,13 @@ export function requestContext(
 ): RequestContext {
   const request = actionDetails(params, redact);
   const problems: string[] = [];
+  if (method === "item/permissions/requestApproval" || method === "item/tool/requestUserInput")
+    return {
+      request: request.detail,
+      problems: request.redacted ? ["context_redacted"] : [],
+      redacted: request.redacted,
+    };
+  if (params["additionalPermissions"] != null) problems.push("additional_permissions_owner_required");
   const expected = method === "item/commandExecution/requestApproval" ? "commandExecution" : "fileChange";
   if (item === undefined) problems.push("item_missing");
   else if (item.kind !== expected) problems.push("item_kind_conflict");

@@ -4,7 +4,6 @@ import {
   checkOrigin,
   refuse,
   requestStateOk,
-  type AgentDecision,
   type EffectContext,
   type OpResult,
   type SessionIdentity,
@@ -12,7 +11,7 @@ import {
 } from "../contract.ts";
 import { validJournalSource } from "./journal-rpc.ts";
 import { terminalRequest } from "./request-observations.ts";
-import type { HostWriteEvidence, RequestEntry } from "./request-state.ts";
+import type { HostWriteEvidence, RequestEntry, ResponseIntent } from "./request-state.ts";
 import type { CodexRequests } from "./requests.ts";
 
 export type ResponseReceipt =
@@ -57,7 +56,7 @@ export class CodexResolution {
   async queue(
     key: RequestKey,
     version: number,
-    decision: AgentDecision,
+    decision: ResponseIntent,
     ctx: EffectContext,
   ): Promise<OpResult<RequestEntry>> {
     const context = structuredClone(ctx);
@@ -65,16 +64,18 @@ export class CodexResolution {
     if (origin !== undefined) return { ok: false, refusal: { ...origin, requestKey: key } };
     if (
       context.preconditions.requestKey !== key ||
-      !requestStateOk("approval", context) ||
+      !requestStateOk(decision === "answers" ? "question" : "approval", context) ||
       !Number.isSafeInteger(context.claimEpoch) ||
       context.claimEpoch < 0
     )
       return refuse("invalid_origin", "request_send_precondition", key);
-    if (decision !== "accept" && decision !== "decline")
+    if (decision !== "accept" && decision !== "decline" && decision !== "answers")
       return refuse("unsupported", "request_decision_unsupported", key);
     return this.#book.transition(key, version, (entry) => {
       if (this.#book.snapshot().requests.some((other) => other.effect?.outboxId === context.outboxId))
         return refuse("invalid_origin", "response_effect_reused", key);
+      if ((entry.method === "item/tool/requestUserInput") !== (decision === "answers"))
+        return refuse("unsupported", "response_kind_mismatch", key);
       return entry.state !== "open"
         ? refuse("invalid_origin", "request_not_open", key)
         : { ok: true, value: { ...entry, state: "queued", effect: context, authorizedDecision: decision } };

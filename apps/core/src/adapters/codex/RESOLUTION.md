@@ -1,10 +1,10 @@
 # Request delivery evidence
 
-Task 3.2 composes `CodexRequests` with `CodexResolution`. Request versions, queued/sending fences, sanitized decisions, effect identity and host write evidence are committed through the existing atomic request store. Only accept/decline identifiers are persisted here; no wire payload, arbitrary host metadata or secret answer text is stored.
+Task 3.2 composes `CodexRequests` with `CodexResolution`. Request versions, queued/sending fences, sanitized decisions, effect identity and host write evidence are committed through the existing atomic request store. Only accept/decline/answers intent identifiers are persisted here; no wire payload, arbitrary host metadata or secret answer text is stored.
 
 ## C13 / C9 handoff
 
-Queueing requires the exact request key, current connection/attempt origin, a `sending` approval precondition and the expected request version. It records intent, not authorization or delivery. Before sending, the injected `ResponsePorts.current` must consult authoritative current claim/lease, control version, mandate version, attempt generation, request state/version and the authorized decision. It must also apply C9's scope rules. A caller's saved `EffectContext` is insufficient. Missing/failed current checks refuse the write.
+Queueing requires the exact request key, current connection/attempt origin, a `sending` approval or question precondition and the expected request version. It records intent, not authorization or delivery. Before sending, the injected `ResponsePorts.current` must consult authoritative current claim/lease, control version, mandate version, attempt generation, request state/version and the authorized decision. It must also apply C9's scope rules. A caller's saved `EffectContext` is insufficient. Missing/failed current checks refuse the write.
 
 The adapter serializes a version-fenced transition to `sending` with journal consumption before invoking the host. A resolved notification while queued clears the request and invalidates the queued version. Concurrent senders cannot both transition. An outbox effect cannot be reused for a second request, including concurrent queue operations. Neither a committed queue nor `accepted_locally` changes C13 to allowed/denied.
 

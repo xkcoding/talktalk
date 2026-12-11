@@ -9,16 +9,25 @@ export function validRequestState(entry: RequestEntry, identity: SessionIdentity
     !["open", "queued", "sending", "written", "not_written", "answered", "cleared", "ambiguous"].includes(entry.state)
   )
     return false;
+  if (entry.method === "item/tool/requestUserInput" && entry.questions === undefined) return false;
+  if (entry.method === "item/permissions/requestApproval" && entry.permissions === undefined) return false;
+  if (
+    entry.authorizedDecision !== undefined &&
+    (entry.method === "item/tool/requestUserInput") !== (entry.authorizedDecision === "answers")
+  )
+    return false;
   const effect = entry.effect,
     proof = entry.writeEvidence;
   if (
     effect !== undefined &&
     (checkOrigin(identity, effect) !== undefined ||
       effect.preconditions.requestKey !== entry.requestKey ||
-      !requestStateOk("approval", effect) ||
+      !requestStateOk(entry.method === "item/tool/requestUserInput" ? "question" : "approval", effect) ||
       !Number.isSafeInteger(effect.claimEpoch) ||
       effect.claimEpoch < 0 ||
-      (entry.authorizedDecision !== "accept" && entry.authorizedDecision !== "decline"))
+      (entry.authorizedDecision !== "accept" &&
+        entry.authorizedDecision !== "decline" &&
+        entry.authorizedDecision !== "answers"))
   )
     return false;
   if (entry.state === "open" && (effect !== undefined || entry.authorizedDecision !== undefined)) return false;

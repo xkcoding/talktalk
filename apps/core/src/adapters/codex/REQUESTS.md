@@ -1,6 +1,6 @@
 # Durable request identity
 
-`CodexRequests` projects command/file approval requests independently of item
+`CodexRequests` projects command/file/permission approvals and structured questions independently of item
 observations. A request key always uses lane, connection epoch and the typed
 JSON-RPC ID. `itemId` and `approvalId` remain details; multiple requests for one
 item are independent. Item-start observations persist context but open no
