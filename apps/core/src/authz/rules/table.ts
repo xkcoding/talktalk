@@ -4,10 +4,10 @@ import { covered, inside } from "../paths.ts";
 import { program } from "./argv.ts";
 import { EXTERNAL_RULES, IRREVERSIBLE_RULES } from "./external.ts";
 import { CREDENTIAL_RULES, TRUST_RULES } from "./protected.ts";
-import { exec, file, FIXTURE_SCOPE, kind, type Rule, type RuleContext } from "./rule.ts";
+import { exec, file, FIXTURE_SCOPE, kind, net, type Rule, type RuleContext } from "./rule.ts";
 
 /** Bump whenever a rule, matcher or the interpreter list changes. */
-export const RULE_SET_VERSION = "authz-rules/2026-12-10.1";
+export const RULE_SET_VERSION = "authz-rules/2026-12-11.1";
 
 const PRIVILEGE = new Set(["sudo", "su", "doas", "pkexec"]);
 
@@ -30,6 +30,24 @@ const SCOPE_RULES: readonly Rule[] = [
     fixtures: {
       positive: [file("write", "/etc/hosts"), exec("ls /etc"), exec("ls", { cwd: "/tmp" })],
       negative: [file("write", "/wt/src/a.ts"), exec("ls src")],
+    },
+  },
+  {
+    id: "scope.network-method",
+    effect: "classify",
+    reasons: ["scope"],
+    matches:
+      "a network request whose method is not in the mandate's methods; with no methods listed, every request (a request without a method is otherwise left to the lane proxy, which enforces the methods)",
+    source: "overview §2.7 (mandate network.methods); cross-review #11",
+    match: (action, ctx) => {
+      if (action.network === undefined) return false;
+      const { methods } = ctx.scope.network;
+      const method = action.network.method;
+      return method === undefined ? methods.length === 0 : !methods.includes(method.toUpperCase());
+    },
+    fixtures: {
+      positive: [net("registry.npmjs.org", 443, "OPTIONS")],
+      negative: [net("registry.npmjs.org", 443, "GET"), net("registry.npmjs.org")],
     },
   },
   {

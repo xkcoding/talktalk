@@ -270,3 +270,32 @@ describe("review #10 move grants are ordered pairs", () => {
     );
   });
 });
+
+const networkRequest = (method?: string) => ({
+  type: "network",
+  cwd: "/",
+  host: "example.test",
+  port: 443,
+  protocol: "https",
+  ...(method === undefined ? {} : { method }),
+});
+
+describe("review #11 network methods", () => {
+  test.each([
+    { method: "HEAD", methods: ["GET"] },
+    { method: "HEAD", methods: [] },
+    { method: undefined, methods: [] },
+  ])("review #11: method $method with mandate methods $methods goes to the owner", ({ method, methods }) => {
+    const decision = realWorktree().decide(networkRequest(method), { network: { hosts: ["example.test"], methods } });
+    expect(decision).toMatchObject({ outcome: "owner" });
+    expect(decision.reasons).toContain("scope");
+  });
+
+  test.each([
+    { method: "GET", methods: ["GET"] },
+    { method: undefined, methods: ["GET"] },
+  ])("review #11 (control): method $method with mandate methods $methods is allowed", ({ method, methods }) => {
+    const decision = realWorktree().decide(networkRequest(method), { network: { hosts: ["example.test"], methods } });
+    expect(decision.outcome).toBe("allow");
+  });
+});
