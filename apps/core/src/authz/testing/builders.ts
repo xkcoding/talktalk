@@ -10,6 +10,7 @@ import {
   type InstantiateInput,
   type Mandate,
 } from "../mandate/model.ts";
+import { parseVetted } from "../rules/readonly.ts";
 import type { Template, TemplateScopeValue } from "../templates/model.ts";
 
 /** A deterministic protocol id: `<prefix>_` + 26 Crockford characters. */
@@ -83,7 +84,17 @@ export function mandate(overrides: Partial<InstantiateInput> = {}, patch: Partia
 }
 
 export function execAction(argv: readonly string[], overrides: Partial<Action> = {}): Action {
-  return { kind: "exec", argv, cwd: WORKTREE, paths: [], interpreter: false, contentDigest: null, ...overrides };
+  const readOnly = parseVetted(argv) !== undefined;
+  return {
+    kind: "exec",
+    argv,
+    cwd: WORKTREE,
+    paths: [],
+    interpreter: false,
+    contentDigest: null,
+    readOnly,
+    ...overrides,
+  };
 }
 
 export function networkAction(host: string, port = 443, protocol = "https"): Action {

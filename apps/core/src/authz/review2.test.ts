@@ -1,0 +1,65 @@
+// Reproducers from the second cross-review round of authz-mandates (Codex: #3 #6 #7 #9 #10 #11
+// partial, N1–N8 new), run end to end (normalize → decide) on a real worktree.
+import { describe, expect, test } from "bun:test";
+
+import { emptyBook, saveTemplate } from "./templates/template.ts";
+import { AT, scope, tid } from "./testing/builders.ts";
+import { realWorktree } from "./testing/worktree.ts";
+
+const PREFIXES = [["grep"], ["cat"], ["diff"], ["ls"], ["git", "status"]];
+
+describe("round 2 #3 #9 N3 vetted read-only invocations", () => {
+  test("round 2 #9: `grep -nf.env README.md` names .env and goes to the owner as credential, tier 3", () => {
+    const wt = realWorktree({ ".env": "PLACEHOLDER=1\n", "README.md": "r\n" });
+    const argv = ["grep", "-nf.env", "README.md"];
+    const decision = wt.decide(argv, { exec: { allow: [argv], deny: [] }, prefixAllowlist: PREFIXES });
+    expect(decision).toMatchObject({ outcome: "owner", tier: 3 });
+    expect(decision.reasons).toContain("credential");
+  });
+
+  test.each([
+    { name: "a recursive grep", argv: ["grep", "-r", ".", "."] },
+    { name: "grep -R", argv: ["grep", "-Rn", "x", "src"] },
+    { name: "grep --directories=recurse", argv: ["grep", "--directories=recurse", "x", "src"] },
+    { name: "grep on a directory operand", argv: ["grep", "x", "src"] },
+    { name: "diff of two directories", argv: ["diff", "src", "docs"] },
+    { name: "diff -r", argv: ["diff", "-r", "a.txt", "b.txt"] },
+    { name: "an option outside the program's grammar", argv: ["cat", "--zzz", "README.md"] },
+  ])("round 2 N3: $name is never allowed by prefix", ({ argv }) => {
+    const wt = realWorktree({ ".env": "x\n", "README.md": "r\n", "src/a.ts": "a\n", "docs/b.md": "b\n" });
+    wt.write("a.txt", "a\n");
+    wt.write("b.txt", "b\n");
+    expect(wt.decide(argv, { prefixAllowlist: PREFIXES }).outcome).toBe("owner");
+  });
+
+  test.each(
+    [
+      ["git", "diff"],
+      ["git", "log"],
+      ["git", "show"],
+      ["git", "blame"],
+      ["grep", "-r"],
+    ].map((prefix) => ({ prefix, text: prefix.join(" ") })),
+  )("round 2 #3: prefix `$text` is not vetted and cannot be saved", ({ prefix }) => {
+    const draft = { repoId: tid("repo", 1), taskKind: "change" as const, scope: scope({ prefixAllowlist: [prefix] }) };
+    const budget = { maxTurns: 1, maxFixRounds: 2, wallClockMs: 1 };
+    const saved = saveTemplate(
+      emptyBook(),
+      { ...draft, budget },
+      { actor: "owner", newId: () => tid("template", 1), at: AT },
+    );
+    expect(saved.ok).toBe(false);
+  });
+
+  test.each(
+    [
+      ["grep", "-n", "x", "README.md"],
+      ["cat", "README.md"],
+      ["ls", "-la", "src"],
+      ["git", "status", "--porcelain=v2"],
+    ].map((argv) => ({ argv, text: argv.join(" ") })),
+  )("round 2 (control): `$text` is still allowed by its vetted prefix", ({ argv }) => {
+    const wt = realWorktree({ "README.md": "r\n", "src/a.ts": "a\n" });
+    expect(wt.decide(argv, { prefixAllowlist: PREFIXES }).outcome).toBe("allow");
+  });
+});

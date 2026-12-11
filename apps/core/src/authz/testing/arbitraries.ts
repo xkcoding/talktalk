@@ -4,6 +4,7 @@ import * as fc from "fast-check";
 import type { Action, ActionKind } from "../action.ts";
 import { matcherFor } from "../grants/match.ts";
 import type { Grant, Mandate } from "../mandate/model.ts";
+import { parseVetted } from "../rules/readonly.ts";
 import { grant, mandateWith, WORKTREE } from "./builders.ts";
 
 const WORDS = [
@@ -55,8 +56,10 @@ export const actionArb: fc.Arbitrary<Action> = fc
   .map(({ kind, argv, paths, cwd, host, port, method, interpreter, digest }): Action => {
     const exec = kind === "exec";
     const contentDigest = exec && interpreter ? digest : null;
-    if (kind !== "network")
-      return { kind, cwd, paths, argv: exec ? argv : [], interpreter: exec && interpreter, contentDigest };
+    if (kind !== "network") {
+      const readOnly = exec && !interpreter && parseVetted(argv) !== undefined;
+      return { kind, cwd, paths, argv: exec ? argv : [], interpreter: exec && interpreter, contentDigest, readOnly };
+    }
     const network =
       method === undefined ? { host, port, protocol: "https" } : { host, port, protocol: "https", method };
     return { kind, cwd, paths: [], argv: [], interpreter: false, contentDigest: null, network };

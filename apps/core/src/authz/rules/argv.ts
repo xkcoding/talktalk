@@ -1,6 +1,7 @@
 // Argv helpers the rule matchers share (pure; no IO).
 import type { Action } from "../action.ts";
 import { programName } from "./interpreters.ts";
+import { parseVetted } from "./readonly.ts";
 
 /** Git global options that take a separate value (`git -C dir push`). */
 const GIT_VALUE_OPTIONS = new Set([
@@ -62,12 +63,19 @@ export function optionValue(args: readonly string[], short: string, long: string
  * `-la` yields a harmless `a`; nothing that may be a path is dropped. URLs are not paths.
  */
 export function pathCandidates(argv: readonly string[]): string[] {
+  // A vetted program's grammar says exactly which arguments are files (`grep -nf.env` → `.env`).
+  const parsed = parseVetted(argv);
+  if (parsed !== undefined)
+    return [...parsed.operands, ...parsed.values].filter((value) => value.length > 0 && !value.includes("://"));
   const out: string[] = [];
   for (const arg of argv.slice(1)) {
     let value: string | undefined;
     if (arg.startsWith("--")) value = arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : undefined;
-    else if (arg.startsWith("-")) value = arg.length > 2 ? arg.slice(2) : undefined;
-    else value = arg;
+    else if (arg.startsWith("-")) {
+      // Unknown grammar: a cluster like `-nf.env` may end in any option's value; take every suffix.
+      for (let k = 2; k < arg.length; k += 1) out.push(arg.slice(k));
+      continue;
+    } else value = arg;
     if (value !== undefined && value.length > 0 && !value.includes("://")) out.push(value);
   }
   return out;

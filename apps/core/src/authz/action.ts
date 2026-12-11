@@ -32,6 +32,11 @@ export interface Action {
   readonly interpreter: boolean;
   /** `sha256:<hex>` over the code an interpreter action runs; null when not resolvable or not an interpreter. */
   readonly contentDigest: string | null;
+  /**
+   * A vetted read-only invocation (rules/readonly.ts): parsed by its program's grammar, no directory
+   * operand for a program that descends, no git helper configured. Absent means no (fail closed).
+   */
+  readonly readOnly?: boolean;
 }
 
 const ActionSchema = s.object({
@@ -49,6 +54,7 @@ const ActionSchema = s.object({
   ),
   interpreter: s.boolean(),
   contentDigest: s.nullable(s.string({ min: 1, max: 128 })),
+  readOnly: s.optional(s.boolean()),
 });
 
 /** A value that is a well-formed action; an unknown kind or a missing field is `undefined`. */

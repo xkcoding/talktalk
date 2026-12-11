@@ -94,9 +94,9 @@ describe("review #4 and #9 option-attached paths", () => {
     },
   );
 
-  test("review #4 (control): a plain `git diff AGENTS.md` only reads and stays allowed by prefix", () => {
+  test("review #4 (round 2): `git diff` is no longer a vetted prefix, so even a plain diff asks", () => {
     const wt = realWorktree({ "AGENTS.md": "# a\n" });
-    expect(wt.decide(["git", "diff", "AGENTS.md"], { prefixAllowlist: [["git", "diff"]] }).outcome).toBe("allow");
+    expect(wt.decide(["git", "diff", "AGENTS.md"], { prefixAllowlist: [["git", "diff"]] }).outcome).toBe("owner");
   });
 });
 

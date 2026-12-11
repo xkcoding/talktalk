@@ -3,7 +3,6 @@
 import type { Action } from "../action.ts";
 import { segments } from "../paths.ts";
 import { ghCommand, gitCommand, program } from "./argv.ts";
-import { readOnlyInvocation } from "./readonly.ts";
 import { exec, file, kind, type Rule } from "./rule.ts";
 
 const S5_CREDENTIAL = "docs/security.md S5 (credentials); design.md D2";
@@ -70,7 +69,7 @@ function trustPath(path: string): boolean {
 
 const FILE_KINDS = new Set(["write", "create", "delete", "move"]);
 /** Only a vetted read-only invocation (rules/readonly.ts, no write-capable option) may name a trust path. */
-const readsOnly = (action: Action): boolean => readOnlyInvocation(action.argv) !== undefined;
+const readsOnly = (action: Action): boolean => action.readOnly === true;
 
 export const CREDENTIAL_RULES: readonly Rule[] = [
   {
@@ -164,7 +163,7 @@ export const TRUST_RULES: readonly Rule[] = [
     match: (action) => action.kind === "exec" && !readsOnly(action) && action.paths.some(trustPath),
     fixtures: {
       positive: [exec("cp x AGENTS.md"), exec("chmod +x .git/hooks/pre-push"), exec("git diff --output=AGENTS.md")],
-      negative: [exec("cat AGENTS.md"), exec("git diff CLAUDE.md"), exec("cp a b")],
+      negative: [exec("cat AGENTS.md"), exec("git status CLAUDE.md"), exec("cp a b")],
     },
   },
   {

@@ -7,7 +7,7 @@ import { OWNER, type AuditEntry } from "../../store/types.ts";
 import type { AuthzError } from "../errors.ts";
 import { boundsProblem } from "../mandate/model.ts";
 import { interpreterPrefix } from "../rules/interpreters.ts";
-import { readOnlyInvocation } from "../rules/readonly.ts";
+import { vettedPrefix } from "../rules/readonly.ts";
 import type { CredentialConfirmation, Template, TemplateScopeValue, TemplateTaskKind } from "./model.ts";
 
 export type TemplateBook = ReadonlyMap<string, Template>;
@@ -61,7 +61,7 @@ function shapeProblem(draft: TemplateDraft): AuthzError | undefined {
 
 /** Fail-closed (review #3): every prefix entry must be a vetted read-only invocation. */
 function prefixProblem(scope: TemplateScopeValue): AuthzError | undefined {
-  const index = scope.prefixAllowlist.findIndex((entry) => readOnlyInvocation(entry) === undefined);
+  const index = scope.prefixAllowlist.findIndex((entry) => !vettedPrefix(entry));
   if (index === -1) return undefined;
   const prefix = scope.prefixAllowlist[index] ?? [];
   const entry = prefix.join(" ");

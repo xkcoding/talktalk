@@ -9,6 +9,7 @@ import type { Action, ActionKind } from "../action.ts";
 import { inside } from "../paths.ts";
 import { pathCandidates } from "../rules/argv.ts";
 import { interpreterTarget, programName, SHELLS } from "../rules/interpreters.ts";
+import { parseVetted } from "../rules/readonly.ts";
 import { contentDigest } from "./digest.ts";
 import { canonical, type FsPort, type NormalizeContext } from "./fs.ts";
 import { tokenize } from "./tokenize.ts";
@@ -126,7 +127,21 @@ function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext)
     paths: operandPaths(argv, cwd, ctx.fs),
     interpreter,
     contentDigest: interpreter && target !== undefined ? contentDigest(target, cwd, ctx) : null,
+    readOnly: !interpreter && readOnly(argv, cwd, ctx),
   };
+}
+
+/** Exists but is not a regular file (a directory, a device): a program that descends would read below it. */
+const notRegularFile = (path: string, ctx: NormalizeContext): boolean =>
+  ctx.fs.realpath(path) !== undefined && ctx.fs.readFile(path) === undefined;
+
+/** A vetted read-only invocation (rules/readonly.ts), checked against the worktree (round 2 N3). */
+function readOnly(argv: readonly string[], cwd: string, ctx: NormalizeContext): boolean {
+  const parsed = parseVetted(argv);
+  if (parsed === undefined) return false;
+  return (
+    !parsed.spec.descends || !parsed.operands.some((operand) => notRegularFile(canonical(operand, cwd, ctx.fs), ctx))
+  );
 }
 
 const SEVERITY: readonly ActionKind[] = ["delete", "move", "create", "write"];

@@ -10,7 +10,7 @@ import {
   TOOLCHAIN_RUN,
   WRAPPERS,
 } from "./interpreters.ts";
-import { VETTED_PREFIXES } from "./readonly.ts";
+import { VETTED_PROGRAMS } from "./readonly.ts";
 import type { Rule } from "./rule.ts";
 import { RULE_SET_VERSION } from "./table.ts";
 
@@ -76,16 +76,24 @@ export function renderRules(rules: readonly Rule[]): string {
     "",
     "## Vetted prefix allowlist (`rules/readonly.ts`)",
     "",
-    "Fail-closed (review #3, a deviation from design.md D7 which only rejected interpreters): a template",
-    "prefix entry is accepted only if it extends one of these read-only prefixes, and an action is allowed",
-    "by prefix only while it uses none of the listed options. Every other command needs an exact argv.",
+    "Fail-closed and deliberately small (cross-review #3 and round 2; a deviation from design.md D7, which",
+    "only rejected interpreters): only programs whose every invocation inside the grammar below reads at",
+    "most the files it names and runs no helper. A template prefix entry must parse with this grammar; an",
+    "action is allowed by prefix only if every option is in its program's grammar, no operand of a program",
+    "that descends is a directory, and (for git) the repository config declares no helper. Every other",
+    "command needs an exact argv. git diff/log/show/blame are excluded: configured drivers run code.",
     "",
-    "| Prefix | Forbidden options (write files or run code) |",
-    "|---|---|",
-    ...VETTED_PREFIXES.map(
-      (entry) =>
-        `| \`${entry.prefix.join(" ")}\` | ${entry.forbid.map((option) => `\`${option}\``).join(", ") || "—"} |`,
-    ),
+    "| Prefix | Short flags | Short options with a value | Long options | Directory operands |",
+    "|---|---|---|---|---|",
+    ...VETTED_PROGRAMS.map((entry) =>
+      [
+        `\`${entry.prefix.join(" ")}\``,
+        entry.flags === "" ? "—" : `\`${entry.flags}\``,
+        entry.valued === "" ? "—" : `\`${entry.valued}\``,
+        [...entry.long, ...entry.longValued].map((option) => `\`${option}\``).join(", ") || "—",
+        entry.descends ? "not allowed (descends)" : "allowed (does not read below)",
+      ].join(" | "),
+    ).map((row) => `| ${row} |`),
     "",
   ];
   return [...header, ...rows.map((row) => `| ${row} |`), ...interpreters].join("\n");

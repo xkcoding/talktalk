@@ -4,6 +4,7 @@
 import type { Action, ActionKind, NetworkDestination, Reason } from "../action.ts";
 import type { Grant, MandateScope } from "../mandate/model.ts";
 import { pathCandidates } from "./argv.ts";
+import { parseVetted } from "./readonly.ts";
 
 export interface RuleContext {
   readonly scope: MandateScope;
@@ -44,7 +45,16 @@ export function exec(command: string, overrides: Partial<Action> = {}): Action {
   const argv = command.split(" ").filter((word) => word.length > 0);
   const cwd = overrides.cwd ?? FIXTURE_WORKTREE;
   const paths = pathCandidates(argv).map((arg) => resolve(arg, cwd));
-  return { kind: "exec", argv, cwd, paths: [...new Set(paths)], interpreter: false, contentDigest: null, ...overrides };
+  const readOnly = parseVetted(argv) !== undefined;
+  const base = {
+    kind: "exec" as const,
+    argv,
+    cwd,
+    paths: [...new Set(paths)],
+    interpreter: false,
+    contentDigest: null,
+  };
+  return { ...base, readOnly, ...overrides };
 }
 
 export function file(of: Extract<ActionKind, "write" | "create" | "delete" | "move">, ...paths: string[]): Action {

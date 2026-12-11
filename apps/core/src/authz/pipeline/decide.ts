@@ -11,7 +11,7 @@ import { describeMatcher, matchGrant, matcherFor } from "../grants/match.ts";
 import { decodeMandate, mandateAuthorizes, type GrantMatcher, type Mandate } from "../mandate/model.ts";
 import { inside } from "../paths.ts";
 import { classify, hasS5, risksOf, secretScanner, type Classification } from "../rules/classify.ts";
-import { readOnlyInvocation } from "../rules/readonly.ts";
+import { vettedPrefix } from "../rules/readonly.ts";
 import type { Rule, RuleContext } from "../rules/rule.ts";
 import { fixtureContext, RULE_SET_VERSION, RULES, ruleSetProblems } from "../rules/table.ts";
 
@@ -98,10 +98,8 @@ function scopeRule(action: Action, mandate: Mandate, classification: Classificat
       if (scope.exec.allow.some((argv) => equal(action.argv, argv))) return "mandate.exec.allow";
       if (
         inside(action.cwd, scope.worktree) &&
-        readOnlyInvocation(action.argv) !== undefined &&
-        scope.prefixAllowlist.some(
-          (prefix) => readOnlyInvocation(prefix) !== undefined && startsWith(action.argv, prefix),
-        )
+        action.readOnly === true &&
+        scope.prefixAllowlist.some((prefix) => vettedPrefix(prefix) && startsWith(action.argv, prefix))
       ) {
         return "mandate.prefix-allowlist";
       }

@@ -98,7 +98,7 @@ describe("no template means hold for the owner", () => {
     const v1 = saveTemplate(emptyBook(), draft(), owner);
     if (!v1.ok) throw new Error(v1.error.message);
     const running = instantiateMandate(instantiateInput({ template: v1.template }));
-    const v2 = saveTemplate(v1.book, draft({ prefixAllowlist: [["git", "diff"]] }), owner);
+    const v2 = saveTemplate(v1.book, draft({ prefixAllowlist: [["git", "status"]] }), owner);
     expect(v2).toMatchObject({ ok: true, template: { id: v1.template.id, version: 2 } });
     expect(running).toMatchObject({
       ok: true,
