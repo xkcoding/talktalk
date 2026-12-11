@@ -88,6 +88,9 @@ describe("lane proxy", () => {
     ["an allowlisted host on another port", connect("chatgpt.com", 80)],
     ["a plain HTTP request", "GET http://chatgpt.com/ HTTP/1.1\r\nHost: chatgpt.com\r\n\r\n"],
     ["a look-alike host", connect("chatgpt.com.evil.example")],
+    ["a subdomain of an allowlisted model host", connect("attacker.chatgpt.com")],
+    ["a subdomain of the other model host", connect("x.auth.openai.com")],
+    ["an allowlisted host with a trailing dot", connect("chatgpt.com.")],
   ])("%s is refused and never reaches the upstream", async (_name, request) => {
     const upstream = standInUpstream();
     const { proxy } = proxyWith(CODEX_HOSTS, { host: "127.0.0.1", port: upstream.port });
@@ -106,6 +109,25 @@ describe("lane proxy", () => {
     proxy.stop();
     upstream.stop();
   });
+
+  test("a mandate host is matched exactly: its subdomains are refused and never reach the upstream", async () => {
+    const upstream = standInUpstream();
+    const { proxy } = proxyWith([...CODEX_HOSTS, "packages.example.com"], { host: "127.0.0.1", port: upstream.port });
+    const request = connect("attacker.packages.example.com");
+    expect((await connectThrough(proxy.port, request)).status).toBe("HTTP/1.1 403 Forbidden");
+    expect(upstream.heads).toEqual([]);
+    proxy.stop();
+    upstream.stop();
+  });
+
+  test.each([["*.example.com"], [".example.com"], ["Example.COM"], [""], ["example.com:443"], ["localhost"]])(
+    "an allow entry that is not one exact lower-case host name (%p) stops the proxy from starting",
+    (entry) => {
+      expect(() => startLaneProxy({ allow: [...CODEX_HOSTS, entry], log: () => undefined })).toThrow(
+        "lane proxy: invalid allow entry",
+      );
+    },
+  );
 
   test("upstream credentials reach the upstream but are never logged", async () => {
     const upstream = standInUpstream();

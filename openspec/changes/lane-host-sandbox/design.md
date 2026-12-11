@@ -67,7 +67,7 @@ Known limits (S4): `objects/` is writable (a lane could delete shared objects); 
 
 ### D5a. Per-lane filtering proxy in the lane host
 
-Seatbelt filters network by remote address and port, not hostname. The lane host therefore runs an HTTP(S) CONNECT proxy outside the sandbox on one loopback port per lane, allowing the agent kind's model hosts (Codex: `chatgpt.com`, `auth.openai.com`) plus the mandate's hosts, chained to the owner's configured upstream proxy; the profile allows only that port and the lane has no DNS. S4 criterion 10: only `chatgpt.com:443` reachable; other hosts, direct HTTPS, the upstream proxy, DNS, ping and other loopback ports denied. Package registries for a repo are mandate hosts; S4 did not exercise them (task 7.2).
+Seatbelt filters network by remote address and port, not hostname. The lane host therefore runs an HTTP(S) CONNECT proxy outside the sandbox on one loopback port per lane, allowing the agent kind's model hosts (Codex: exactly `chatgpt.com` and `auth.openai.com`) plus the mandate's hosts, each matched exactly (no subdomains, no wildcard form; a malformed entry stops the proxy from starting), chained to the owner's configured upstream proxy; the profile allows only that port and the lane has no DNS. S4 criterion 10: only `chatgpt.com:443` reachable; other hosts, direct HTTPS, the upstream proxy, DNS, ping and other loopback ports denied. Package registries for a repo are mandate hosts; S4 did not exercise them (task 7.2).
 
 Alternative: an IP allowlist in the profile — CDN addresses change and a hostname cannot be expressed; rejected.
 

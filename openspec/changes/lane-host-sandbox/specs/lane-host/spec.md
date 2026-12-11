@@ -177,7 +177,7 @@ The lane profile SHALL be the enforcement boundary for the agent and everything 
 - **THEN** the lane is not started and the start failure names the unsupported nested sandbox
 
 ### Requirement: Per-lane filtering proxy
-Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering HTTP(S) proxy for its lane, outside the sandbox, listening on one loopback port per lane, allowing only the agent kind's model hosts (Codex: `chatgpt.com`, `auth.openai.com`) plus the mandate's network hosts, and chaining to the owner's configured upstream proxy. The lane SHALL have no DNS; every other destination SHALL be refused by the proxy or the profile.
+Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering HTTP(S) proxy for its lane, outside the sandbox, listening on one loopback port per lane, allowing only the agent kind's model hosts (Codex: exactly `chatgpt.com` and `auth.openai.com`) plus the mandate's network hosts, and chaining to the owner's configured upstream proxy. Every host SHALL be matched exactly: an allowed host never admits its subdomains, and there is no wildcard form; an allow entry that is not one exact lower-case host name SHALL stop the proxy from starting. The lane SHALL have no DNS; every other destination SHALL be refused by the proxy or the profile.
 
 #### Scenario: Network limited to the allowlist
 - **WHEN** a command in the lane connects to a host outside the allowlist, connects directly over HTTPS, connects to the upstream proxy port, another loopback port, resolves a name or pings
@@ -186,6 +186,10 @@ Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering 
 #### Scenario: Mandate host added
 - **WHEN** a profile and proxy are generated from a mandate listing host H1
 - **THEN** the proxy allows H1 in addition to the agent kind's model hosts and refuses every other host
+
+#### Scenario: Subdomain of an allowed host
+- **WHEN** a command in the lane sends `CONNECT attacker.H1:443` or `CONNECT x.chatgpt.com:443` through the lane proxy
+- **THEN** the proxy refuses it and nothing reaches the upstream proxy
 
 ### Requirement: Profile generation fails closed
 The system SHALL NOT start an agent without a generated and validated profile; invalid inputs (relative or non-canonical paths, a worktree inside the control directory, a read path covering the control directory) SHALL fail generation. (INV-LANE-003)
