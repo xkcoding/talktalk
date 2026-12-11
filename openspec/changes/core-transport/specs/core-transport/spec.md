@@ -23,6 +23,7 @@ Owner authentication SHALL require kernel-derived peer UID/PID, a successful non
 - **WHEN** a peer has another UID, a missing/wrong/expired token, a sandboxed PID, or unavailable peer inspection
 - **THEN** the connection receives no application rows and invokes no command handler, even if hello claims to be the owner
 - **AND** diagnostics omit token bytes and direct the authenticated shell/startup caller to owner repair rather than relaxing checks
+- **AND** a failed native startup self-probe raises typed `unsupported_peer_check` to the startup caller and closes its binding
 
 ### Requirement: Lane-helper ingress is a separate authority
 

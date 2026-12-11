@@ -1,7 +1,13 @@
 import path from "node:path";
 
 export type Endpoint = "owner" | "helper";
-type BindCode = "unsafe_path" | "path_too_long" | "bind_not_authorized" | "endpoint_collision" | "bind_failed";
+type BindCode =
+  | "unsafe_path"
+  | "path_too_long"
+  | "bind_not_authorized"
+  | "endpoint_collision"
+  | "bind_failed"
+  | "unsupported_peer_check";
 
 /** Startup callers receive codes only: underlying exceptions may contain sensitive paths. */
 export class BindError extends Error {

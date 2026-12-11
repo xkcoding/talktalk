@@ -45,7 +45,7 @@ async function exchange(file: string, frames: unknown[], count: number): Promise
   });
 }
 
-async function serverCheck(root: string) {
+async function serverCheck(root: string, unsupported = false) {
   const h = transportStore(1, path.join(root, "store.sqlite"));
   const wire = harness("helper");
   const uid = statSync(root).uid;
@@ -85,6 +85,21 @@ async function serverCheck(root: string) {
     },
   };
   let owner: Awaited<ReturnType<typeof serveEndpoint>> | undefined, helper: typeof owner;
+  if (unsupported) {
+    let code: unknown;
+    try {
+      owner = await serveEndpoint({ ...base, endpoint: "owner", peerInspection: () => undefined });
+    } catch (error) {
+      code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    } finally {
+      owner?.close();
+      wire.connection.close();
+      h.store.close();
+    }
+    assert.equal(code, "unsupported_peer_check", "startup must expose the typed owner repair condition");
+    return;
+  }
+
   try {
     owner = await serveEndpoint({ ...base, endpoint: "owner" });
     helper = await serveEndpoint({ ...base, endpoint: "helper" });
@@ -158,6 +173,7 @@ async function cleanupCheck(root: string) {
 const root = process.argv[2];
 assert(root && path.dirname(root) === process.cwd() && path.basename(root).startsWith(".transport-"));
 if (process.argv[3] === "server") await serverCheck(root);
+else if (process.argv[3] === "unsupported") await serverCheck(root, true);
 else if (process.argv[3] === "cleanup") await cleanupCheck(root);
 else throw new Error("unknown_native_check");
 console.log("native-check: PASS");

@@ -91,3 +91,13 @@ notifications revoke sessions, including terminal observer deletes. This is not 
 C0 topic: ingress topic authorization rejects it, and no generic verifier record
 projection exists. Source: `store/reads.ts`, `registry.recordKindsForTopic`, and
 C0 `invalidTopics`. The earlier no-topic registration prevented read-only lookup.
+
+## Review correction: native peer startup gate
+
+Before serving application frames, each endpoint connects a local probe and runs
+the same socket-descriptor and kernel peer inspection adapter used for clients.
+It must identify this process and effective owner UID as non-sandboxed. Failed
+FFI setup, unavailable descriptor inspection, a failed probe or its five-second
+deadline closes the binding and throws `BindError.code = unsupported_peer_check`
+to C6 for owner repair. No unauthenticated client receives repair internals.
+The Bun `_handle.fd` dependency is tested at startup rather than assumed stable.

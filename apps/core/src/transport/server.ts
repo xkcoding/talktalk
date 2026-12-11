@@ -1,4 +1,4 @@
-import type net from "node:net";
+import net from "node:net";
 
 import { encodeFrame, type BootId } from "@talktalk/protocol";
 
@@ -10,7 +10,7 @@ import { BindError, bindEndpoint, type BindAuthority, type Endpoint } from "./bi
 import { Ingress, type IngressHooks, type WireFrame } from "./ingress.ts";
 import { nativeListener } from "./listener-native.ts";
 import { macPeerAPI } from "./peer-native.ts";
-import { inspectPeer } from "./peer.ts";
+import { inspectPeer, type Peer } from "./peer.ts";
 import type { PresenceSink } from "./presence.ts";
 import type { CommandReceipts } from "./receipts.ts";
 import type { Projection } from "./snapshot.ts";
@@ -32,6 +32,8 @@ export interface ServerOptions {
   readonly laneWelcome: IngressHooks["laneWelcome"];
   readonly lane: IngressHooks["lane"];
   readonly presence?: PresenceSink;
+  /** Trusted native boundary; startup probes this exact adapter before serving clients. */
+  readonly peerInspection?: (socket: net.Socket) => Peer | undefined;
 }
 
 /** Bun's Node socket adapter exposes the descriptor; unsupported runtimes fail closed. */
@@ -43,7 +45,15 @@ function descriptor(socket: net.Socket): number | undefined {
 
 /** Actual Unix server. C6 calls this after owning the singleton; C16 supplies domain ports. */
 export async function serveEndpoint(options: ServerOptions) {
-  const api = macPeerAPI();
+  let api: ReturnType<typeof macPeerAPI>;
+  try {
+    api = macPeerAPI();
+  } catch {
+    throw new BindError("unsupported_peer_check");
+  }
+  let starting = true;
+  let probeSucceeded = false;
+  let binding: Awaited<ReturnType<typeof bindEndpoint>> | undefined;
   const connections = new Set<Ingress>();
   let stopped = false;
   const accept = (socket: net.Socket) => {
@@ -52,7 +62,21 @@ export async function serveEndpoint(options: ServerOptions) {
       return;
     }
     const fd = descriptor(socket);
-    const peer = fd === undefined ? undefined : inspectPeer(api, fd);
+    let peer: Peer | undefined;
+    try {
+      peer = options.peerInspection
+        ? options.peerInspection(socket)
+        : fd === undefined
+          ? undefined
+          : inspectPeer(api, fd);
+    } catch {
+      peer = undefined;
+    }
+    if (starting) {
+      probeSucceeded = peer?.uid === options.uid && peer.pid === process.pid && peer.sandbox === "clear";
+      socket.destroy();
+      return;
+    }
     let blocked = false;
     let ended = false;
     let ingress: Ingress;
@@ -125,7 +149,7 @@ export async function serveEndpoint(options: ServerOptions) {
   };
   let startupFailure = false;
   try {
-    const binding = await bindEndpoint({
+    binding = await bindEndpoint({
       ...options,
       io: nativeBindIO((file) => {
         const listener = nativeListener(file, accept, () => {
@@ -145,18 +169,38 @@ export async function serveEndpoint(options: ServerOptions) {
       binding.close();
       throw new BindError("bind_failed");
     }
+    const endpoint = binding;
+    await new Promise<void>((resolve, reject) => {
+      const probe = net.connect(endpoint.file);
+      const rejectProbe = () => reject(new BindError("unsupported_peer_check"));
+      const cancel = options.ports.scheduler.after(5000, () => {
+        probe.destroy();
+        rejectProbe();
+      });
+      probe.on("error", () => {
+        cancel();
+        rejectProbe();
+      });
+      probe.once("close", () => {
+        cancel();
+        if (probeSucceeded) resolve();
+        else rejectProbe();
+      });
+    });
+    starting = false;
     let closed = false;
     return {
-      file: binding.file,
+      file: endpoint.file,
       close() {
         if (closed) return;
         closed = true;
-        binding.close();
+        endpoint.close();
         api.close();
       },
     };
   } catch (error) {
     stopped = true;
+    binding?.close();
     api.close();
     throw error;
   }
