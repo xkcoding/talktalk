@@ -7,6 +7,7 @@ import { s, type Infer } from "@talktalk/protocol";
 
 import type { Action, ActionKind } from "../action.ts";
 import { inside } from "../paths.ts";
+import { pathCandidates } from "../rules/argv.ts";
 import { interpreterTarget, programName, SHELLS } from "../rules/interpreters.ts";
 import { contentDigest } from "./digest.ts";
 import { canonical, type FsPort, type NormalizeContext } from "./fs.ts";
@@ -108,13 +109,9 @@ function commandArgv(
   }
 }
 
-/** Operands of a command (not options, not URLs), resolved against cwd. */
+/** Everything in a command that may name a path, option-attached values included, resolved against cwd. */
 function operandPaths(argv: readonly string[], cwd: string, fs: FsPort): string[] {
-  const out = argv
-    .slice(1)
-    .filter((arg) => arg.length > 0 && !arg.startsWith("-") && !arg.includes("://"))
-    .map((arg) => canonical(arg, cwd, fs));
-  return [...new Set(out)];
+  return [...new Set(pathCandidates(argv).map((arg) => canonical(arg, cwd, fs)))];
 }
 
 function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext): Action {

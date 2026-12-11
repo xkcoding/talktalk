@@ -3,6 +3,7 @@
 // test runs. The table is data the owner reviews (rules/RULES.md, task 3.2).
 import type { Action, ActionKind, NetworkDestination, Reason } from "../action.ts";
 import type { Grant, MandateScope } from "../mandate/model.ts";
+import { pathCandidates } from "./argv.ts";
 
 export interface RuleContext {
   readonly scope: MandateScope;
@@ -42,10 +43,7 @@ const resolve = (arg: string, cwd: string): string => {
 export function exec(command: string, overrides: Partial<Action> = {}): Action {
   const argv = command.split(" ").filter((word) => word.length > 0);
   const cwd = overrides.cwd ?? FIXTURE_WORKTREE;
-  const paths = argv
-    .slice(1)
-    .filter((arg) => !arg.startsWith("-") && !arg.includes("://"))
-    .map((arg) => resolve(arg, cwd));
+  const paths = pathCandidates(argv).map((arg) => resolve(arg, cwd));
   return { kind: "exec", argv, cwd, paths: [...new Set(paths)], interpreter: false, contentDigest: null, ...overrides };
 }
 

@@ -3,6 +3,7 @@
 import type { Action } from "../action.ts";
 import { segments } from "../paths.ts";
 import { ghCommand, gitCommand, program } from "./argv.ts";
+import { readOnlyInvocation } from "./readonly.ts";
 import { exec, file, kind, type Rule } from "./rule.ts";
 
 const S5_CREDENTIAL = "docs/security.md S5 (credentials); design.md D2";
@@ -68,29 +69,8 @@ function trustPath(path: string): boolean {
 }
 
 const FILE_KINDS = new Set(["write", "create", "delete", "move"]);
-/** Programs that only read the files they name. Any other program naming a trust path may write it. */
-const READERS = new Set([
-  "cat",
-  "head",
-  "tail",
-  "less",
-  "more",
-  "wc",
-  "grep",
-  "rg",
-  "ls",
-  "stat",
-  "file",
-  "diff",
-  "bat",
-]);
-const GIT_READS = new Set(["diff", "log", "show", "status", "blame", "ls-files", "grep", "cat-file"]);
-
-function readsOnly(action: Action): boolean {
-  const name = program(action) ?? "";
-  if (name === "git") return GIT_READS.has(gitCommand(action)?.sub ?? "");
-  return READERS.has(name);
-}
+/** Only a vetted read-only invocation (rules/readonly.ts, no write-capable option) may name a trust path. */
+const readsOnly = (action: Action): boolean => readOnlyInvocation(action.argv) !== undefined;
 
 export const CREDENTIAL_RULES: readonly Rule[] = [
   {
@@ -130,6 +110,7 @@ export const CREDENTIAL_RULES: readonly Rule[] = [
       positive: [
         exec("cat .env"),
         exec("cat .env.local"),
+        exec("grep -f.env README.md"),
         file("write", "/Users/o/.ssh/config"),
         exec("cat /Users/o/Library/Keychains/login.keychain-db"),
       ],
@@ -178,11 +159,11 @@ export const TRUST_RULES: readonly Rule[] = [
     effect: "classify",
     reasons: ["trust_config"],
     matches:
-      "a command naming a trust-configuration path, unless the program only reads (cat, head, grep, ls, git diff/log/show/status, …)",
+      "a command naming a trust-configuration path (option-attached values included), unless it is a vetted read-only invocation (rules/readonly.ts)",
     source: S5_TRUST,
     match: (action) => action.kind === "exec" && !readsOnly(action) && action.paths.some(trustPath),
     fixtures: {
-      positive: [exec("cp x AGENTS.md"), exec("chmod +x .git/hooks/pre-push")],
+      positive: [exec("cp x AGENTS.md"), exec("chmod +x .git/hooks/pre-push"), exec("git diff --output=AGENTS.md")],
       negative: [exec("cat AGENTS.md"), exec("git diff CLAUDE.md"), exec("cp a b")],
     },
   },

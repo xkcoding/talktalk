@@ -71,3 +71,28 @@ describe("review #3 prefix allowlist is fail-closed", () => {
     );
   });
 });
+
+describe("review #4 and #9 option-attached paths", () => {
+  test.each([
+    { argv: ["git", "diff", "--output=AGENTS.md"], reason: "trust_config" },
+    { argv: ["git", "diff", "--output", "AGENTS.md"], reason: "trust_config" },
+    { argv: ["grep", "-f.env", "README.md"], reason: "credential" },
+    { argv: ["grep", "--file=.env", "README.md"], reason: "credential" },
+  ])(
+    "review #4/#9: $argv goes to the owner with reason $reason at tier 3 even when allowed exactly and by prefix",
+    ({ argv, reason }) => {
+      const wt = realWorktree({ ".env": "PLACEHOLDER=1\n", "AGENTS.md": "# a\n", "README.md": "r\n" });
+      const decision = wt.decide(argv, {
+        exec: { allow: [argv], deny: [] },
+        prefixAllowlist: [["git", "diff"], ["grep"]],
+      });
+      expect(decision).toMatchObject({ outcome: "owner", tier: 3 });
+      expect(decision.reasons).toContain(reason);
+    },
+  );
+
+  test("review #4 (control): a plain `git diff AGENTS.md` only reads and stays allowed by prefix", () => {
+    const wt = realWorktree({ "AGENTS.md": "# a\n" });
+    expect(wt.decide(["git", "diff", "AGENTS.md"], { prefixAllowlist: [["git", "diff"]] }).outcome).toBe("allow");
+  });
+});

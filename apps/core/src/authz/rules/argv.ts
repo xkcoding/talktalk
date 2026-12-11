@@ -56,6 +56,23 @@ export function optionValue(args: readonly string[], short: string, long: string
   return undefined;
 }
 
+/**
+ * Every argument that may name a path (review #4, #9): operands, the value of `--name=VALUE`, and the
+ * value attached to a short option (`-f.env`, `-oX`). Over-inclusion only adds paths to check, so
+ * `-la` yields a harmless `a`; nothing that may be a path is dropped. URLs are not paths.
+ */
+export function pathCandidates(argv: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const arg of argv.slice(1)) {
+    let value: string | undefined;
+    if (arg.startsWith("--")) value = arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : undefined;
+    else if (arg.startsWith("-")) value = arg.length > 2 ? arg.slice(2) : undefined;
+    else value = arg;
+    if (value !== undefined && value.length > 0 && !value.includes("://")) out.push(value);
+  }
+  return out;
+}
+
 /** Positional arguments (not options). */
 export const positionals = (args: readonly string[]): string[] => args.filter((arg) => !arg.startsWith("-"));
 
