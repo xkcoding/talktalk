@@ -1,0 +1,3 @@
+{"ready":true,"ok":true}
+{"kind":"request","id":0,"method":"item/commandExecution/requestApproval","params":{"threadId":"th1","turnId":"t1","itemId":"i1"}}
+{"kind":"request","id":"0","method":"item/commandExecution/requestApproval","params":{"threadId":"th1","turnId":"t1","itemId":"i1"}}

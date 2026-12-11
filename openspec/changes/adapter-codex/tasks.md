@@ -12,7 +12,7 @@ Ordinary tests use C2 fakes/replay, the isolation preload, synthetic credentials
 
 ## 2. Transport, isolation and lifecycle
 
-- [ ] 2.1 Implement stdio request routing/handshake/framing with separate client/server ID tables, ID-zero/string-number cases and secret-safe errors; add replay fixtures and transport docs. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts --randomize --rerun-each 10`.
+- [x] 2.1 Implement stdio request routing/handshake/framing with separate client/server ID tables, ID-zero/string-number cases and secret-safe errors; add replay fixtures and transport docs. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts --randomize --rerun-each 10`.
 - [ ] 2.2 Implement the S4 launch recipe (fixed `-c` flags, per-server inline tables from an in-memory `codex mcp list --json` result, TOML key encoder, unknown transport → not ready), explicit env, `account/read` readiness and the isolation check (`hooks/list` empty; every paginated MCP entry toolless with null `serverInfo`) before and after thread start; add isolation sentinel, failure and forbidden-method tests (including `config/read`). Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts --randomize --rerun-each 10`.
 - [ ] 2.3 Implement thread/turn/item/message/plan/usage mapping, explicit `externalSandbox` and approval policy on every start/resume/turn (refuse `readableRoots`/`readOnlyAccess`/`workspaceWrite`), busy-send refusal and open-item tracking; add success/fail/interrupted fixtures. Verify: `bun test apps/core/src/adapters/codex/lifecycle.test.ts --randomize --rerun-each 10`.
 
