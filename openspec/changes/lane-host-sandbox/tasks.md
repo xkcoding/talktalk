@@ -9,7 +9,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 
 ## 1. Journal and acknowledged offsets
 
-- [ ] 1.1 Implement the journal writer (offset, connEpoch, direction, durable append before forward, torn-line recovery) in `apps/core/src/lanes/journal/`; verify with `bun test apps/core/src/lanes/journal` (covers INV-LANE-001 ordering, torn last line, journal-unavailable stops forwarding).
+- [x] 1.1 Implement the journal writer (offset, connEpoch, direction, durable append before forward, torn-line recovery) in `apps/core/src/lanes/journal/`; verify with `bun test apps/core/src/lanes/journal` (covers INV-LANE-001 ordering, torn last line, journal-unavailable stops forwarding).
 - [ ] 1.2 Implement acked-offset persistence and replay-after-ack on reconnect; verify with `bun test apps/core/src/lanes/journal --test-name-pattern "INV-DISPATCH-007"` (records 41–57 replayed once; duplicate offset re-acked, not re-applied; crash between commit and ack).
 - [ ] 1.3 Property test: for random interleavings of {agent record, core commit, core crash, reconnect, ack} driven by the deterministic scheduler, applied records equal journaled records with no loss or duplicate; verify with `bun test apps/core/src/lanes/journal --test-name-pattern "property"`.
 
