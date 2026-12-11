@@ -41,6 +41,8 @@ export interface RequestEntry {
   readonly permissions?: RequestPermissionProfile;
   readonly questions?: readonly ToolRequestUserInputQuestion[];
   readonly effect?: EffectContext;
+  /** Positively refused effects stay consumed even when the owner supplies a new decision. */
+  readonly refusedEffects?: readonly EffectContext["outboxId"][];
   readonly writeEvidence?: HostWriteEvidence;
   readonly resolvedAt?: SourceRef;
   readonly itemStatus?: ItemStatus;

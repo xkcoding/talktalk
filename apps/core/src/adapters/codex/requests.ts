@@ -63,6 +63,10 @@ function validSnapshot(snapshot: RequestSnapshot, identity: SessionIdentity): bo
     )
       return false;
     keys.add(entry.requestKey);
+    for (const refused of entry.refusedEffects ?? []) {
+      if (typeof refused !== "string" || effects.has(refused)) return false;
+      effects.add(refused);
+    }
     if (entry.effect !== undefined) {
       if (effects.has(entry.effect.outboxId)) return false;
       effects.add(entry.effect.outboxId);

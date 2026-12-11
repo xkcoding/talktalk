@@ -86,7 +86,7 @@ async function fixture() {
   const entered = Promise.withResolvers<void>();
   const ports = {
     current: () => control.check ?? Promise.resolve(control.current),
-    write: (sending: typeof entry) => {
+    write: (sending: typeof entry, writing: typeof ctx) => {
       control.attempts += 1;
       entered.resolve();
       if (control.throwWrite) throw new Error("synthetic-secret");
@@ -94,8 +94,8 @@ async function fixture() {
       control.writes += 1;
       const proof: HostWriteEvidence = {
         requestKey: key,
-        outboxId: ctx.outboxId,
-        claimEpoch: ctx.claimEpoch,
+        outboxId: writing.outboxId,
+        claimEpoch: writing.claimEpoch,
         requestVersion: sending.requestVersion,
         source: source(2),
       };
@@ -168,7 +168,7 @@ test("the final host fence refuses a claim revoked after the preflight", async (
   await h.queue();
   h.control.final = false;
   expect((await h.send()).ok).toBe(false);
-  expect(h.book.lookup(h.key)?.state).toBe("not_written");
+  expect(h.book.lookup(h.key)?.state).toBe("open");
   await h.resolve();
   expect(h.book.lookup(h.key)?.state).toBe("cleared");
   expect(h.control.writes).toBe(0);
@@ -375,4 +375,24 @@ test("restart preserves the in-flight fence and refuses stale or fabricated evid
   };
   expect((await CodexRequests.open(options)).ok).toBe(false);
   expect(h.control.attempts).toBe(1);
+});
+
+test.each(["stale", "not-written"])("refused accept (%s) leaves room for an owner decline", async (kind) => {
+  const h = await fixture();
+  await h.queue();
+  h.control.current = kind !== "stale";
+  h.control.final = kind !== "not-written";
+  expect((await h.send()).ok).toBe(false);
+  const open = h.book.lookup(h.key)!;
+  expect(open.state).toBe("open");
+  expect((await h.resolution.queue(h.key, open.requestVersion, "decline", h.ctx)).ok).toBe(false);
+  const decline = effectContext(h.identity, { preconditions: h.ctx.preconditions });
+  const queued = await h.resolution.queue(h.key, open.requestVersion, "decline", decline);
+  expect(queued.ok).toBe(true);
+  if (!queued.ok) throw new Error("decline_not_queued");
+  h.control.current = true;
+  h.control.final = true;
+  expect((await h.resolution.send(h.key, queued.value.requestVersion)).ok).toBe(true);
+  expect(h.book.lookup(h.key)?.authorizedDecision).toBe("decline");
+  expect(h.control.writes).toBe(1);
 });

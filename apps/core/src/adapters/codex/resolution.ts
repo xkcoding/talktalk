@@ -72,7 +72,13 @@ export class CodexResolution {
     if (decision !== "accept" && decision !== "decline" && decision !== "answers")
       return refuse("unsupported", "request_decision_unsupported", key);
     return this.#book.transition(key, version, (entry) => {
-      if (this.#book.snapshot().requests.some((other) => other.effect?.outboxId === context.outboxId))
+      if (
+        this.#book
+          .snapshot()
+          .requests.some(
+            (other) => other.effect?.outboxId === context.outboxId || other.refusedEffects?.includes(context.outboxId),
+          )
+      )
         return refuse("invalid_origin", "response_effect_reused", key);
       if ((entry.method === "item/tool/requestUserInput") !== (decision === "answers"))
         return refuse("unsupported", "response_kind_mismatch", key);
@@ -91,9 +97,13 @@ export class CodexResolution {
     try {
       current = await this.#ports.current(structuredClone(queued), structuredClone(ctx));
     } catch {
+      await this.#reopen(key, version);
       return refuse("not_ready", "current_response_gate_failed", key);
     }
-    if (!current) return refuse("invalid_origin", "response_gate_stale", key);
+    if (!current) {
+      await this.#reopen(key, version);
+      return refuse("invalid_origin", "response_gate_stale", key);
+    }
     const sending = await this.#book.transition(key, version, (entry) =>
       entry.state !== "queued"
         ? refuse("invalid_origin", "request_not_queued", key)
@@ -107,6 +117,10 @@ export class CodexResolution {
         return refuse("protocol_error", "response_write_evidence_invalid", key);
       const latest = this.#book.lookup(key);
       if (latest === undefined) return refuse("not_ready", "response_mapping_lost", key);
+      if (!receipt.written && !terminalRequest(latest)) {
+        await this.#reopen(key, latest.requestVersion);
+        return refuse("invalid_origin", "host_response_refused", key);
+      }
       if (!terminalRequest(latest)) {
         const recorded = await this.#book.transition(key, latest.requestVersion, (entry) =>
           entry.state !== "sending"
@@ -128,5 +142,21 @@ export class CodexResolution {
     } catch {
       return refuse("transport_lost", "response_write_unknown", key);
     }
+  }
+
+  async #reopen(key: RequestKey, version: number): Promise<void> {
+    await this.#book.transition(key, version, (entry) => {
+      if (entry.state !== "queued" && entry.state !== "sending")
+        return refuse("invalid_origin", "response_state_changed", key);
+      const { effect, authorizedDecision: _decision, writeEvidence: _proof, ...rest } = entry;
+      return {
+        ok: true,
+        value: {
+          ...rest,
+          state: "open",
+          refusedEffects: [...(entry.refusedEffects ?? []), ...(effect ? [effect.outboxId] : [])],
+        },
+      };
+    });
   }
 }
