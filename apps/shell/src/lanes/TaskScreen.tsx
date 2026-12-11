@@ -62,9 +62,19 @@ export interface TaskScreenProps {
 export function TaskScreen({ channel, rows, taskId, stale, onBack }: TaskScreenProps) {
   const commands = useMemo(() => commandsOf(channel), [channel]);
   const taskRows = useTopicRows(channel, [`steps:${taskId}`, `evidence:${taskId}`]);
-  const [panel, setPanel] = useState<"none" | "send-back" | "discard">("none");
+  // A panel belongs to the task state it was opened in (review round 2, new #1).
+  const [opened, setOpened] = useState<{ readonly kind: "send-back" | "discard"; readonly inState: string } | null>(
+    null,
+  );
   const task = taskById(rows, taskId);
+  // Send back and discard exist only while the task awaits review; once it moves on (finalizing,
+  // running after a send back, ...) an open panel or dialog is dropped, never confirmed later.
+  if (opened !== null && opened.inState !== task?.state) setOpened(null);
   if (task === undefined) return null;
+  const canReject = task.state === "awaiting_review";
+  const panel = opened !== null && canReject ? opened.kind : "none";
+  const setPanel = (kind: "none" | "send-back" | "discard") =>
+    setOpened(kind === "none" ? null : { kind, inState: task.state });
   const agentName = rowsOf(rows, "agent").find((a) => a.id === task.instanceId)?.label ?? "";
   const repoLabel = rowsOf(rows, "repo").find((r) => r.id === task.repoId)?.label ?? "";
   const steps = rowsOf(taskRows, "step").toSorted((a, b) => a.ordinal - b.ordinal);
@@ -88,8 +98,9 @@ export function TaskScreen({ channel, rows, taskId, stale, onBack }: TaskScreenP
           onBack={onBack}
           onOpenLane={openLane}
           onAccept={(args) => void submitTaskAccept(commands, args)}
-          onOpenSendBack={() => setPanel("send-back")}
-          onOpenDiscard={() => setPanel("discard")}
+          {...(canReject
+            ? { onOpenSendBack: () => setPanel("send-back"), onOpenDiscard: () => setPanel("discard") }
+            : {})}
           {...(panel === "send-back"
             ? {
                 footerExtraSlot: (
