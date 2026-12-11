@@ -61,3 +61,32 @@ test("owner rotation generates the same presence disconnect and rejects later de
   expect(h.events).toHaveLength(2);
   expect(h.events.at(-1)).toMatchObject({ disconnected: true });
 });
+
+test.each(["presence", "disconnected", "close"])(
+  "throwing %s cleanup never escapes or prevents other cleanup",
+  async (source) => {
+    const h = harness();
+    const calls: string[] = [];
+    const cleanup = (name: string) => {
+      calls.push(name);
+      if (source === name) throw new Error("fixture cleanup failure");
+    };
+    const connection = new Ingress({
+      ...h.options,
+      presence: { present: () => {}, disconnected: () => cleanup("presence") },
+      hooks: { ...h.hooks, disconnected: () => cleanup("disconnected"), close: () => cleanup("close") },
+    });
+    await connection.receive(Buffer.from(JSON.stringify(h.ownerHello) + "\n"));
+    await connection.receive(Buffer.from(JSON.stringify({ type: "presence", focused: true, visible: [] }) + "\n"));
+    expect(() => connection.close()).not.toThrow();
+    expect(calls).toEqual(["presence", "disconnected", "close"]);
+    expect(() => connection.close()).not.toThrow();
+    expect(calls).toHaveLength(3);
+    const healthy = fixture();
+    await healthy.send(healthy.ownerHello);
+    await healthy.send({ type: "presence", focused: false, visible: [] });
+    expect(healthy.events).toHaveLength(1);
+    healthy.connection.close();
+    h.connection.close();
+  },
+);

@@ -84,15 +84,20 @@ export class Ingress {
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
-    this.#cancelHello();
-    this.#session?.close();
-    try {
-      if (this.#presenceDelivered) this.#options.presence?.disconnected(this.#options.connectionId);
-    } finally {
+    const cleanup = [
+      () => this.#cancelHello(),
+      () => this.#session?.close(),
+      () => {
+        if (this.#presenceDelivered) this.#options.presence?.disconnected(this.#options.connectionId);
+      },
+      () => this.#options.hooks.disconnected(),
+      () => this.#options.hooks.close(),
+    ];
+    for (const action of cleanup) {
       try {
-        this.#options.hooks.disconnected();
-      } finally {
-        this.#options.hooks.close();
+        action();
+      } catch {
+        /* A foreign sink must not stop independent cleanup or escape a socket event. */
       }
     }
   }

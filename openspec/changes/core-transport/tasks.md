@@ -15,7 +15,7 @@ Use ADR 0003 §2.4 isolation: temporary HOME/control roots, fake token and peer 
 
 - [ ] 2.1 Implement the atomic committed-view handoff and immutable row/tombstone streaming, with same-seq multirow changes and unsubscribed-seq gaps; add deterministic commit/rollback interleaving tests. Verify: `bun test apps/core/src/transport/snapshot.test.ts --randomize --rerun-each 10`.
 - [ ] 2.2 Implement fresh-snapshot reconnect, snapshot completion boundaries, old-connection fencing and bounded queues; test deletes while offline, partial snapshot loss and slow consumers across 15 synthetic lane identities. Verify: `bun test apps/core/src/transport/reconnect.test.ts --randomize --rerun-each 10`.
-- [ ] 2.2a Accept `presence` frames (shell, full mode only), deliver them and disconnect notices to a registered presence sink, no receipt or audit row. Verify: `bun test apps/core/src/transport/presence.test.ts` with a fake sink covers delivery, disconnect notice and `not_permitted` for other client kinds.
+- [x] 2.2a Accept `presence` frames (shell, full mode only), deliver them and disconnect notices to a registered presence sink, no receipt or audit row. Verify: `bun test apps/core/src/transport/presence.test.ts` with a fake sink covers delivery, disconnect notice and `not_permitted` for other client kinds.
 - [x] 2.3 Integrate durable command receipts through the C1 port, with lost-result reconnect, payload-ID conflict and no once-effect resend; document result/commit ordering. Verify: `bun test apps/core/src/transport/receipts.test.ts --randomize --rerun-each 10`.
 
 ## 3. Integration and delivery gates
@@ -36,7 +36,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 4.5 Use committed read-only helper snapshots, preserve authentication in read_only mode, and close revoked live sessions. Verify: `bun test apps/core/src/transport/auth.test.ts`.
 - [x] 4.6 Self-test native peer inspection at startup and expose a typed owner repair condition when unavailable. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [x] 4.7 Cap all accepted connections and reject failed peer inspections before hello. Verify: `bun test apps/core/src/transport/native.test.ts`.
-- [ ] 4.8 Contain throwing presence/disconnect callbacks without preventing cleanup or other clients. Verify: `bun test apps/core/src/transport/presence.test.ts`.
+- [x] 4.8 Contain throwing presence/disconnect callbacks without preventing cleanup or other clients. Verify: `bun test apps/core/src/transport/presence.test.ts`.
 - [ ] 4.9 Distinguish permanent subscription/row limits from retryable resnapshot overflow. Verify: `bun test apps/core/src/transport/reconnect.test.ts`.
 - [ ] 4.10 Investigate audit-token sandbox classification without variadic FFI; use the owner-authorized documented residual-risk path if unavailable. Verify: `bun test apps/core/src/transport/peer-contract.test.ts`; manual: review the native ABI and design risk statement.
 
