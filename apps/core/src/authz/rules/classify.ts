@@ -34,7 +34,7 @@ export interface Classification {
 const isRisk = (reason: Reason): reason is RiskId => reason !== "interpreter";
 
 export const risksOf = (reasons: readonly Reason[]): RiskId[] => reasons.filter(isRisk);
-export const hasS5 = (reasons: readonly Reason[]): boolean =>
+export const hasS5 = (reasons: readonly string[]): boolean =>
   reasons.some((reason) => S5_REASONS.some((s5) => s5 === reason));
 
 export function classify(action: Action, ctx: RuleContext, rules: readonly Rule[] = RULES): Classification {

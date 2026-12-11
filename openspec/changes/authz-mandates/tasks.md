@@ -26,7 +26,7 @@ All tests run under the isolation preload (ADR 0003 §2.4); `authz/` is sans-IO 
 ## 4. Pipeline and grants
 
 - [x] 4.1 Implement `decide()` with the D1 order, options, grant preview, decider and rule-set version in `apps/core/src/authz/pipeline/`; verify with `bun test apps/core/src/authz/pipeline` (exact match allowed; different argument asks; prefix allowlist; deny rule; S5 overrides deny and grants).
-- [ ] 4.2 Property tests: random actions with any S5 reason never yield allow; tier 3 never offers `allow_for_task`; interpreter actions never match by prefix and never match a grant with a different digest; same input yields the same decision; verify with `bun test apps/core/src/authz/pipeline --test-name-pattern "INV-AUTHZ-001|INV-AUTHZ-002|INV-AUTHZ-009"`.
+- [x] 4.2 Property tests: random actions with any S5 reason never yield allow; tier 3 never offers `allow_for_task`; interpreter actions never match by prefix and never match a grant with a different digest; same input yields the same decision; verify with `bun test apps/core/src/authz/pipeline --test-name-pattern "INV-AUTHZ-001|INV-AUTHZ-002|INV-AUTHZ-009"`.
 - [ ] 4.3 Fault tests: classifier exception, unknown kind, missing mandate field and rule-set load failure each yield owner; verify with `bun test apps/core/src/authz/pipeline --test-name-pattern "INV-AUTHZ-004"`.
 - [ ] 4.4 Implement `appendGrant` (owner actor, tier ≤ 2, exact matcher, mandate-scoped) and grant matching; verify with `bun test apps/core/src/authz/grants` (INV-AUTHZ-007, INV-AUTHZ-010: no cross-task match, per-destination network grants, tier-3 grant rejected).
 - [ ] 4.5 Implement coverage gaps from capability flags; verify with `bun test apps/core/src/authz/mandate --test-name-pattern "INV-AUTHZ-008"`.
