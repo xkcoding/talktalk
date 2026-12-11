@@ -20,6 +20,7 @@ import { CoreFrame, type FrameOf } from "../wire.ts";
 import type { AgentLauncher, AgentProcess, ExitStatus } from "./agent.ts";
 import { WriteFence } from "./fence.ts";
 import { Forwarder } from "./forwarder.ts";
+import type { ProcessTable } from "./tree.ts";
 
 export interface LaneHostOptions {
   readonly laneId: LaneId;
@@ -33,6 +34,8 @@ export interface LaneHostOptions {
   readonly scheduler: Scheduler;
   /** Redacts one agent line before it is journaled (credentials: patterns + injected values). */
   readonly redact: (line: string) => string;
+  /** The process table for command tree listing and kills (default: the system's). */
+  readonly processes?: ProcessTable;
   /** Diagnostics (refs and counts only, never agent content). */
   readonly log?: (event: string, detail?: Readonly<Record<string, unknown>>) => void;
 }

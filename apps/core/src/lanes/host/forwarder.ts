@@ -15,6 +15,7 @@ export class Forwarder {
   readonly #ack: AckState;
   #backlog: JournalRecord[];
   #sink: RecordSink | undefined;
+  readonly #ackWaiters: { offset: number; resolve: () => void }[] = [];
 
   constructor(journal: Journal, ack: AckState) {
     this.#journal = journal;
@@ -50,6 +51,16 @@ export class Forwarder {
     if (!this.#ack.ack(offset, this.#journal.head)) return false;
     const acked = this.#ack.acked;
     this.#backlog = this.#backlog.filter((record) => record.offset > acked);
+    for (const waiter of this.#ackWaiters.filter((entry) => entry.offset <= acked)) {
+      this.#ackWaiters.splice(this.#ackWaiters.indexOf(waiter), 1);
+      waiter.resolve();
+    }
     return true;
+  }
+
+  /** Resolves once the core acknowledged `offset` (at once if it already did). */
+  whenAcked(offset: number): Promise<void> {
+    if (offset <= this.#ack.acked) return Promise.resolve();
+    return new Promise((resolve) => this.#ackWaiters.push({ offset, resolve }));
   }
 }

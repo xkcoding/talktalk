@@ -6,10 +6,12 @@ import type { LaneId } from "@talktalk/protocol";
 
 import { fakePorts, type FakePorts } from "../../kernel/fakes.ts";
 import { LaneEndpoint, type TtHandler } from "../endpoint/endpoint.ts";
+import { Liveness } from "../endpoint/liveness.ts";
 import { framePair } from "../frames.ts";
 import { spawnAgent, type AgentLauncher } from "../host/agent.ts";
 import { Forwarder } from "../host/forwarder.ts";
 import { LaneHost } from "../host/lane-host.ts";
+import { installControl } from "../host/stop.ts";
 import { AckState, ackedOffsetFile } from "../journal/acked.ts";
 import { DurableJournal } from "../journal/durable.ts";
 import { openJournalFile, type JournalFile } from "../journal/file.ts";
@@ -39,6 +41,9 @@ export interface HostRig {
   readonly host: LaneHost;
   readonly journal: Journal;
   readonly endpoint: LaneEndpoint;
+  readonly liveness: Liveness;
+  /** Resolves when the stop sequence ends the (simulated) lane host process. */
+  readonly stopped: Promise<void>;
   /** Connects the host to the endpoint over a fresh in-memory pair. */
   connect(): ReturnType<typeof framePair>;
 }
@@ -51,6 +56,8 @@ export async function hostRig(
     readonly file?: (real: JournalFile) => JournalFile;
     readonly redact?: (line: string) => string;
     readonly tt?: TtHandler;
+    /** Whether the lane host process counts as alive for liveness (default: true). */
+    readonly alive?: () => boolean;
   } = {},
 ): Promise<HostRig> {
   const laneId = options.laneId ?? LANE_A;
@@ -92,6 +99,15 @@ export async function hostRig(
     sink: auditSink,
     ...(options.tt === undefined ? {} : { tt: options.tt }),
   });
+  const exit: { resolve?: () => void } = {};
+  const stopped = new Promise<void>((resolve) => (exit.resolve = resolve));
+  installControl(host, { scheduler: ports.scheduler, exit: () => exit.resolve?.() });
+  const liveness = new Liveness(endpoint, {
+    store,
+    controlDir,
+    scheduler: ports.scheduler,
+    alive: options.alive ?? (() => true),
+  });
   return {
     dir,
     controlDir,
@@ -99,6 +115,8 @@ export async function hostRig(
     host,
     journal,
     endpoint,
+    liveness,
+    stopped,
     connect() {
       const pair = framePair();
       endpoint.accept(pair[1]);

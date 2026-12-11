@@ -13,7 +13,7 @@ async function main(): Promise<void> {
   const envelope = parseEnvelope(await Bun.stdin.text());
   if (envelope === undefined) process.exit(64);
   const ports = systemPorts();
-  await runLaneHost({
+  const running = await runLaneHost({
     envelope,
     launcher: { launch: () => spawnAgent(envelope.agent) },
     redact: (line) => line,
@@ -21,7 +21,7 @@ async function main(): Promise<void> {
     scheduler: ports.scheduler,
     hostPid: process.pid,
   });
-  process.on("SIGTERM", () => process.exit(0));
+  process.on("SIGTERM", () => void running.stop("shutdown"));
 }
 
 if (import.meta.main) await main();

@@ -15,6 +15,7 @@ import type { AgentLauncher } from "./agent.ts";
 import type { LaneEnvelope } from "./envelope.ts";
 import { Forwarder } from "./forwarder.ts";
 import { LaneHost } from "./lane-host.ts";
+import { installControl, stopLane } from "./stop.ts";
 
 export interface RunLaneHostOptions {
   readonly envelope: LaneEnvelope;
@@ -24,6 +25,8 @@ export interface RunLaneHostOptions {
   readonly scheduler: Scheduler;
   readonly hostPid: number;
   readonly log?: (event: string, detail?: Readonly<Record<string, unknown>>) => void;
+  /** Ends the process after a stop (default: exit 0). */
+  readonly exit?: () => void;
 }
 
 const JOURNAL_RETRY_MS = 1_000;
@@ -32,8 +35,8 @@ const BACKOFF_CAP_MS = 5_000;
 
 export interface RunningLaneHost {
   readonly host: LaneHost;
-  /** Stops reconnecting (the stop sequence calls it before the process exits). */
-  disconnect(): void;
+  /** The stop sequence (SIGTERM and uninstall use reason `shutdown`). */
+  stop(reason: string): Promise<void>;
 }
 
 export async function runLaneHost(options: RunLaneHostOptions): Promise<RunningLaneHost> {
@@ -83,11 +86,14 @@ export async function runLaneHost(options: RunLaneHostOptions): Promise<RunningL
       }),
     }).catch(retry);
   };
+  const exit = () => {
+    state.stopped = true;
+    (options.exit ?? (() => process.exit(0)))();
+  };
+  installControl(host, { scheduler: options.scheduler, exit });
   connect();
   return {
     host,
-    disconnect: () => {
-      state.stopped = true;
-    },
+    stop: (reason) => stopLane(host, reason, { scheduler: options.scheduler, exit }),
   };
 }
