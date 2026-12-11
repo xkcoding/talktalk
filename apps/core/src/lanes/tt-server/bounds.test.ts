@@ -1,0 +1,129 @@
+// tt.sock bounds on the unsandboxed lane host (design D10).
+import { afterAll, describe, expect, test } from "bun:test";
+
+import { isPlainObject } from "@talktalk/protocol";
+
+import { drive } from "../../kernel/fakes.ts";
+import { LANE_A } from "../testing/support.ts";
+import { CALL, callId, removeTtRoots, rigWithTt, send, ttCall } from "../testing/tt.ts";
+
+afterAll(removeTtRoots);
+
+describe("tt.sock bounds on the unsandboxed lane host", () => {
+  test("at most 64 calls wait unanswered; the next one is answered unavailable and not forwarded", async () => {
+    const forwarded: { at?: { n: number; resolve: () => void } } = {};
+    const until = (n: number) => new Promise<void>((resolve) => (forwarded.at = { n, resolve }));
+    const { socketPath, calls } = await rigWithTt(() => {
+      if (forwarded.at !== undefined && calls.length >= forwarded.at.n) forwarded.at.resolve();
+      return "deferred";
+    });
+    const sixtyFour = until(64);
+    for (let n = 1; n <= 48; n += 1) void send(socketPath, ttCall("ask", { question: `q${n}` }, { callId: callId(n) }));
+    for (let n = 49; n <= 64; n += 1)
+      void send(socketPath, ttCall("report", { kind: "progress", summary: `r${n}` }, { callId: callId(n) }));
+    await sixtyFour;
+    const next = send(
+      socketPath,
+      ttCall("report", { kind: "progress", summary: "one too many" }, { callId: callId(65) }),
+    );
+    const outcome = await Promise.race([next, until(65).then(() => "forwarded" as const)]);
+    expect(outcome).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(calls).toHaveLength(64);
+  });
+
+  test("asks cannot starve reports: past 48 waiting asks an ask is refused while a report still goes through", async () => {
+    const forwarded: { at?: { n: number; resolve: () => void } } = {};
+    const until = (n: number) => new Promise<void>((resolve) => (forwarded.at = { n, resolve }));
+    const { socketPath, calls } = await rigWithTt((call) => {
+      if (forwarded.at !== undefined && calls.length >= forwarded.at.n) forwarded.at.resolve();
+      return call.op === "ask" ? "deferred" : { ok: true, value: { applied: true } };
+    });
+    const asks = until(48);
+    for (let n = 1; n <= 48; n += 1) void send(socketPath, ttCall("ask", { question: `q${n}` }, { callId: callId(n) }));
+    await asks;
+    const extra = send(socketPath, ttCall("ask", { question: "one more" }, { callId: callId(49) }));
+    expect(await Promise.race([extra, until(49).then(() => "forwarded" as const)])).toMatchObject({
+      ok: false,
+      error: { code: "unavailable" },
+    });
+    const report = await send(
+      socketPath,
+      ttCall("report", { kind: "progress", summary: "still heard" }, { callId: callId(50) }),
+    );
+    expect(report).toMatchObject({ ok: true, value: { applied: true } });
+  });
+
+  test("one call id holds at most 8 waiting connections; further duplicates are answered unavailable", async () => {
+    const { rig, socketPath, calls } = await rigWithTt(() => "deferred");
+    const replies = Array.from({ length: 20 }, () => send(socketPath, ttCall("ask", { question: "same" })));
+    const settled: Record<string, unknown>[] = [];
+    const twelve = new Promise<void>((resolve) => {
+      for (const reply of replies)
+        void reply.then((value) => {
+          if (value !== "connect_failed") settled.push(value);
+          if (settled.length === 12) resolve();
+          return value;
+        });
+    });
+    await twelve;
+    expect(settled.every((reply) => isPlainObject(reply["error"]) && reply["error"]["code"] === "unavailable")).toBe(
+      true,
+    );
+    expect(await rig.endpoint.deliver(LANE_A, CALL, { ok: true, value: { answer: { text: "yes" } } })).toBe(
+      "delivered",
+    );
+    const all = await Promise.all(replies);
+    expect(all.filter((reply) => reply !== "connect_failed" && reply["ok"] === true)).toHaveLength(8);
+    expect(calls).toHaveLength(1);
+  }, 5_000);
+
+  test("at most 128 connections are open at once, counting those that have not sent their call", async () => {
+    const { socketPath } = await rigWithTt();
+    const open: { end(): void }[] = [];
+    for (let n = 0; n < 128; n += 1)
+      open.push(
+        await new Promise<{ end(): void }>((resolve) => {
+          void Bun.connect({ unix: socketPath, socket: { open: (socket) => resolve(socket), data: () => undefined } });
+        }),
+      );
+    const refused = await new Promise<string>((resolve) => {
+      void Bun.connect({
+        unix: socketPath,
+        socket: { data: () => undefined, close: () => resolve("closed"), error: () => resolve("closed") },
+      }).catch(() => resolve("connect_failed"));
+    });
+    expect(refused).toBe("closed");
+    for (const socket of open) socket.end();
+  }, 5_000);
+
+  test("a call left unanswered past its bound is answered unavailable and forgotten", async () => {
+    const seen: { resolve?: () => void } = {};
+    const forwarded = new Promise<void>((resolve) => (seen.resolve = resolve));
+    const { rig, socketPath, calls } = await rigWithTt(() => (seen.resolve?.(), "deferred"));
+    const pending = send(socketPath, ttCall("report", { kind: "progress", summary: "x" }));
+    await forwarded; // the call is waiting before fake time moves
+    const reply = await drive(rig.ports.time, pending);
+    expect(reply).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(calls).toHaveLength(1);
+  });
+
+  test("a connection carries one call: a second call on it closes the connection unforwarded", async () => {
+    const { rig, socketPath, calls } = await rigWithTt();
+    const two = [
+      ttCall("report", { kind: "progress", summary: "a" }),
+      ttCall("report", { kind: "progress", summary: "b" }, { callId: callId(2) }),
+    ];
+    await new Promise<void>((resolve) => {
+      void Bun.connect({
+        unix: socketPath,
+        socket: {
+          open: (socket) => void socket.write(two.map((frame) => `${JSON.stringify(frame)}\n`).join("")),
+          data: () => undefined,
+          close: () => resolve(),
+        },
+      });
+    });
+    await rig.endpoint.probe(LANE_A, 1_000); // frames are handled in order: both calls came first
+    expect(calls.map((call) => call.callId)).toEqual([CALL]);
+  });
+});

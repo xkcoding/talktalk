@@ -102,7 +102,7 @@ Residual risk (accepted, owner to confirm): a lane process that forks a child wh
 ### D10. Bounds on what a lane can make the unsandboxed lane host hold
 
 The lane host runs outside the sandbox, so everything a lane can make it allocate is capped (treat the agent as hostile):
-- `tt.sock`: one call per connection (a second line closes it) and 10 s to send it; at most 64 calls waiting for the core at once — a new one evicts the oldest call nobody waits for any more, otherwise it is answered `unavailable` and not forwarded; an unanswered call expires (`ask`: its own timeout, at most 24 h; others: 15 min) and is answered `unavailable`; at most 256 replies are remembered for repeated call ids.
+- `tt.sock`: at most 128 open connections, counting those that have not sent their call (more are closed at once); one call per connection (a second line closes it) and 10 s to send it; at most 8 connections waiting on one call id (a further repeat is answered `unavailable`); at most 64 calls waiting for the core, of which at most 48 asks, so long-waiting asks can never starve reports — a new call evicts the oldest call of its kind nobody waits for any more, otherwise it is answered `unavailable` and not forwarded; an unanswered call expires (`ask`: its own timeout, at most 24 h; others: 15 min) and is answered `unavailable`; at most 256 replies are remembered for repeated call ids.
 - Lane proxy: at most 128 client connections; CONNECT head and upstream reply head 8 KiB each; at most 256 KiB buffered between an admitted CONNECT and the established tunnel; 10 s from accept to an established tunnel (504 after).
 
 ## Interfaces consumed
