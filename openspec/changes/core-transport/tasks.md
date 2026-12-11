@@ -14,7 +14,7 @@ Use ADR 0003 §2.4 isolation: temporary HOME/control roots, fake token and peer 
 ## 2. Snapshot stream and durable commands
 
 - [x] 2.1 Implement the atomic committed-view handoff and immutable row/tombstone streaming, with same-seq multirow changes and unsubscribed-seq gaps; add deterministic commit/rollback interleaving tests. Verify: `bun test apps/core/src/transport/snapshot.test.ts --randomize --rerun-each 10`.
-- [ ] 2.2 Implement fresh-snapshot reconnect, snapshot completion boundaries, old-connection fencing and bounded queues; test deletes while offline, partial snapshot loss and slow consumers across 15 synthetic lane identities. Verify: `bun test apps/core/src/transport/reconnect.test.ts --randomize --rerun-each 10`.
+- [x] 2.2 Implement fresh-snapshot reconnect, snapshot completion boundaries, old-connection fencing and bounded queues; test deletes while offline, partial snapshot loss and slow consumers across 15 synthetic lane identities. Verify: `bun test apps/core/src/transport/reconnect.test.ts --randomize --rerun-each 10`.
 - [ ] 2.2a Accept `presence` frames (shell, full mode only), deliver them and disconnect notices to a registered presence sink, no receipt or audit row. Verify: `bun test apps/core/src/transport/presence.test.ts` with a fake sink covers delivery, disconnect notice and `not_permitted` for other client kinds.
 - [ ] 2.3 Integrate durable command receipts through the C1 port, with lost-result reconnect, payload-ID conflict and no once-effect resend; document result/commit ordering. Verify: `bun test apps/core/src/transport/receipts.test.ts --randomize --rerun-each 10`.
 
