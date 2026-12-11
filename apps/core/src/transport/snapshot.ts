@@ -14,6 +14,8 @@ import {
 import type { Store } from "../store/store.ts";
 import type { ChangeEvent, RecordRow, Snapshot, StateRow } from "../store/types.ts";
 
+class FrameLimit extends Error {}
+
 type Change = Omit<Infer<typeof Changed>, "type" | "subscriptionId" | "seq">;
 export interface Projection {
   rows(snapshot: Snapshot): readonly Row[];
@@ -160,6 +162,17 @@ export class SnapshotStream {
     });
   }
 
+  #limit(): void {
+    if (this.#closed) return;
+    this.close();
+    this.#options.sink.fail({
+      type: "error",
+      error: errorFrom("frame_too_large", "projection_limit", { details: { limit: FRAME_LIMITS.owner } }),
+      fatal: true,
+      ref: { subscriptionId: this.#options.subscriptionId },
+    });
+  }
+
   *#chunks(rows: readonly Row[], snapshot: Snapshot): Generator<CoreFrame> {
     let index = 0;
     let chunk: Row[] = [];
@@ -174,7 +187,7 @@ export class SnapshotStream {
     });
     for (const row of rows) {
       const size = Buffer.byteLength(JSON.stringify(row)) + 1;
-      if (size > FRAME_LIMITS.owner - 1024) throw new Error("projection_too_large");
+      if (size > FRAME_LIMITS.owner - 1024) throw new FrameLimit("projection_too_large");
       if (bytes + size > FRAME_LIMITS.owner - 1024) {
         yield frame(false);
         index += 1;
@@ -216,6 +229,10 @@ export class SnapshotStream {
         if (included) this.#members.add(key);
         else this.#members.delete(key);
         const bytes = Buffer.byteLength(encodeFrame(frame));
+        if (bytes > FRAME_LIMITS.owner) {
+          this.#limit();
+          return;
+        }
         if (this.#queue.length >= 1024 || this.#bytes + bytes > 8 * 1024 * 1024) {
           this.#overflow();
           return;
@@ -241,11 +258,11 @@ export class SnapshotStream {
         }
         const frame = this.#pending ?? this.#queue[0]?.frame;
         if (!frame) break;
-        if (
-          !CoreFrame.decode(frame).ok ||
-          !this.#options.safe(frame) ||
-          Buffer.byteLength(encodeFrame(frame)) > FRAME_LIMITS.owner
-        ) {
+        if (Buffer.byteLength(encodeFrame(frame)) > FRAME_LIMITS.owner) {
+          this.#limit();
+          break;
+        }
+        if (!CoreFrame.decode(frame).ok || !this.#options.safe(frame)) {
           this.#overflow();
           break;
         }
@@ -257,8 +274,9 @@ export class SnapshotStream {
           this.#bytes -= removed?.bytes ?? 0;
         }
       }
-    } catch {
-      this.#overflow();
+    } catch (error) {
+      if (error instanceof FrameLimit) this.#limit();
+      else this.#overflow();
     } finally {
       this.#pumping = false;
     }

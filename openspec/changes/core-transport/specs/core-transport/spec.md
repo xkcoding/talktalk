@@ -133,3 +133,8 @@ Owner and helper listeners SHALL share a process-wide maximum of 128 client sock
 - **WHEN** a 129th client connects across the two endpoints or kernel peer inspection fails
 - **THEN** the accepted socket closes without application frames and without allocating an ingress session
 - **AND** a slot is released only when its socket closes
+
+#### Scenario: Permanent subscription and row limits
+- **WHEN** a connection requests a 17th subscription or a projected row exceeds the owner frame limit
+- **THEN** the extra subscription receives non-fatal, non-retryable `invalid_args` with `subscription_limit`, while the existing subscriptions remain active
+- **AND** an oversized row receives non-retryable `frame_too_large`; neither permanent limit advertises resnapshotRequired

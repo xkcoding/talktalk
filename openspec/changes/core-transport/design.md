@@ -109,3 +109,11 @@ per listener and do not create ingress. At accept, failed/foreign/sandboxed peer
 inspection or a full budget closes the socket before a decoder or hello timer is
 created. The slot remains held through output shutdown until the socket close
 event, so slow readers cannot evade the cap by closing logical sessions.
+
+## Review correction: permanent limits versus queue overflow
+
+A 17th subscription returns scoped `invalid_args/subscription_limit` without
+closing the first 16 subscriptions. A single oversized projection returns
+non-retryable `frame_too_large/projection_limit`. Only a transient change-queue
+overflow requests a fresh snapshot; permanent limits must not create reconnect
+loops. Server error delivery respects the fatal flag for scoped refusals.

@@ -239,3 +239,47 @@ test("15 simultaneous helper identities remain peer-bound across reconnect and r
   for (const c of second) c.close();
   h.connection.close();
 });
+
+test("17th subscription is a permanent scoped limit and leaves the first 16 live", async () => {
+  const h = transportStore();
+  await h.commit(h.insert());
+  const manager = new Subscriptions(
+    { store: h.store, projection: h.projected, safe: () => true },
+    {
+      offer: (frame) => {
+        h.received.push(frame);
+        return true;
+      },
+      fail: (frame) => {
+        h.received.push(frame);
+      },
+    },
+  );
+  for (let i = 0; i < 17; i += 1) manager.subscribe(h.ports.ids.id("sub"), ["tasks"]);
+  expect(h.received.at(-1)).toMatchObject({
+    type: "error",
+    fatal: false,
+    error: { code: "invalid_args", retryable: false, message: "subscription_limit" },
+  });
+  expect(h.received.at(-1)).not.toHaveProperty("error.details.resnapshotRequired");
+  const before = h.received.length;
+  await h.commit(h.insert());
+  expect(h.received.length - before).toBe(16);
+  manager.close();
+  h.store.close();
+});
+
+test("an oversized snapshot row produces a non-retryable frame limit", async () => {
+  const h = transportStore();
+  await h.commit(h.insert());
+  const stream = h.stream({
+    ...h.projected,
+    rows: (snapshot) =>
+      h.projected.rows(snapshot).map((row) => Object.assign({}, row, { title: "x".repeat(FRAME_LIMITS.owner + 1) })),
+  });
+  stream.start();
+  expect(h.received.at(-1)).toMatchObject({ type: "error", error: { code: "frame_too_large", retryable: false } });
+  expect(h.received.at(-1)).not.toHaveProperty("error.details.resnapshotRequired");
+  stream.close();
+  h.store.close();
+});

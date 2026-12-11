@@ -20,10 +20,10 @@ export class Subscriptions {
     if (this.#active.size >= 16) {
       this.#sink.fail({
         type: "error",
-        error: errorFrom("unavailable", "resnapshot_required", { details: { resnapshotRequired: true } }),
-        fatal: true,
+        error: errorFrom("invalid_args", "subscription_limit", { details: { limit: 16 } }),
+        fatal: false,
+        ref: { subscriptionId },
       });
-      this.close();
       return;
     }
     const current = () => !this.#closed && this.#active.get(subscriptionId) === generation;

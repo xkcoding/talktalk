@@ -109,7 +109,7 @@ export async function serveEndpoint(options: ServerOptions) {
         },
         fail: (frame) => {
           ingress.send(frame);
-          ingress.close();
+          if (frame.type !== "error" || frame.fatal) ingress.close();
         },
       },
     );
