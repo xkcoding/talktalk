@@ -59,3 +59,31 @@ describe("credential.set is a one-shot write", () => {
     expect(client.pendingCount()).toBe(0);
   });
 });
+
+// Review round 2, partial #1: nothing in the shell may keep the value reachable while the write is
+// unsettled: not the pending entry, not the submit helper's frame. Checked with a WeakRef and a
+// full collection; the sender here keeps nothing.
+function submitFromScope(client: ReturnType<typeof createCommandClient>) {
+  const args = { service: "npm", account: "xkcoding", kind: "token" as const, value: `${CANARY}-gc` };
+  const ref = new WeakRef(args);
+  const outcome = submitCredentialSet(client, args);
+  return { ref, outcome };
+}
+
+describe("credential.set keeps no reference to the value while unsettled", () => {
+  test("the args object is collectable before the result arrives", () => {
+    let sent = 0;
+    const client = createCommandClient({
+      sender: { sendCommand: () => void (sent += 1) },
+      clock: { now: () => "2026-12-10T14:32:00.000Z" },
+      ids: { next: () => "01ARZ3NDEKTSV4RRFFQ69G7G01" },
+    });
+    client.onConnected(1);
+    const { ref, outcome } = submitFromScope(client);
+    expect(sent).toBe(1);
+    Bun.gc(true);
+    expect(ref.deref()).toBeUndefined();
+    expect(client.pendingCount()).toBe(1);
+    void outcome;
+  });
+});

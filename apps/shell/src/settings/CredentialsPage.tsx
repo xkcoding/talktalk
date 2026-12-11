@@ -20,11 +20,12 @@ function credentialStatusKey(state: CredentialProjectionRow["state"]): Credentia
 }
 
 /** A secret goes out once through the one-shot path: never queued, never resent (finding 1). */
-export async function submitCredentialSet(
+export function submitCredentialSet(
   client: Pick<CommandClient, "issueOnce">,
   args: CommandArgs<"credential.set">,
 ): Promise<CommandOutcome> {
-  return await client.issueOnce("credential.set", args);
+  // Not async: no frame of this helper (holding `args`) waits for the result.
+  return client.issueOnce("credential.set", args);
 }
 
 export async function submitCredentialRemove(
@@ -125,21 +126,22 @@ export function CredentialsPage({
       clearInputRef(secretInputRef);
       return;
     }
-    const rawValue = readAndClearSecretInput(secretInputRef.current);
+    let rawValue: string | null = readAndClearSecretInput(secretInputRef.current);
     if (rawValue.length === 0) return;
 
     inFlightRef.current = true;
     setBusy(true);
     try {
-      const error = outcomeError(
-        await onSetCredential({
-          credentialId: enteringRow.id,
-          service: enteringRow.service,
-          account: enteringRow.account,
-          kind: enteringRow.kind,
-          value: rawValue,
-        }),
-      );
+      const pending = onSetCredential({
+        credentialId: enteringRow.id,
+        service: enteringRow.service,
+        account: enteringRow.account,
+        kind: enteringRow.kind,
+        value: rawValue,
+      });
+      // Drop this frame's copy before waiting: only the one-shot send ever held the value.
+      rawValue = null;
+      const error = outcomeError(await pending);
       setSetError(error);
       if (error === null) setEnteringId(null);
     } finally {

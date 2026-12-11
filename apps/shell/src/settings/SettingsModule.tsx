@@ -79,7 +79,8 @@ export function SettingsModule({ channel, stale }: SettingsModuleProps) {
           credentials,
           templateNames,
           stale,
-          onSetCredential: async (args) => asOutcome(await submitCredentialSet(commands, args)),
+          // No async frame holds `args` (the secret) while the result is outstanding.
+          onSetCredential: (args) => submitCredentialSet(commands, args).then(asOutcome),
           onRemoveCredential: async (args) => asOutcome(await submitCredentialRemove(commands, args)),
         }}
       />

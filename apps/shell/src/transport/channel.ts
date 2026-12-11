@@ -116,10 +116,12 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     sender: {
       sendCommand(frame) {
         if (!shouldSendTraffic(connection)) return;
+        // The failure path keeps only the id, not the frame (its args may carry a secret).
+        const { commandId } = frame;
         void invoke("channel_command", { frame }).catch((rawErr: unknown) => {
           const { error, retryable } = decodeBridgeError(rawErr);
           if (!retryable) {
-            commandClient.rejectCommand(frame.commandId, error);
+            commandClient.rejectCommand(commandId, error);
           }
         });
       },
