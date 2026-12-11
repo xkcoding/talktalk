@@ -132,3 +132,31 @@ describe("round 5 F2: credential files are recognised by name anywhere", () => {
     },
   );
 });
+
+describe("round 5 F3 F6: following, spilling and decompressing readers are not vetted", () => {
+  test.each(
+    [
+      ["tail", "-F", "README.md"],
+      ["tail", "-f", "README.md"],
+      ["tail", "-fn", "5", "README.md"],
+      ["sort", "README.md"],
+      ["sort", "-r", "README.md"],
+      ["file", "-s", "README.md"],
+      ["file", "-z", "README.md"],
+      ["grep", "-Z", "x", "README.md"],
+    ].map((argv) => ({ argv, text: argv.join(" ") })),
+  )("round 5 F3/F6: `$text` is not allowed by exact argv and not grantable", ({ argv }) => {
+    const wt = realWorktree(FILES);
+    expect(matcherFor(wt.action(argv))).toBeUndefined();
+    expect(wt.decide(argv, exact(argv)).outcome).toBe("owner");
+  });
+
+  test.each(
+    [
+      ["tail", "-n", "5", "README.md"],
+      ["file", "-b", "README.md"],
+    ].map((argv) => ({ argv, text: argv.join(" ") })),
+  )("round 5 F3 (control): `$text` is still allowed by exact argv", ({ argv }) => {
+    expect(realWorktree(FILES).decide(argv, exact(argv)).outcome).toBe("allow");
+  });
+});

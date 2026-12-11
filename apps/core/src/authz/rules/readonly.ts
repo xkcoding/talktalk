@@ -62,12 +62,14 @@ export const VETTED_PROGRAMS: readonly VettedProgram[] = [
   program(["pwd"], { flags: "LP", prefixAllowed: true, input: "text" }),
   program(["cat"], { flags: "bensStuv" }),
   program(["head"], { flags: "qv", valued: "nc" }),
-  program(["tail"], { flags: "fFqrv", valued: "nbc" }),
+  // Round 5 F3: no -f/-F (follow: reopens a replaced path, waits for files).
+  program(["tail"], { flags: "qrv", valued: "nbc" }),
   program(["wc"], { flags: "clmwL" }),
   program(["stat"], { flags: "FLlnqrsx", valued: "ft", input: "metadata" }),
-  program(["file"], { flags: "bcdhiIkLNnprsvz0", valued: "eFfmP", fileOptions: ["f", "m"] }),
+  // Round 5: no -s (reads special files) or -z (decompression may run helpers).
+  program(["file"], { flags: "bcdhiIkLNnprv0", valued: "eFfmP", fileOptions: ["f", "m"] }),
   program(["grep"], {
-    flags: "EFGHILPUVZabchilnoqsvwxyz",
+    flags: "EFGHILPUVabchilnoqsvwxyz", // no -Z: --decompress on macOS grep (round 5)
     valued: "ABCefm",
     long: [
       "--color",
@@ -93,8 +95,7 @@ export const VETTED_PROGRAMS: readonly VettedProgram[] = [
   program(["realpath"], { flags: "eLPmqsz", input: "metadata" }),
   program(["basename"], { flags: "az", valued: "s", input: "text" }),
   program(["dirname"], { flags: "z", input: "text" }),
-  // Round 4: no -o (writes), -T (temp files), --files0-from (a file list), --compress-program (runs one).
-  program(["sort"], { flags: "bdfgiMhnRrsuVcCz", valued: "kt" }),
+  // sort is not vetted (round 5 F6): it spills temporary files to TMPDIR or /var/tmp even without -T.
   program(["uniq"], { flags: "cdiuDz", valued: "fsw", maxOperands: 1 }),
   program(["cut"], { flags: "nsz", valued: "bcfd" }),
   program(["echo"], { flags: "neE", input: "text" }),

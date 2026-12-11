@@ -37,7 +37,7 @@ describe("round 4: exact argv and grants only for vetted programs", () => {
   test.each(
     [
       ["cat", "README.md"],
-      ["sort", "-r", "README.md"],
+      ["tail", "-r", "README.md"],
       ["uniq", "-c", "README.md"],
       ["cut", "-d", ",", "-f", "1", "README.md"],
       ["echo", "-n", "hi"],

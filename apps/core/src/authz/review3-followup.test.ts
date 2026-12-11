@@ -65,7 +65,7 @@ describe("follow-up: recursive or directory content reads are never grantable", 
   test.each(
     [
       ["ls", "-R", "src"],
-      ["sort", "-r", "README.md"],
+      ["tail", "-r", "README.md"],
       ["grep", "-n", "x", "README.md"],
       ["wc", "-l", "README.md"],
     ].map((argv) => ({ argv, text: argv.join(" ") })),
