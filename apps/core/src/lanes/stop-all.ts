@@ -24,30 +24,37 @@ export interface StopAllOptions {
 
 const POLL_MS = 100;
 
-/** Stops every live lane host recorded under `controlDir`; returns the lane ids it stopped. */
+/**
+ * Stops every live lane host recorded under `controlDir` and reaps the recorded members of every
+ * lane, including lanes whose host already died (their survivors are found through
+ * `members.json`, incarnation-checked); returns the lane ids where it stopped or killed anything.
+ */
 export async function stopAllLaneHosts(controlDir: string, options: StopAllOptions = {}): Promise<LaneId[]> {
   const ports = systemPorts();
   const scheduler = options.scheduler ?? ports.scheduler;
   const processes = options.processes ?? systemProcessTable;
   const bound = options.boundMs ?? STOP_BOUND_MS * 2;
-  const live = listLaneRecords(controlDir).filter(hostAlive);
-  const targets = live.map((record) => {
-    const hostPid = record.hostPid ?? 0;
+  const targets = listLaneRecords(controlDir).map((record) => {
     const members = new LaneMembers(processes, { file: membersPath(controlDir, record.laneId) });
-    members.add(hostPid); // its session group holds the agent and every command it did not regroup
-    members.sweep();
-    processes.kill(hostPid, "SIGTERM");
-    return { record, members };
+    const live = hostAlive(record);
+    if (live && record.hostPid !== null) {
+      members.add(record.hostPid); // its session group holds the agent and commands it did not regroup
+      members.sweep();
+      processes.kill(record.hostPid, "SIGTERM");
+    }
+    return { record, members, live };
   });
   const sleep = () => new Promise<void>((resolve) => scheduler.after(POLL_MS, resolve));
   for (let waited = 0; waited < bound && targets.some(({ record }) => hostAlive(record)); waited += POLL_MS)
     await sleep();
-  for (const { record, members } of targets) {
-    const forced = hostAlive(record);
+  const stopped: LaneId[] = [];
+  for (const { record, members, live } of targets) {
+    const forced = live && hostAlive(record);
     const pids = await reap({ members, processes, scheduler, boundMs: STOP_BOUND_MS });
     if (forced || pids.length > 0) journalForcedExit(controlDir, record, options.clock ?? ports.clock);
+    if (live || pids.length > 0) stopped.push(record.laneId);
   }
-  return targets.map(({ record }) => record.laneId);
+  return stopped;
 }
 
 /** The lane host is gone, so this is the only writer: end its journal with the forced exit. */

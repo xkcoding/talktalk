@@ -6,7 +6,7 @@ import path from "node:path";
 import { drive } from "../../kernel/fakes.ts";
 import { openJournalFile } from "../journal/file.ts";
 import { Journal } from "../journal/journal.ts";
-import { journalPath } from "../records.ts";
+import { hashToken, journalPath, membersPath, writeLaneRecord } from "../records.ts";
 import { startLane } from "../start.ts";
 import { stopAllLaneHosts } from "../stop-all.ts";
 import { fakeLaneStart, nextEvent, shortRoot, startTestCore } from "../testing/core.ts";
@@ -87,6 +87,16 @@ describe("tree kill", () => {
   });
 });
 
+/** A detached `/bin/sleep` in its own session, killed after the suite if still alive. */
+function sleeper(): number {
+  const proc = Bun.spawn(["/bin/sleep", "600"], { detached: true, stdio: ["ignore", "ignore", "ignore"], env: {} });
+  proc.unref();
+  leftovers.push(proc.pid);
+  return proc.pid;
+}
+
+const startOf = (pid: number) => systemProcessTable.list().find((row) => row.pid === pid)?.start ?? "";
+
 describe("stopAllLaneHosts", () => {
   test("stopAll: two running lanes are stopped without a core; journals end with the exit record", async () => {
     const root = shortRoot();
@@ -117,6 +127,33 @@ describe("stopAllLaneHosts", () => {
         .at(-1);
       expect(last?.dir === "meta" ? last.event : last?.dir).toBe("process.exited");
     }
+  }, 20_000);
+
+  test("stopAll: recorded survivors of a lane whose host already died are reaped, by incarnation", async () => {
+    const root = shortRoot();
+    roots.push(root);
+    const controlDir = path.join(root, "ctl");
+    writeLaneRecord(controlDir, {
+      laneId: LANE_A,
+      tokenHash: hashToken("t"),
+      hostPid: null,
+      hostStart: null,
+      agentRealPath: null,
+    });
+    const [survivor, bystander] = [sleeper(), sleeper()];
+    // The dead host had recorded `survivor`; `bystander` holds a pid the lane once had, as another process.
+    const recorded = [
+      { pid: survivor, start: startOf(survivor) },
+      { pid: bystander, start: "Thu Jan  1 00:00:00 1970" },
+    ];
+    fs.writeFileSync(membersPath(controlDir, LANE_A), JSON.stringify(recorded));
+    expect(await stopAllLaneHosts(controlDir)).toEqual([LANE_A]);
+    expect(alive(survivor)).toBe(false);
+    expect(alive(bystander)).toBe(true);
+    const last = Journal.open(openJournalFile(journalPath(controlDir, LANE_A)))
+      .after(-1)
+      .at(-1);
+    expect(last?.dir === "meta" ? last.event : last?.dir).toBe("process.exited");
   }, 20_000);
 
   test("stopAll: with nothing running it returns an empty list and changes nothing", async () => {
