@@ -4,7 +4,7 @@
 //   {"cmd":"emit","lines":[...]}  print each line      {"cmd":"env"}  print its environment
 //   {"cmd":"spawn","newGroup":b}  start a grandchild   {"cmd":"exit","code":n}  exit with n
 //   anything else                 print {"got": <line>}
-// argv: `--emit <n>` prints n numbered lines at start.
+// argv: `--emit <n>` prints n numbered lines at start; `--later <ms> <n>` prints n lines after ms.
 
 /** Path of this entrypoint, for the parent's spawn. */
 export const FAKE_AGENT_ENTRY = import.meta.path;
@@ -27,6 +27,13 @@ async function main(): Promise<void> {
   const emitAt = process.argv.indexOf("--emit");
   const count = emitAt === -1 ? 0 : Number(process.argv[emitAt + 1] ?? 0);
   out({ ready: process.pid });
+  const laterAt = process.argv.indexOf("--later");
+  if (laterAt !== -1) {
+    const [ms, n] = [Number(process.argv[laterAt + 1] ?? 0), Number(process.argv[laterAt + 2] ?? 0)];
+    setTimeout(() => {
+      for (let k = 0; k < n; k += 1) out({ later: k });
+    }, ms);
+  }
   for (let n = 0; n < count; n += 1) out({ n });
   const children: Bun.Subprocess[] = [];
   let buffer = "";
@@ -46,6 +53,7 @@ async function main(): Promise<void> {
           env: {},
         });
         children.push(child);
+        void child.exited.then(() => out({ reaped: child.pid }));
         out({ spawned: child.pid });
       } else if (command?.["cmd"] === "exit") {
         process.exit(Number(command["code"] ?? 0));
