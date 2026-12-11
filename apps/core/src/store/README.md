@@ -173,9 +173,10 @@ registry.registerTransitionObserver("attention", (ctx, t) => {
 - Called inside every store transaction (commands, outbox results and hooks, timers, recovery) for
   every state-row insert, delete, and update that changes `state` or `reason`; field-only updates and
   record writes are not transitions. `ctx` reads the transaction so far; no I/O, deterministic.
-- The returned writes are validated, persist-filtered, applied and audited in the same transaction
-  (INV-STORE-012). Their transitions go to the observers in the next round; at most
-  `MAX_OBSERVER_ROUNDS` (3) rounds (`apply.ts`).
+- The returned writes are validated and persist-filtered per observer, then one round's writes are
+  merged and applied like a single decision (supersede before enqueue), so registration order does
+  not change the outcome; all in the same transaction (INV-STORE-012). Their transitions go to the
+  observers in the next round; at most `MAX_OBSERVER_ROUNDS` (3) rounds (`apply.ts`).
 - Fail closed: a throwing observer, refused or secret-bearing writes, a row changed twice, or
   transitions left after round 3 abort the commit with `observer_failed`
   (`details: {observer, cause}`); nothing is written, receipted or published. In recovery the row

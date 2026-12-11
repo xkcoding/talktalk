@@ -154,8 +154,16 @@ registry.registerTransitionObserver("attention", (ctx, t) => /* Writes | undefin
 - Fail closed: an observer that throws, writes that fail validation or a persist filter, writes that
   fail while being applied (a constraint such as a module's unique index, or a StoreError; review
   finding #2), a row changed twice, or the depth limit → `StoreError("observer_failed", …, {observer, cause})`; the transaction
-  rolls back; nothing is receipted, written or published. Wire code `internal`. Each observer's writes
-  are applied separately so the failure names its observer. An environment failure (a non-constraint
+  rolls back; nothing is receipted, written or published. Wire code `internal`.
+- Composition (review round 2, finding 3): each observer's writes are validated and filtered on their
+  own, so a refusal names its observer; then the round's writes are merged and applied as one write
+  set in the order of a single decision (changes, records, audit, supersede, effects, timers, leases),
+  so a supersede by one observer never withdraws another observer's replacement effect, and the
+  outcome does not depend on registration order. Deletion safety reads the final state (D1b), so
+  cleanup by any observer is visible to a delete by another. If applying the merged set fails, a
+  savepoint lets the store re-apply the round one observer at a time (then roll it back) to name the
+  observer whose writes fail; when only the combination fails, every observer of the round is named.
+  An environment failure (a non-constraint
   SQLite code such as disk full) is not the observer's refusal: it stays `store_unavailable` and
   read-only mode, as for any commit.
 - Recovery: C1 guarantees a faulty module hook cannot stop start-up. If a recovery `in_flight`

@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 
 import { runRecovery } from "./recovery.ts";
+import type { TransitionObserver } from "./registry.ts";
 import { recordTableSql } from "./schema.ts";
 import { Store } from "./store.ts";
 import { commitWrites, createTask, effect, enqueue, fakeStore, fixtureRegistry } from "./testing/fixture.ts";
@@ -48,14 +49,28 @@ test("INV-STORE-012: an observer failing on a recovery hook's transition leaves 
   expect(restarted.snapshot(["tasks"]).rows[0]).toMatchObject({ state: "queued", version: 1 });
 });
 
-/** An observer whose record insert passes validation but violates the module's unique dedupe index. */
-function dedupeFixture() {
+/** Inserts a record with its own dedupe key: valid alone and next to any other observer's writes. */
+const benign: TransitionObserver = (_ctx, t) =>
+  t.to === "running"
+    ? {
+        records: [
+          { op: "insert", kind: "attention.item", id: `note:${t.id}`, fields: { key: "n" }, decider: "rule:o" },
+        ],
+      }
+    : undefined;
+
+/**
+ * An observer whose record insert passes validation but violates the module's unique dedupe index;
+ * `benign` registered before or after it when asked.
+ */
+function dedupeFixture(benignAt?: "before" | "after") {
   const fixture = fixtureRegistry();
   fixture.registry.registerMigrations("attention", [
     { version: 1, sql: recordTableSql("attention_items") },
     { version: 2, sql: "CREATE UNIQUE INDEX attention_items_key ON attention_items (json_extract(fields, '$.key'));" },
   ]);
   fixture.registry.registerRecordKind({ kind: "attention.item", table: "attention_items" });
+  if (benignAt === "before") fixture.registry.registerTransitionObserver("benign", benign);
   fixture.registry.registerTransitionObserver("dedupe", (_ctx, t) =>
     t.to === "running"
       ? {
@@ -65,22 +80,28 @@ function dedupeFixture() {
         }
       : undefined,
   );
+  if (benignAt === "after") fixture.registry.registerTransitionObserver("benign", benign);
   return fixture;
 }
 
-test("INV-STORE-012: a SQL failure applying observer writes is observer_failed in a command", async () => {
-  const { store } = fakeStore(1, { fixture: dedupeFixture() });
-  await commitWrites(store, {
-    ...createTask("task_a"),
-    records: [{ op: "insert", kind: "attention.item", id: "item:first", fields: { key: "k" }, decider: "rule:t" }],
-  });
-  const outcome = await commitWrites(store, {
-    changes: [{ op: "update", entity: "task", id: "task_a", expectedVersion: 1, state: "running", decider: "rule:t" }],
-  });
-  expect(outcome).toMatchObject({ ok: false, error: { code: "observer_failed", details: { observer: "dedupe" } } });
-  expect(store.health).toBe("ok");
-  expect(store.snapshot(["tasks"]).rows[0]).toMatchObject({ state: "queued" });
-});
+test.each([undefined, "before", "after"] as const)(
+  "INV-STORE-012: a SQL failure applying observer writes is observer_failed naming that observer (benign: %p)",
+  async (benignAt) => {
+    const { store } = fakeStore(1, { fixture: dedupeFixture(benignAt) });
+    await commitWrites(store, {
+      ...createTask("task_a"),
+      records: [{ op: "insert", kind: "attention.item", id: "item:first", fields: { key: "k" }, decider: "rule:t" }],
+    });
+    const outcome = await commitWrites(store, {
+      changes: [
+        { op: "update", entity: "task", id: "task_a", expectedVersion: 1, state: "running", decider: "rule:t" },
+      ],
+    });
+    expect(outcome).toMatchObject({ ok: false, error: { code: "observer_failed", details: { observer: "dedupe" } } });
+    expect(store.health).toBe("ok");
+    expect(store.snapshot(["tasks"]).rows[0]).toMatchObject({ state: "queued" });
+  },
+);
 
 test("INV-STORE-012: a SQL failure applying observer writes during recovery takes the refused-hook fallback", async () => {
   const fixture = dedupeFixture();

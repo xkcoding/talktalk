@@ -204,6 +204,11 @@ Recovery SHALL still complete.
 - **WHEN** a command moves task T to `running`
 - **THEN** the outcome is `observer_failed` naming the observer, T is unchanged, no receipt exists, and no subscriber receives anything
 
+#### Scenario: Observer composition does not depend on registration order
+- **GIVEN** a pending effect on serial key K, an observer that enqueues a replacement on K and another that supersedes K, both reacting to the same transition
+- **WHEN** a command makes that transition, with the observers registered in either order
+- **THEN** the old effect is `superseded` and the replacement is `pending`
+
 #### Scenario: Conflicting lease acquires are refused
 - **GIVEN** two observers that both acquire lease `lane:1` for a transition, and the lease is free
 - **WHEN** a command makes that transition

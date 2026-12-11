@@ -4,7 +4,7 @@ import { toWireError } from "./errors.ts";
 import type { Transition, TransitionObserver } from "./registry.ts";
 import { recordTableSql } from "./schema.ts";
 import type { StoreHooks } from "./sql.ts";
-import { commitWrites, count, createTask, fakeStore, fixtureRegistry, query } from "./testing/fixture.ts";
+import { commitWrites, count, createTask, effect, fakeStore, fixtureRegistry, FX, query } from "./testing/fixture.ts";
 import type { ChangeEvent, Writes } from "./types.ts";
 
 const SECRET = "canary-value-for-observer-filter";
@@ -219,3 +219,59 @@ test("INV-CRED-001: an observer's exception text never reaches the outcome or th
   expect(JSON.stringify(outcome)).not.toContain(SECRET);
   expect(JSON.stringify(toWireError(outcome.error))).not.toContain(SECRET);
 });
+
+// Round-2 review: one round's observer writes are merged and applied like one decision (supersede
+// before enqueue; cleanup visible to deletes), so the outcome never depends on registration order.
+const replace: TransitionObserver = (_ctx, t) =>
+  t.id === "task_a" && t.to === "running"
+    ? { effects: [{ ...effect(FX.once, "send-new", { serialKey: "attempt:a" }), subject: "task_a" }] }
+    : undefined;
+const withdraw: TransitionObserver = (_ctx, t) =>
+  t.id === "task_a" && t.to === "running"
+    ? { supersede: [{ serialKey: "attempt:a", reason: "replaced", decider: "rule:o.withdraw" }] }
+    : undefined;
+const reap: TransitionObserver = (ctx, t) =>
+  t.id === "task_a" && t.to === "running"
+    ? {
+        changes: [
+          {
+            op: "delete",
+            entity: "task",
+            id: "task_b",
+            expectedVersion: ctx.get("task", "task_b")?.version ?? 0,
+            decider: "rule:o.reap",
+          },
+        ],
+      }
+    : undefined;
+const disarm: TransitionObserver = (_ctx, t) =>
+  t.id === "task_a" && t.to === "running" ? { timers: [{ op: "disarm", id: "timer_b" }] } : undefined;
+
+test.each(["registration order", "reversed registration order"])(
+  "one round's observer writes compose like one decision in %s",
+  async (order) => {
+    const named: [string, TransitionObserver][] = [
+      ["replace", replace],
+      ["withdraw", withdraw],
+      ["reap", reap],
+      ["disarm", disarm],
+    ];
+    const { store, path } = observed(order === "registration order" ? named : named.toReversed());
+    await commitWrites(store, {
+      ...createTask("task_a"),
+      effects: [{ ...effect(FX.once, "send-old", { serialKey: "attempt:a" }), subject: "task_a" }],
+    });
+    await commitWrites(store, {
+      ...createTask("task_b"),
+      timers: [{ op: "arm", id: "timer_b", kind: "fixture", subject: "task_b", dueAt: 9_999_999_999_999 }],
+    });
+    const outcome = await commitWrites(store, move("task_a", 1, "running"));
+    expect(outcome.ok).toBe(true);
+    expect(query(path, "SELECT dedupe_key, status FROM outbox ORDER BY created_seq")).toEqual([
+      { dedupe_key: "send-old", status: "superseded" },
+      { dedupe_key: "send-new", status: "pending" },
+    ]);
+    expect(query(path, "SELECT id FROM fixture_tasks ORDER BY id")).toEqual([{ id: "task_a" }]);
+    expect(query(path, "SELECT armed FROM timers")).toEqual([{ armed: 0 }]);
+  },
+);
