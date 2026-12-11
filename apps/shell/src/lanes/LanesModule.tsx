@@ -3,23 +3,14 @@ import { useMemo, useState } from "react";
 
 import { ApprovalCard, QuestionCard, submitQuestionAnswer, submitQuestionResend } from "../approval/index.ts";
 import { submitApprovalCommand } from "../approval/submit.ts";
-import { ReviewScreen, submitTaskAccept } from "../review/index.ts";
 import { submitTaskDispatch } from "./dispatch-model.ts";
 import { DispatchSheet } from "./DispatchSheet.tsx";
-import { LaneDetail } from "./LaneDetail.tsx";
 import { LanesBoard } from "./LanesBoard.tsx";
 import { NeedsYou } from "./NeedsYou.tsx";
+import { TaskScreen } from "./TaskScreen.tsx";
 import { submitTaskRetry } from "./TerminalTaskCard.tsx";
 import { commandsOf, rowsOf, useTopicRows, type WorkSurfaceChannel } from "./use-topic-rows.ts";
-import {
-  approvalCards,
-  boardItems,
-  dispatchOptions,
-  evidenceBundle,
-  needsYouCount,
-  questionCard,
-  taskById,
-} from "./work-surface-rows.ts";
+import { approvalCards, boardItems, dispatchOptions, needsYouCount, questionCard } from "./work-surface-rows.ts";
 
 const LANES_TOPICS: readonly Topic[] = [
   "tasks",
@@ -31,9 +22,6 @@ const LANES_TOPICS: readonly Topic[] = [
   "templates",
   "credentials",
 ];
-
-/** Task states whose screen is the review (evidence and acceptance), not the lane detail. */
-const REVIEW_STATES = new Set(["verifying", "awaiting_review", "finalizing"]);
 
 const NO_CHANGES: readonly string[] = [];
 
@@ -49,54 +37,6 @@ export interface LanesModuleProps {
   readonly home: "needs-you" | "board";
   /** OpenSpec change ids offered by the dispatch sheet; without them the board offers no dispatch (D1: dispatch starts in a conversation). */
   readonly changes?: readonly string[];
-}
-
-function TaskScreen({
-  channel,
-  rows,
-  taskId,
-  stale,
-  onBack,
-}: {
-  readonly channel: WorkSurfaceChannel;
-  readonly rows: ReturnType<typeof useTopicRows>;
-  readonly taskId: TaskId;
-  readonly stale: boolean;
-  readonly onBack: () => void;
-}) {
-  const commands = useMemo(() => commandsOf(channel), [channel]);
-  const taskRows = useTopicRows(channel, [`steps:${taskId}`, `evidence:${taskId}`]);
-  const task = taskById(rows, taskId);
-  if (task === undefined) return null;
-  const agentName = rowsOf(rows, "agent").find((a) => a.id === task.instanceId)?.label ?? "";
-  const repoLabel = rowsOf(rows, "repo").find((r) => r.id === task.repoId)?.label ?? "";
-
-  if (REVIEW_STATES.has(task.state)) {
-    return (
-      <ReviewScreen
-        task={task}
-        repoLabel={repoLabel}
-        agentName={agentName}
-        bundle={evidenceBundle(taskRows, task)}
-        stale={stale}
-        onBack={onBack}
-        onAccept={(args) => void submitTaskAccept(commands, args)}
-      />
-    );
-  }
-  return (
-    <LaneDetail
-      task={task}
-      repoLabel={repoLabel}
-      agentName={agentName}
-      steps={rowsOf(taskRows, "step")}
-      approvals={approvalCards(rows, taskId)}
-      stale={stale}
-      onBack={onBack}
-      onApprovalCommand={(command) => submitApprovalCommand(commands, command)}
-      onCancelTask={(id) => void commands.issue("task.cancel", { taskId: id }, { controlKey: `task.cancel:${id}` })}
-    />
-  );
 }
 
 /** The 等你处理 and 任务 destinations: the home list, a task's detail or review, and dispatch. */

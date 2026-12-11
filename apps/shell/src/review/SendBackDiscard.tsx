@@ -7,14 +7,14 @@ import type { CommandClient, CommandOutcome } from "../transport/command-client.
 import "./review.css";
 
 export async function submitTaskSendBack(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"task.sendBack">,
 ): Promise<CommandOutcome> {
   return await client.issue("task.sendBack", args);
 }
 
 export async function submitTaskDiscard(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"task.discard">,
 ): Promise<CommandOutcome> {
   return await client.issue("task.discard", args);
@@ -101,6 +101,7 @@ export function SendBackPanel({
           data-inactive={inactiveReason !== null ? "true" : undefined}
           {...(inactiveReason !== null ? { "aria-disabled": true } : {})}
           aria-label={inactiveReason !== null ? `退回（${inactiveReason}）` : "退回"}
+          data-testid="send-back-submit"
           onPress={() => {
             void handleSubmit();
           }}
@@ -116,8 +117,9 @@ export interface DiscardDialogProps {
   readonly open: boolean;
   readonly taskId: TaskId;
   readonly changeId: string;
-  readonly branch: string;
-  readonly unmergedCommitCount: number;
+  readonly branch?: string;
+  /** Facts the core reports; each clause is left out when unknown. */
+  readonly unmergedCommitCount?: number;
   readonly filesChanged?: number;
   readonly addedLines?: number;
   readonly removedLines?: number;
@@ -191,8 +193,15 @@ export function DiscardDialog({
         放弃 {changeId}？
       </h2>
       <p id={descId} className="text-ui text-muted m-0">
-        未合并的改动（{unmergedCommitCount} 个未合并提交{diffClause}）会随工作区一起删除，分支{" "}
-        <code className="font-mono text-foreground">{branch}</code> 也会删除。这一步不能撤销。
+        未合并的改动
+        {unmergedCommitCount !== undefined ? `（${unmergedCommitCount} 个未合并提交${diffClause}）` : diffClause}
+        会随工作区一起删除
+        {branch !== undefined && (
+          <>
+            ，分支 <code className="font-mono text-foreground">{branch}</code> 也会删除
+          </>
+        )}
+        。这一步不能撤销。
       </p>
 
       <div ref={cancelWrapRef} className="flex items-center justify-end gap-2 pt-1">

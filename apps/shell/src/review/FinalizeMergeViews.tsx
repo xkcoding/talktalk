@@ -8,7 +8,7 @@ import type { CommandClient, CommandOutcome } from "../transport/command-client.
 import "./review.css";
 
 export async function submitTaskOpenPr(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"task.openPr">,
 ): Promise<CommandOutcome> {
   return await client.issue("task.openPr", args);

@@ -10,7 +10,7 @@ import type { CommandClient, CommandOutcome } from "../transport/command-client.
 import "./review.css";
 
 export async function submitResolveUnknown(
-  client: CommandClient,
+  client: Pick<CommandClient, "issue">,
   args: CommandArgs<"task.resolveUnknown">,
 ): Promise<CommandOutcome> {
   return await client.issue("task.resolveUnknown", args);

@@ -3,7 +3,13 @@
 import type { Row, TaskId } from "@talktalk/protocol";
 
 import type { ApprovalCardProjection, QuestionCardProjection } from "../approval/index.ts";
-import type { ReviewEvidenceBundle } from "../review/index.ts";
+import { formatClockHm } from "../approval/types.ts";
+import type {
+  FinalizeStepItem,
+  PullRequestSummary,
+  ReviewEvidenceBundle,
+  UnknownEvidenceAttachment,
+} from "../review/index.ts";
 import type { TaskBoardItem, TaskProjectionRow } from "./board-model.ts";
 import type { DispatchAgentOption, DispatchRepoOption, DispatchTemplateOption } from "./dispatch-model.ts";
 import { rowsOf, type RowOf } from "./use-topic-rows.ts";
@@ -118,5 +124,50 @@ export function dispatchOptions(rows: readonly Row[]): {
       }),
       coverageGaps: [],
     })),
+  };
+}
+
+type StepRow = RowOf<"step">;
+
+function stepLine(step: StepRow): string {
+  return `${formatClockHm(step.since)} ${step.title}`;
+}
+
+/** The PR the core reports on the task; CI is the core's aggregate state, shown as one check. */
+export function prSummary(task: TaskProjectionRow): PullRequestSummary | null {
+  const pr = task.pr;
+  if (pr === undefined) return null;
+  const ciState = pr.ci === "green" ? "step.done" : pr.ci === "red" ? "step.failed" : "step.running";
+  return {
+    number: pr.number,
+    title: task.title,
+    url: pr.url,
+    ciChecks: pr.ci === "none" ? [] : [{ id: "ci", name: "CI", state: ciState }],
+  };
+}
+
+export function finalizeSteps(steps: readonly StepRow[]): FinalizeStepItem[] {
+  return steps.map((step) => ({
+    id: step.id,
+    label: step.title,
+    state:
+      step.state === "done" || step.state === "fixed"
+        ? "step.done"
+        : step.state === "failed"
+          ? "step.failed"
+          : "step.running",
+    startedAt: step.since,
+    ...(step.detail !== undefined ? { detail: step.detail } : {}),
+  }));
+}
+
+/**
+ * What the core confirmed and what it could not, from its step rows: finished steps are confirmed,
+ * a step still running when contact was lost is not. Nothing is inferred beyond the rows.
+ */
+export function unknownEvidence(steps: readonly StepRow[]): UnknownEvidenceAttachment {
+  return {
+    confirmedFacts: steps.filter((s) => s.state === "done" || s.state === "fixed").map(stepLine),
+    unconfirmedItems: steps.filter((s) => s.state === "running").map(stepLine),
   };
 }

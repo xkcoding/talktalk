@@ -186,6 +186,7 @@ for (const transcript of [
   "acceptance.ndjson",
   "template-reconcile.ndjson",
   "settings-rejections.ndjson",
+  "live-views.ndjson",
 ]) {
   test(`work-surfaces-flow · ${transcript}`, async ({ page }) => {
     await installShim(page);

@@ -14,6 +14,7 @@ const FILES = [
   "acceptance.ndjson",
   "template-reconcile.ndjson",
   "settings-rejections.ndjson",
+  "live-views.ndjson",
 ];
 
 function lines(file: string): Record<string, unknown>[] {
