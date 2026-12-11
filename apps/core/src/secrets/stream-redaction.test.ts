@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { SECRET_CORPUS } from "./corpus.ts";
+import { BENIGN_FRAME_CORPUS, BENIGN_KEY_CORPUS, SECRET_CORPUS } from "./corpus.ts";
 import { ASSIGNMENT_LABELS } from "./redaction-patterns.ts";
 import { MAX_REDACTION_BYTES, Redactor, type SafeResult } from "./redaction.ts";
 import { SecretValue } from "./secret-value.ts";
@@ -215,3 +215,17 @@ test("round 2: discarded PEM lookbehind never replays an orphaned credential tai
     expect(safe.includes("safe continuation.")).toBe(true);
   }
 });
+
+test.each([...BENIGN_KEY_CORPUS, ...BENIGN_FRAME_CORPUS.map((frame) => JSON.stringify(frame))])(
+  "benign keys and routing frames survive every byte split: %s",
+  (text) => {
+    const bytes = new TextEncoder().encode(text);
+    for (let split = 0; split <= bytes.length; split += 1) {
+      const { stream, redactor } = make();
+      const result =
+        output(stream.push(bytes.slice(0, split))) + output(stream.push(bytes.slice(split))) + output(stream.end());
+      expect(result).toBe(text);
+      redactor.dispose();
+    }
+  },
+);

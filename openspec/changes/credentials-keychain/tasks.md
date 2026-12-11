@@ -13,7 +13,7 @@ Ordinary tests inject an in-memory Keychain before any FFI load, use the isolati
 ## 2. Redaction and owner input
 
 - [x] 2.1 Implement versioned pattern and exact-value redaction with overlap/idempotence/unsafe-key handling; add synthetic secret and benign corpus plus sink coverage documentation. Verify: `bun test apps/core/src/secrets/redaction.test.ts --randomize --rerun-each 10`.
-- [ ] 2.2 Implement bounded logical-stream redaction for deltas/stdout/stderr, every byte split, UTF-8 boundaries, incomplete EOF and malformed input; prove no raw suffix escapes. Verify: `bun test apps/core/src/secrets/stream-redaction.test.ts --randomize --rerun-each 10`.
+- [x] 2.2 Implement bounded logical-stream redaction for deltas/stdout/stderr, every byte split, UTF-8 boundaries, incomplete EOF and malformed input; prove no raw suffix escapes. Verify: `bun test apps/core/src/secrets/stream-redaction.test.ts --randomize --rerun-each 10`.
 - [x] 2.3 Implement paste detection and ephemeral save-offer state, explicit confirmed Keychain save, cancel/timeout/disconnect disposal and local-only false-positive inspection; test that persisted messages are always redacted. Verify: `bun test apps/core/src/secrets/paste.test.ts --randomize --rerun-each 10`.
 
 ## 3. Entitlements and forward injection
