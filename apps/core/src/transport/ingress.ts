@@ -63,9 +63,7 @@ export interface IngressOptions {
 export class Ingress {
   readonly #options: IngressOptions;
   readonly #decoder = new FrameDecoder(FRAME_LIMITS.owner);
-  readonly #queue: string[] = [];
   readonly #cancelHello: () => void;
-  #bytes = 0;
   #draining: Promise<void> | undefined;
   #session: Session | undefined;
   #hello: Extract<Client, { type: "hello" }> | undefined;
@@ -87,8 +85,6 @@ export class Ingress {
     this.#closed = true;
     this.#cancelHello();
     this.#session?.close();
-    this.#queue.length = 0;
-    this.#bytes = 0;
     try {
       if (this.#presenceDelivered) this.#options.presence?.disconnected(this.#options.connectionId);
     } finally {
@@ -119,38 +115,33 @@ export class Ingress {
     }
   }
 
+  /** The producer must await this promise before supplying another read. */
   receive(chunk: Uint8Array): Promise<void> {
-    // Copy bounded pieces: FrameDecoder's pending slices never retain an enormous caller buffer.
-    for (let offset = 0; offset < chunk.length && !this.#closed; offset += 64 * 1024) {
-      for (const event of this.#decoder.push(chunk.slice(offset, offset + 64 * 1024))) {
-        if (event.kind === "error") {
-          this.fail(event.error.code, true);
-          break;
-        }
-        this.#bytes += Buffer.byteLength(event.line);
-        if (this.#queue.length >= 64 || this.#bytes > 2 * FRAME_LIMITS.owner) {
-          this.fail("frame_too_large", true);
-          break;
-        }
-        this.#queue.push(event.line);
-      }
-    }
-    if (!this.#draining && !this.#closed && this.#queue.length) this.#draining = this.#drain();
-    return this.#draining ?? Promise.resolve();
+    if (this.#closed) return Promise.resolve();
+    if (this.#draining) return Promise.reject(new Error("ingress_backpressure"));
+    this.#draining = this.#consume(chunk).finally(() => {
+      this.#draining = undefined;
+    });
+    return this.#draining;
   }
 
-  async #drain(): Promise<void> {
+  async #consume(chunk: Uint8Array): Promise<void> {
     try {
-      while (this.#queue.length && !this.#closed) {
-        const line = this.#queue.shift();
-        if (line === undefined) break;
-        this.#bytes -= Buffer.byteLength(line);
-        await this.#line(line);
+      // Decode one bounded piece at a time; await each handler before decoding more.
+      // A read boundary is not a message boundary and must never discard valid frames.
+      for (let offset = 0; offset < chunk.length && !this.#closed; offset += 64 * 1024) {
+        const events = this.#decoder.push(chunk.slice(offset, offset + 64 * 1024));
+        for (const event of events) {
+          if (this.#closed) break;
+          if (event.kind === "error") {
+            this.fail(event.error.code, true);
+            break;
+          }
+          await this.#line(event.line);
+        }
       }
     } catch {
       this.fail("internal", true);
-    } finally {
-      this.#draining = undefined;
     }
   }
 

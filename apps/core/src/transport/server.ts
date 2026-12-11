@@ -107,7 +107,14 @@ export async function serveEndpoint(options: ServerOptions) {
     });
     connections.add(ingress);
     socket.on("data", (bytes: Buffer) => {
-      void ingress.receive(bytes);
+      socket.pause();
+      void ingress.receive(bytes).then(
+        () => {
+          if (!ingress.closed) socket.resume();
+          return undefined;
+        },
+        () => ingress.close(),
+      );
     });
     socket.on("drain", () => {
       blocked = false;

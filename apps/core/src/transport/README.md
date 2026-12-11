@@ -71,3 +71,9 @@ callbacks. Dynamic task topics map to base store topics and are filtered by row
 membership. Incomplete snapshots remain client-side pending state until reconnect.
 Slow consumers exceeding 1024 changes or 8 MiB receive `unavailable` with
 `details.resnapshotRequired: true` and must start a fresh complete snapshot.
+
+Ingress accepts one read at a time; producers must await `receive`. The native
+server pauses reads until that promise settles. Decoding proceeds in 64 KiB pieces
+and awaits each handler in order, so a coalesced read is never treated as a flood
+merely because it contains more than 64 valid frames. A producer that ignores
+backpressure receives `ingress_backpressure` before its extra read is accepted.

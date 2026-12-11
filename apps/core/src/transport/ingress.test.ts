@@ -138,16 +138,14 @@ test("hello timeout uses injected monotonic scheduler and cannot be reset by par
   expect(h.sent.map((f) => f.type)).toEqual(["error"]);
 });
 
-test.each(["oversized", "malformed", "invalid utf8", "flood"])("bounded ingress closes on %s", async (variant) => {
+test.each(["oversized", "malformed", "invalid utf8"])("bounded ingress closes on %s", async (variant) => {
   const h = harness();
   const bytes =
     variant === "oversized"
       ? new Uint8Array(FRAME_LIMITS.owner + 1).fill(32)
       : variant === "malformed"
         ? Buffer.from("{broken\n")
-        : variant === "invalid utf8"
-          ? new Uint8Array([0xff, 0x0a])
-          : Buffer.from("{}\n".repeat(65));
+        : new Uint8Array([0xff, 0x0a]);
   await h.connection.receive(bytes);
   expect(h.closes()).toBe(1);
   expect(h.commands).toHaveLength(0);
@@ -164,4 +162,57 @@ test("post-auth unknown fields/types follow C0 compatibility without echoing raw
     { type: "pong", nonce: 3 },
   ]);
   expect(JSON.stringify(h.sent)).not.toContain("private-fixture");
+});
+
+test("one read containing 65 valid pings preserves every ordered response", async () => {
+  const h = harness();
+  await h.hello();
+  await h.connection.receive(
+    Buffer.from(Array.from({ length: 65 }, (_, nonce) => JSON.stringify({ type: "ping", nonce }) + "\n").join("")),
+  );
+  expect(h.sent.filter((f) => f.type === "pong").map((f) => f.nonce)).toEqual(Array.from({ length: 65 }, (_, i) => i));
+  expect(h.connection.closed).toBe(false);
+  h.connection.close();
+});
+
+test("a blocked handler applies producer backpressure while retaining accepted frames", async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const h = harness("owner", {
+    command: async (_actor, commandId) => {
+      entered.resolve();
+      await release.promise;
+      return {
+        type: "result",
+        commandId,
+        ok: true,
+        value: {},
+        receipt: { commandId, seq: 1, at: h.ports.clock.now(), duplicate: false },
+      };
+    },
+  });
+  await h.hello();
+  const first = h.connection.receive(
+    Buffer.from(
+      JSON.stringify(h.command()) +
+        "\n" +
+        Array.from({ length: 65 }, (_, nonce) => JSON.stringify({ type: "ping", nonce }) + "\n").join(""),
+    ),
+  );
+  try {
+    // Pre-fix floods close before the handler is even entered; do not wait on that signal.
+    expect(h.connection.closed).toBe(false);
+    await entered.promise;
+    const rejected = await h.send({ type: "ping", nonce: 100 }).then(
+      () => "",
+      (error) => String(error),
+    );
+    expect(rejected).toContain("ingress_backpressure");
+    expect(h.sent.filter((f) => f.type === "pong")).toHaveLength(0);
+  } finally {
+    release.resolve();
+    await first;
+  }
+  expect(h.sent.filter((f) => f.type === "pong")).toHaveLength(65);
+  h.connection.close();
 });
