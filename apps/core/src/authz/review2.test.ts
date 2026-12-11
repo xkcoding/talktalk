@@ -8,7 +8,7 @@ import { normalize } from "./normalize/normalize.ts";
 import { decide } from "./pipeline/decide.ts";
 import { emptyBook, saveTemplate } from "./templates/template.ts";
 import { AT, grant, scope, tid } from "./testing/builders.ts";
-import { grantedThenChanged, realWorktree } from "./testing/worktree.ts";
+import { realWorktree } from "./testing/worktree.ts";
 
 const PREFIXES = [["grep"], ["cat"], ["diff"], ["ls"], ["pwd"], ["git", "status"]];
 
@@ -224,45 +224,28 @@ describe("round 2 N5 package-manager options and config that select code", () =>
     expect(wt.action(["yarn", "build"]).contentDigest).toBeNull();
   });
 
-  test("round 2 N5 (control): `npm run build` with nothing after the script keeps its digest", () => {
-    expect(realWorktree(files).action(["npm", "run", "build"]).contentDigest).toMatch(/^sha256:/);
+  // Round 3 (owner decision 2026-12-11): no package-manager form has a digest any more.
+  test("round 2 N5 (round 3): `npm run build` with nothing after the script has no digest either", () => {
+    expect(realWorktree(files).action(["npm", "run", "build"]).contentDigest).toBeNull();
   });
 });
 
-describe("round 2 N6 bunfig.toml preloads and keys", () => {
-  const files = {
-    "bunfig.toml": 'preload = ["./boot.ts"]\n',
-    "boot.ts": "1\n",
-    "main.ts": "m\n",
-    "package.json": JSON.stringify({ scripts: { build: "bun main.ts" } }),
-  };
-
+// Round 3 (owner decision 2026-12-11): any bunfig.toml beside a bun file leaves it without a digest,
+// so Codex's preload input can never be granted; `bun run` and scripts have no digest at all.
+describe("round 2 N6 bunfig.toml preloads", () => {
   test.each([
     { name: "bun run main.ts", command: ["bun", "run", "main.ts"] },
     { name: "bun main.ts", command: ["bun", "main.ts"] },
     { name: "bun run build (a script running bun)", command: ["bun", "run", "build"] },
-  ])(
-    "round 2 N6: changing only the bunfig preload boot.ts makes the grant for `$name` stop matching",
-    ({ command }) => {
-      const wt = realWorktree(files);
-      expect(grantedThenChanged(wt, command, () => wt.write("boot.ts", "2\n")).outcome).toBe("owner");
-    },
-  );
-
-  test.each([
-    { name: "a [run] table", bunfig: '[run]\nshell = "system"\n' },
-    { name: "a preload naming a package", bunfig: 'preload = ["@scope/boot"]\n' },
-    { name: "a multi-line preload", bunfig: 'preload = [\n  "./boot.ts",\n]\n' },
-    { name: "an unknown top-level key", bunfig: 'jsx = "react"\n' },
-  ])("round 2 N6: a bunfig.toml with $name leaves bun without a digest", ({ bunfig }) => {
-    const wt = realWorktree({ ...files, "bunfig.toml": bunfig });
-    expect(wt.action(["bun", "run", "main.ts"]).contentDigest).toBeNull();
-  });
-
-  test("round 2 N6 (control): an unchanged preload with [install] and [test] tables keeps the grant", () => {
-    const bunfig = 'preload = ["./boot.ts"] # boot\n[install]\nexact = true\n[test]\npreload = ["./t.ts"]\n';
-    const wt = realWorktree({ ...files, "bunfig.toml": bunfig });
-    expect(grantedThenChanged(wt, ["bun", "run", "main.ts"], () => undefined).outcome).toBe("allow");
+  ])("round 2 N6: with a bunfig preload, `$name` has no digest and goes to the owner", ({ command }) => {
+    const wt = realWorktree({
+      "bunfig.toml": 'preload = ["./boot.ts"]\n',
+      "boot.ts": "1\n",
+      "main.ts": "m\n",
+      "package.json": JSON.stringify({ scripts: { build: "bun main.ts" } }),
+    });
+    expect(wt.action(command).contentDigest).toBeNull();
+    expect(wt.decide(command, { exec: { allow: [command], deny: [] } }).outcome).toBe("owner");
   });
 });
 

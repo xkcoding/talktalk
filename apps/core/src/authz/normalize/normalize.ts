@@ -8,7 +8,7 @@ import { s, type Infer } from "@talktalk/protocol";
 import type { Action, ActionKind } from "../action.ts";
 import { inside } from "../paths.ts";
 import { pathCandidates } from "../rules/argv.ts";
-import { interpreterTarget, programName, SHELLS } from "../rules/interpreters.ts";
+import { interpreterTarget, programName, SHELLS, SYSTEM_BIN } from "../rules/interpreters.ts";
 import { parseVetted } from "../rules/readonly.ts";
 import { contentDigest } from "./digest.ts";
 import { bothPaths, canonical, type FsPort, type NormalizeContext } from "./fs.ts";
@@ -69,9 +69,6 @@ export type Normalized =
 
 const fail = (code: NormalizeErrorCode, detail: string): Normalized => ({ ok: false, error: { code, detail } });
 
-/** Directories whose shells are system programs (a path-given shell elsewhere is a program to bind). */
-const SYSTEM_BIN = new Set(["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin", "/sbin", "/usr/sbin"]);
-
 /** A program named by path that resolves inside the worktree: the agent chose its code. */
 function worktreeProgram(argv0: string, cwd: string, ctx: NormalizeContext): boolean {
   return argv0.includes("/") && inside(canonical(argv0, cwd, ctx.fs), ctx.worktree);
@@ -118,8 +115,11 @@ function operandPaths(argv: readonly string[], cwd: string, fs: FsPort): string[
 
 function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext): Action {
   const argv0 = argv[0] ?? "";
-  // A worktree program is bound to its own content whatever its name (review #1: `./bash`).
-  const target = worktreeProgram(argv0, cwd, ctx) ? { type: "program" as const, file: argv0 } : interpreterTarget(argv);
+  // A worktree program runs code the agent chose whatever its name (review #1: `./bash`); it has no
+  // digest (owner decision 2026-12-11: only `<runner> <file>` is bound).
+  const target = worktreeProgram(argv0, cwd, ctx)
+    ? { type: "unresolvable" as const, why: "a program inside the worktree" }
+    : interpreterTarget(argv);
   const interpreter = target !== undefined;
   return {
     kind: "exec",

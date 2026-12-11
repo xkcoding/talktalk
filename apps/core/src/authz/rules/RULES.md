@@ -1,6 +1,6 @@
 # Authorization rule table
 
-Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.6`). Do not edit by hand:
+Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.7`). Do not edit by hand:
 `bun test apps/core/src/authz/rules` fails when this file and the table differ; regenerate with
 `TT_WRITE_RULES=1 bun test apps/core/src/authz/rules`, then format it with `bunx oxfmt`.
 
@@ -38,18 +38,21 @@ worktree `/wt`, write paths `/wt/**` and network hosts `registry.npmjs.org` (GET
 
 ## Interpreter list (`rules/interpreters.ts`)
 
-Never allowed by prefix; a grant matches only identical argv, cwd and content digest (INV-AUTHZ-002).
+Never allowed by prefix or by an exact template argv; a grant matches only identical argv, cwd and
+content digest (INV-AUTHZ-002).
 
-- Shells (with `-c`: inline code, no digest; with a script: digest of the script): sh, bash, zsh, dash, ksh, fish, csh, tcsh
-- Runtimes (`-c/-e/-m/--eval`: no digest; with a file: digest of the file): python, node, bun, deno, ruby, perl, php, lua, osascript, pwsh
-- Package runners (no digest): npx, bunx, pnpx
-- Package managers `run`/`run-script`, `test`/`start`, yarn/pnpm script shorthand with the script named alone (digest of the script body, its lifecycle scripts, named files and `bunfig.toml` preloads; any option or argument after the name, a `.npmrc` or a yarnrc: no digest); `exec`/`x`/`dlx`/`create` (no digest): npm, pnpm, yarn, bun
-- Recipe runners with a closed option grammar (one file, one target, `-s`/`-k`/`-q`-style flags) and a closed file subset (`normalize/recipes.ts`): digest of the whole file, the recipe and its prerequisites; anything else: no digest: make, gmake, just
-- Program-text tools (inline program: no digest; `-f FILE`: digest of the file): awk, gawk, mawk, nawk, sed, gsed
-- `run` subcommand (no digest): cargo, go
-- Wrappers (no digest; the hard list also classifies the command after env, nice, timeout, nohup, command, exec, time): env, xargs, nohup, time, nice, timeout, command, exec, watch
-- `find` with `-exec`, `-execdir`, `-ok`, `-okdir` (no digest)
-- Any program given by a path that resolves inside the worktree (digest of the program file)
+Content digest (owner decision 2026-12-11, round 3 F4/F5): only `<runner> <file>` with runner one of sh, bash, node, bun, python3 (by name or from a system directory), no option and no further argument; the digest covers the worktree file and requires `bunfig.toml` (bun) or `sitecustomize.py`/`usercustomize.py` beside the script (python3) to be absent. Every other interpreter form below has no digest: the owner is asked every time and no grant can be created.
+
+- Shells: sh, bash, zsh, dash, ksh, fish, csh, tcsh
+- Runtimes: python, node, bun, deno, ruby, perl, php, lua, osascript, pwsh
+- Package runners: npx, bunx, pnpx
+- Package managers (every invocation: scripts, and installs that run lifecycle scripts): npm, pnpm, yarn
+- Recipe runners: make, gmake, just
+- Program-text tools: awk, gawk, mawk, nawk, sed, gsed
+- `run` subcommand: cargo, go
+- Wrappers (the hard list also classifies the command after env, nice, timeout, nohup, command, exec, time): env, xargs, nohup, time, nice, timeout, command, exec, watch
+- `find` with `-exec`, `-execdir`, `-ok`, `-okdir`
+- Any program given by a path that resolves inside the worktree
 - Every `git` invocation (no digest; round 3 F2, owner decision 2026-12-11): hooks such as `post-index-change` on `git status`, submodule helpers, configured drivers and pagers can run code under any subcommand
 
 ## Prefix allowlist and option grammars (`rules/readonly.ts`)

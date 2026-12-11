@@ -22,55 +22,31 @@ function worktree(files: Record<string, string>) {
   return { root, write, digest };
 }
 
-const makefile = (deploy: string, other: string) =>
-  `build: gen\n\tbun scripts/b.ts\ngen:\n\techo gen\ndeploy:\n\t${deploy}\nother:\n\t${other}\n`;
 const pkg = (build: string) => JSON.stringify({ scripts: { build, test: "bun test" } });
 
+// Owner decision 2026-12-11 (round 3 F4, F5): only `sh|bash|node|bun|python3 <file>` has a digest.
 describe("content digest", () => {
-  test("digest: `bun run scripts/x.ts` covers the script; a changed script changes the digest", () => {
-    const wt = worktree({ "scripts/x.ts": "console.log(1);\n" });
-    const before = wt.digest("bun run scripts/x.ts");
-    expect(before).toMatch(/^sha256:[0-9a-f]{64}$/);
-    expect(wt.digest("bun run scripts/x.ts")).toBe(before);
-    wt.write("scripts/x.ts", "console.log(2);\n");
-    expect(wt.digest("bun run scripts/x.ts")).not.toBe(before);
-  });
+  test.each(["sh scripts/x.sh", "bash scripts/x.sh", "node scripts/x.js", "bun scripts/x.ts", "python3 scripts/x.py"])(
+    "digest: `%s` covers its file; a changed file changes the digest",
+    (command) => {
+      const file = command.split(" ")[1] ?? "";
+      const wt = worktree({ [file]: "1\n" });
+      const before = wt.digest(command);
+      expect(before).toMatch(/^sha256:[0-9a-f]{64}$/);
+      expect(wt.digest(command)).toBe(before);
+      wt.write(file, "2\n");
+      expect(wt.digest(command)).not.toBe(before);
+    },
+  );
 
-  test("digest: `npm run build` covers the script body and the worktree files it names", () => {
-    const wt = worktree({ "package.json": pkg("bun scripts/build.ts --out dist"), "scripts/build.ts": "1\n" });
-    const before = wt.digest("npm run build");
-    expect(before).not.toBeNull();
-    wt.write("scripts/build.ts", "2\n");
-    const afterFile = wt.digest("npm run build");
-    expect(afterFile).not.toBe(before);
-    wt.write("package.json", pkg("bun scripts/build.ts --out dist2"));
-    expect(wt.digest("npm run build")).not.toBe(afterFile);
-  });
-
-  test("digest: a Makefile target covers the whole Makefile and the scripts its recipes run", () => {
-    const wt = worktree({ Makefile: makefile("echo one", "x"), "scripts/b.ts": "b\n" });
-    const build = wt.digest("make build");
-    expect(build).not.toBeNull();
-    expect(wt.digest("make")).toBe(build);
-    wt.write("scripts/b.ts", "changed\n");
-    const afterScript = wt.digest("make build");
-    expect(afterScript).not.toBe(build);
-    wt.write("Makefile", makefile("echo one", "y"));
-    expect(wt.digest("make build")).not.toBe(afterScript);
-  });
-
-  test("digest: a justfile recipe is bound to its body", () => {
-    const wt = worktree({ justfile: "check:\n    bun scripts/c.ts\n", "scripts/c.ts": "1\n" });
-    const before = wt.digest("just check");
-    wt.write("justfile", "check:\n    bun scripts/c.ts --bail\n");
-    expect(wt.digest("just check")).not.toBe(before);
-  });
-
-  test("digest: a worktree program is covered by its own content", () => {
-    const wt = worktree({ "bin/tool": "#!/bin/sh\necho a\n" });
-    const before = wt.digest("./bin/tool --flag");
-    wt.write("bin/tool", "#!/bin/sh\necho b\n");
-    expect(wt.digest("./bin/tool --flag")).not.toBe(before);
+  test("digest: creating a bunfig.toml or a sitecustomize.py later removes the digest", () => {
+    const wt = worktree({ "x.ts": "1\n", "x.py": "1\n" });
+    expect(wt.digest("bun x.ts")).not.toBeNull();
+    expect(wt.digest("python3 x.py")).not.toBeNull();
+    wt.write("bunfig.toml", "smol = true\n");
+    wt.write("sitecustomize.py", "x\n");
+    expect(wt.digest("bun x.ts")).toBeNull();
+    expect(wt.digest("python3 x.py")).toBeNull();
   });
 
   test.each([
@@ -82,6 +58,14 @@ describe("content digest", () => {
     { name: "a package runner", files: {}, command: "npx some-tool" },
     { name: "a script outside the worktree", files: {}, command: "node /usr/lib/x.js" },
     { name: "a compound command", files: {}, command: "make build && make deploy" },
+    { name: "a script run by bun run", files: { "scripts/x.ts": "1\n" }, command: "bun run scripts/x.ts" },
+    { name: "an npm script", files: { "package.json": pkg("bun scripts/build.ts") }, command: "npm run build" },
+    { name: "a Makefile target", files: { Makefile: "build:\n\techo b\n" }, command: "make build" },
+    { name: "a justfile recipe", files: { justfile: "check:\n    echo c\n" }, command: "just check" },
+    { name: "a worktree program", files: { "bin/tool": "#!/bin/sh\n" }, command: "./bin/tool --flag" },
+    { name: "a runner option", files: { "x.js": "1\n" }, command: "node --require ./x.js x.js" },
+    { name: "an argument after the file", files: { "x.sh": "1\n" }, command: "sh x.sh go" },
+    { name: "python, not python3", files: { "x.py": "1\n" }, command: "python x.py" },
   ])("digest: $name gives an unresolvable runner a null digest", ({ files, command }) => {
     expect(worktree(files).digest(command)).toBeNull();
   });

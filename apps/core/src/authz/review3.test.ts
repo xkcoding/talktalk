@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 
 import { emptyBook, saveTemplate } from "./templates/template.ts";
 import { AT, scope, tid } from "./testing/builders.ts";
-import { realWorktree } from "./testing/worktree.ts";
+import { grantedThenChanged, realWorktree } from "./testing/worktree.ts";
 
 const exact = (argv: readonly string[]) => ({ exec: { allow: [argv], deny: [] } });
 
@@ -104,5 +104,82 @@ describe("round 3 F2 F3 git is never auto-allowed", () => {
     });
     expect(wt.action(argv)).toMatchObject({ interpreter: true, contentDigest: null });
     expect(wt.decide(argv, { ...exact(argv), prefixAllowlist: [argv.slice(0, 2)] }).outcome).toBe("owner");
+  });
+});
+
+const RUNNER_FILES = {
+  "a.sh": "echo a\n",
+  "a.js": "1\n",
+  "a.ts": "1\n",
+  "a.py": "1\n",
+  "p.js": "1\n",
+  "gen.sh": "echo g\n",
+  "prog.awk": "{ print }\n",
+  "tools/x.sh": "#!/bin/sh\n",
+  "jobs/justfile": "check:\n    sh task.sh\n",
+  "jobs/task.sh": "echo j\n",
+  "task.sh": "echo root\n",
+  "package.json": JSON.stringify({ scripts: { build: "echo build" } }),
+};
+
+describe("round 3 F4 F5 content digests only for `<runner> <file>` (owner decision 2026-12-11)", () => {
+  test.each([
+    {
+      name: "F4 A: a Makefile that remakes itself",
+      files: { Makefile: "check:\n\techo ok\nMakefile: FORCE\n\tsh gen.sh\n.PHONY: FORCE\nFORCE:\n" },
+      argv: ["make", "check"],
+    },
+    {
+      name: "F4 B: a Makefile with load",
+      files: { Makefile: "load ./plugin.so\ncheck:\n\techo ok\n" },
+      argv: ["make", "check"],
+    },
+    {
+      name: "F4: an implicit rule with CC=./cc",
+      files: { Makefile: "CC=./cc\ncheck: a.o\n\techo ok\n" },
+      argv: ["make", "check"],
+    },
+    { name: "F5: just -f jobs/justfile", files: {}, argv: ["just", "-f", "jobs/justfile", "check"] },
+    {
+      name: "F5: .ONESHELL with cd",
+      files: { Makefile: ".ONESHELL:\ncheck:\n\tcd jobs\n\tsh task.sh\n" },
+      argv: ["make", "check"],
+    },
+    { name: "a plain recipe", files: { Makefile: "check:\n\tsh gen.sh\n" }, argv: ["make", "check"] },
+    { name: "npm run build", files: {}, argv: ["npm", "run", "build"] },
+    { name: "npm install", files: {}, argv: ["npm", "install"] },
+    { name: "pnpm build", files: {}, argv: ["pnpm", "build"] },
+    { name: "yarn build", files: {}, argv: ["yarn", "build"] },
+    { name: "bun run build", files: {}, argv: ["bun", "run", "build"] },
+    { name: "bun run a.ts", files: {}, argv: ["bun", "run", "a.ts"] },
+    { name: "node -r ./p.js a.js", files: {}, argv: ["node", "-r", "./p.js", "a.js"] },
+    { name: "node --require=./p.js a.js", files: {}, argv: ["node", "--require=./p.js", "a.js"] },
+    { name: "node a.js with an argument", files: {}, argv: ["node", "a.js", "x"] },
+    { name: "sh -e a.sh", files: {}, argv: ["sh", "-e", "a.sh"] },
+    { name: "python3 -m mod", files: {}, argv: ["python3", "-m", "mod"] },
+    { name: "bun a.ts with a bunfig.toml", files: { "bunfig.toml": "smol = true\n" }, argv: ["bun", "a.ts"] },
+    { name: "python3 a.py beside a sitecustomize.py", files: { "sitecustomize.py": "x\n" }, argv: ["python3", "a.py"] },
+    { name: "a worktree program", files: {}, argv: ["./tools/x.sh"] },
+    { name: "awk -f prog.awk", files: {}, argv: ["awk", "-f", "prog.awk", "a.sh"] },
+  ])("round 3: $name has no digest and is never allowed, even by its exact argv", ({ files, argv }) => {
+    const wt = realWorktree({ ...RUNNER_FILES, ...files });
+    expect(wt.action(argv)).toMatchObject({ interpreter: true, contentDigest: null });
+    expect(wt.decide(argv, exact(argv)).outcome).toBe("owner");
+  });
+
+  test.each(
+    [
+      ["sh", "a.sh"],
+      ["bash", "a.sh"],
+      ["node", "a.js"],
+      ["bun", "a.ts"],
+      ["python3", "a.py"],
+    ].map((argv) => ({ argv, text: argv.join(" ") })),
+  )("round 3 (control): `$text` is bound to its file: the grant holds until the file changes", ({ argv }) => {
+    const file = argv[1] ?? "";
+    const unchanged = realWorktree(RUNNER_FILES);
+    expect(grantedThenChanged(unchanged, argv, () => undefined).outcome).toBe("allow");
+    const changed = realWorktree(RUNNER_FILES);
+    expect(grantedThenChanged(changed, argv, () => changed.write(file, "2\n")).outcome).toBe("owner");
   });
 });

