@@ -1,3 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 import { expect, test } from "@playwright/test";
 
 import { WORK_SURFACES } from "../src/review/work-surface-states.ts";
@@ -135,9 +138,30 @@ function pageOf(entry: (typeof WORK_SURFACES)[number], state: string, scheme: st
   };
 }
 
+/** What this gate walks. Narrowing it (e.g. to DEMO_SURFACES) must fail the completeness test. */
+const CONTRAST_INVENTORY: readonly (typeof WORK_SURFACES)[number][] = WORK_SURFACES;
+
+// Independent of the inventory above: every design/screens surface with a States table, and every
+// state the shared table declares for it (review round 2, contrast inventory completeness).
+test("work-surfaces contrast · inventory covers every screen and every declared state", () => {
+  const screensDir = path.resolve(import.meta.dirname, "../../../design/screens");
+  // Screens of other changes (the conversation surface ships with the conversation change, not C14).
+  const notC14 = new Set(["conversation"]);
+  const screens = readdirSync(screensDir).filter((dir) => {
+    if (notC14.has(dir)) return false;
+    const spec = path.join(screensDir, dir, "spec.md");
+    return existsSync(spec) && /^## States$/m.test(readFileSync(spec, "utf8"));
+  });
+  expect(CONTRAST_INVENTORY.map((e) => e.surface).toSorted()).toEqual(screens.toSorted());
+  for (const entry of WORK_SURFACES) {
+    const walked = CONTRAST_INVENTORY.find((e) => e.surface === entry.surface);
+    expect(walked?.states.map((s) => s.id)).toEqual(entry.states.map((s) => s.id));
+  }
+});
+
 // Every declared state of every surface in the shared table, approval-card included (task 7.3,
 // review finding 12), light and dark, one test per surface.
-for (const entry of WORK_SURFACES) {
+for (const entry of CONTRAST_INVENTORY) {
   for (const scheme of ["light", "dark"] as const) {
     test(`work-surfaces contrast · ${entry.surface} · ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
