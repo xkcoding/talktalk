@@ -1,31 +1,10 @@
 import { isIdOf, type AttemptId, type MandateId, type TaskId, type TemplateId } from "@talktalk/protocol";
 
-import {
-  KEYCHAIN_SERVICE,
-  failure,
-  success,
-  type CredentialRef,
-  type KeychainPort,
-  type Result,
-} from "./keychain-port.ts";
+import type { LaneSecretRequest, SecretBinding } from "./credential-context.ts";
+export type { LaneSecretRequest } from "./credential-context.ts";
+import { KEYCHAIN_SERVICE, failure, success, type KeychainPort, type Result } from "./keychain-port.ts";
 import { SecretValue } from "./secret-value.ts";
 
-export interface SecretBinding {
-  readonly ref: CredentialRef;
-  readonly envName: string;
-}
-export interface LaneSecretRequest {
-  readonly taskId: TaskId;
-  readonly attemptId: AttemptId;
-  readonly generation: number;
-  readonly mandateId: MandateId;
-  readonly mandateVersion: number;
-  readonly templateId: TemplateId;
-  readonly templateVersion: number;
-  readonly purpose: "agent" | "verification";
-  readonly destination: string;
-  readonly bindings: readonly SecretBinding[];
-}
 export interface Entitlement {
   readonly source: "owner_template" | "agent_grant";
   readonly state: "active" | "revoked" | "unknown";

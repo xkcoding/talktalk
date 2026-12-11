@@ -1,14 +1,14 @@
 import { isIdOf, type CredentialId } from "@talktalk/protocol";
 
-import type { LaneSecretRequest } from "./entitlement.ts";
+import {
+  KEYCHAIN_SERVICE,
+  type CredentialRef,
+  type OwnerConfirmation,
+  type ReadContext,
+} from "./credential-context.ts";
+export { KEYCHAIN_SERVICE, type CredentialRef, type OwnerConfirmation } from "./credential-context.ts";
 import { SecretValue } from "./secret-value.ts";
 
-export const KEYCHAIN_SERVICE = "dev.talktalk.credentials";
-export interface CredentialRef {
-  readonly credentialId: CredentialId;
-  readonly service: typeof KEYCHAIN_SERVICE;
-  readonly account: CredentialId;
-}
 export const credentialRef = (credentialId: CredentialId): CredentialRef =>
   Object.freeze({ credentialId, service: KEYCHAIN_SERVICE, account: credentialId });
 
@@ -17,12 +17,6 @@ export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok
 export const failure = (reason: Failure): Result<never> => ({ ok: false, reason });
 export const success = <T>(value: T): Result<T> => ({ ok: true, value });
 export type Operation = "create" | "replace" | "read" | "remove" | "reconcile";
-/** Trusted integration: owner confirmation for CRUD, or current entitlement for reads only. */
-export interface OwnerConfirmation {
-  readonly kind: "owner";
-  readonly confirmationId: string;
-}
-export type ReadContext = OwnerConfirmation | { readonly kind: "lane"; readonly request: LaneSecretRequest };
 /** Context identifies the request; the trusted authorizer must check its CURRENT authority. */
 export type Authorize = (operation: Operation, ref: CredentialRef, context?: ReadContext) => boolean;
 

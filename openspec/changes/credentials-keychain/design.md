@@ -117,3 +117,11 @@ Discarded PEM lookbehind is detection-only and never re-enters redaction input.
 After detecting END at an oversize boundary, discard its remaining line before
 resuming. END can occur inside another quoted value whose label is already gone;
 resuming mid-line would lose that context and expose a suffix.
+
+
+After the coordinator rebase, shared credential reference/request/confirmation
+contracts live in `credential-context.ts`. Both the Keychain port and entitlement
+resolver depend on it; it depends only on the public protocol types. This removes
+the type-only storage/entitlement cycle without changing authorization behavior.
+All protocol imports use `@talktalk/protocol`; no protocol or shared config edit
+is required. The existing dependency boundary gate is the structural regression.

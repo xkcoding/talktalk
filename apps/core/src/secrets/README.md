@@ -34,6 +34,11 @@ active changes; this is prerequisite evidence, not proof of C3 implementation.
 
 ## Keychain port
 
+`credential-context.ts` owns shared reference, request, binding and confirmation
+types. Storage and entitlement code depend on that neutral module, so neither
+needs to import the other's authorization types. Protocol symbols are imported
+only through the public `@talktalk/protocol` package entry.
+
 `credentialRef(id)` pins the native service to `dev.talktalk.credentials` and the
 account to the immutable credential ID. Display service/account labels remain
 metadata owned by the caller, so renaming a provider does not change its lookup.
