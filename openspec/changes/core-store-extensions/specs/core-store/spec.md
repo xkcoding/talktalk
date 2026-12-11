@@ -95,6 +95,26 @@ row, one audit row with `from` = the last state, `to` = null and refs `{op: "del
 - **WHEN** a command deletes task T in state `running` at version 2
 - **THEN** T's audit trail ends with a row `{from: "running", to: null, refs: {op: "delete", version: 2}}` naming the decider
 
+### Requirement: Deletion safety
+A delete of a state row or record SHALL be refused with `conflict` (nothing written) while an armed
+timer's subject, a held lease's name or a `pending`/`claimed` effect's subject refers to it (as `<id>`
+or `<entity>:<id>`), unless the same write set disarms, releases or supersedes each of them; the
+refusal names the dependents.
+
+#### Scenario: Delete with active dependents is refused
+- **GIVEN** task T with an armed timer whose subject is T, a held lease `task:T` and a pending effect whose subject is T
+- **WHEN** a command deletes T
+- **THEN** it is refused with `conflict` listing the timer, the lease and the effect, and T still exists
+
+#### Scenario: Delete together with cleanup succeeds
+- **GIVEN** the same task and dependents
+- **WHEN** one write set deletes T, disarms the timer, releases the lease and supersedes the effect's serial key
+- **THEN** the command commits, T is gone and the effect is `superseded`
+
+#### Scenario: Records are protected the same way
+- **WHEN** a command deletes record `attention.item/I` while a timer with subject `attention.item:I` is armed
+- **THEN** it is refused with `conflict` naming the timer
+
 ### Requirement: Module record kinds
 A module SHALL be able to register a record kind `{kind: "<namespace>.<name>", table, topic?}` whose
 namespace is one of its registered migration namespaces and whose table it creates with

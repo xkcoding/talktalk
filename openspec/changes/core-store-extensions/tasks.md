@@ -52,3 +52,4 @@ change directory.
 - [x] 10.3 Report observer refusals with the observer name and a code-defined cause only, persist-filtered; never the exception text (finding 3). Verify: `bun test apps/core/src/store/observers.test.ts`
 - [x] 10.4 Backfill receipts written before store v4 with the audit watermark at migration (at least 1) and floor new receipt seqs at 1; regenerate the store-v4 fixture (finding 4). Verify: `bun test apps/core/src/store/receipts.test.ts apps/core/src/store/migrate.test.ts`
 - [x] 10.5 Allow at most one lease op per lease name per transaction (decision and all observer rounds), so conflicting acquires abort with `observer_failed` (finding 5). Verify: `bun test apps/core/src/store/observers.test.ts`
+- [x] 10.6 Refuse deleting a row or record referenced by an armed timer, held lease or pending/claimed effect unless the same write set disarms, releases or supersedes it (finding 6). Verify: `bun test apps/core/src/store/delete-dependencies.test.ts`

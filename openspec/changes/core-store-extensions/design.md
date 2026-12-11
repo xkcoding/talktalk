@@ -48,6 +48,19 @@ tombstone shape.
 - Alternative: a soft-delete state per entity. Rejected: the protocol has no such state, and every
   topic would need a filter; a row that leaves the topic is exactly what `row: null` already means.
 
+### D1b. Deletion safety (review finding #6)
+
+Timer subjects, lease names and effect subjects are free strings, so a reference to a deleted row is
+not a fence: the timer would still fire, the lease stay held and the effect pass the send gate unless
+its module registered an existence precondition. The store therefore refuses a delete (state row or
+record) with `conflict`, nothing written, while an armed timer's subject, a held lease's name or a
+`pending`/`claimed` effect's subject is the row's `<id>` or `<entity>:<id>` (`<kind>:<id>` for a
+record), unless the same write set disarms that timer, releases that lease or supersedes that
+effect's serial key (`dependencies.ts`, checked before any write of the set is applied). The refusal
+is not receipted: it is a module's cleanup mistake, like a missing decider. `in_flight` effects are
+not dependents (they cannot be withdrawn; their class rules apply). The `<id>` / `<entity>:<id>`
+convention is the contract modules use for subjects that refer to rows.
+
 ### D2. Receipt `seq`/`at` stored on the receipt row
 
 `CommitOutcome` becomes `{ok: true, value, duplicate, receipt: {seq, at}}` or
