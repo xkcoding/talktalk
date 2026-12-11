@@ -1,0 +1,128 @@
+{
+  "bridgeErrors": [
+    {
+      "code": "unknown_command",
+      "message": "unknown command: not.a.command",
+      "retryable": false
+    },
+    {
+      "code": "core_not_installed",
+      "message": "control directory or owner token is missing",
+      "retryable": false
+    },
+    {
+      "code": "socket_path_too_long",
+      "message": "owner socket path exceeds macOS 104-byte Unix socket limit",
+      "retryable": false
+    }
+  ],
+  "canaryToken": "canary-marker-alpha-bravo",
+  "downstreamEvents": [
+    {
+      "kind": "state",
+      "state": "connected"
+    },
+    {
+      "frame": {
+        "bootId": "boot_01J00000000000000000000001",
+        "coreVersion": "0.1.0",
+        "protocolVersion": {
+          "major": 1,
+          "minor": 0
+        },
+        "serverTime": "2026-12-10T12:00:00.000Z",
+        "type": "welcome"
+      },
+      "kind": "frame"
+    },
+    {
+      "frame": {
+        "asOf": "2026-12-10T12:00:01.000Z",
+        "chunk": {
+          "index": 0,
+          "last": true
+        },
+        "rows": [
+          {
+            "asOf": "2026-12-10T12:00:01.000Z",
+            "attemptId": "attempt_01J00000000000000000000001",
+            "changeId": "shell-foundation",
+            "coverageGaps": [],
+            "entity": "task",
+            "fixRounds": {
+              "max": 2,
+              "used": 0
+            },
+            "generation": 1,
+            "id": "task_01J00000000000000000000001",
+            "instanceId": "agent_01J00000000000000000000001",
+            "kind": "change",
+            "repoId": "repo_01J00000000000000000000001",
+            "reviewItemsOpen": 0,
+            "since": "2026-12-10T11:59:00.000Z",
+            "state": "running",
+            "title": "壳层基础",
+            "version": 1
+          }
+        ],
+        "seq": 10,
+        "subscriptionId": "sub_01J00000000000000000000001",
+        "type": "snapshot"
+      },
+      "kind": "frame"
+    },
+    {
+      "frame": {
+        "entity": "task",
+        "id": "task_01J00000000000000000000001",
+        "row": {
+          "asOf": "2026-12-10T12:00:05.000Z",
+          "attemptId": "attempt_01J00000000000000000000001",
+          "changeId": "shell-foundation",
+          "coverageGaps": [],
+          "entity": "task",
+          "fixRounds": {
+            "max": 2,
+            "used": 0
+          },
+          "generation": 1,
+          "id": "task_01J00000000000000000000001",
+          "instanceId": "agent_01J00000000000000000000001",
+          "kind": "change",
+          "repoId": "repo_01J00000000000000000000001",
+          "reviewItemsOpen": 0,
+          "since": "2026-12-10T12:00:05.000Z",
+          "state": "verifying",
+          "title": "壳层基础",
+          "version": 2
+        },
+        "seq": 11,
+        "subscriptionId": "sub_01J00000000000000000000001",
+        "type": "changed"
+      },
+      "kind": "frame"
+    },
+    {
+      "frame": {
+        "commandId": "cmd_01J00000000000000000000001",
+        "ok": true,
+        "receipt": {
+          "at": "2026-12-10T12:00:06.000Z",
+          "commandId": "cmd_01J00000000000000000000001",
+          "duplicate": false,
+          "seq": 12
+        },
+        "type": "result",
+        "value": {}
+      },
+      "kind": "frame"
+    }
+  ],
+  "forbiddenSubstrings": [
+    "canary-marker-alpha-bravo",
+    "owner.token",
+    "core.sock",
+    "/run/owner.token",
+    "/run/core.sock"
+  ]
+}

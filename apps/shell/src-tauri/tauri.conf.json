@@ -12,13 +12,15 @@
   "app": {
     "windows": [
       {
-        "title": "talktalk",
+        "title": "躬行",
         "width": 1200,
-        "height": 800
+        "height": 800,
+        "minWidth": 720,
+        "minHeight": 520
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; script-src 'self'; connect-src 'self' ipc:; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {

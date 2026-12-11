@@ -7,6 +7,12 @@
 .all {
   transition: all 150ms; /* bad */
 }
+.tile {
+  transition: background-color 150ms ease, color 150ms ease; /* bad */
+}
+.status {
+  transition-property: color; /* bad */
+}
 @keyframes grow {
   from {
     width: 0; /* bad */

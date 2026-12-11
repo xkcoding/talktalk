@@ -190,9 +190,20 @@ async function fullSteps(visual: boolean, groups: ReadonlySet<Group>): Promise<S
     ["shell", command("core compile", ["bun", "run", "build"], { cwd: path.join(ROOT, "apps/core") })],
     ["rust", rustSteps()],
     ...(await workflowSteps()).map((step): [Group, Step] => ["workflows", step]),
-    ...(await designSteps(visual ? ["verify", "contrast", "screens:baseline"] : ["verify"])).map(
-      (step): [Group, Step] => ["design", step],
-    ),
+    ...(await designSteps(["verify"])).map((step): [Group, Step] => ["design", step]),
+    ...(visual
+      ? [
+          [
+            "design",
+            sequence("visual", [
+              ...(await designSteps(["contrast", "screens:baseline"])),
+              command("shell:playwright", [BIN("playwright"), "test", "-c", "apps/shell/playwright.config.ts"], {
+                note: "baseline, contrast, motion, frame, connection",
+              }),
+            ]),
+          ] satisfies [Group, Step],
+        ]
+      : []),
   ];
   return all.filter(([group]) => groups.has(group)).map(([, step]) => step);
 }
