@@ -95,13 +95,15 @@ update when `state` changed, `reason` changed, or `fieldsChanged` is non-empty.
   an observer yet; the README example is updated.
 - **Loops.** An observer that updates another row's fields on every transition now produces a new
   transition each round; it stops at the cap with `observer_depth` (fail closed, nothing written).
-- **Cost.** One `canonicalJson` per key of the old and new fields per update; field objects are
-  small (refs and observation summaries).
+- **Cost.** Only when an observer is registered, and only for the keys an update's patch touched: a
+  JSON round trip plus `canonicalJson` of the old and new value (review finding 4).
 
 ## Migration Plan
 
-No schema change and no data migration. Archive `core-store-extensions` before this change, since
-this delta modifies a requirement that change adds.
+No schema change and no data migration. `core-store-extensions` is archived (PR #16); the delta
+modifies "Transition observers" (keeping every scenario name of the merged spec; "Field-only update
+is not a transition" now says the update is not a state transition yet observers are called) and
+"Observer failure and bounds" (one scenario added), and adds "Changed field keys".
 
 ## Open Questions
 
@@ -111,3 +113,5 @@ this delta modifies a requirement that change adds.
   existence checked with `ctx.record`), which also covers "later identical observations". If C10
   needs the previous value itself, a follow-up could add `fromFields` (the previous values of the
   changed keys only); it is not added here.
+  - Resolved 2026-12-11: the lead confirmed C10 dedupes by its candidate key via `ctx.record`; no
+    `fromFields` is needed (task 4.1).

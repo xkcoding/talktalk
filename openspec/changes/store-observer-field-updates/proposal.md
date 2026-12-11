@@ -9,7 +9,7 @@
   remember); §5 v1 scope use case U1 (review and merge items, through C10). C10 itself cites P1, P3,
   P5, P9, U1, U2, U5.
 - **Architecture:** `docs/architecture/overview.md` §2.11 (notification candidates emitted per
-  transition); `openspec/changes/core-store-extensions/design.md` D4;
+  transition); `openspec/changes/archive/2026-12-11-core-store-extensions/design.md` D4;
   `openspec/changes/attention-notifications/design.md` D1, D5 and its spec scenario "Merge waiting
   notifies once when CI is green or failed" (`specs/attention/spec.md`, requirement "Notification
   candidates follow the registry").
@@ -45,14 +45,19 @@ finds only the store and its tests).
   fields; for a delete, `[]`; for an update that changes only state or reason, `[]`.
 - An update that changes nothing (same state, same reason, identical fields) still commits as
   before (version + 1, audit row) but calls no observer.
-- Rounds, the three-round cap, failure attribution, the recovery fallback and the publication rules
-  are unchanged; field-only updates made by observers feed the next round like any transition.
+- Rounds, the three-round cap, the recovery fallback and the publication rules are unchanged;
+  field-only updates made by observers feed the next round like any transition. One attribution
+  fix: an `observer_depth` refusal names the observer whose writes made the leftover transitions,
+  not every registered observer (review finding 2).
+- State-row update patches accept `undefined` to remove a key (`FieldPatch`, review finding 3).
 
 ## Capabilities
 
 ### Modified Capabilities
 
-- `core-store`: requirement "Transition observers" (added by `core-store-extensions`).
+- `core-store`: MODIFIED requirements "Transition observers" (its scenario "Field-only update is not
+  a transition" keeps its name with the new outcome) and "Observer failure and bounds" (depth
+  attribution); ADDED requirement "Changed field keys".
 
 ### New Capabilities
 
@@ -95,9 +100,9 @@ None.
 
 ## Risks and dependencies
 
-- Depends on `core-store-extensions` (merged, not yet archived). This change's delta MODIFIES the
-  "Transition observers" requirement that change ADDS, so `core-store-extensions` must be archived
-  before this one.
+- Depends on `core-store-extensions`, archived on main (PR #16,
+  `openspec/changes/archive/2026-12-11-core-store-extensions/`); the delta is checked against the
+  merged `openspec/specs/core-store/spec.md`.
 - More observer calls per commit: one per field-changing update. C10 benchmarks its observer (C10
   task 2.4); the store's cost per call is one JSON comparison of the changed keys.
 - Observer loops: an observer that updates another row's fields on every transition now loops; it
