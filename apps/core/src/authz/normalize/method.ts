@@ -1,8 +1,9 @@
-// The HTTP method a command's network request uses (cross-review round 2 N2). A Codex network
+// What a command's network request does (cross-review round 2 N2, round 3 F6/F7). A Codex network
 // approval carries only the destination; when it comes with the command that opened the connection,
-// the method is derived from that command by a closed grammar. A program other than curl, an option
-// outside the grammar, a data or upload option, or no URL leaves the method unknown, and the
-// scope rule sends an unknown method to the owner.
+// the method is derived from that command by a closed curl grammar, and the files it sends are
+// collected so classification sees them. A program other than curl, an option outside the grammar,
+// or no URL leaves the method unknown, and an unknown method goes to the owner and is never grantable.
+// Data, form and JSON options mean POST, an upload means PUT (curl's own defaults), `-X` overrides.
 
 /** curl options that take no value and do not change the method. */
 const FLAGS = new Set(["s", "S", "L", "f", "i", "k", "v"]);
@@ -16,8 +17,17 @@ const LONG_FLAGS = new Set([
   "--verbose",
   "--compressed",
 ]);
-/** curl options that take a value and do not change the method (except `-X`, which names it). */
-const VALUED = new Set(["X", "H", "A", "e", "m"]);
+/** curl options that take a value: the method they imply (none, or a body method). */
+const VALUED = new Map([
+  ["X", "explicit"],
+  ["H", "none"],
+  ["A", "none"],
+  ["e", "none"],
+  ["m", "none"],
+  ["d", "POST"],
+  ["F", "POST"],
+  ["T", "PUT"],
+]);
 const LONG_VALUED = new Map([
   ["--request", "X"],
   ["--header", "H"],
@@ -25,22 +35,37 @@ const LONG_VALUED = new Map([
   ["--referer", "e"],
   ["--max-time", "m"],
   ["--connect-timeout", "m"],
+  ["--data", "d"],
+  ["--data-raw", "d"],
+  ["--data-binary", "d"],
+  ["--data-ascii", "d"],
+  ["--data-urlencode", "d"],
+  ["--json", "d"],
+  ["--form", "F"],
+  ["--upload-file", "T"],
 ]);
 const SYSTEM_CURL = new Set(["curl", "/usr/bin/curl", "/usr/local/bin/curl", "/opt/homebrew/bin/curl"]);
 
-interface Parsed {
+interface State {
   explicit?: string;
+  body?: string;
   head: boolean;
   urls: number;
+  uploads: string[];
 }
 
-/** Apply one valued option's value (only `-X` affects the method). */
-function valued(option: string, value: string, state: Parsed): void {
-  if (option === "X") state.explicit = value.toUpperCase();
+/** Apply one valued option's value. */
+function valued(option: string, value: string, state: State): void {
+  const effect = VALUED.get(option);
+  if (effect === "explicit") state.explicit = value.toUpperCase();
+  else if (effect === "PUT") {
+    state.body = "PUT";
+    state.uploads.push(value);
+  } else if (effect === "POST") state.body ??= "POST";
 }
 
 /** One clustered short-option word (`-sSL`, `-sXPOST`); returns how many argv words it used, or 0. */
-function shortCluster(word: string, next: string | undefined, state: Parsed): number {
+function shortCluster(word: string, next: string | undefined, state: State): number {
   for (let i = 1; i < word.length; i += 1) {
     const option = word.charAt(i);
     if (option === "I") state.head = true;
@@ -59,7 +84,7 @@ function shortCluster(word: string, next: string | undefined, state: Parsed): nu
 }
 
 /** One long option word; returns how many argv words it used, or 0 when outside the grammar. */
-function longOption(word: string, next: string | undefined, state: Parsed): number {
+function longOption(word: string, next: string | undefined, state: State): number {
   if (LONG_FLAGS.has(word)) return 1;
   if (word === "--head") {
     state.head = true;
@@ -78,10 +103,30 @@ function longOption(word: string, next: string | undefined, state: Parsed): numb
   return 2;
 }
 
-/** The method `argv` requests, upper-cased, or `undefined` when it cannot be established. */
-export function commandMethod(argv: readonly string[]): string | undefined {
-  if (!SYSTEM_CURL.has(argv[0] ?? "")) return undefined;
-  const state: Parsed = { head: false, urls: 0 };
+/**
+ * Files an argument makes curl read, whatever the option (over-inclusive): `@file` (`-H @f`,
+ * `-d @f`, `--json @f`), attached `-H@f`, `--header=@f`, and form fields `name=@f` / `name=<f`.
+ */
+function referencedFiles(argv: readonly string[]): string[] {
+  const patterns = [/^@(.+)$/, /^-[A-Za-z]*@(.+)$/, /^--[\w-]+=@(.+)$/, /=[@<](.+)$/];
+  return argv.slice(1).flatMap((arg) => {
+    const match = patterns.map((pattern) => pattern.exec(arg)).find((found) => found !== null);
+    return match?.[1] === undefined ? [] : [match[1]];
+  });
+}
+
+export interface CommandRequest {
+  /** Upper-cased, or absent when it cannot be established. */
+  readonly method?: string;
+  /** Files the command reads to send (headers, bodies, uploads), as written. */
+  readonly files: readonly string[];
+}
+
+/** The method and sent files of a network command (curl only; anything else is unknown). */
+export function commandRequest(argv: readonly string[]): CommandRequest {
+  const files = referencedFiles(argv);
+  if (!SYSTEM_CURL.has(argv[0] ?? "")) return { files };
+  const state: State = { head: false, urls: 0, uploads: [] };
   let operands = false;
   for (let i = 1; i < argv.length;) {
     const word = argv[i] ?? "";
@@ -94,9 +139,10 @@ export function commandMethod(argv: readonly string[]): string | undefined {
       operands = true;
       used = 1;
     } else used = word.startsWith("--") ? longOption(word, next, state) : shortCluster(word, next, state);
-    if (used === 0) return undefined;
+    if (used === 0) return { files };
     i += used;
   }
-  if (state.urls === 0) return undefined;
-  return state.explicit ?? (state.head ? "HEAD" : "GET");
+  const all = [...files, ...state.uploads];
+  if (state.urls === 0) return { files: all };
+  return { method: state.explicit ?? state.body ?? (state.head ? "HEAD" : "GET"), files: all };
 }

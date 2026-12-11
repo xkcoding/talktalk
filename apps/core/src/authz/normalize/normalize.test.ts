@@ -106,11 +106,13 @@ describe("request kinds", () => {
     const result = normalize({ type: "command", command: "npm install", cwd: worktree, networkApprovalContext }, ctx);
     expect(result).toEqual({
       ok: true,
+      // Round 3 F6: the command stays on the action (argv and operand paths) for classification; npm's
+      // method is unknown, so the action is never grantable.
       action: {
         kind: "network",
-        argv: [],
+        argv: ["npm", "install"],
         cwd: worktree,
-        paths: [],
+        paths: [`${worktree}/install`],
         interpreter: false,
         contentDigest: null,
         network: { host: "registry.npmjs.org", port: 443, protocol: "https" },

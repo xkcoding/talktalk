@@ -7,7 +7,7 @@ import { CREDENTIAL_RULES, TRUST_RULES } from "./protected.ts";
 import { exec, file, FIXTURE_SCOPE, kind, net, type Rule, type RuleContext } from "./rule.ts";
 
 /** Bump whenever a rule, matcher or the interpreter list changes. */
-export const RULE_SET_VERSION = "authz-rules/2026-12-11.7";
+export const RULE_SET_VERSION = "authz-rules/2026-12-11.8";
 
 const PRIVILEGE = new Set(["sudo", "su", "doas", "pkexec"]);
 
@@ -17,19 +17,25 @@ const SCOPE_RULES: readonly Rule[] = [
     effect: "classify",
     reasons: ["scope"],
     matches:
-      "a file change outside the write paths; a command whose cwd is outside the worktree or that names a path outside the read and write paths",
-    source: "overview §2.7 (scope, tier 1)",
+      "a file change outside the write paths; a command whose cwd is outside the worktree or that names a path outside the read and write paths; a network command that sends a file outside them",
+    source: "overview §2.7 (scope, tier 1); round 3 F6",
     match: (action, ctx) => {
       const { scope } = ctx;
       if (["write", "create", "delete", "move"].includes(action.kind))
         return action.paths.some((path) => !covered(path, scope.writePaths));
-      if (action.kind !== "exec") return false;
       const readable = [...scope.readPaths, ...scope.writePaths];
+      if (action.kind === "network") return action.paths.some((path) => !covered(path, readable));
+      if (action.kind !== "exec") return false;
       return !inside(action.cwd, scope.worktree) || action.paths.some((path) => !covered(path, readable));
     },
     fixtures: {
-      positive: [file("write", "/etc/hosts"), exec("ls /etc"), exec("ls", { cwd: "/tmp" })],
-      negative: [file("write", "/wt/src/a.ts"), exec("ls src")],
+      positive: [
+        file("write", "/etc/hosts"),
+        exec("ls /etc"),
+        exec("ls", { cwd: "/tmp" }),
+        { ...net("registry.npmjs.org", 443, "GET"), paths: ["/etc/hosts"] },
+      ],
+      negative: [file("write", "/wt/src/a.ts"), exec("ls src"), net("registry.npmjs.org", 443, "GET")],
     },
   },
   {

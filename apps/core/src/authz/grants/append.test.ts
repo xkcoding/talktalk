@@ -68,18 +68,18 @@ describe("INV-AUTHZ-010 grants come from the owner's Allow for task on tier 1-2 
 
   test("INV-AUTHZ-010: a network grant is per destination (port and protocol included)", async () => {
     const store = await dispatched();
-    expect(await answer(store, T1, networkAction("api.example.com", 443))).toMatchObject({
+    expect(await answer(store, T1, networkAction("api.example.com", 443, "https", "GET"))).toMatchObject({
       ok: true,
       value: { version: 2 },
     });
     const held = storedMandate(store, T1);
-    expect(decide({ action: networkAction("api.example.com", 443), mandate: held })).toMatchObject({
+    expect(decide({ action: networkAction("api.example.com", 443, "https", "GET"), mandate: held })).toMatchObject({
       outcome: "allow",
     });
-    expect(decide({ action: networkAction("api.example.com", 8443), mandate: held })).toMatchObject({
+    expect(decide({ action: networkAction("api.example.com", 8443, "https", "GET"), mandate: held })).toMatchObject({
       outcome: "owner",
     });
-    expect(decide({ action: networkAction("api.example.com", 443, "http"), mandate: held })).toMatchObject({
+    expect(decide({ action: networkAction("api.example.com", 443, "http", "GET"), mandate: held })).toMatchObject({
       outcome: "owner",
     });
   });

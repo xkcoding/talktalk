@@ -57,15 +57,25 @@ function httpWrite(action: Action): boolean {
   return false;
 }
 
-/** A destination is in the mandate when its host (or host:port) is listed, or an owner grant covers it. */
+/**
+ * A destination is in the mandate when its host (or host:port) is listed, or an owner grant covers it
+ * for this request's method (round 3 F8: a HEAD grant does not put the host in scope for GET).
+ */
 function destinationCovered(action: Action, ctx: RuleContext): boolean {
   const destination = action.network;
   if (destination === undefined) return true;
-  const { host, port, protocol } = destination;
+  const { host, port, protocol, method } = destination;
   if (ctx.scope.network.hosts.some((entry) => entry === host || entry === `${host}:${port}`)) return true;
-  return ctx.grants.some(
-    ({ matcher }) =>
-      matcher.type === "network" && matcher.host === host && matcher.port === port && matcher.protocol === protocol,
+  return (
+    method !== undefined &&
+    ctx.grants.some(
+      ({ matcher }) =>
+        matcher.type === "network" &&
+        matcher.host === host &&
+        matcher.port === port &&
+        matcher.protocol === protocol &&
+        matcher.method === method,
+    )
   );
 }
 
@@ -164,7 +174,7 @@ export const EXTERNAL_RULES: readonly Rule[] = [
     effect: "classify",
     reasons: ["external"],
     matches:
-      "a network destination neither listed in the mandate nor covered by an owner grant for that host, port and protocol",
+      "a network destination neither listed in the mandate nor covered by an owner grant for that host, port, protocol and the same method (round 3 F8)",
     source: `${S5_EXTERNAL}; overview §2.5.1 (network grants per destination)`,
     match: (action, ctx) => action.kind === "network" && !destinationCovered(action, ctx),
     fixtures: { positive: [net("api.example.com")], negative: [net("registry.npmjs.org"), exec("ls")] },

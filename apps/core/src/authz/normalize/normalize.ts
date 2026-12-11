@@ -12,7 +12,7 @@ import { interpreterTarget, programName, SHELLS, SYSTEM_BIN } from "../rules/int
 import { parseVetted } from "../rules/readonly.ts";
 import { contentDigest } from "./digest.ts";
 import { bothPaths, canonical, type FsPort, type NormalizeContext } from "./fs.ts";
-import { commandMethod } from "./method.ts";
+import { commandRequest } from "./method.ts";
 import { tokenize } from "./tokenize.ts";
 
 const text = (max: number) => s.string({ min: 1, max });
@@ -159,13 +159,24 @@ function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
     case "command": {
       const parsed = commandArgv(request.command, cwd, ctx);
       if (request.networkApprovalContext !== undefined) {
-        // Round 2 N2: the method comes from the command or stays unknown (owner under the scope rule).
+        // Round 2 N2, round 3 F6/F7: the method comes from the command or stays unknown (owner, never
+        // grantable), and the command's argv and the files it sends stay on the action for classification.
         const { host, port, protocol } = request.networkApprovalContext;
-        const method = "ok" in parsed ? undefined : commandMethod(parsed.argv);
         const network = { host: host.toLowerCase(), port, protocol };
+        if ("ok" in parsed) return { ok: true, action: { ...base, kind: "network", network } };
+        const { method, files } = commandRequest(parsed.argv);
+        const paths = [
+          ...new Set([...operandPaths(parsed.argv, cwd, ctx.fs), ...files.flatMap((f) => bothPaths(f, cwd, ctx.fs))]),
+        ];
         return {
           ok: true,
-          action: { ...base, kind: "network", network: method === undefined ? network : { ...network, method } },
+          action: {
+            ...base,
+            kind: "network",
+            argv: parsed.argv,
+            paths,
+            network: method === undefined ? network : { ...network, method },
+          },
         };
       }
       if ("ok" in parsed) return parsed;

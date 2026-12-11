@@ -21,11 +21,11 @@ export function matcherFor(action: Action): GrantMatcher | undefined {
         digest: action.interpreter ? action.contentDigest : null,
       };
     case "network": {
-      if (action.network === undefined) return undefined;
-      const { host, port, protocol, method } = action.network;
-      return method === undefined
-        ? { type: "network", host, port, protocol }
-        : { type: "network", host, port, protocol, method };
+      // Round 3 F7: a request whose method is unknown is never grantable (owner every time).
+      const method = action.network?.method;
+      if (action.network === undefined || method === undefined) return undefined;
+      const { host, port, protocol } = action.network;
+      return { type: "network", host, port, protocol, method };
     }
     case "write":
     case "create":
@@ -55,6 +55,7 @@ export function matches(matcher: GrantMatcher, action: Action): boolean {
         destination.host === matcher.host &&
         destination.port === matcher.port &&
         destination.protocol === matcher.protocol &&
+        destination.method !== undefined &&
         destination.method === matcher.method
       );
     }

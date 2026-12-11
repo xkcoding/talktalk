@@ -28,7 +28,7 @@ export interface FileChange {
 
 export interface Action {
   readonly kind: ActionKind;
-  /** The command for `exec`; empty for every other kind. */
+  /** The command for `exec`, and for a `network` approval that came with one (round 3 F6); else empty. */
   readonly argv: readonly string[];
   /** Canonical (real) working directory. */
   readonly cwd: string;
