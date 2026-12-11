@@ -1,0 +1,179 @@
+// Agent request → normalized action (spec "Action normalization"; design.md D3). Argv-first: an argv
+// is taken as is; a command string goes through the POSIX-subset tokenizer; a compound string becomes
+// `sh -c <string>`. Paths are canonical. Anything that cannot be parsed or resolved is a classification
+// error, which the pipeline sends to the owner (INV-AUTHZ-004). Adapter input is untrusted: it is
+// decoded here, and an unknown request type is an error, never a guess.
+import { s, type Infer } from "@talktalk/protocol";
+
+import type { Action, ActionKind } from "../action.ts";
+import { inside } from "../paths.ts";
+import { interpreterTarget, programName, SHELLS } from "../rules/interpreters.ts";
+import { contentDigest } from "./digest.ts";
+import { canonical, type FsPort, type NormalizeContext } from "./fs.ts";
+import { tokenize } from "./tokenize.ts";
+
+const text = (max: number) => s.string({ min: 1, max });
+const destination = { host: text(255), port: s.int({ min: 1, max: 65_535 }), protocol: text(32) };
+
+const AgentRequestSchema = s.union("type", [
+  s.object({
+    type: s.literal("command"),
+    command: s.oneOf([text(65_536), s.array(s.string({ max: 65_536 }), { min: 1, max: 1024 })]),
+    cwd: text(4096),
+    networkApprovalContext: s.optional(s.object(destination)),
+  }),
+  s.object({
+    type: s.literal("file_change"),
+    cwd: text(4096),
+    changes: s.array(
+      s.object({
+        path: text(4096),
+        kind: s.enum(["add", "update", "delete", "move"]),
+        movePath: s.optional(text(4096)),
+      }),
+      { min: 1, max: 1024 },
+    ),
+  }),
+  s.object({ type: s.literal("network"), cwd: text(4096), ...destination, method: s.optional(text(16)) }),
+  s.object({
+    type: s.literal("permissions"),
+    cwd: text(4096),
+    paths: s.optional(s.array(text(4096), { max: 256 })),
+  }),
+  s.object({
+    type: s.literal("exec_policy_amendment"),
+    cwd: text(4096),
+    command: s.array(s.string({ max: 4096 }), { min: 1, max: 256 }),
+  }),
+]);
+export type AgentRequest = Infer<typeof AgentRequestSchema>;
+
+export type NormalizeErrorCode =
+  | "unknown_request"
+  | "unterminated_quote"
+  | "command_substitution"
+  | "empty_command"
+  | "resolution_failed";
+
+export interface NormalizeError {
+  readonly code: NormalizeErrorCode;
+  readonly detail: string;
+}
+
+export type Normalized =
+  | { readonly ok: true; readonly action: Action }
+  | { readonly ok: false; readonly error: NormalizeError };
+
+const fail = (code: NormalizeErrorCode, detail: string): Normalized => ({ ok: false, error: { code, detail } });
+
+/** `[sh|bash|…, -c|-lc, script]` with a simple script is that script's argv; anything else stays as is. */
+function unwrapShell(argv: readonly string[]): readonly string[] {
+  const [shell, flag, script] = argv;
+  if (argv.length !== 3 || shell === undefined || script === undefined) return argv;
+  if (!SHELLS.some((name) => name === programName(shell)) || (flag !== "-c" && flag !== "-lc")) return argv;
+  const inner = tokenize(script);
+  return inner.ok ? inner.argv : argv;
+}
+
+function commandArgv(command: string | readonly string[]): { argv: readonly string[] } | Normalized {
+  if (typeof command !== "string") return { argv: unwrapShell(command) };
+  const tokens = tokenize(command);
+  if (tokens.ok) return { argv: tokens.argv };
+  switch (tokens.reason) {
+    case "compound":
+      return { argv: ["sh", "-c", command] };
+    case "empty":
+      return fail("empty_command", "the command is empty");
+    default:
+      return fail(tokens.reason, `the command contains a construct the parser does not support (${tokens.reason})`);
+  }
+}
+
+/** Operands of a command (not options, not URLs), resolved against cwd. */
+function operandPaths(argv: readonly string[], cwd: string, fs: FsPort): string[] {
+  const out = argv
+    .slice(1)
+    .filter((arg) => arg.length > 0 && !arg.startsWith("-") && !arg.includes("://"))
+    .map((arg) => canonical(arg, cwd, fs));
+  return [...new Set(out)];
+}
+
+function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext): Action {
+  const target = interpreterTarget(argv);
+  const interpreter =
+    target !== undefined && (target.type !== "program" || inside(canonical(target.file, cwd, ctx.fs), ctx.worktree));
+  return {
+    kind: "exec",
+    argv,
+    cwd,
+    paths: operandPaths(argv, cwd, ctx.fs),
+    interpreter,
+    contentDigest: interpreter && target !== undefined ? contentDigest(target, cwd, ctx) : null,
+  };
+}
+
+const SEVERITY: readonly ActionKind[] = ["delete", "move", "create", "write"];
+const CHANGE_KINDS = { add: "create", update: "write", delete: "delete", move: "move" } as const;
+
+function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
+  if (!request.cwd.startsWith("/")) return fail("resolution_failed", "cwd must be absolute");
+  const cwd = canonical(request.cwd, "/", ctx.fs);
+  const base = { cwd, argv: [], paths: [], interpreter: false, contentDigest: null } as const;
+  switch (request.type) {
+    case "command": {
+      if (request.networkApprovalContext !== undefined) {
+        const { host, port, protocol } = request.networkApprovalContext;
+        return {
+          ok: true,
+          action: { ...base, kind: "network", network: { host: host.toLowerCase(), port, protocol } },
+        };
+      }
+      const parsed = commandArgv(request.command);
+      if ("ok" in parsed) return parsed;
+      return { ok: true, action: execAction(parsed.argv, cwd, ctx) };
+    }
+    case "file_change": {
+      const kinds = new Set<ActionKind>(request.changes.map((change) => CHANGE_KINDS[change.kind]));
+      const kind = SEVERITY.find((candidate) => kinds.has(candidate)) ?? "write";
+      const raw = request.changes.flatMap((change) =>
+        change.movePath === undefined ? [change.path] : [change.path, change.movePath],
+      );
+      const paths = [...new Set(raw.map((path) => canonical(path, cwd, ctx.fs)))];
+      return { ok: true, action: { ...base, kind, paths } };
+    }
+    case "network": {
+      const network = { host: request.host.toLowerCase(), port: request.port, protocol: request.protocol };
+      return {
+        ok: true,
+        action: {
+          ...base,
+          kind: "network",
+          network: request.method === undefined ? network : { ...network, method: request.method.toUpperCase() },
+        },
+      };
+    }
+    case "permissions":
+      return {
+        ok: true,
+        action: {
+          ...base,
+          kind: "sandbox_widen",
+          paths: (request.paths ?? []).map((path) => canonical(path, cwd, ctx.fs)),
+        },
+      };
+    case "exec_policy_amendment":
+      break;
+  }
+  return { ok: true, action: { ...base, kind: "trust_config", argv: request.command } };
+}
+
+/** Normalize one agent request; never throws. */
+export function normalize(request: unknown, ctx: NormalizeContext): Normalized {
+  const decoded = AgentRequestSchema.decode(request);
+  if (!decoded.ok) return fail("unknown_request", `${decoded.path || "request"}: ${decoded.reason}`);
+  try {
+    return build(decoded.value, ctx);
+  } catch (error) {
+    return fail("resolution_failed", error instanceof Error ? error.message : "path resolution failed");
+  }
+}

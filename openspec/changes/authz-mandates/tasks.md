@@ -15,7 +15,7 @@ All tests run under the isolation preload (ADR 0003 §2.4); `authz/` is sans-IO 
 
 ## 2. Normalizer and digest
 
-- [ ] 2.1 Implement the argv-first normalizer with the POSIX-subset tokenizer, compound-command fallback to `sh -c`, canonical paths and network destinations in `apps/core/src/authz/normalize/`; verify with `bun test apps/core/src/authz/normalize` (table-driven: plain argv, quotes, symlink escape, `..` escape, unterminated quote → classification error, `networkApprovalContext` → `network`).
+- [x] 2.1 Implement the argv-first normalizer with the POSIX-subset tokenizer, compound-command fallback to `sh -c`, canonical paths and network destinations in `apps/core/src/authz/normalize/`; verify with `bun test apps/core/src/authz/normalize` (table-driven: plain argv, quotes, symlink escape, `..` escape, unterminated quote → classification error, `networkApprovalContext` → `network`).
 - [ ] 2.2 Implement content digests for scripts, `package.json` scripts, Makefile/justfile recipes and worktree programs; verify with `bun test apps/core/src/authz/normalize --test-name-pattern "digest"` (changed script changes digest; unresolvable runner → null digest).
 
 ## 3. Classifier and hard list
