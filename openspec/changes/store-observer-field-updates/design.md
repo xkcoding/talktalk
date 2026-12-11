@@ -53,6 +53,10 @@ update when `state` changed, `reason` changed, or `fieldsChanged` is non-empty.
   `JSON.stringify`, which drops `undefined`). Record-kind update patches keep `JsonObject`.
 - Keys are own properties only (review finding 1): a field named `__proto__`, `toString` or
   `constructor` is compared with `Object.hasOwn`, never against `Object.prototype`.
+- Values compare as stored (review round 2): the store compares the stored row with the in-memory
+  merge (unchanged keys share references and are skipped), so a touched value is normalized with a
+  JSON round trip, exactly as the writer's `JSON.stringify` persists it, before `canonicalJson`; a
+  sparse array is `[null]` on both sides. `canonicalJson` itself is unchanged (receipt digests).
 - Insert lists every key so an observer can treat "a field appeared" the same way whether the row was
   created with it or received it later. Delete lists none: the row is gone, and `to: null` already
   says so; this keeps the existing delete semantics exactly.

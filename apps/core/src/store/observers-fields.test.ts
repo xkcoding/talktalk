@@ -250,3 +250,20 @@ test("own fields named __proto__, toString or constructor count as added, change
     "toString",
   ]);
 });
+
+// Review round 2: a touched value compares as it will be stored (JSON.stringify writes a hole as null).
+test("touched values compare as stored: a sparse array is [null] on both sides of the comparison", async () => {
+  const { seen, log } = logged();
+  const { store, path } = observed([["log", log]]);
+  await commitWrites(store, insert("task_a", "queued", { pr: [] }));
+  await commitWrites(store, insert("task_b", "queued", { pr: [null] }));
+  const hole: JsonValue[] = [];
+  hole.length = 1;
+  await commitWrites(store, update("task_a", 1, { fields: { pr: hole } }));
+  await commitWrites(store, update("task_b", 1, { fields: { pr: hole } }));
+  expect(query(path, "SELECT id, version, fields FROM fixture_tasks ORDER BY id")).toEqual([
+    { id: "task_a", version: 2, fields: '{"pr":[null]}' },
+    { id: "task_b", version: 2, fields: '{"pr":[null]}' },
+  ]);
+  expect(seen.filter((t) => t.from !== null).map((t) => [t.id, t.fieldsChanged])).toEqual([["task_a", ["pr"]]]);
+});
