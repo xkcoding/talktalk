@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { toWireError } from "./errors.ts";
 import type { Transition, TransitionObserver } from "./registry.ts";
 import { recordTableSql } from "./schema.ts";
 import type { StoreHooks } from "./sql.ts";
@@ -172,4 +173,23 @@ test("observer names are unique", () => {
   const registry = fixtureRegistry().registry;
   registry.registerTransitionObserver("a", () => undefined);
   expect(() => registry.registerTransitionObserver("a", () => undefined)).toThrow(/already registered/);
+});
+
+test("INV-CRED-001: an observer's exception text never reaches the outcome or the wire error", async () => {
+  const { store } = observed([
+    [
+      "leaky",
+      () => {
+        throw new Error(`failed with token ${SECRET}`);
+      },
+    ],
+  ]);
+  const outcome = await commitWrites(store, createTask("task_a"));
+  if (outcome.ok) throw new Error("expected a refusal");
+  expect(outcome.error).toMatchObject({
+    code: "observer_failed",
+    details: { observer: "leaky", cause: "observer_threw" },
+  });
+  expect(JSON.stringify(outcome)).not.toContain(SECRET);
+  expect(JSON.stringify(toWireError(outcome.error))).not.toContain(SECRET);
 });

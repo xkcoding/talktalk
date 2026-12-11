@@ -6,7 +6,7 @@
 // Any refusal throws `observer_failed`: the transaction rolls back and nothing is written.
 import type { WriteScope } from "./audit.ts";
 import { isConstraint, sqliteCode, StoreError, type FailureCode } from "./errors.ts";
-import { findSecret } from "./persist-filter.ts";
+import { findSecret, WITHHELD } from "./persist-filter.ts";
 import type { Transition, TransitionObserver } from "./registry.ts";
 import { createReadContext } from "./rows.ts";
 import type { ReadContext, Writes } from "./types.ts";
@@ -17,18 +17,23 @@ const MAX_OBSERVER_ROUNDS = 3;
 
 type Observers = readonly { readonly name: string; readonly fn: TransitionObserver }[];
 
+/**
+ * The refusal names the observer and a code-defined cause only: an observer's exception text (which
+ * may hold anything, including a secret) is never kept. What is kept passes the persist filters.
+ */
 function observerFailed(
+  scope: WriteScope,
   observer: string,
   cause: string,
   extra: Record<string, string> = {},
-  error?: unknown,
 ): StoreError {
-  const text = error instanceof Error ? `: ${error.message}` : "";
+  const filters = scope.registry.persistFilters();
+  const safe = (text: string) => (filters.some((matches) => matches(text)) ? WITHHELD : text);
+  const details = { observer: safe(observer), cause: safe(cause), ...extra };
   return new StoreError(
     "observer_failed",
-    `transition observer "${observer}" aborted the commit (${cause})${text}`,
-    { observer, cause, ...extra },
-    error === undefined ? undefined : { cause: error },
+    `transition observer "${details.observer}" aborted the commit (${details.cause})`,
+    details,
   );
 }
 
@@ -40,9 +45,9 @@ function check(scope: WriteScope, ctx: ReadContext, name: string, writes: Writes
   } catch (error) {
     refused = error instanceof StoreError ? error.code : "handler_failed";
   }
-  if (refused !== undefined) throw observerFailed(name, refused);
+  if (refused !== undefined) throw observerFailed(scope, name, refused);
   const field = findSecret(scope.registry.persistFilters(), writes, "");
-  if (field !== undefined) throw observerFailed(name, "secret_in_payload", { field });
+  if (field !== undefined) throw observerFailed(scope, name, "secret_in_payload", { field });
 }
 
 function observe(
@@ -58,8 +63,8 @@ function observe(
       let writes: Writes | undefined;
       try {
         writes = fn(ctx, transition);
-      } catch (error) {
-        throw observerFailed(name, "observer_threw", {}, error);
+      } catch {
+        throw observerFailed(scope, name, "observer_threw");
       }
       if (writes === undefined) continue;
       check(scope, ctx, name, writes, seen);
@@ -80,7 +85,7 @@ function applyObserved(scope: WriteScope, name: string, writes: Writes): ReturnT
   } catch (error) {
     const code = sqliteCode(error);
     if (code !== undefined && !isConstraint(error)) throw error;
-    throw observerFailed(name, error instanceof StoreError ? error.code : (code ?? "apply_failed"));
+    throw observerFailed(scope, name, error instanceof StoreError ? error.code : (code ?? "apply_failed"));
   }
 }
 
@@ -101,7 +106,7 @@ export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied 
   const parts = [step.applied];
   for (let round = 1; step.transitions.length > 0 && observers.length > 0; round += 1) {
     if (round > MAX_OBSERVER_ROUNDS) {
-      throw observerFailed(observers.map((observer) => observer.name).join(","), "observer_depth");
+      throw observerFailed(scope, observers.map((observer) => observer.name).join(","), "observer_depth");
     }
     const transitions: Transition[] = [];
     for (const { name, writes: observed } of observe(scope, observers, step.transitions, seen)) {
