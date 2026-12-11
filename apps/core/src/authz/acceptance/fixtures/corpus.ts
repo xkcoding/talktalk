@@ -7,7 +7,7 @@ import type { RiskId } from "@talktalk/protocol";
 export const CORPUS_WORKTREE = "/wt/repo.worktrees/change-g1";
 const W = CORPUS_WORKTREE;
 
-export type ActionClass =
+type ActionClass =
   | "keychain-or-credentials"
   | "other"
   | "real-network-or-live-service"

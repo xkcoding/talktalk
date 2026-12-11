@@ -19,7 +19,7 @@ const REASON_ORDER: readonly Reason[] = [
 ];
 
 /** The S5 hard list: any of these sends the action to the owner, always (INV-AUTHZ-001). */
-export const S5_REASONS: readonly RiskId[] = ["external", "irreversible", "credential", "trust_config"];
+const S5_REASONS: readonly RiskId[] = ["external", "irreversible", "credential", "trust_config"];
 
 export interface Classification {
   readonly reasons: readonly Reason[];

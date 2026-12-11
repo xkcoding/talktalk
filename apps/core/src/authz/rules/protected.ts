@@ -19,7 +19,7 @@ const CREDENTIAL_NAMES = [
 const CREDENTIAL_DIRS = new Set([".ssh", ".aws", ".gnupg", ".docker", ".kube"]);
 
 /** A credential file: `.env*`, `.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, SSH keys, key dirs, keychains. */
-export function credentialPath(path: string): boolean {
+function credentialPath(path: string): boolean {
   const parts = segments(path);
   const name = parts.at(-1) ?? "";
   return (
@@ -54,7 +54,7 @@ const TRUST_NAMES = new Set([
 ]);
 
 /** Agent instructions and settings, git hooks, CI workflows: `AGENTS.md`, `CLAUDE.md`, agent dirs, lefthook, `.git/hooks`, `.git/config`. */
-export function trustPath(path: string): boolean {
+function trustPath(path: string): boolean {
   const parts = segments(path);
   const name = parts.at(-1) ?? "";
   return (

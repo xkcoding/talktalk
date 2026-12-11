@@ -58,7 +58,7 @@ function httpWrite(action: Action): boolean {
 }
 
 /** A destination is in the mandate when its host (or host:port) is listed, or an owner grant covers it. */
-export function destinationCovered(action: Action, ctx: RuleContext): boolean {
+function destinationCovered(action: Action, ctx: RuleContext): boolean {
   const destination = action.network;
   if (destination === undefined) return true;
   const { host, port, protocol } = destination;

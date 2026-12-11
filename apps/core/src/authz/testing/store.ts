@@ -31,7 +31,7 @@ export function commitAs(
   );
 }
 
-export function taskRow(store: Store, taskId: TaskId): StateRow | undefined {
+function taskRow(store: Store, taskId: TaskId): StateRow | undefined {
   return store.snapshot(["tasks"]).rows.find((row) => row.entity === "task" && row.id === taskId);
 }
 

@@ -12,7 +12,7 @@ export interface RuleContext {
 }
 
 /** `classify` adds reasons; `deny` refuses (unless an S5 reason sends it to the owner); `owner` always asks. */
-export type RuleEffect = "classify" | "deny" | "owner";
+type RuleEffect = "classify" | "deny" | "owner";
 
 export interface Rule {
   readonly id: string;
@@ -27,7 +27,7 @@ export interface Rule {
 
 // ─── Fixture builders (worktree `/wt`) ───────────────────────────────────────────────────────────
 
-export const FIXTURE_WORKTREE = "/wt";
+const FIXTURE_WORKTREE = "/wt";
 
 const resolve = (arg: string, cwd: string): string => {
   const parts: string[] = [];
