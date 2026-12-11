@@ -12,6 +12,7 @@ import { interpreterTarget, programName, SHELLS } from "../rules/interpreters.ts
 import { parseVetted } from "../rules/readonly.ts";
 import { contentDigest } from "./digest.ts";
 import { canonical, type FsPort, type NormalizeContext } from "./fs.ts";
+import { gitHelpers } from "./git.ts";
 import { tokenize } from "./tokenize.ts";
 
 const text = (max: number) => s.string({ min: 1, max });
@@ -119,14 +120,16 @@ function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext)
   const argv0 = argv[0] ?? "";
   // A worktree program is bound to its own content whatever its name (review #1: `./bash`).
   const target = worktreeProgram(argv0, cwd, ctx) ? { type: "program" as const, file: argv0 } : interpreterTarget(argv);
-  const interpreter = target !== undefined;
+  // Round 2 N1: a repository that configures helpers (or cannot be read) makes every git call run code.
+  const gitRunsHelpers = programName(argv0) === "git" && gitHelpers(cwd, ctx) !== "none";
+  const interpreter = target !== undefined || gitRunsHelpers;
   return {
     kind: "exec",
     argv,
     cwd,
     paths: operandPaths(argv, cwd, ctx.fs),
     interpreter,
-    contentDigest: interpreter && target !== undefined ? contentDigest(target, cwd, ctx) : null,
+    contentDigest: target !== undefined && !gitRunsHelpers ? contentDigest(target, cwd, ctx) : null,
     readOnly: !interpreter && readOnly(argv, cwd, ctx),
   };
 }

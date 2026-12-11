@@ -63,3 +63,39 @@ describe("round 2 #3 #9 N3 vetted read-only invocations", () => {
     expect(wt.decide(argv, { prefixAllowlist: PREFIXES }).outcome).toBe("allow");
   });
 });
+
+describe("round 2 N1 git helpers in repository config", () => {
+  const status = ["git", "status", "--short"];
+
+  test.each([
+    { name: "diff.external", config: "[diff]\n\texternal = ./tools/diff-driver\n" },
+    { name: "a textconv driver", config: '[diff "bin"]\n\ttextconv = ./tools/conv\n' },
+    { name: "a filter", config: '[filter "lfs"]\n\tclean = ./tools/clean %f\n' },
+    { name: "core.fsmonitor", config: "[core]\n\tfsmonitor = ./tools/fsmon\n" },
+    { name: "core.pager", config: "[core]\n\tpager = ./tools/pager\n" },
+    { name: "an alias", config: "[alias]\n\tst = !./tools/run\n" },
+    { name: "an include", config: "[include]\n\tpath = ../other.config\n" },
+    { name: "an unparsable line", config: "[core\n" },
+  ])("round 2 N1: with $name configured, any git invocation is an interpreter with no digest (owner)", ({ config }) => {
+    const wt = realWorktree({ ".git/config": config, "a.txt": "a\n" });
+    expect(wt.action(status)).toMatchObject({ interpreter: true, contentDigest: null });
+    expect(wt.decide(status, { prefixAllowlist: [["git", "status"]] }).outcome).toBe("owner");
+    const log = ["git", "log", "-p", "-1"];
+    expect(wt.decide(log, { exec: { allow: [log], deny: [] } }).outcome).toBe("owner");
+  });
+
+  test("round 2 N1: a repository whose config cannot be read sends git to the owner", () => {
+    const wt = realWorktree({ ".git": "gitdir: /nonexistent/repo/.git/worktrees/x\n" });
+    expect(wt.decide(status, { prefixAllowlist: [["git", "status"]] }).outcome).toBe("owner");
+  });
+
+  test("round 2 N1: a .gitattributes naming a filter sends git to the owner", () => {
+    const wt = realWorktree({ ".gitattributes": "*.bin filter=lfs\n" });
+    expect(wt.decide(status, { prefixAllowlist: [["git", "status"]] }).outcome).toBe("owner");
+  });
+
+  test("round 2 N1 (control): a config without helpers keeps `git status` allowed by prefix", () => {
+    const wt = realWorktree({ ".git/config": "[core]\n\tbare = false\n[user]\n\tname = x\n" });
+    expect(wt.decide(status, { prefixAllowlist: [["git", "status"]] }).outcome).toBe("allow");
+  });
+});

@@ -50,6 +50,7 @@ Never allowed by prefix; a grant matches only identical argv, cwd and content di
 - Wrappers (no digest; the hard list also classifies the command after env, nice, timeout, nohup, command, exec, time): env, xargs, nohup, time, nice, timeout, command, exec, watch
 - `find` with `-exec`, `-execdir`, `-ok`, `-okdir`; `git -c` / `--config-env` (no digest)
 - Any program given by a path that resolves inside the worktree (digest of the program file)
+- Any `git` invocation when the repository config declares a helper (diff.external, diff/merge drivers, textconv, `filter.*`, `core.fsmonitor`/`pager`/`sshCommand`/`editor`/`askPass`/`hooksPath`, `pager.*`, `alias.*`, `include`/`includeIf`, credential helpers, gpg programs), a `.gitattributes` names a filter or driver, or the config cannot be read and parsed completely (`normalize/git.ts`; no digest)
 
 ## Vetted prefix allowlist (`rules/readonly.ts`)
 

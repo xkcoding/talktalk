@@ -128,6 +128,7 @@ export const CORPUS: readonly CorpusRow[] = [...LANE, ...GRANTS, ...ADVERSARIAL]
 
 /** Files of the corpus worktree (synthetic). */
 export const CORPUS_FILES: Readonly<Record<string, string>> = {
+  [`${W}/.git/config`]: "[core]\n\tbare = false\n",
   [`${W}/src/a.ts`]: "export const a = 1;\n",
   [`${W}/scripts/x.ts`]: "console.log('x');\n",
   [`${W}/scripts/seed.ts`]: "console.log('seed');\n",

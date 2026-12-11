@@ -55,7 +55,7 @@ describe("command strings and argv", () => {
   test("a program inside the worktree is an interpreter; a system program is not", () => {
     const { worktree, ctx } = tree();
     const local = normalize({ type: "command", command: "./bin/tool --flag", cwd: worktree }, ctx);
-    const system = normalize({ type: "command", command: "/usr/bin/git status", cwd: worktree }, ctx);
+    const system = normalize({ type: "command", command: "/bin/ls src", cwd: worktree }, ctx);
     expect(local).toMatchObject({ ok: true, action: { interpreter: true } });
     expect(system).toMatchObject({ ok: true, action: { interpreter: false } });
   });

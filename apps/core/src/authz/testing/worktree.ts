@@ -33,6 +33,9 @@ export function realWorktree(files: Readonly<Record<string, string>> = {}): Real
     writeFileSync(file, content);
     if (executable) chmodSync(file, 0o755);
   };
+  // A plain repository config without helpers, unless the test supplies its own `.git`.
+  const own = Object.keys(files).some((name) => name === ".git" || name.startsWith(".git/"));
+  if (!own) write(".git/config", "[core]\n\tbare = false\n");
   for (const [name, content] of Object.entries(files)) write(name, content);
   const run = (command: string | readonly string[]) => normalize({ type: "command", command, cwd: root }, ctx);
   const held = (overrides: Partial<TemplateScopeValue> = {}, grants: readonly Grant[] = []) =>
