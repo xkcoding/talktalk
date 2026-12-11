@@ -1,10 +1,13 @@
-//! Owner-channel bridge: frame validation, control paths, and host session state machine.
+//! Owner-channel bridge: frame validation, control paths, host session, and Tauri commands.
 
+pub mod commands;
 pub mod frames;
 pub mod io;
 pub mod paths;
 pub mod session;
 pub mod validate;
 
+#[cfg(test)]
+mod commands_tests;
 #[cfg(test)]
 mod tests;
