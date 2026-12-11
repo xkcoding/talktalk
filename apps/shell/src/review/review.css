@@ -1,0 +1,45 @@
+/* Review, acceptance, finalize, merge, and unknown-outcome layout styles (tokens only). */
+
+.review-rows > li + li {
+  border-top: 1px solid var(--separator);
+}
+
+.review-checkbox-ink .checkbox [data-slot="checkbox-default-indicator--checkmark"] {
+  color: var(--foreground);
+}
+
+.review-checkbox-ink .checkbox[data-selected="true"] .checkbox__control {
+  background-color: var(--foreground);
+  color: var(--background);
+}
+
+.review-checkbox-ink .checkbox[data-selected="true"] .checkbox__control::before {
+  background-color: var(--foreground);
+}
+
+.review-checkbox-ink .checkbox[data-selected="true"] [data-slot="checkbox-default-indicator--checkmark"] {
+  color: var(--background);
+}
+
+.review-diff-viewport {
+  position: relative;
+  overflow-y: auto;
+  max-height: 480px;
+  contain: strict;
+}
+
+.review-diff-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 12px;
+  padding-inline: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  line-height: 22px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

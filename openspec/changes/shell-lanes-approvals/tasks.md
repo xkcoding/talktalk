@@ -29,7 +29,7 @@ Gating: groups 2 to 7 and 8 need design D1 approved under `design/screens/` (ADR
 
 ## 4. Review and acceptance (blocked on D1)
 
-- [ ] 4.1 Checklist, evidence bundle, tamper flags, binding and denied counts. Verify: `bun test apps/shell/test/review/evidence.test.ts` with fixtures: passed, failed, manual, needs-owner-review, tamper flags, ignored files reused.
+- [x] 4.1 Checklist, evidence bundle, tamper flags, binding and denied counts. Verify: `bun test apps/shell/test/review/evidence.test.ts` with fixtures: passed, failed, manual, needs-owner-review, tamper flags, ignored files reused.
 - [ ] 4.2 Accept gating and candidate binding; candidate changed under the screen. Verify: `bun test apps/shell/test/review/accept.test.ts`: 验收 inactive with count reason, command carries `candidateSha` and item ids (INV-SURFACE-003), confirmations dropped on a new candidate, `precondition_failed` (`stale_candidate`) shows the new state.
 - [ ] 4.3 Diff view virtualized above 500 lines. Verify: `bunx playwright test -c apps/shell/playwright.config.ts review-diff` asserts the DOM node count stays bounded for a 5,000-line fixture and no frame over 50 ms in the scroll probe (M3, M4).
 - [ ] 4.4 Send back with note and discard confirmation dialog. Verify: `bun test apps/shell/test/review/sendback.test.ts` (one command, note carried, dismiss sends nothing, Cancel default and leading, button 放弃任务).
