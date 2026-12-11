@@ -17,6 +17,7 @@ import {
   type AuditEntry,
   type Change,
   type ChangeEvent,
+  type FieldPatch,
   type JsonObject,
   type JsonValue,
   type OutboxStatus,
@@ -109,6 +110,7 @@ function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }
   let from: string | null = null;
   let fromReason: string | null = null;
   let before: JsonObject = {};
+  let after: FieldPatch = change.fields ?? {};
   let to: string;
   let reason: string | null;
   if (change.op === "insert") {
@@ -135,6 +137,7 @@ function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }
     before = current.fields;
     to = change.state ?? current.state;
     reason = change.reason === undefined ? (current.reason ?? null) : change.reason;
+    after = { ...current.fields, ...change.fields };
     const changed = scope.sql.write(
       "state.update",
       `UPDATE ${table} SET version = version + 1, state = ?, since = ?, reason = ?, as_of = ?, fields = ?
@@ -143,7 +146,7 @@ function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }
       to === current.state ? current.since : scope.at,
       reason,
       scope.at,
-      json({ ...current.fields, ...change.fields }),
+      json(after),
       change.id,
       change.expectedVersion,
     );
@@ -160,12 +163,16 @@ function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }
   });
   const row = readState(scope.sql, scope.registry, change.entity, change.id);
   if (row === undefined) throw new StoreError("handler_failed", `${change.entity}:${change.id} vanished`);
-  const fieldsChanged = changedFields(before, row.fields);
+  const event: ChangeEvent = { kind: "row", seq, topic, op: change.op, row };
+  // No observer registered: no round runs, so the fields are not compared (review finding 4).
+  if (scope.registry.transitionObservers().length === 0) return { event, transition: undefined };
+  // `after` shares unchanged values with `before`, so only the patch's keys are canonicalized.
+  const fieldsChanged = changedFields(before, after);
   const transitioned = change.op === "insert" || from !== to || fromReason !== reason || fieldsChanged.length > 0;
   const { entity, id, decider } = change;
   const version = row.version;
   return {
-    event: { kind: "row", seq, topic, op: change.op, row },
+    event,
     transition: transitioned
       ? frozenTransition({ entity, id, from, to, fromReason, reason, version, decider, fieldsChanged })
       : undefined,
