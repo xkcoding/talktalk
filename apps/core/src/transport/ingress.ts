@@ -42,7 +42,7 @@ export interface IngressHooks {
   command(actor: Owner, commandId: CommandId, command: DecodedCommand): Promise<CoreFrame>;
   subscribe(frame: Extract<Client, { type: "subscribe" }>): void;
   unsubscribe(subscriptionId: SubscriptionId): void;
-  laneWelcome(actor: Helper, hello: Extract<Lane, { type: "lane.hello" }>): Promise<number>;
+  laneWelcome(actor: Helper, hello: Omit<Extract<Lane, { type: "lane.hello" }>, "laneToken">): Promise<number>;
   lane(actor: Helper, frame: Exclude<Lane, { type: "lane.hello" }>): Promise<Infer<typeof CoreToLaneFrame> | undefined>;
   disconnected(): void;
 }
@@ -234,7 +234,16 @@ export class Ingress {
         serverTime: ports.clock.now(),
       });
     } else if (session.principal.kind === "helper") {
-      const ackedOffset = await hooks.laneWelcome(session.principal, frame);
+      const { type, laneId, protocolVersion, hostPid, agentPid, connEpoch, journalHead } = frame;
+      const ackedOffset = await hooks.laneWelcome(session.principal, {
+        type,
+        laneId,
+        protocolVersion,
+        hostPid,
+        agentPid,
+        connEpoch,
+        journalHead,
+      });
       if (!(await session.valid()) || this.#closed) return;
       this.#laneEpoch = frame.connEpoch;
       this.send({ type: "lane.welcome", coreVersion, protocolVersion: PROTOCOL_VERSION, ackedOffset });

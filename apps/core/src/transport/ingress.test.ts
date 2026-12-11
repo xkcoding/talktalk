@@ -233,3 +233,18 @@ test("helper journal uses C0 lane limit while owner ingress stays at 1 MiB", asy
   expect(h.sent.at(-1)).toMatchObject({ type: "error", error: { code: "frame_too_large" } });
   expect(h.connection.closed).toBe(true);
 });
+
+test("laneWelcome receives metadata without raw token or token property", async () => {
+  let observed: unknown;
+  const h = harness("helper", {
+    laneWelcome: (_actor, hello) => {
+      observed = hello;
+      return Promise.resolve(-1);
+    },
+  });
+  await h.hello();
+  expect(observed).not.toHaveProperty("laneToken");
+  expect(JSON.stringify(observed)).not.toContain(h.laneHello.laneToken);
+  expect(observed).toMatchObject({ laneId: h.laneHello.laneId, connEpoch: 1 });
+  h.connection.close();
+});

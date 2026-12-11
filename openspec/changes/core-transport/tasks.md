@@ -32,7 +32,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 4.1 Chain production scheduler delays above the native timer maximum; verify long owner/helper expiry using `systemPorts`, not fake time. Verify: `bun test apps/core/src/transport/scheduler.test.ts`.
 - [x] 4.2 Preserve ordered frames under bounded ingress backpressure and replace the ineffective flood test. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [x] 4.3 Honor C0 endpoint frame limits (owner 1 MiB, helper 16 MiB) and correct the spec/design. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
-- [ ] 4.4 Remove raw helper tokens before invoking any lane hook. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
+- [x] 4.4 Remove raw helper tokens before invoking any lane hook. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [ ] 4.5 Use committed read-only helper snapshots, preserve authentication in read_only mode, and close revoked live sessions. Verify: `bun test apps/core/src/transport/auth.test.ts`.
 - [ ] 4.6 Self-test native peer inspection at startup and expose a typed owner repair condition when unavailable. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [ ] 4.7 Cap all accepted connections and reject failed peer inspections before hello. Verify: `bun test apps/core/src/transport/native.test.ts`.
