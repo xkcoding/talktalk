@@ -62,4 +62,15 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 - [x] 8.7 Codex-identity trust-config probes and their mutation test; verify on macOS with `bun test apps/core/src/lanes/escalation.test.ts packages/testkit/src/sandbox`.
 - [x] 8.8 Artifact snapshots instead of mutable paths (design D6 consumer contract); verify with `bun test apps/core/src/lanes/tt-server --test-name-pattern "snapshot"`.
 - [x] 8.9 The macOS CI job runs the lane and sandbox suites; verify with `bun test packages/testkit/src/sandbox/ci.test.ts && actionlint .github/workflows/ci.yml && zizmor .github/workflows/ci.yml`.
-- [ ] 8.10 manual: the owner confirms the residual risk in design D9 (a double fork + setsid whose intermediates live and die within one 100 ms sweep survives stop, still sandboxed, with worktree write access until the worktree is removed) or asks for a privileged mechanism.
+- [ ] 8.10 manual: the owner decides on the residual risks listed in design D9 (unseen processes between sweeps, signal races, what a survivor keeps — worktree, shared git objects, a reused proxy port's other listeners) and on the `sandbox_check` marker follow-up (needs a new ADR for a C bridge), or asks for a privileged mechanism.
+
+## 9. Cross-review rework, round 2 (codex review C7 r2)
+
+- [x] 9.1 Artifact paths walked by descriptor with O_NOFOLLOW on every component; verify with `bun test apps/core/src/lanes/tt-server/artifact.test.ts`.
+- [x] 9.2 Membership incarnation-checked; signals only after SIGSTOP + confirmation; verify with `bun test apps/core/src/lanes/host/reap.test.ts apps/core/src/lanes/host/membership.test.ts`.
+- [x] 9.3 A failing members.json write never blocks the kill; verify with `bun test apps/core/src/lanes/host/reap.test.ts --test-name-pattern "persist"`.
+- [x] 9.4 Uninstall reaps recorded survivors of dead hosts; verify with `bun test apps/core/src/lanes/host/stop-all.test.ts`.
+- [x] 9.5 tt.sock caps on connections, waiters per call id and waiting asks; verify with `bun test apps/core/src/lanes/tt-server/bounds.test.ts`.
+- [x] 9.6 The proxy closes the upstream socket with its client and caps upstreams; verify with `bun test apps/core/src/lanes/proxy --test-name-pattern "upstream|128"`.
+- [x] 9.7 The applier's queue behind an unavailable commit is bounded; verify with `bun test apps/core/src/lanes/endpoint/ack.test.ts`.
+- [x] 9.8 Each attempt's proxy credential is required at its proxy; D9 rewritten; verify with `bun test apps/core/src/lanes/proxy --test-name-pattern "own attempt" && openspec validate lane-host-sandbox --strict`.
