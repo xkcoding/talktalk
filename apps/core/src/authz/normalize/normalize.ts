@@ -155,7 +155,8 @@ function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
       const raw = request.changes.flatMap((change) =>
         change.movePath === undefined ? [change.path] : [change.path, change.movePath],
       );
-      const paths = [...new Set(raw.map((path) => canonical(path, cwd, ctx.fs)))];
+      // Order kept, nothing merged: a move is the ordered (source, destination) pair (review #10).
+      const paths = raw.map((path) => canonical(path, cwd, ctx.fs));
       return { ok: true, action: { ...base, kind, paths } };
     }
     case "network": {

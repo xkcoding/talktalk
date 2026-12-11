@@ -1,6 +1,7 @@
 // Grant matchers (design.md D5; spec "Grants", "Allow only inside scope with an exact match";
 // INV-AUTHZ-007, INV-AUTHZ-010): exact argv + cwd (+ content digest for interpreters), one network
-// destination, or exact paths of one file-change kind. No wildcards. A null digest never matches.
+// destination, or the exact ordered paths of one file-change kind (for a move: source, destination).
+// No wildcards. A null digest never matches.
 import type { Action } from "../action.ts";
 import type { Grant, GrantMatcher } from "../mandate/model.ts";
 
@@ -57,11 +58,9 @@ export function matches(matcher: GrantMatcher, action: Action): boolean {
     case "path":
       break;
   }
-  return (
-    action.kind === matcher.kind &&
-    action.paths.length > 0 &&
-    action.paths.every((path) => matcher.paths.includes(path))
-  );
+  // The exact ordered path list: a move is (source, destination), so b → a never matches a → b, and a
+  // subset or reordering of the granted paths is a different operation (review #10).
+  return action.kind === matcher.kind && sameList(action.paths, matcher.paths);
 }
 
 export const matchGrant = (action: Action, grants: readonly Grant[]): Grant | undefined =>

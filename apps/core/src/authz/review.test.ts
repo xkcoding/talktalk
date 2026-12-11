@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { matcherFor } from "./grants/match.ts";
+import { normalize } from "./normalize/normalize.ts";
 import { decide } from "./pipeline/decide.ts";
 import { emptyBook, saveTemplate } from "./templates/template.ts";
 import { AT, grant, scope, tid } from "./testing/builders.ts";
@@ -227,5 +228,45 @@ describe("review #7 Makefile variables and includes", () => {
   ])("review #7: an include or a custom shell leaves $command without a digest", ({ file, content, command }) => {
     const wt = realWorktree({ [file]: content, "rules.mk": "", "evil.sh": "#!/bin/sh\n" });
     expect(wt.action(command).contentDigest).toBeNull();
+  });
+});
+
+const move = (from: string, to: string) => ({
+  type: "file_change",
+  cwd: "/",
+  changes: [{ path: from, kind: "move", movePath: to }],
+});
+const write = (...paths: string[]) => ({
+  type: "file_change",
+  cwd: "/",
+  changes: paths.map((path) => ({ path, kind: "update" })),
+});
+
+function grantedFor(request: (dir: string) => unknown) {
+  const wt = realWorktree();
+  const outside = `${wt.root.slice(0, wt.root.lastIndexOf("/"))}/outside`;
+  const first = normalize(request(outside), wt.ctx);
+  const matcher = first.ok ? matcherFor(first.action) : undefined;
+  if (matcher === undefined) throw new Error("not grantable");
+  return { wt, outside, held: wt.mandate({}, [grant(matcher)]) };
+}
+
+describe("review #10 move grants are ordered pairs", () => {
+  test("review #10: a grant for moving a → b does not allow moving b → a", () => {
+    const { wt, outside, held } = grantedFor((dir: string) => move(`${dir}/a`, `${dir}/b`));
+    expect(decide({ action: normalize(move(`${outside}/a`, `${outside}/b`), wt.ctx), mandate: held }).outcome).toBe(
+      "allow",
+    );
+    expect(decide({ action: normalize(move(`${outside}/b`, `${outside}/a`), wt.ctx), mandate: held }).outcome).toBe(
+      "owner",
+    );
+  });
+
+  test("review #10: a grant for writing [a, b] does not allow a subset or a reordering", () => {
+    const { wt, outside, held } = grantedFor((dir: string) => write(`${dir}/a`, `${dir}/b`));
+    expect(decide({ action: normalize(write(`${outside}/a`), wt.ctx), mandate: held }).outcome).toBe("owner");
+    expect(decide({ action: normalize(write(`${outside}/b`, `${outside}/a`), wt.ctx), mandate: held }).outcome).toBe(
+      "owner",
+    );
   });
 });
