@@ -74,7 +74,7 @@ The lane host SHALL assign a connection epoch that increases each time it starts
 - **THEN** every record from the new process carries a connection epoch greater than every record from the previous process
 
 ### Requirement: Acknowledged offsets and exactly-once catch-up
-The core SHALL acknowledge a journal offset only after the command applying that record has committed; on reconnect the lane host SHALL resend every record after the last acknowledged offset, and the core SHALL apply each record at most once, keyed by lane id and offset. (INV-DISPATCH-007)
+The core SHALL acknowledge a journal offset only after the command applying that record, and every record received before it on the same connection, has committed; a record whose commit is unavailable (store busy or read-only) SHALL be retried with backoff and SHALL block every later acknowledgement until it commits or the connection closes. On reconnect the lane host SHALL resend every record after the last acknowledged offset, and the core SHALL apply each record at most once, keyed by lane id and offset. (INV-DISPATCH-007)
 
 #### Scenario: Records produced while the core was down
 - **WHEN** the core restarts after the agent produced records at offsets 41 to 57 and the last acknowledged offset was 40
@@ -83,6 +83,10 @@ The core SHALL acknowledge a journal offset only after the command applying that
 #### Scenario: Duplicate delivery of a committed record
 - **WHEN** the core receives a record whose (lane id, offset) it already committed
 - **THEN** it applies nothing and acknowledges the offset again
+
+#### Scenario: Commit unavailable for one record
+- **WHEN** the commit of record 41 returns store-busy and record 42 then commits
+- **THEN** no acknowledgement covering 41 is sent until 41 commits on retry, so 41 is never dropped from the lane host's replay
 
 #### Scenario: Crash between commit and acknowledgement
 - **WHEN** the core commits record 41 and crashes before acknowledging it

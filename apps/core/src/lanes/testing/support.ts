@@ -9,6 +9,7 @@ import path from "node:path";
 import type { LaneId } from "@talktalk/protocol";
 
 import type { Ports } from "../../kernel/ports.ts";
+import { failure } from "../../store/errors.ts";
 import { startStore } from "../../store/recovery.ts";
 import { Registry } from "../../store/registry.ts";
 import type { Store } from "../../store/store.ts";
@@ -41,6 +42,19 @@ export const auditSink: LaneRecordSink = (_ctx, laneId, record) => ({
     },
   ],
 });
+
+/**
+ * Makes `store.commit` answer `store_busy` (nothing committed) for a `lane.record` command whenever
+ * `busy(args)` says so: the transient failure a lane record apply must retry, never skip.
+ */
+export function injectStoreBusy(store: Store, busy: (args: Readonly<Record<string, unknown>>) => boolean): void {
+  const commit = store.commit.bind(store);
+  const injected: Store["commit"] = async (command, handler) =>
+    command.name === "lane.record" && busy(command.args)
+      ? { ok: false, error: failure("store_busy", "injected: database is busy"), duplicate: false }
+      : commit(command, handler);
+  Object.assign(store, { commit: injected });
+}
 
 /** How often each offset of `laneId` was applied through `auditSink`. */
 export function applications(store: Store, laneId: LaneId, offsets: readonly number[]): number[] {

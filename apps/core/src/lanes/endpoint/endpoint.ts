@@ -1,7 +1,8 @@
 // Core side of the lane-host channel (design "Interfaces provided" to C5/C11): C5 owns the
 // `lanes.sock` listener and peer checks and hands each connection to `accept`. A lane host is
 // accepted only for a lane the core started and only with that lane's token; refusals are audited.
-// Journal records are applied in offset order, each exactly once, and acknowledged after commit.
+// Journal records are applied in offset order, each exactly once, and acknowledged after commit;
+// an acknowledgement never passes a record that has not committed (endpoint/applier.ts).
 import {
   isCompatible,
   parseFrame,
@@ -17,7 +18,8 @@ import type { Store } from "../../store/store.ts";
 import type { FramePort } from "../frames.ts";
 import { readLaneRecord, tokenMatches } from "../records.ts";
 import { HostFrame, type FrameOf } from "../wire.ts";
-import { applyLaneRecord, type LaneRecordSink } from "./apply.ts";
+import { RecordApplier } from "./applier.ts";
+import type { LaneRecordSink } from "./apply.ts";
 import { Pending } from "./pending.ts";
 
 type Hello = FrameOf<HostFrame, "lane.hello">;
@@ -63,7 +65,7 @@ interface Connection {
   readonly laneId: LaneId;
   readonly port: FramePort;
   readonly hello: Hello;
-  chain: Promise<void>;
+  readonly applier: RecordApplier;
 }
 
 const CORE_VERSION = "0.0.0";
@@ -121,6 +123,7 @@ export class LaneEndpoint {
     });
     port.onClose(() => {
       timer();
+      state.connection?.applier.close();
       const connection = state.connection;
       if (connection === undefined || this.#connections.get(connection.laneId) !== connection) return;
       this.#connections.delete(connection.laneId);
@@ -148,7 +151,19 @@ export class LaneEndpoint {
       await this.#refuse(port, hello.laneId, reason, hello.hostPid);
       return undefined;
     }
-    const connection: Connection = { laneId: hello.laneId, port, hello, chain: Promise.resolve() };
+    const laneId = hello.laneId;
+    const applier = new RecordApplier({
+      store: this.#options.store,
+      laneId,
+      sink: this.#options.sink,
+      scheduler: this.#options.ports.scheduler,
+      committed: (applied, outcome) => {
+        this.#acked.set(laneId, Math.max(this.acked(laneId), outcome.offset));
+        port.send({ type: "lane.ack", offset: outcome.offset });
+        this.#emit({ kind: "applied", laneId, record: applied, outcome: outcome.kind });
+      },
+    });
+    const connection: Connection = { laneId, port, hello, applier };
     const previous = this.#connections.get(hello.laneId);
     this.#connections.set(hello.laneId, connection);
     previous?.port.close();
@@ -197,7 +212,7 @@ export class LaneEndpoint {
     const frame = parsed.frame;
     switch (frame.type) {
       case "lane.record":
-        connection.chain = connection.chain.then(() => this.#apply(connection, frame.record));
+        connection.applier.submit(frame.record);
         return;
       case "lane.writeResult":
         this.#writes.settle(
@@ -220,14 +235,6 @@ export class LaneEndpoint {
       default:
         return;
     }
-  }
-
-  async #apply(connection: Connection, record: Parameters<LaneRecordSink>[2]): Promise<void> {
-    const outcome = await applyLaneRecord(this.#options.store, connection.laneId, record, this.#options.sink);
-    if (outcome.kind === "unavailable") return;
-    this.#acked.set(connection.laneId, Math.max(this.acked(connection.laneId), outcome.offset));
-    connection.port.send({ type: "lane.ack", offset: outcome.offset });
-    this.#emit({ kind: "applied", laneId: connection.laneId, record, outcome: outcome.kind });
   }
 
   async #tt(connection: Connection, call: TtFrame): Promise<void> {
