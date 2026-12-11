@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { s, type AttentionId } from "@talktalk/protocol";
 
 import baseline from "../../../../scripts/baseline/out/baseline.json";
-import type { JsonObject } from "../store/types.ts";
+import type { Change, JsonObject } from "../store/types.ts";
 import { OutboxWorker } from "../store/worker.ts";
 import { answerAttention } from "./answer.ts";
 import { ITEM_KIND, readItem } from "./records.ts";
@@ -103,10 +103,24 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
           text: transcript.text,
         };
         const command = { commandId, name: "fake.ask", actor: "code:test", args: {} };
+        const taskId = fields["taskId"];
+        if (typeof taskId !== "string") throw new Error("missing synthetic task");
+        const changes: Change[] = [
+          { op: "insert", entity: transcript.entity, id, state: "pending", fields, decider: "code:test" },
+        ];
+        if (transcript.entity === "approval")
+          changes.unshift({
+            op: "insert",
+            entity: "task",
+            id: taskId,
+            state: "waiting_approval",
+            fields,
+            decider: "code:test",
+          });
         const ask = () =>
           store.commit(command, () => ({
             result: null,
-            changes: [{ op: "insert", entity: transcript.entity, id, state: "pending", fields, decider: "code:test" }],
+            changes,
           }));
         const visibleAtCommit: string[] = [];
         const unsubscribe = store.subscribe([`${transcript.entity}s`], (event) => {
@@ -137,6 +151,10 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
             case "ask": {
               const result = await ask();
               expect(result.ok).toBe(true);
+              if (transcript.entity === "approval")
+                expect(store.auditTrail("task", taskId)).toContainEqual(
+                  expect.objectContaining({ commandId, to: "waiting_approval" }),
+                );
               expect(visibleAtCommit).toHaveLength(1);
               const item = store
                 .snapshot(["attention"])

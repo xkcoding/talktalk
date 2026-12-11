@@ -48,6 +48,9 @@ without new code.
 - Field-only observations are a separate dependency, `store-observer-field-updates`: callbacks add
   `fieldsChanged: readonly string[]` and fire even when state/reason are unchanged. C10 handles a
   changed `pr` field now, but real-store first-green acceptance stays pending until that change lands.
+  The owner clarified on 2026-12-11 that keys are sorted, top-level, and include additions/removals;
+  pure state/reason changes and deletes use `[]`, while no-op writes produce no callback. Previous
+  values are unavailable; C10 dedupes via `ctx.record` and `(entity,id,state,since)` instead.
 
 ### D2. Item kinds are answerable or navigational
 - `approval` and `question` are answerable: `attention.answer` resolves them. `review`, `merge`,
@@ -153,7 +156,8 @@ Task 2.5 uses only committed `scripts/baseline/out/baseline.json` aggregates. Th
 in-process fake-agent transcripts are not historical messages. Repository buckets match
 `evalInventory.U2.byRepo` (5/1/16/5); 26 notice delays preserve seven zeros, nearest-rank median 2,
 p90 6 and maximum 9, with one unmapped value kept null. These are event counts, not elapsed time.
-The seven lane-question authorizations use approval origins; the other 20 use question origins.
+The seven lane-question authorizations insert `task.waiting_approval` and `approval.pending`
+together; the other 20 use `question.pending`.
 The 16 synthetic lane labels stay within their assigned repository buckets.
 
 The six action-class weights describe a larger 31-question/grant population, so the corpus uses

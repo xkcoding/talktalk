@@ -6,7 +6,7 @@ import baseline from "../../../../../scripts/baseline/out/baseline.json";
 // cross-category correlations and delay values between quantiles are invented, not reconstructed.
 // Action weights cover 31 questions/grants, not just U2's 27: largest-remainder allocation below
 // gives representative category coverage without claiming a historical U2 category breakdown.
-export type U2Event = "ask" | "repeat_signal" | "coordinator_event" | "owner_answer" | "repeat_answer" | "deliver";
+type U2Event = "ask" | "repeat_signal" | "coordinator_event" | "owner_answer" | "repeat_answer" | "deliver";
 export interface U2Transcript {
   readonly id: string;
   readonly repo: string;

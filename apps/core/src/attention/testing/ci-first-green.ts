@@ -1,8 +1,7 @@
 // Explicit dependency acceptance command; not a passing substitute or a quarantined unit test.
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
-import { installIsolation } from "../../../../../packages/testkit/src/isolation/install.ts";
 import { enter, move, observedFixture, originFields } from "./observed.ts";
 export async function verifyFirstGreen(update: typeof move = move): Promise<void> {
   const store = observedFixture().open();
@@ -33,11 +32,20 @@ export async function verifyFirstGreen(update: typeof move = move): Promise<void
   }
 }
 if (import.meta.main) {
-  const isolation = installIsolation();
-  try {
-    await verifyFirstGreen();
-  } finally {
-    assert.equal(isolation.log.read().length, 0);
-    rmSync(isolation.root, { recursive: true, force: true });
-  }
+  // Use the repository's test preload rather than importing testkit into a non-test module.
+  const result = Bun.spawnSync(
+    [
+      "bun",
+      "test",
+      fileURLToPath(new URL("../field-observer.test.ts", import.meta.url)),
+      "--test-name-pattern=store-field-update-acceptance",
+    ],
+    {
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+      env: { ...process.env, TT_ATTENTION_FIELD_ACCEPTANCE: "1" },
+    },
+  );
+  process.exit(result.exitCode);
 }

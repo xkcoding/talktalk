@@ -50,42 +50,47 @@ test("disconnected shells and delayed frames cannot suppress; another connected 
   expect(presence.isVisible({ entity: "task", id: "task_x" })).toBe(false);
 });
 
-test("INV-NOTIFY-004: 100 randomized presence/candidate sequences match the posting rule", async () => {
-  const operation = fc.record({ connected: fc.boolean(), focused: fc.boolean(), visible: fc.boolean() });
-  await fc.assert(
-    fc.asyncProperty(fc.array(operation, { minLength: 1, maxLength: 8 }), async (steps) => {
-      const store = observedFixture({ volatileForTests: true }).open(),
-        presence = new ShellPresence(),
-        poster = new FakeNotificationPoster();
-      const worker = new NotificationWorker(store, {
-        poster,
-        permission: fakePermission(),
-        suppress: (candidate) => presence.isVisible(candidate),
-      });
-      let expected = 0;
-      for (const step of steps) {
-        const id = store.ports.ids.id("question");
-        if (step.connected) presence.connected("shell");
-        else presence.disconnected("shell");
-        presence.presence("shell", {
-          type: "presence",
-          focused: step.focused,
-          visible: step.visible ? [{ entity: "question", id }] : [],
+// Four deterministic batches retain 100 total sequences without putting all SQLite fixtures
+// inside one 5-second test deadline when the fast gate runs package tests and reruns together.
+test.each([301, 302, 303, 304])(
+  "INV-NOTIFY-004: randomized suppression, 25 of 100 sequences (seed=%s)",
+  async (seed) => {
+    const operation = fc.record({ connected: fc.boolean(), focused: fc.boolean(), visible: fc.boolean() });
+    await fc.assert(
+      fc.asyncProperty(fc.array(operation, { minLength: 1, maxLength: 8 }), async (steps) => {
+        const store = observedFixture({ volatileForTests: true }).open(),
+          presence = new ShellPresence(),
+          poster = new FakeNotificationPoster();
+        const worker = new NotificationWorker(store, {
+          poster,
+          permission: fakePermission(),
+          suppress: (candidate) => presence.isVisible(candidate),
         });
-        const suppressed = step.connected && step.focused && step.visible;
-        if (!suppressed) expected += 1;
-        await enter(store, "question", id, "pending");
-        await worker.runOnce();
-        expect(poster.calls).toHaveLength(expected);
-        expect(
-          store
-            .snapshot(["notification_candidates"])
-            .records.map(readCandidate)
-            .find((candidate) => candidate.id === id)?.status,
-        ).toBe(suppressed ? "suppressed" : "posted");
-      }
-      store.close();
-    }),
-    { seed: 301, numRuns: 100 },
-  );
-});
+        let expected = 0;
+        for (const step of steps) {
+          const id = store.ports.ids.id("question");
+          if (step.connected) presence.connected("shell");
+          else presence.disconnected("shell");
+          presence.presence("shell", {
+            type: "presence",
+            focused: step.focused,
+            visible: step.visible ? [{ entity: "question", id }] : [],
+          });
+          const suppressed = step.connected && step.focused && step.visible;
+          if (!suppressed) expected += 1;
+          await enter(store, "question", id, "pending");
+          await worker.runOnce();
+          expect(poster.calls).toHaveLength(expected);
+          expect(
+            store
+              .snapshot(["notification_candidates"])
+              .records.map(readCandidate)
+              .find((candidate) => candidate.id === id)?.status,
+          ).toBe(suppressed ? "suppressed" : "posted");
+        }
+        store.close();
+      }),
+      { seed, numRuns: 25 },
+    );
+  },
+);
