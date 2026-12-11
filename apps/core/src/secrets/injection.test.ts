@@ -194,3 +194,23 @@ test("host cleanup exceptions stay opaque and preserve redaction until closure s
   expect(f.core.text("opaque-synthetic-credential-0")).toBe("opaque-synthetic-credential-0");
   f.backend.dispose();
 });
+
+test("review 4: refused after a granted fence retains core and host masks", () => {
+  const f = fixture();
+  const prepared = prepareLaneSecrets(f.request, f.ports);
+  if (!prepared.ok) throw new Error("prepare_failed");
+  const outcome = prepared.value.consume({
+    ...f.host,
+    start: (_request, _env, fence) => {
+      expect(fence()).toBe(true);
+      return "refused";
+    },
+  });
+  expect(outcome.ok && outcome.value.status).toBe("unknown");
+  expect(f.core.text("opaque-synthetic-credential-0")).toBe("[redacted]");
+  expect(f.hostRedactor.text("opaque-synthetic-credential-0")).toBe("[redacted]");
+  expect(f.events.includes("closed")).toBe(false);
+  expect(prepared.value.consume(f.host).ok).toBe(false);
+  if (outcome.ok) outcome.value.protection.closeStreams();
+  f.backend.dispose();
+});

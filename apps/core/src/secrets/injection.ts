@@ -156,6 +156,7 @@ export class SecretHandoff {
       transferred = true;
       // A host loss after this point is an unknown outcome, never an automatic resend.
       status = host.start(secrets.request, environment, beforeSpawn);
+      if (status === "refused" && granted) status = "unknown";
       if (
         !["started", "refused", "unknown"].includes(status) ||
         (status === "started" && (!granted || fenceCalls !== 1))
