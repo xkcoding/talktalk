@@ -219,9 +219,15 @@ for (const scheme of ["light", "dark"] as const) {
 
     const kinds = Object.values(KINDS).map((k) => ({ cssVar: k.cssVar, glyph: k.glyph !== null }));
     const tokenSamples = await page.evaluate(collectTokenSamples, { kinds, surfaces: STATUS_SURFACES });
-    const domSamples = await page.evaluate(collectDomSamples, "frame");
-    const rows = evaluateSamples([...tokenSamples, ...domSamples]);
+    const frameDomSamples = await page.evaluate(collectDomSamples, "frame");
+
+    await page.goto(`/states?theme=${scheme}`);
+    await page.waitForSelector('[data-testid="state-catalogue"]');
+    const catalogueDomSamples = await page.evaluate(collectDomSamples, "catalogue");
+
+    const rows = evaluateSamples([...tokenSamples, ...frameDomSamples, ...catalogueDomSamples]);
     expect(tokenSamples.length).toBeGreaterThan(80);
+    expect(catalogueDomSamples.length).toBeGreaterThan(100);
 
     const failing = rows.filter((r) => r.ratio < r.min);
     expect(failing.map((f) => `[${f.state}] ${f.label} ${f.ratio}:1 < ${f.min}:1`)).toEqual([]);

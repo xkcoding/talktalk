@@ -2,11 +2,11 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 import { AppFrame, createModuleRegistry } from "./app/index.ts";
 
-const CataloguePreview =
+const DevStateCatalogue =
   import.meta.env["VITE_CATALOGUE"] === "1"
     ? lazy(async () => {
-        const mod = await import("./status/MotionPreview.tsx");
-        return { default: mod.MotionPreview };
+        const mod = await import("./status/StateCatalogue.tsx");
+        return { default: mod.StateCatalogue };
       })
     : null;
 
@@ -25,13 +25,13 @@ export function App() {
     document.documentElement.dataset["ready"] = "true";
   }, []);
 
-  if (CataloguePreview !== null && window.location.pathname === "/states") {
+  if (DevStateCatalogue !== null && window.location.pathname === "/states") {
     return (
-      <main className="bg-background text-foreground min-h-screen">
+      <div className="bg-background text-foreground min-h-screen">
         <Suspense fallback={null}>
-          <CataloguePreview />
+          <DevStateCatalogue />
         </Suspense>
-      </main>
+      </div>
     );
   }
 

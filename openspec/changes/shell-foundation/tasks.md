@@ -42,7 +42,7 @@ Blocked on C0 (merged): tasks 2.x, 3.x, 4.x need the wire schemas, error table a
 
 ## 6. State catalogue and baselines
 
-- [ ] 6.1 Product state catalogue route behind `VITE_CATALOGUE`, rendering every registry state in every allowed placement, kind legend, risk tiers, timing rules and transition player. Verify: `bun test apps/shell/test/catalogue-coverage.test.ts` asserts coverage equals `status.json` (and equals the protocol key set once C0 exists; INV-SHELL-005).
+- [x] 6.1 Product state catalogue route behind `VITE_CATALOGUE`, rendering every registry state in every allowed placement, kind legend, risk tiers, timing rules and transition player. Verify: `bun test apps/shell/test/catalogue-coverage.test.ts` asserts coverage equals `status.json` (and equals the protocol key set once C0 exists; INV-SHELL-005).
 - [ ] 6.2 Release build excludes the catalogue. Verify: `bun --cwd=apps/shell run build` then `bun test apps/shell/test/release-routes.test.ts`.
 - [ ] 6.3 Baselines light, dark, reduced motion for the catalogue and each frame state, plus the design-baseline comparison with the named tolerance. Verify: `bunx playwright test -c apps/shell/playwright.config.ts baseline --update-snapshots` once, then `bunx playwright test -c apps/shell/playwright.config.ts baseline` passes; the diff gallery against `design/prototypes/heroui/baseline/states/` is attached to the PR for the owner (manual: owner looks at the gallery and confirms or rejects).
 
