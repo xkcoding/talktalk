@@ -19,7 +19,7 @@ const text = (path: string, ctx: NormalizeContext): string | undefined => {
 };
 
 /** Every `section.sub.key` in a git config file, lowercased; `undefined` if a line does not parse. */
-export function configKeys(config: string): string[] | undefined {
+function configKeys(config: string): string[] | undefined {
   const keys: string[] = [];
   let section: string | undefined;
   for (const raw of config.split("\n")) {

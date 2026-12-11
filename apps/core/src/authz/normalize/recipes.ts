@@ -9,7 +9,7 @@
 
 export type RecipeRunner = "make" | "just";
 
-export interface Recipe {
+interface Recipe {
   readonly header: string;
   readonly body: readonly string[];
   readonly deps: readonly string[];
