@@ -1,0 +1,46 @@
+# Tasks
+
+All tests run under the isolation preload (ADR 0003 §2.4): real SQLite files only in the temp HOME,
+injected ports, no wall clock or sleeps, `--randomize`. Each gap starts with a test that fails on the
+pre-change code (R11); the failure is quoted in the PR. Paths touched: `apps/core/src/store/**`,
+`packages/protocol/src/**`, `packages/protocol/test/**`, `packages/protocol/invariants.json`, and this
+change directory.
+
+## 1. Artifacts
+
+- [x] 1.1 Write proposal, design, spec deltas (`core-store`, `protocol`) and tasks. Verify: `openspec validate core-store-extensions --strict`
+
+## 2. Delete with tombstones (gap 1)
+
+- [ ] 2.1 Add `{op: "delete"}` to `Change` with version CAS, `not_found`, one audit row (`to: null`, refs `{op, version}`), a `deleted` tombstone on the stream, and `op` on `row` events; snapshots omit deleted rows. Verify: `bun test apps/core/src/store/delete.test.ts`
+
+## 3. Commit receipts (gap 2)
+
+- [ ] 3.1 Store migration v4 (`receipts.seq`), receipt inserted after the writes with `seq = MAX(audit.seq)`, `receipt: {seq, at}` on every receipted outcome, duplicates return the stored values; add the `store-v4.sql` released-schema fixture. Verify: `bun test apps/core/src/store/receipts.test.ts apps/core/src/store/migrate.test.ts apps/core/src/store/commit.test.ts`
+
+## 4. Module record kinds (gap 3)
+
+- [ ] 4.1 Add `registerRecordKind`, `recordTableSql`, `Writes.records` (insert/update/delete with CAS, audit, persist filters), `ctx.record/records`, `record` events and `Snapshot.records`; reject protocol entity names, names without a namespace and unregistered namespaces. Verify: `bun test apps/core/src/store/records.test.ts`
+
+## 5. Transition observers (gap 4)
+
+- [ ] 5.1 Add `registerTransitionObserver` and run observers inside `applyWrites` in at most three rounds; throw `observer_failed` on a throwing observer, refused or secret-bearing writes, a row changed twice, or depth exhaustion (INV-STORE-012). Verify: `bun test apps/core/src/store/observers.test.ts`
+- [ ] 5.2 Recovery re-runs an `in_flight` row's class rule without its hook when the transaction fails with `observer_failed` (audited, unattended marker). Verify: `bun test apps/core/src/store/observers-recovery.test.ts apps/core/src/store/recovery.test.ts`
+- [ ] 5.3 The statement fault matrix still finds no partial commit with the new statement order. Verify: `bun test apps/core/src/store/commit-faults.test.ts apps/core/src/store/fault-matrix.test.ts`
+
+## 6. Change identity (gap 5)
+
+- [ ] 6.1 Add optional `op`/`rowVersion` to the `changed` schema with consistency checks, `changeIdentity(frame)`, the client dedupe rule of the protocol delta (INV-PROTOCOL-008), protocol version 1.1. Verify: `bun test packages/protocol/test/client-store.test.ts packages/protocol/test/owner-messages.test.ts`
+
+## 7. Committed view
+
+- [ ] 7.1 Test that `subscribe()` + `snapshot()` in one synchronous turn, filtered by `seq > snapshot.seq`, misses and duplicates nothing while a commit's publication is pending (design D6). Verify: `bun test apps/core/src/store/committed-view.test.ts`
+
+## 8. Registry, documentation, review
+
+- [ ] 8.1 Register INV-STORE-012 and INV-PROTOCOL-008 (owner `core-store-extensions`) and document the new interfaces in `apps/core/src/store/README.md`. Verify: `bun test packages/protocol/test/invariant-registry.test.ts`
+- [ ] 8.2 Review the interface table of design.md with the C5 and C10 owners. Verify: manual: the lead confirms `core-transport` and `attention-notifications` can call every interface they list (delete tombstones, receipt seq/at, record kinds, transition observer, committed view, change identity) without editing `store/` or `packages/protocol/src/client/`
+
+## 9. Gates
+
+- [ ] 9.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check && committed --config committed.toml origin/main..HEAD`
