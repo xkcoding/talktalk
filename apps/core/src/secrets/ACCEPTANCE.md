@@ -1,4 +1,4 @@
-# C3 acceptance evidence after round 2
+# C3 acceptance evidence after coordinator rebase
 
 Stage: 06. Change: `credentials-keychain`. This is owned-component evidence;
 C7/C11/C14/C16 runtime composition is not claimed. Native smoke is **unrun** and
@@ -6,7 +6,7 @@ assigned to coordinator acceptance by the owner's 2026-12-10 clarification.
 Task 4.1 stays unticked. The lane must not run it or wait for resources.
 
 Task 1.1 uses the approved C0 `credential.set` exception plus INV-CRED-004.
-Commit `6b4c677` records that INV-CRED-001 registry wording is not yet synced.
+Commit `e8d5b64` (rebased from `6b4c677`) records that INV-CRED-001 registry wording is not yet synced.
 The coordinator owns the separate wording change. Round 2 explicitly authorizes
 the `knip.jsonc` native entry declarations; the zero ratchet baseline is unchanged.
 
@@ -49,10 +49,10 @@ not the denominator for synthetic recall and not a universal detection claim.
 
 | Item | Commit    | Red evidence and correction                                                                                                               |
 | ---- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | `c4b19c0` | 43 text/data/split failures, including Expected false / Received true; shared syntax grammar and 15 new corpus cases                      |
-| 2    | `443b1f7` | Eight write/paste failures, including Expected true / Received false at the confirmation-aware gate; owner context required and forwarded |
-| 3    | `c286369` | Ratchet exit 1, knip findings 0 to 11; seven dead exports removed, native entries registered with removal owners; ratchet now exit 0      |
-| 4    | `acc94fc` | Expected false / Received true for a replayed credential tail; discarded lookbehind is detection-only and recovery waits for EOL          |
+| 1    | `dbcbba5` | 43 text/data/split failures, including Expected false / Received true; shared syntax grammar and 15 new corpus cases                      |
+| 2    | `30b410d` | Eight write/paste failures, including Expected true / Received false at the confirmation-aware gate; owner context required and forwarded |
+| 3    | `c2f6715` | Ratchet exit 1, knip findings 0 to 11; seven dead exports removed, native entries registered with removal owners; ratchet now exit 0      |
+| 4    | `c17e42e` | Expected false / Received true for a replayed credential tail; discarded lookbehind is detection-only and recovery waits for EOL          |
 
 Every item has a separate commit quoting its failing-before evidence. Original
 round 1 fixes and mutation controls remain in history and are included in the
@@ -82,43 +82,80 @@ Paths are under `apps/core/src/secrets/` unless marked otherwise.
 
 Full command: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10 > log; echo $?`.
 Result: **3520 pass, 0 fail, exit 0**, 1398610 assertions across nine files,
-seed 560057830. Read-only C3 invariant consistency passes; no shared registry
+seed 1835991974 (rerun after the structural fixes and coordinator rebase). Read-only C3 invariant consistency passes; no shared registry
 wording/schema edit was made. Native smoke remains unrun and coordinator-owned.
 Task 1.1's executable check supports the already recorded manual owner exception.
 
-## Repository gate status (task 4.3 remains incomplete)
+## Post-rebase structural fixes
 
-All four commands were run as `cmd > log 2>&1; echo $?`:
+The coordinator rebased this branch onto `origin/main`, bringing in C1's shared
+core preload and C2, and retained both knip entry lists. This lane did not commit
+shared config. The previous preload approval blocker is resolved by that rebase.
 
-| Command                                               | Exit | Result                                                                  |
-| ----------------------------------------------------- | ---- | ----------------------------------------------------------------------- |
-| `openspec validate --all --strict`                    | 0    | 17 passed, 0 failed                                                     |
-| `bun run ratchet`                                     | 0    | Suppressions, oversized files and knip findings: 0, unchanged baselines |
-| `committed --config committed.toml origin/main..HEAD` | 0    | Branch commit-message validation passes                                 |
-| `bun run check:fast`                                  | 1    | Missing shared core test preload; task 4.3 stays unchecked              |
+- `1ceb176`: replace every deep relative protocol import under secrets with the
+  public `@talktalk/protocol` package entry. All needed IDs, `isIdOf` and `Scheduler`
+  are exported; no protocol-package edit was needed. The pre-fix import audit
+  exited 1 for three files; the final audit and typecheck exit 0. The three affected
+  suites repeated ten times passed 580 tests.
+- `23b8277`: extract reference, binding, lane-request and confirmation contracts into
+  `credential-context.ts`. The existing boundary gate failed before this change:
+  `no-circular: entitlement.ts -> keychain-port.ts -> entitlement.ts` (exit 1).
+  After extraction it exits 0. Four authorization/handoff/paste suites repeated
+  ten times pass 690 tests. A leftover unused import caught by lint/typecheck during
+  extraction was removed before committing; the final full gate is green.
 
-Final fast-gate summary on the authorized tree, with local loopback listeners
-permitted and all test isolation guards enabled:
+## Final repository gates (task 4.3)
 
-| Step                  | Status | Scope                                        |
-| --------------------- | ------ | -------------------------------------------- |
-| format                | PASS   | 33 changed files                             |
-| lint                  | PASS   | 25 source/test files                         |
-| css-motion            | SKIP   | No changed CSS                               |
-| typecheck             | PASS   | 6 affected projects                          |
-| tests                 | FAIL   | Test-root guard: apps/core lacks bunfig.toml |
-| tests --rerun-each 10 | PASS   | 8 new/changed test files                     |
+Each command ran as `cmd > log 2>&1; echo $?`, reporting its own exit status.
 
-The root knip configuration change expands the affected test scope to testkit.
-Its existing test-root guard fails with Expected `[]`, Received `["apps/core"]`.
-The shared `apps/core/bunfig.toml` already exists on `origin/main` at `0c68779`,
-but is absent from this lane's history. A minimal local preload draft made the
-full fast gate pass; native smoke was never invoked. Sandbox-only loopback failure
-was resolved by running the identical gate with local listeners permitted.
+| Command                                               | Exit | Result                                                |
+| ----------------------------------------------------- | ---- | ----------------------------------------------------- |
+| `bun run check`                                       | 0    | Full repository gate: 17 PASS, design SKIP            |
+| `bun run ratchet`                                     | 0    | Suppressions, oversized files and knip findings all 0 |
+| `openspec validate --all --strict`                    | 0    | 17 passed, 0 failed                                   |
+| `committed --config committed.toml origin/main..HEAD` | 0    | Branch commit messages valid                          |
+| `bun run check:fast`                                  | 0    | All applicable fast gates pass                        |
 
-Automatic approval review rejected staging `apps/core/bunfig.toml` because it is
-outside the secrets/knip scope and was classified under shared-file restrictions.
-Owner approval to restore the exact main-branch config is pending. The unapproved
-draft was removed so the committed lane stays clean. No gate, ignore rule, hook
-or ratchet baseline was weakened to work around the rejection. Task 4.3 and the
-round 2 goal are not complete; task 4.1 remains separately coordinator-owned.
+Full gate summary:
+
+| Step            | Status                            |
+| --------------- | --------------------------------- |
+| format          | PASS                              |
+| lint            | PASS                              |
+| css-motion      | PASS                              |
+| typecheck       | PASS                              |
+| tests           | PASS                              |
+| knip            | PASS                              |
+| ratchets        | PASS                              |
+| typos           | PASS                              |
+| commit messages | PASS                              |
+| gitleaks        | PASS                              |
+| boundaries      | PASS                              |
+| openspec        | PASS                              |
+| shell build     | PASS                              |
+| core compile    | PASS                              |
+| rust            | PASS                              |
+| actionlint      | PASS                              |
+| zizmor          | PASS                              |
+| design          | SKIP: design/node_modules missing |
+
+Rust includes fmt, clippy, nextest, deny and shear. Design verification was not
+executed; the standard gate reports this dependency-based skip. No gate or hook
+was bypassed, and the ratchet baselines were not changed. Local loopback listeners
+were permitted for the ordinary isolated test suite; native smoke was not run.
+
+Fast gate summary required by AGENTS.md:
+
+| Step                  | Status | Scope                                    |
+| --------------------- | ------ | ---------------------------------------- |
+| format                | PASS   | 34 changed files                         |
+| lint                  | PASS   | 26 source/test files                     |
+| css-motion            | SKIP   | No changed CSS                           |
+| typecheck             | PASS   | 6 affected projects                      |
+| tests                 | PASS   | talktalk, core, shell, protocol, testkit |
+| tests --rerun-each 10 | PASS   | 8 new/changed test files                 |
+
+Task 4.3 is complete under the owner's lane boundary: **11/12 tasks checked**.
+Only task 4.1 stays unchecked for coordinator native acceptance. No shared config,
+protocol-package source, native smoke, push, merge or PR action was performed in
+this post-rebase follow-up.
