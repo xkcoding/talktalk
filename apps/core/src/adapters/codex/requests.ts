@@ -12,6 +12,8 @@ import { wireId, type Redact } from "./content-events.ts";
 import type { Envelope } from "./envelope.ts";
 import { validJournalSource } from "./journal-rpc.ts";
 import { actionDetails, APPROVAL_METHODS, decisionList, requestContext } from "./request-context.ts";
+import { requestObservation } from "./request-observations.ts";
+import { validRequestState } from "./request-restore.ts";
 import {
   itemKey,
   sameSession,
@@ -42,9 +44,11 @@ function validSnapshot(snapshot: RequestSnapshot, identity: SessionIdentity): bo
   )
     return false;
   const keys = new Set<RequestKey>();
+  const effects = new Set<string>();
   for (const entry of snapshot.requests) {
     const keyed = requestKeyOf(entry.request);
     if (
+      !validRequestState(entry, identity) ||
       !keyed.ok ||
       keyed.value !== entry.requestKey ||
       entry.request.laneId !== identity.laneId ||
@@ -58,6 +62,10 @@ function validSnapshot(snapshot: RequestSnapshot, identity: SessionIdentity): bo
     )
       return false;
     keys.add(entry.requestKey);
+    if (entry.effect !== undefined) {
+      if (effects.has(entry.effect.outboxId)) return false;
+      effects.add(entry.effect.outboxId);
+    }
   }
   return new Set(snapshot.items.map(itemKey)).size === snapshot.items.length;
 }
@@ -97,6 +105,37 @@ export class CodexRequests {
     return entry === undefined ? undefined : structuredClone(entry);
   }
 
+  /** Internal response handoff: serialize a version-fenced transition with journal commits. */
+  transition(
+    key: RequestKey,
+    version: number,
+    update: (entry: RequestEntry) => OpResult<RequestEntry>,
+  ): Promise<OpResult<RequestEntry>> {
+    const result = this.#tail.then(async (): Promise<OpResult<RequestEntry>> => {
+      if (this.#blocked) return refuse("not_ready", "request_store_blocked", key);
+      const index = this.#snapshot.requests.findIndex((entry) => entry.requestKey === key),
+        entry = this.#snapshot.requests[index];
+      if (entry === undefined || entry.requestVersion !== version)
+        return refuse("invalid_origin", "request_version_mismatch", key);
+      try {
+        const updated = update(structuredClone(entry));
+        if (!updated.ok) return updated;
+        const nextEntry = { ...updated.value, requestVersion: version + 1 };
+        const requests = [...this.#snapshot.requests];
+        requests[index] = nextEntry;
+        const committed = await this.#commit(
+          { ...this.#snapshot, revision: this.#snapshot.revision + 1, requests },
+          [],
+        );
+        return committed.ok ? { ok: true, value: structuredClone(nextEntry) } : committed;
+      } catch {
+        return this.#block(refuse("not_ready", "request_commit_unknown"));
+      }
+    });
+    this.#tail = result.then(() => undefined);
+    return result;
+  }
+
   consume(envelope: Envelope, source: SourceRef): Promise<OpResult<readonly AgentEvent[]>> {
     // Snapshot mutable caller objects before another queued journal record can observe them.
     const frame = structuredClone(envelope),
@@ -114,6 +153,10 @@ export class CodexRequests {
       const requests = [...this.#snapshot.requests],
         items = [...this.#snapshot.items];
       const events: AgentEvent[] = [];
+      const observation = requestObservation(requests, envelope, source, this.#options.identity);
+      if (!observation.ok) return this.#block(observation);
+      for (const body of observation.value)
+        events.push({ ...body, origin: this.#options.identity, observedAt: this.#options.clock.now(), source });
       if (envelope.kind === "notification" && envelope.method === "item/started") {
         const parsed = this.#item(envelope.params);
         if (!parsed.ok) return this.#block(parsed);
@@ -158,18 +201,22 @@ export class CodexRequests {
         requests,
         items,
       };
-      const committed = await this.#options.store.commit(
-        this.#snapshot.revision,
-        structuredClone(next),
-        structuredClone(events),
-      );
-      if (!committed) return this.#block(refuse("not_ready", "request_store_conflict"));
-      this.#snapshot = next;
-      for (const event of events) this.#options.onEvent(structuredClone(event));
-      return { ok: true, value: structuredClone(events) };
+      return await this.#commit(next, events);
     } catch {
       return this.#block(refuse("not_ready", "request_commit_unknown"));
     }
+  }
+
+  async #commit(next: RequestSnapshot, events: readonly AgentEvent[]): Promise<OpResult<readonly AgentEvent[]>> {
+    const committed = await this.#options.store.commit(
+      this.#snapshot.revision,
+      structuredClone(next),
+      structuredClone(events),
+    );
+    if (!committed) return this.#block(refuse("not_ready", "request_store_conflict"));
+    this.#snapshot = next;
+    for (const event of events) this.#options.onEvent(structuredClone(event));
+    return { ok: true, value: structuredClone(events) };
   }
 
   #block(result: OpResult<never>): OpResult<never> {

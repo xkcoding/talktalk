@@ -1,6 +1,14 @@
 import type { RequestKey } from "@talktalk/protocol";
 
-import type { AgentEvent, RequestRef, SessionIdentity, SourceRef } from "../contract.ts";
+import type {
+  AgentDecision,
+  AgentEvent,
+  EffectContext,
+  ItemStatus,
+  RequestRef,
+  SessionIdentity,
+  SourceRef,
+} from "../contract.ts";
 import type { FileUpdateChange } from "./generated/v2/FileUpdateChange.ts";
 import type { NetworkApprovalContext } from "./generated/v2/NetworkApprovalContext.ts";
 
@@ -29,12 +37,25 @@ export interface RequestEntry {
   readonly approvalId?: string;
   readonly method: ApprovalMethod;
   readonly requestVersion: number;
-  readonly state: "open";
+  readonly state: "open" | "queued" | "sending" | "written" | "not_written" | "answered" | "cleared" | "ambiguous";
+  readonly authorizedDecision?: AgentDecision;
+  readonly effect?: EffectContext;
+  readonly writeEvidence?: HostWriteEvidence;
+  readonly resolvedAt?: SourceRef;
+  readonly itemStatus?: ItemStatus;
   readonly context: RequestContext;
   readonly availableDecisions?: readonly string[];
   readonly decisionsValid: boolean;
   readonly network: boolean;
   readonly openedAt: SourceRef;
+}
+/** A C7 durable acceptance record in the same ordered lane journal as inbound frames. */
+export interface HostWriteEvidence {
+  readonly requestKey: RequestKey;
+  readonly outboxId: EffectContext["outboxId"];
+  readonly claimEpoch: number;
+  readonly requestVersion: number;
+  readonly source: SourceRef;
 }
 export interface ObservedItem {
   readonly threadId: string;
