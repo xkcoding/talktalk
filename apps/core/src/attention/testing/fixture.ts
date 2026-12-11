@@ -1,3 +1,5 @@
+import { ENTITY_IDS } from "@talktalk/protocol";
+
 import { fakePorts } from "../../kernel/fakes.ts";
 import { Registry } from "../../store/registry.ts";
 import { entityTableSql } from "../../store/schema.ts";
@@ -10,7 +12,7 @@ import { registerItems } from "../records.ts";
 export function attentionFixture(hooks: StoreHooks = {}) {
   const registry = new Registry();
   registerItems(registry);
-  const entities = ["task", "approval", "question", "job", "source", "credential", "bot"] as const;
+  const entities = ENTITY_IDS;
   registry.registerMigrations("origin", [
     { version: 1, sql: entities.map((entity) => entityTableSql(`origin_${entity}`)).join("\n") },
   ]);
