@@ -97,8 +97,8 @@ export function execAction(argv: readonly string[], overrides: Partial<Action> =
   };
 }
 
-export function networkAction(host: string, port = 443, protocol = "https"): Action {
-  const network = { host, port, protocol };
+export function networkAction(host: string, port = 443, protocol = "https", method?: string): Action {
+  const network = method === undefined ? { host, port, protocol } : { host, port, protocol, method };
   return { kind: "network", argv: [], cwd: WORKTREE, paths: [], network, interpreter: false, contentDigest: null };
 }
 

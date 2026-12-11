@@ -285,6 +285,8 @@ describe("review #11 network methods", () => {
     { method: "HEAD", methods: ["GET"] },
     { method: "HEAD", methods: [] },
     { method: undefined, methods: [] },
+    // Round 2 N2: no method is an unknown method, owner even when the mandate lists GET.
+    { method: undefined, methods: ["GET"] },
   ])("review #11: method $method with mandate methods $methods goes to the owner", ({ method, methods }) => {
     const decision = realWorktree().decide(networkRequest(method), { network: { hosts: ["example.test"], methods } });
     expect(decision).toMatchObject({ outcome: "owner" });
@@ -293,7 +295,7 @@ describe("review #11 network methods", () => {
 
   test.each([
     { method: "GET", methods: ["GET"] },
-    { method: undefined, methods: ["GET"] },
+    { method: "get", methods: ["GET"] },
   ])("review #11 (control): method $method with mandate methods $methods is allowed", ({ method, methods }) => {
     const decision = realWorktree().decide(networkRequest(method), { network: { hosts: ["example.test"], methods } });
     expect(decision.outcome).toBe("allow");

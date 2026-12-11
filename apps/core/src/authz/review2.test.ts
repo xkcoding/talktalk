@@ -3,8 +3,10 @@
 import { describe, expect, test } from "bun:test";
 import { symlinkSync } from "node:fs";
 
+import { matcherFor } from "./grants/match.ts";
+import { normalize } from "./normalize/normalize.ts";
 import { emptyBook, saveTemplate } from "./templates/template.ts";
-import { AT, scope, tid } from "./testing/builders.ts";
+import { AT, grant, scope, tid } from "./testing/builders.ts";
 import { realWorktree } from "./testing/worktree.ts";
 
 const PREFIXES = [["grep"], ["cat"], ["diff"], ["ls"], ["git", "status"]];
@@ -123,5 +125,62 @@ describe("round 2 N4 lexical and canonical paths", () => {
     const wt = realWorktree({ ".env": "x\n" });
     symlinkSync(`${wt.root}/.env`, `${wt.root}/notes`);
     expect(wt.decide(["cat", "notes"], { prefixAllowlist: [["cat"]] }).reasons).toContain("credential");
+  });
+});
+
+describe("round 2 N2 network methods", () => {
+  const hosts = { network: { hosts: ["example.test"], methods: ["GET"] } };
+  const context = { host: "example.test", port: 443, protocol: "https" };
+  const curl = (command: readonly string[], cwd: string) => ({
+    type: "command",
+    command,
+    cwd,
+    networkApprovalContext: context,
+  });
+  const bare = (method?: string) => ({
+    type: "network",
+    cwd: "/",
+    ...context,
+    ...(method === undefined ? {} : { method }),
+  });
+
+  test.each([
+    { name: "-X POST", argv: ["curl", "-X", "POST", "https://example.test/send"] },
+    { name: "-sXPOST", argv: ["curl", "-sXPOST", "https://example.test/send"] },
+    { name: "--request=PUT", argv: ["curl", "--request=PUT", "https://example.test/send"] },
+    { name: "a data option", argv: ["curl", "-d", "x=1", "https://example.test/send"] },
+    { name: "an option outside the grammar", argv: ["curl", "--zzz", "https://example.test/send"] },
+    { name: "a program other than curl", argv: ["wget", "https://example.test/send"] },
+  ])("round 2 N2: a network approval for $name with a GET-only mandate goes to the owner", ({ argv }) => {
+    const wt = realWorktree();
+    const decision = wt.decide(curl(argv, wt.root), hosts);
+    expect(decision.outcome).toBe("owner");
+    expect(decision.reasons).toContain("scope");
+  });
+
+  test("round 2 N2: a network request with no method and a GET-only mandate goes to the owner", () => {
+    const decision = realWorktree().decide(bare(), hosts);
+    expect(decision.outcome).toBe("owner");
+    expect(decision.reasons).toContain("scope");
+  });
+
+  // HEAD, not POST: a POST is already S5 external, so only the scope rule and the grant decide here.
+  test("round 2 N2: a grant for a GET to a host does not allow a HEAD or a methodless request", () => {
+    const wt = realWorktree();
+    const first = normalize(bare("GET"), wt.ctx);
+    const matcher = first.ok ? matcherFor(first.action) : undefined;
+    if (matcher === undefined) throw new Error("not grantable");
+    const held = { network: { hosts: ["example.test"], methods: [] } };
+    expect(wt.decide(bare("GET"), held, [grant(matcher)]).outcome).toBe("allow");
+    expect(wt.decide(bare("HEAD"), held, [grant(matcher)]).outcome).toBe("owner");
+    expect(wt.decide(bare(), held, [grant(matcher)]).outcome).toBe("owner");
+  });
+
+  test.each([
+    { name: "a plain GET", argv: ["curl", "-sSL", "https://example.test/a"] },
+    { name: "-X GET with a header", argv: ["curl", "-X", "GET", "-H", "Accept: x", "https://example.test/a"] },
+  ])("round 2 N2 (control): `curl` with $name under a GET mandate is allowed", ({ argv }) => {
+    const wt = realWorktree();
+    expect(wt.decide(curl(argv, wt.root), hosts).outcome).toBe("allow");
   });
 });

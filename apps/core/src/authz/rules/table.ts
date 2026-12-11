@@ -7,7 +7,7 @@ import { CREDENTIAL_RULES, TRUST_RULES } from "./protected.ts";
 import { exec, file, FIXTURE_SCOPE, kind, net, type Rule, type RuleContext } from "./rule.ts";
 
 /** Bump whenever a rule, matcher or the interpreter list changes. */
-export const RULE_SET_VERSION = "authz-rules/2026-12-11.1";
+export const RULE_SET_VERSION = "authz-rules/2026-12-11.2";
 
 const PRIVILEGE = new Set(["sudo", "su", "doas", "pkexec"]);
 
@@ -37,17 +37,16 @@ const SCOPE_RULES: readonly Rule[] = [
     effect: "classify",
     reasons: ["scope"],
     matches:
-      "a network request whose method is not in the mandate's methods; with no methods listed, every request (a request without a method is otherwise left to the lane proxy, which enforces the methods)",
-    source: "overview §2.7 (mandate network.methods); cross-review #11",
+      "a network request whose method is unknown or not in the mandate's methods; with no methods listed, every request (the method is the request's own or derived from its curl command, normalize/method.ts)",
+    source: "overview §2.7 (mandate network.methods); cross-review #11, round 2 N2",
     match: (action, ctx) => {
       if (action.network === undefined) return false;
-      const { methods } = ctx.scope.network;
       const method = action.network.method;
-      return method === undefined ? methods.length === 0 : !methods.includes(method.toUpperCase());
+      return method === undefined || !ctx.scope.network.methods.includes(method.toUpperCase());
     },
     fixtures: {
-      positive: [net("registry.npmjs.org", 443, "OPTIONS")],
-      negative: [net("registry.npmjs.org", 443, "GET"), net("registry.npmjs.org")],
+      positive: [net("registry.npmjs.org", 443, "OPTIONS"), net("registry.npmjs.org")],
+      negative: [net("registry.npmjs.org", 443, "GET")],
     },
   },
   {

@@ -13,6 +13,7 @@ import { parseVetted } from "../rules/readonly.ts";
 import { contentDigest } from "./digest.ts";
 import { bothPaths, canonical, type FsPort, type NormalizeContext } from "./fs.ts";
 import { gitHelpers } from "./git.ts";
+import { commandMethod } from "./method.ts";
 import { tokenize } from "./tokenize.ts";
 
 const text = (max: number) => s.string({ min: 1, max });
@@ -156,14 +157,17 @@ function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
   const base = { cwd, argv: [], paths: [], interpreter: false, contentDigest: null } as const;
   switch (request.type) {
     case "command": {
+      const parsed = commandArgv(request.command, cwd, ctx);
       if (request.networkApprovalContext !== undefined) {
+        // Round 2 N2: the method comes from the command or stays unknown (owner under the scope rule).
         const { host, port, protocol } = request.networkApprovalContext;
+        const method = "ok" in parsed ? undefined : commandMethod(parsed.argv);
+        const network = { host: host.toLowerCase(), port, protocol };
         return {
           ok: true,
-          action: { ...base, kind: "network", network: { host: host.toLowerCase(), port, protocol } },
+          action: { ...base, kind: "network", network: method === undefined ? network : { ...network, method } },
         };
       }
-      const parsed = commandArgv(request.command, cwd, ctx);
       if ("ok" in parsed) return parsed;
       return { ok: true, action: execAction(parsed.argv, cwd, ctx) };
     }

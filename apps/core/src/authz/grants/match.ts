@@ -19,14 +19,13 @@ export function matcherFor(action: Action): GrantMatcher | undefined {
         cwd: action.cwd,
         digest: action.interpreter ? action.contentDigest : null,
       };
-    case "network":
+    case "network": {
       if (action.network === undefined) return undefined;
-      return {
-        type: "network",
-        host: action.network.host,
-        port: action.network.port,
-        protocol: action.network.protocol,
-      };
+      const { host, port, protocol, method } = action.network;
+      return method === undefined
+        ? { type: "network", host, port, protocol }
+        : { type: "network", host, port, protocol, method };
+    }
     case "write":
     case "create":
     case "delete":
@@ -52,7 +51,8 @@ export function matches(matcher: GrantMatcher, action: Action): boolean {
         destination !== undefined &&
         destination.host === matcher.host &&
         destination.port === matcher.port &&
-        destination.protocol === matcher.protocol
+        destination.protocol === matcher.protocol &&
+        destination.method === matcher.method
       );
     }
     case "path":
@@ -72,7 +72,7 @@ export function describeMatcher(matcher: GrantMatcher): string {
     case "exec":
       return `exec ${JSON.stringify(matcher.argv)} in ${matcher.cwd}${matcher.digest === null ? "" : ` with content ${matcher.digest}`}`;
     case "network":
-      return `network ${matcher.host}:${matcher.port}/${matcher.protocol}`;
+      return `network ${matcher.method ?? "(method unknown)"} ${matcher.host}:${matcher.port}/${matcher.protocol}`;
     case "path":
       break;
   }

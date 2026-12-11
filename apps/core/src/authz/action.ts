@@ -15,7 +15,7 @@ export interface NetworkDestination {
   readonly host: string;
   readonly port: number;
   readonly protocol: string;
-  /** HTTP method when the request names one; absent for Codex network approvals. */
+  /** HTTP method when the request names one or its curl command implies one (normalize/method.ts); absent = unknown. */
   readonly method?: string;
 }
 

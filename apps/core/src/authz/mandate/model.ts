@@ -21,6 +21,8 @@ export const GrantMatcherSchema = s.union("type", [
     host,
     port: s.int({ min: 1, max: 65_535 }),
     protocol: s.string({ min: 1, max: 32 }),
+    /** The method the granted request used; absent means a request whose method was unknown (round 2 N2). */
+    method: s.optional(s.string({ min: 1, max: 16 })),
   }),
   s.object({
     type: s.literal("path"),

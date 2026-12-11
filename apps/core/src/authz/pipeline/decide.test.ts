@@ -153,13 +153,16 @@ describe("INV-AUTHZ-001 the S5 hard list always reaches the owner", () => {
 
 describe("owner decisions carry the options and the exact grant", () => {
   test("a tier-2 action lists Allow once, Allow for task and Deny with the exact matcher before the owner chooses", () => {
-    const decision = run(networkAction("api.example.com"));
+    const decision = run(networkAction("api.example.com", 443, "https", "GET"));
     expect(decision).toMatchObject({
       outcome: "owner",
       reasons: ["external"],
       tier: 2,
       options: ["allow_once", "allow_for_task", "deny"],
-      grantPreview: { text: "network api.example.com:443/https", matcher: { type: "network", port: 443 } },
+      grantPreview: {
+        text: "network GET api.example.com:443/https",
+        matcher: { type: "network", port: 443, method: "GET" },
+      },
     });
   });
 
