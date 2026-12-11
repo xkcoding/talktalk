@@ -68,6 +68,14 @@ At most one item SHALL be open for a dedupe key (INV-ATTN-002). A repeated signa
 - **WHEN** two commands for the same dedupe key race
 - **THEN** exactly one item is created (CAS on the key) and the loser gets the winner's id
 
+#### Scenario: Shared request in one observer round
+- **WHEN** a task enters `waiting_approval` and its approval enters `pending` in the same write set
+- **THEN** one item points to the explicit approval, independently of the order of the two writes
+
+#### Scenario: Atomic clear and re-ask
+- **WHEN** one question is cleared and a successor for the same key enters `pending` in one write set
+- **THEN** the old item closes and one new open item links to it, independently of write order
+
 #### Scenario: Re-ask after an answer
 - **WHEN** an agent asks the same question text again after the first item was answered
 - **THEN** a new item is created and it references the earlier item so the shell can show that it was asked before

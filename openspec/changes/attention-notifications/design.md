@@ -40,6 +40,14 @@ without new code.
   the "same transaction, same dedupe, same registry rule" logic, and a forgotten call is exactly the
   silent failure this change exists to prevent. The observer makes the rule structural.
 - Trade-off: C1 must expose the observer hook; without it this change cannot be applied.
+- Merged C1 observers read the final state rows of a round before their returned writes are applied
+  (`apps/core/src/store/apply.ts`). For a shared request, C10 nominates one subject by entity/id,
+  preferring the explicit approval over its task mirror. If an old request closes while a successor
+  for the same key is present, the old subject's callback closes and re-raises together. This keeps
+  the unique-key constraint and re-ask link independent of callback order.
+- Field-only observations are a separate dependency, `store-observer-field-updates`: callbacks add
+  `fieldsChanged: readonly string[]` and fire even when state/reason are unchanged. C10 handles a
+  changed `pr` field now, but real-store first-green acceptance stays pending until that change lands.
 
 ### D2. Item kinds are answerable or navigational
 - `approval` and `question` are answerable: `attention.answer` resolves them. `review`, `merge`,

@@ -1,4 +1,4 @@
-import { notificationKey, s } from "@talktalk/protocol";
+import { notificationKey, s, type EntityId } from "@talktalk/protocol";
 
 import { Redactor } from "../secrets/redaction.ts";
 import type { Registry, Transition } from "../store/registry.ts";
@@ -7,7 +7,7 @@ import { CANDIDATE_KIND, readCandidate } from "./candidate-records.ts";
 import { attentionStates, type AttentionState } from "./catalogue.ts";
 import { classifyItem, sameSubject } from "./classify.ts";
 import { itemUpdate, raiseItem } from "./dedupe.ts";
-import { reduceItem } from "./item.ts";
+import { reduceItem, type Item } from "./item.ts";
 import { ITEM_KIND, jsonFields, readItem } from "./records.ts";
 
 /** Optional only until store-observer-field-updates lands; that store change makes it required. */
@@ -36,11 +36,33 @@ function needsItem(spec: AttentionState, row: StateRow, notify: boolean): boolea
   );
 }
 
+function peersFor(
+  ctx: ReadContext,
+  item: Item,
+  states: readonly AttentionState[],
+  registered: (entity: EntityId) => boolean,
+) {
+  const entities: readonly EntityId[] = item.kind === "approval" ? ["approval", "task"] : [item.subject.entity];
+  return entities
+    .filter(registered)
+    .flatMap((entity) => ctx.list(entity))
+    .filter((peer) => {
+      const spec = states.find((entry) => entry.entity === peer.entity && entry.state === peer.state);
+      return (
+        spec &&
+        needsItem(spec, peer, shouldNotify(spec, peer).notify) &&
+        classifyItem(ctx, peer).item.dedupeKey === item.dedupeKey
+      );
+    })
+    .toSorted((a, b) => a.entity.localeCompare(b.entity) || a.id.localeCompare(b.id));
+}
+
 export function observeAttention(
   ctx: ReadContext,
   t: ObservedTransition,
   redactor: Redactor,
   states: readonly AttentionState[] = attentionStates,
+  registered: (entity: EntityId) => boolean = (entity) => entity === t.entity,
 ): Writes {
   // A field-only PR observation matters even though from/to/reason are unchanged.
   if (t.from === t.to && t.fromReason === t.reason && !(t.fieldsChanged ?? []).includes("pr")) return {};
@@ -74,26 +96,56 @@ export function observeAttention(
               ...(t.reason === null ? {} : { reason: t.reason }),
             });
     }
-    if (next !== item) records.push(itemUpdate(record, next));
+    if (next !== item) {
+      records.push(itemUpdate(record, next));
+      // If a shared request is cleared and re-raised in this round, the old subject owns both
+      // writes. Other callbacks still see its open item and dedupe, regardless of callback order.
+      if (item.state === "open" && next.state !== "open") {
+        const successor = peersFor(ctx, item, states, registered).find(
+          (peer) => !sameSubject(item, peer.entity, peer.id),
+        );
+        if (successor) {
+          const view = {
+            ...ctx,
+            records: (kind: string) =>
+              ctx
+                .records(kind)
+                .map((entry) =>
+                  kind === ITEM_KIND && entry.id === record.id
+                    ? Object.assign({}, entry, { fields: jsonFields({ item: next }) })
+                    : entry,
+                ),
+          };
+          const raised = raiseItem(view, classifyItem(ctx, successor).item, redactor);
+          records.push(...(raised.writes.records ?? []));
+          audit.push(...(raised.writes.audit ?? []));
+        }
+      }
+    }
   }
   if (wanted && row && !retained) {
     const classified = classifyItem(ctx, row);
-    // Do not mistake the item closed in this very write set for a replay of the new state.
-    const closed = new Set(records.map((op) => op.id));
-    const view = {
-      ...ctx,
-      records: (kind: string) => ctx.records(kind).filter((record) => kind !== ITEM_KIND || !closed.has(record.id)),
-    };
-    const raised = raiseItem(view, classified.item, redactor);
-    records.push(...(raised.writes.records ?? []));
-    audit.push(...(raised.writes.audit ?? []));
-    if (classified.fallback)
-      audit.push({
-        entity: ITEM_KIND,
-        id: raised.item.id,
-        decider: "rule:attention.unclassified",
-        reason: "unclassifiable_origin",
-      });
+    // All observers in a round see the same final state view. Nominate one subject for a shared
+    // request, independent of transition order; the explicit approval wins over its task mirror.
+    const leader = peersFor(ctx, classified.item, states, registered)[0];
+    if (!leader || (leader.entity === row.entity && leader.id === row.id)) {
+      // Do not mistake the item closed in this very write set for a replay of the new state.
+      const closed = new Set(records.map((op) => op.id));
+      const view = {
+        ...ctx,
+        records: (kind: string) => ctx.records(kind).filter((record) => kind !== ITEM_KIND || !closed.has(record.id)),
+      };
+      const raised = raiseItem(view, classified.item, redactor);
+      records.push(...(raised.writes.records ?? []));
+      audit.push(...(raised.writes.audit ?? []));
+      if (classified.fallback)
+        audit.push({
+          entity: ITEM_KIND,
+          id: raised.item.id,
+          decider: "rule:attention.unclassified",
+          reason: "unclassifiable_origin",
+        });
+    }
   }
   for (const record of ctx.records(CANDIDATE_KIND)) {
     const candidate = readCandidate(record);
@@ -146,5 +198,7 @@ export function registerAttentionObserver(
   redactor = new Redactor(),
   states = attentionStates,
 ): void {
-  registry.registerTransitionObserver("attention", (ctx, t) => observeAttention(ctx, t, redactor, states));
+  registry.registerTransitionObserver("attention", (ctx, t) =>
+    observeAttention(ctx, t, redactor, states, (entity) => registry.entity(entity) !== undefined),
+  );
 }
