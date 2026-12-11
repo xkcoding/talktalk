@@ -18,6 +18,14 @@ export class ItemTracker {
   commandsRunning(): boolean {
     return [...this.#open.values()].some((item) => item.kind === "commandExecution");
   }
+  interrupt(turnId: string): void {
+    for (const [itemId, item] of this.#open) {
+      if (item.turnId !== turnId) continue;
+      this.#open.delete(itemId);
+      // Terminal by turn interruption, not an item/completed observation.
+      this.#completed.add(JSON.stringify([turnId, itemId]));
+    }
+  }
   checkpoint(): ItemCheckpoint {
     return {
       open: [...this.#open].map(([itemId, item]) => Object.assign({ itemId }, item)),

@@ -54,7 +54,10 @@ test("S4 order clears an unanswered approval after interrupted turn without inve
   expect(types.indexOf("turn.completed")).toBeLessThan(types.indexOf("request.resolved"));
   expect(types).not.toContain("item.completed");
   expect(h.book.snapshot().requests[0]?.state).toBe("cleared");
-  expect(h.session.snapshot().openItems).toEqual(["item"]);
+  expect(h.session.snapshot().openItems).toEqual([]);
+  expect(h.book.snapshot().requests[0]?.itemStatus).toBe("interrupted");
+  expect(h.control.kills).toBe(0);
+  expect((await h.session.send({ text: "next" }, effectContext(h.identity))).ok).toBe(true);
 });
 
 test("cancel supersedes queued responses before interrupt and emits no approval bytes", async () => {

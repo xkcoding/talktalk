@@ -27,6 +27,7 @@ export function trackTurn(state: LifecycleState, method: string, turn: unknown):
     return refuse("protocol_error", "turn_terminal_status_invalid");
   if (state.completedTurns.size >= 100_000) return refuse("protocol_error", "turn_history_limit");
   state.completedTurns.add(turnId);
+  if (status === "interrupted") state.items.interrupt(turnId);
   state.turnId = undefined;
   state.requested = false;
   state.effects.clear();

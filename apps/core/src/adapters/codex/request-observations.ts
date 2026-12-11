@@ -19,6 +19,21 @@ export function requestObservation(
   if (envelope.kind !== "notification") return { ok: true, value: [] };
   const params = envelope.params;
   if (!isPlainObject(params) || params["historical"] === true) return { ok: true, value: [] };
+  if (
+    envelope.method === "turn/completed" &&
+    isPlainObject(params["turn"]) &&
+    params["turn"]["status"] === "interrupted"
+  ) {
+    for (const [index, entry] of requests.entries()) {
+      if (
+        entry.threadId === params["threadId"] &&
+        entry.turnId === params["turn"]["id"] &&
+        entry.itemStatus === undefined
+      )
+        requests[index] = { ...entry, itemStatus: "interrupted", requestVersion: entry.requestVersion + 1 };
+    }
+    return { ok: true, value: [] };
+  }
   if (envelope.method === "item/completed") {
     const item = params["item"];
     if (!isPlainObject(item) || !wireId(params["turnId"])) return { ok: true, value: [] };

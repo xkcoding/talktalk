@@ -47,7 +47,7 @@ Reopened implementation tasks above are not accepted until the confirmed review 
 
 - [x] 5.1 Reopen positively refused responses for a fresh owner decision without replaying an old effect. Verify: `bun test apps/core/src/adapters/codex/resolution.test.ts`.
 - [ ] 5.2 Implement the production AgentDriver, pinned executable/initialize version gate and approval coverage declarations. Verify: `bun test apps/core/src/adapters/codex/driver.test.ts`.
-- [ ] 5.3 Close interrupted turn items without inventing item completion, permit the next turn and correct interrupt fixtures. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/replay.test.ts`.
+- [x] 5.3 Close interrupted turn items without inventing item completion, permit the next turn and correct interrupt fixtures. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/replay.test.ts`.
 - [ ] 5.4 Resolve answers by durable journal order, including receipts delivered after resolution processing. Verify: `bun test apps/core/src/adapters/codex/resolution.test.ts`.
 - [ ] 5.5 Redact streaming secrets across chunk boundaries before events and persistence. Verify: `bun test apps/core/src/adapters/codex/lifecycle.test.ts`.
 - [ ] 5.6 Reply to every live server request, validate session thread identity and contain protocol errors. Verify: `bun test apps/core/src/adapters/codex/session.test.ts apps/core/src/adapters/codex/isolation.test.ts apps/core/src/adapters/codex/requests.test.ts`.
