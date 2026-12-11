@@ -32,7 +32,7 @@ export interface LaneDetailProps {
   readonly onBack?: () => void;
   readonly onOpenLane?: (taskId: TaskId) => void;
   readonly onCancelTask?: (taskId: TaskId) => void;
-  readonly onApprovalCommand?: (command: ApprovalCommand) => void;
+  readonly onApprovalCommand?: (command: ApprovalCommand) => unknown;
   readonly visibleSubjects?: VisibleSubjectsRegistry;
 }
 

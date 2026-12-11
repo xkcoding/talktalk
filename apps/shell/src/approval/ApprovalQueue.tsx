@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { labelOf, specOf } from "../status/registry.ts";
 import { RiskChip } from "../status/RiskChip.tsx";
 import { ApprovalCard } from "./ApprovalCard.tsx";
-import { resolveApprovalOwnerAction } from "./controller.ts";
+import { isRefusedOutcome, resolveApprovalOwnerAction } from "./controller.ts";
 import { matchApprovalShortcut } from "./keyboard.ts";
 import {
   allowsTaskScope,
@@ -20,7 +20,7 @@ import "./approval.css";
 
 export interface ApprovalQueueProps {
   readonly items: readonly ApprovalCardProjection[];
-  readonly onCommand: (command: ApprovalCommand) => void;
+  readonly onCommand: (command: ApprovalCommand) => unknown;
   readonly stale?: boolean;
   readonly busyIds?: ReadonlySet<string>;
   readonly pendingDecisions?: Readonly<Record<string, Tier12Decision>>;
@@ -83,6 +83,11 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
     };
   });
 
+  // Decisions sent from the keyboard, locked like a click until the projection moves or the core refuses.
+  const [keyDecisions, setKeyDecisions] = useState<Readonly<Record<string, Tier12Decision>>>({});
+  const lockedDecision = (item: ApprovalCardProjection): Tier12Decision | undefined =>
+    item.approval.state === "pending" ? keyDecisions[item.approval.id] : undefined;
+
   const activeItem = openItems.find((item) => item.approval.id === selectedId) ?? openItems[0] ?? null;
   const activeId = activeItem?.approval.id ?? null;
   const activeExpanded = activeId !== null ? (expandedById[activeId] ?? false) : false;
@@ -138,15 +143,16 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
   useEffect(() => {
     if (activeItem === null) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      const root = containerRef.current;
+      // Shortcuts act on the active card only: focus inside it, or nothing focused. Focus on a peek,
+      // a receipt or anything outside the queue is not consent for the active request.
       const target = event.target;
-      const inRoot =
-        root === null ||
+      const activeSlot = containerRef.current?.querySelector('[data-testid="approval-active-slot"]') ?? null;
+      const onActiveCard =
         target === null ||
         target === document.body ||
         target === document.documentElement ||
-        (target instanceof Node && root.contains(target));
-      if (!inRoot) return;
+        (activeSlot !== null && target instanceof Node && activeSlot.contains(target));
+      if (!onActiveCard) return;
 
       const typing = isTextInput(target);
       const action = matchApprovalShortcut(event, {
@@ -190,37 +196,45 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
       }
 
       if (stale) return;
-      const isBusy = busyIds?.has(activeItem.approval.id) ?? false;
+      const keyLocked = activeItem.approval.state === "pending" && keyDecisions[activeItem.approval.id] !== undefined;
+      const isBusy = (busyIds?.has(activeItem.approval.id) ?? false) || keyLocked;
+      const send = (cmd: ApprovalCommand) => {
+        event.preventDefault();
+        if (cmd.kind === "answer") {
+          const id = activeItem.approval.id;
+          setKeyDecisions((prev) => ({ ...prev, [id]: cmd.decision }));
+          const settle = async () => {
+            if (!isRefusedOutcome(await onCommand(cmd))) return;
+            setKeyDecisions((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id)));
+          };
+          void settle();
+          return;
+        }
+        onCommand(cmd);
+      };
       if (action === "allow_once_or_retry") {
         const kind = activeItem.approval.state === "delivery_failed" ? "resend" : "allow_once";
         const cmd = resolveApprovalOwnerAction(activeItem, kind, { stale, busy: isBusy });
-        if (cmd !== null) {
-          event.preventDefault();
-          onCommand(cmd);
-        }
+        if (cmd !== null) send(cmd);
         return;
       }
       if (action === "allow_for_task") {
         const cmd = resolveApprovalOwnerAction(activeItem, "allow_for_task", { stale, busy: isBusy });
-        if (cmd !== null) {
-          event.preventDefault();
-          onCommand(cmd);
-        }
+        if (cmd !== null) send(cmd);
         return;
       }
       if (action === "deny") {
         const cmd = resolveApprovalOwnerAction(activeItem, "deny", { stale, busy: isBusy });
-        if (cmd !== null) {
-          event.preventDefault();
-          onCommand(cmd);
-        }
+        if (cmd !== null) send(cmd);
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeItem, activeExpanded, openItems, stale, busyIds, onCommand]);
+  }, [activeItem, activeExpanded, openItems, stale, busyIds, onCommand, keyDecisions]);
 
+  const activePending =
+    activeItem === null ? undefined : (pendingDecisions?.[activeItem.approval.id] ?? lockedDecision(activeItem));
   const pendingCount = openItems.filter((item) => item.approval.state === "pending").length;
   const queueHeader = pendingCount > 1 ? `${pendingCount} 个${labelOf("approval.pending")}` : null;
   const sendingSlowWord = specOf("approval.sending").after?.label;
@@ -256,10 +270,8 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
             active
             expanded={activeExpanded}
             onExpandedChange={(next) => setExpandedById((prev) => ({ ...prev, [activeItem.approval.id]: next }))}
-            busy={busyIds?.has(activeItem.approval.id) ?? false}
-            {...(pendingDecisions?.[activeItem.approval.id] !== undefined
-              ? { pendingDecision: pendingDecisions[activeItem.approval.id] }
-              : {})}
+            busy={(busyIds?.has(activeItem.approval.id) ?? false) || activePending !== undefined}
+            {...(activePending !== undefined ? { pendingDecision: activePending } : {})}
           />
         </div>
       )}

@@ -213,10 +213,12 @@ export function ApprovalDetails({
           data-testid="approval-note-input"
           onChange={(e) => onNoteChange(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              onDenyWithNote();
-            }
+            // Plain ↩ denies with the note; modified ↩ (⌘↩, ⌥⌘↩) is the queue's shortcut table.
+            if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+            if (e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onDenyWithNote();
           }}
           fullWidth
         />

@@ -33,6 +33,14 @@ export function reconcileApprovalDraft(draft: ApprovalDraftState, nextState: App
 }
 
 /**
+ * A command the core refused, or that could not be sent: the owner may decide again. A callback
+ * that returns nothing (demo, test) or an accepted outcome keeps the decision locked.
+ */
+export function isRefusedOutcome(outcome: unknown): boolean {
+  return typeof outcome === "object" && outcome !== null && Reflect.get(outcome, "ok") === false;
+}
+
+/**
  * Resolve an owner action on an approval card into at most one command.
  * Returns null when stale, terminal, or not allowed (never retries or decides automatically).
  */

@@ -93,7 +93,7 @@ function TaskScreen({
       approvals={approvalCards(rows, taskId)}
       stale={stale}
       onBack={onBack}
-      onApprovalCommand={(command) => void submitApprovalCommand(commands, command)}
+      onApprovalCommand={(command) => submitApprovalCommand(commands, command)}
       onCancelTask={(id) => void commands.issue("task.cancel", { taskId: id }, { controlKey: `task.cancel:${id}` })}
     />
   );
@@ -163,7 +163,7 @@ export function LanesModule({ channel, stale, home, changes = NO_CHANGES }: Lane
           <ApprovalCard
             projection={card}
             stale={stale}
-            onCommand={(command) => void submitApprovalCommand(commands, command)}
+            onCommand={(command) => submitApprovalCommand(commands, command)}
           />
         );
       }}

@@ -6,7 +6,7 @@ import { labelOf, RISKS } from "../status/registry.ts";
 import { RiskChip } from "../status/RiskChip.tsx";
 import { StatusIndicator } from "../status/StatusIndicator.tsx";
 import { ApprovalDetails, ApprovalReceipt, formatGrantDetails, KeyHint, StaleAction } from "./ApprovalCardParts.tsx";
-import { reconcileApprovalDraft, resolveApprovalOwnerAction } from "./controller.ts";
+import { isRefusedOutcome, reconcileApprovalDraft, resolveApprovalOwnerAction } from "./controller.ts";
 import {
   offeredApprovalActions,
   approvalReasonCode,
@@ -27,7 +27,8 @@ import "./approval.css";
 
 export interface ApprovalCardProps {
   readonly projection: ApprovalCardProjection;
-  readonly onCommand: (command: ApprovalCommand) => void;
+  /** May return the command outcome; a refused outcome unlocks the chosen decision. */
+  readonly onCommand: (command: ApprovalCommand) => unknown;
   readonly stale?: boolean;
   readonly active?: boolean;
   readonly defaultExpanded?: boolean;
@@ -80,7 +81,8 @@ export function ApprovalCard({
   }
 
   const tier = effectiveApprovalTier(approval);
-  const offered = offeredApprovalActions(approval);
+  // The decisions the core offered, kept visible while one of them is sending.
+  const offered = offeredApprovalActions({ ...approval, state: "pending" });
   const canAllowOnce = offered.includes("allow_once");
   const canAllowForTask = offered.includes("allow_for_task");
   const canDeny = offered.includes("deny");
@@ -96,7 +98,9 @@ export function ApprovalCard({
 
   const isExpired = approval.state === "expired";
   const isSending = approval.state === "sending";
-  const isBusy = isSending || busy;
+  // A chosen decision locks the card until the projection moves on or the command is refused.
+  const locked = chosenDecision !== undefined && approval.state === "pending";
+  const isBusy = isSending || busy || locked;
   const isDeliveryFailed = approval.state === "delivery_failed";
   const activeDecision = pendingDecision ?? chosenDecision ?? approval.decision;
   const grantText = canAllowForTask ? formatGrantDetails(projection) : null;
@@ -112,7 +116,10 @@ export function ApprovalCard({
     });
     if (cmd === null) return;
     setChosenDecision(decision);
-    onCommand(cmd);
+    const settle = async () => {
+      if (isRefusedOutcome(await onCommand(cmd))) setChosenDecision(undefined);
+    };
+    void settle();
   };
 
   const issueResend = () => {
