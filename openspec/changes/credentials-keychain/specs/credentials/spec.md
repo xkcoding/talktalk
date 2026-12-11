@@ -114,3 +114,9 @@ The report SHALL count pattern/exact-value cases, split positions, all sink fami
 - **WHEN** input uses env names ending in `_TOKEN`, `_SECRET`, `_PASSWORD`, `_API_KEY` or `_KEY`, JSON-quoted keys, arbitrary authorization schemes, or escaped/unterminated quotes
 - **THEN** redaction masks the complete credential value through its closing delimiter or line end without leaving a tail
 - **AND** whole-text and streaming recognition use the same label grammar, including separator-free `apikey`, `accesstoken`, `refreshtoken` and `clientsecret`
+
+
+#### Scenario: Programming and command-line credential assignments
+- **WHEN** text or parsed data uses camelCase/kebab secret keys, `:=` or `=>` operators, quoted subscript assignments, or `--flag value` / `--flag=value`
+- **THEN** the shared grammar identifies the complete credential value in whole-text, parsed-data and streaming paths
+- **AND** every corpus example remains safe at every byte and string split, including partial CLI prefixes and operators

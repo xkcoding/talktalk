@@ -100,3 +100,11 @@ test.each([
   expect(safe.includes("synthetic-tail")).toBe(false);
   expect(r.text(safe)).toBe(safe);
 });
+
+test.each(["authToken", "dbPassword", "sessionToken", "privateKey", "auth-token", "db-password", "private-key"])(
+  "round 2: data masks credential key %s",
+  (key) => {
+    const r = new Redactor();
+    expect(r.data({ [key]: "synthetic-r2-value" })).toEqual({ ok: true, value: { [key]: REDACTED } });
+  },
+);

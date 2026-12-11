@@ -1,4 +1,4 @@
-/** Synthetic v2 corpus; these values are fabricated and never authenticate anywhere. */
+/** Synthetic v3 corpus; these values are fabricated and never authenticate anywhere. */
 export const SECRET_CORPUS = [
   { name: "provider-key", text: "value sk-synthetic123456789 end", secret: "sk-synthetic123456789" },
   { name: "project-key", text: "sk-proj-synthetic123456789", secret: "sk-proj-synthetic123456789" },
@@ -47,6 +47,21 @@ export const SECRET_CORPUS = [
   },
   { name: "escaped-json-key", text: '{\\"password\\":\\"synthetic-json-value\\"}', secret: "synthetic-json-value" },
   { name: "exact-overlapping-label", text: "x-password=synthetic-overlap-value; ", secret: "x-pass", exact: true },
+  { name: "r2-camel-auth", text: 'authToken: "synthetic-r2-value"', secret: "synthetic-r2-value" },
+  { name: "r2-camel-password", text: "dbPassword=synthetic-r2-value", secret: "synthetic-r2-value" },
+  { name: "r2-json-camel", text: '{"authToken":"synthetic-r2-value"}', secret: "synthetic-r2-value" },
+  { name: "r2-camel-session", text: "sessionToken=synthetic-r2-value", secret: "synthetic-r2-value" },
+  { name: "r2-camel-private", text: 'privateKey: "synthetic-r2-value"', secret: "synthetic-r2-value" },
+  { name: "r2-kebab-auth", text: "auth-token: synthetic-r2-value", secret: "synthetic-r2-value" },
+  { name: "r2-kebab-password", text: "db-password=synthetic-r2-value", secret: "synthetic-r2-value" },
+  { name: "r2-kebab-private", text: "private-key=synthetic-r2-value", secret: "synthetic-r2-value" },
+  { name: "r2-colon-equals", text: 'password := "synthetic-r2-value"', secret: "synthetic-r2-value" },
+  { name: "r2-quoted-arrow", text: "'password' => 'synthetic-r2-value'", secret: "synthetic-r2-value" },
+  { name: "r2-subscript", text: 'os.environ["GITHUB_TOKEN"] = "synthetic-r2-value"', secret: "synthetic-r2-value" },
+  { name: "r2-cli-space", text: "--password synthetic-r2-value", secret: "synthetic-r2-value" },
+  { name: "r2-cli-equals", text: "--token=synthetic-r2-value", secret: "synthetic-r2-value" },
+  { name: "r2-cli-camel", text: '--authToken "synthetic-r2-value"', secret: "synthetic-r2-value" },
+  { name: "r2-cli-kebab", text: "--private-key=synthetic-r2-value", secret: "synthetic-r2-value" },
 ] as const;
 export const BENIGN_CORPUS = [
   "The key is stored in Keychain.",

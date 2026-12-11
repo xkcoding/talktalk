@@ -158,7 +158,7 @@ test("corpus metrics are explicit and use synthetic cases as the denominator", (
   expect(falsePositives).toBe(0);
   f.sinks.dispose();
   f.redactor.dispose();
-  expect(pattern).toBe(31);
+  expect(pattern).toBe(46);
   expect(SECRET_CORPUS.length - pattern).toBe(3);
   console.log(
     JSON.stringify({

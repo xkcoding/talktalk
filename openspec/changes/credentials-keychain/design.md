@@ -98,3 +98,9 @@ candidate is withheld. At the 1 MiB limit it emits a mask and safe size notice,
 discards the candidate through EOL (PEM through END), and resumes later content.
 Explicit end/cancel releases sink stream IDs; stale deltas after terminal operations
 are invalid integration input. Malformed streams remain closed until end/cancel.
+
+
+Round 2 extends the same grammar to camelCase/kebab secret suffixes, compound
+assignment operators, quoted subscripts and CLI values. Partial flags/operators
+retain their recognition context across chunks. The synthetic v3 corpus and
+parsed-object tests cover those forms; no separate streaming label list is added.

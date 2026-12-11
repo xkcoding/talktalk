@@ -4,8 +4,19 @@ export const ASSIGNMENT_LABELS = [
   "passwd",
   "secret",
   "token",
-  ...["api|key", "access|token", "refresh|token", "client|secret"].flatMap((parts) =>
-    ["", "_", "-"].map((separator) => parts.replace("|", separator)),
+  ...[
+    "api|key",
+    "access|token",
+    "refresh|token",
+    "client|secret",
+    "auth|token",
+    "db|password",
+    "session|token",
+    "private|key",
+  ].flatMap((parts) =>
+    ["", "_", "-"]
+      .map((separator) => parts.replace("|", separator))
+      .concat(parts.replace(/\|([a-z])/, (_match, letter: string) => letter.toUpperCase())),
   ),
 ] as const;
 export const HEADER_LABELS = ["authorization", "proxy-authorization", "cookie", "set-cookie"] as const;
@@ -21,8 +32,16 @@ export const PROVIDER_PREFIXES = [
   "AIza",
 ] as const;
 const LABELS = new Set<string>([...ASSIGNMENT_LABELS, ...HEADER_LABELS]);
-export const sensitiveKey = (key: string): boolean =>
-  LABELS.has(key.toLowerCase()) || /^[A-Z_][A-Z0-9_]*_(?:TOKEN|SECRET|PASSWORD|API_KEY|KEY)$/i.test(key);
+export const sensitiveKey = (key: string): boolean => {
+  const normalized = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1_$2")
+    .replaceAll("-", "_")
+    .toLowerCase();
+  return (
+    LABELS.has(key.toLowerCase()) || /^[a-z_][a-z0-9_]*_(?:token|secret|password|passwd|api_key|key)$/.test(normalized)
+  );
+};
 export interface Span {
   readonly start: number;
   readonly end: number;
@@ -66,11 +85,18 @@ function valueEnd(text: string, start: number, header: boolean): { end: number; 
 export function scanPatterns(text: string, eof = false): PatternScan {
   const spans: Span[] = [];
   let pending = text.length;
+  // Preserve an unfinished CLI prefix before its label arrives.
+  const dash = /--?$/.exec(text);
+  if (dash) pending = dash.index;
   const lower = text.toLowerCase();
   let coveredUntil = 0;
   for (const token of text.matchAll(/[A-Za-z_][A-Za-z0-9_-]*/g)) {
     if (token.index < coveredUntil) continue;
     const tokenLower = token[0].toLowerCase();
+    const flag =
+      text.slice(Math.max(0, token.index - 2), token.index) === "--" &&
+      (token.index === 2 || /[\s"']/.test(text[token.index - 3] ?? ""));
+    const tokenContext = flag ? token.index - 2 : token.index;
     // Any unfinished env identifier may acquire a sensitive suffix in a later chunk.
     if (
       token.index + token[0].length === text.length &&
@@ -80,7 +106,7 @@ export function scanPatterns(text: string, eof = false): PatternScan {
           (label) => label.toLowerCase().startsWith(tokenLower) || tokenLower.startsWith(label.toLowerCase()),
         ))
     )
-      pending = Math.min(pending, token.index);
+      pending = Math.min(pending, tokenContext);
     let labelText = token[0];
     let labelIndex = token.index;
     if (!sensitiveKey(labelText)) {
@@ -93,18 +119,27 @@ export function scanPatterns(text: string, eof = false): PatternScan {
       labelIndex += token[0].length - labelText.length;
     }
     const label = { 0: labelText, index: labelIndex };
-    let context = label.index;
+    let context = flag ? tokenContext : label.index;
     while (context > 0 && /["'\\]/.test(text[context - 1] ?? "")) context -= 1;
     let cursor = label.index + label[0].length;
     while (text[cursor] === "\\") cursor += 1;
     if (text[cursor] === '"' || text[cursor] === "'") cursor += 1;
+    const afterLabel = cursor;
     while (text[cursor] === " " || text[cursor] === "\t") cursor += 1;
+    const separated = cursor > afterLabel;
+    // Quoted subscripts carry the same credential-key grammar as JSON objects.
+    if (text[cursor] === "]") {
+      cursor += 1;
+      while (text[cursor] === " " || text[cursor] === "\t") cursor += 1;
+    }
     if (cursor === text.length) {
       pending = Math.min(pending, context);
       continue;
     }
-    if (text[cursor] !== ":" && text[cursor] !== "=") continue;
-    cursor += 1;
+    if (text[cursor] === ":" || text[cursor] === "=") {
+      const operator = text.slice(cursor, cursor + 2);
+      cursor += operator === ":=" || operator === "=>" ? 2 : 1;
+    } else if (!flag || !separated) continue;
     while (text[cursor] === " " || text[cursor] === "\t") cursor += 1;
     const value = valueEnd(
       text,
