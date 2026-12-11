@@ -95,7 +95,7 @@ export class CodexRecovery {
     if (!sameSession(event.origin, this.#ports.identity) || event.historical === true) return;
     if (event.type === "turn.completed" && validJournalSource(event.source, this.#ports.identity))
       this.#finish(event.turnId, { ok: true, value: event });
-    if (event.type === "process.exited" || event.type === "session.error") this.end();
+    if (event.type === "process.exited" || (event.type === "session.error" && !event.recoverable)) this.end();
   }
   end(): void {
     this.#closed = true;

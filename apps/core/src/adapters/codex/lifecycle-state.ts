@@ -29,6 +29,7 @@ export class LifecycleState {
   offset = -1;
 }
 export interface LifecycleCheckpoint {
+  readonly pendingMessageText?: boolean;
   readonly identity: SessionIdentity;
   readonly policy: string;
   readonly threadId: string | undefined;

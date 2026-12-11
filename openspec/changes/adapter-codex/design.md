@@ -188,3 +188,11 @@ This is a schema-grounded protocol correction, not a claim about native notifica
 ordering. Task 4.2 must capture first-turn and post-resume settings notifications, verify
 the requested policy is accepted, and exercise empty versus non-empty scoped skill scans
 with owner-approved synthetic sentinels in the contained lane. Real results remain unrun.
+
+Second-review redaction correction (N5): capacity or stream failures drop undecidable text and
+emit a recoverable `session.error` with `message_gap_*`, using the existing C2 event contract.
+No raw fallback is flushed across a possible secret boundary. The lifecycle stays usable;
+recovery ignores these recoverable content gaps. Checkpoints retain only a pending-text bit,
+never held text. Restoring that bit emits `message_gap_restore`; interruption/close reports
+withheld text loss explicitly. Stream-count exhaustion drops remaining deltas until turn end,
+keeping memory bounded and allowing final independently redacted message content through.

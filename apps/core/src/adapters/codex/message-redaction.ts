@@ -31,7 +31,11 @@ function buffered(redact: Redact): TextRedactionStream {
 }
 /** Raw held suffixes are memory-only; checkpoints and event journals receive sanitized text only. */
 export class MessageRedaction {
-  readonly #streams = new Map<string, TextRedactionStream>();
+  readonly #streams = new Map<string, TextRedactionStream | null>();
+  #dropping = false;
+  get pending(): boolean {
+    return this.#dropping || this.#streams.size > 0;
+  }
   readonly redact: Redact;
   constructor(redact: Redact) {
     this.redact = redact;
@@ -45,29 +49,60 @@ export class MessageRedaction {
       delta = params["delta"];
     if (!wireId(turnId) || !wireId(itemId) || typeof delta !== "string") throw new Error("message_shape_invalid");
     const key = this.#key(turnId, itemId);
+    if (this.#dropping || this.#streams.get(key) === null) return [];
     let stream = this.#streams.get(key);
     if (!stream) {
-      if (this.#streams.size >= 64) throw new Error("message_stream_limit");
+      if (this.#streams.size >= 64) {
+        this.cancel();
+        this.#dropping = true;
+        return [messageGap("streams")];
+      }
       stream = this.redact.stream?.() ?? buffered(this.redact);
       this.#streams.set(key, stream);
     }
-    const safe = stream.push(delta);
-    if (!safe.ok) throw new Error("message_redaction_failed");
-    return safe.value ? [{ type: "message.delta", messageId: itemId, itemId, turnId, delta: safe.value }] : [];
+    try {
+      const safe = stream.push(delta);
+      if (safe.ok)
+        return safe.value ? [{ type: "message.delta", messageId: itemId, itemId, turnId, delta: safe.value }] : [];
+    } catch {
+      /* A scanner failure drops text; it never exposes a raw fallback. */
+    }
+    stream.cancel();
+    this.#streams.set(key, null);
+    return [messageGap("redaction", turnId, itemId)];
   }
   complete(item: unknown, turnId: string): EventBody[] {
     if (!isPlainObject(item) || !wireId(item["id"])) return [];
     const itemId = item["id"],
       key = this.#key(turnId, itemId),
       stream = this.#streams.get(key);
-    if (!stream) return [];
     this.#streams.delete(key);
-    const safe = stream.end();
-    if (!safe.ok) throw new Error("message_redaction_failed");
-    return safe.value ? [{ type: "message.delta", messageId: itemId, itemId, turnId, delta: safe.value }] : [];
+    if (!stream) return [];
+    try {
+      const safe = stream.end();
+      if (safe.ok)
+        return safe.value ? [{ type: "message.delta", messageId: itemId, itemId, turnId, delta: safe.value }] : [];
+    } catch {
+      /* Keep the gap explicit without stopping otherwise valid work. */
+    }
+    return [messageGap("redaction", turnId, itemId)];
   }
-  cancel(): void {
-    for (const stream of this.#streams.values()) stream.cancel();
+  cancel(): EventBody[] {
+    const lost = this.#streams.size > 0;
+    for (const stream of this.#streams.values()) stream?.cancel();
     this.#streams.clear();
+    this.#dropping = false;
+    return lost ? [messageGap("discarded")] : [];
   }
+}
+
+/** C2 has no gap event; a recoverable agent_error carries an explicit nonsecret gap code. */
+export function messageGap(reason: string, turnId?: string, itemId?: string): EventBody {
+  return {
+    type: "session.error",
+    code: "agent_error",
+    recoverable: true,
+    detail: `message_gap_${reason}`,
+    ...(turnId === undefined ? {} : { affected: { turnId, ...(itemId === undefined ? {} : { itemId }) } }),
+  };
 }

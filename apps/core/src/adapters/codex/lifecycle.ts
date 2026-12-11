@@ -14,6 +14,7 @@ import { contentEvents, wireId, type EventBody } from "./content-events.ts";
 import type { Envelope } from "./envelope.ts";
 import { validJournalSource } from "./journal-rpc.ts";
 import type { LifecycleOptions } from "./lifecycle-options.ts";
+import { exitEvent, emitLifecycle, fenceIsolation } from "./lifecycle-signals.ts";
 import {
   precheckLifecycle,
   checkpoint,
@@ -21,7 +22,7 @@ import {
   LifecycleState,
   type LifecycleCheckpoint,
 } from "./lifecycle-state.ts";
-import { MessageRedaction } from "./message-redaction.ts";
+import { MessageRedaction, messageGap } from "./message-redaction.ts";
 import { openThread } from "./thread-lifecycle.ts";
 import { trackTurn } from "./turn-tracker.ts";
 
@@ -52,13 +53,22 @@ export class CodexLifecycle {
   }
 
   checkpoint(): LifecycleCheckpoint {
-    return checkpoint(this.#state, this.#options.identity, JSON.stringify(this.#options.policy.thread()));
+    return {
+      ...checkpoint(this.#state, this.#options.identity, JSON.stringify(this.#options.policy.thread())),
+      pendingMessageText: this.#messages.pending,
+    };
   }
   restore(saved: LifecycleCheckpoint): OpResult<true> {
     if (this.#state.started || this.#state.starting) return refuse("busy", "live_restore_requires_new_projection");
     const restored = restoreLifecycle(saved, this.#options.identity, JSON.stringify(this.#options.policy.thread()));
     if (!restored.ok) return restored;
     this.#state = restored.value;
+    if (saved.pendingMessageText)
+      this.#emit(
+        { kind: "exit", laneId: this.#options.identity.laneId, connEpoch: this.#options.identity.connEpoch },
+        "redaction",
+        messageGap("restore"),
+      );
     this.#catchingUp = true;
     return { ok: true, value: true };
   }
@@ -75,22 +85,21 @@ export class CodexLifecycle {
     return result;
   }
   observeExit(code: number | null, signal: string | null): void {
-    const snapshot = this.snapshot();
     this.#emit(
       { kind: "exit", laneId: this.#options.identity.laneId, connEpoch: this.#options.identity.connEpoch },
       "process",
-      {
-        type: "process.exited",
-        code: code !== null && Number.isSafeInteger(code) ? code : null,
-        signal: signal === null ? null : /^SIG[A-Z0-9]{1,10}$/.test(signal) ? signal : "unknown",
-        ...(snapshot.activeTurnId === undefined ? {} : { activeTurnId: snapshot.activeTurnId }),
-        openItems: snapshot.openItems,
-      },
+      exitEvent(code, signal, this.snapshot()),
     );
   }
+
   close(source?: SourceRef): LifecycleSnapshot {
     const previous = this.snapshot();
-    this.#messages.cancel();
+    for (const gap of this.#messages.cancel())
+      this.#emit(
+        source ?? { kind: "exit", laneId: this.#options.identity.laneId, connEpoch: this.#options.identity.connEpoch },
+        "redaction",
+        gap,
+      );
     this.#state.closed = true;
     if (source !== undefined)
       this.#emit(source, "transport", {
@@ -251,16 +260,9 @@ export class CodexLifecycle {
 
   /** Safety fence runs before asynchronous request-store work; normal projection remains journal ordered. */
   fenceIsolation(envelope: Envelope, source: SourceRef): Promise<void> {
-    if (!validJournalSource(source, this.#options.identity)) return Promise.resolve();
-    return this.#options.isolation
-      .observe(envelope)
-      .then((broken) => {
-        if (broken && !this.#state.closed) this.#fail(source, "isolation_broken");
-        return undefined;
-      })
-      .catch(() => {
-        if (!this.#state.closed) this.#fail(source, "isolation_observer_failed");
-      });
+    return fenceIsolation(this.#options, envelope, source, (detail) => {
+      if (!this.#state.closed) this.#fail(source, detail);
+    });
   }
 
   /** Called once per host journal line, after the transport registers the envelope's IDs. */
@@ -349,7 +351,7 @@ export class CodexLifecycle {
       this.#fail(source, projected.refusal.reason);
       return;
     }
-    if (method === "turn/completed") this.#messages.cancel();
+    if (method === "turn/completed") for (const gap of this.#messages.cancel()) this.#emit(source, "redaction", gap);
     for (const event of projected.value) this.#emit(source, method, event);
   }
 
@@ -371,14 +373,9 @@ export class CodexLifecycle {
   }
 
   #emit(source: SourceRef, vendor: string, body: EventBody): void {
-    this.#options.onEvent({
-      ...body,
-      origin: this.#options.identity,
-      observedAt: this.#options.clock.now(),
-      source,
-      vendor,
-    });
+    emitLifecycle(this.#options, source, vendor, body);
   }
+
   protocolError(source: SourceRef): void {
     this.#fail(source, "unsupported_server_request");
   }
