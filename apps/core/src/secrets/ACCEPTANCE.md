@@ -77,18 +77,35 @@ Paths are under `apps/core/src/secrets/` unless marked otherwise.
 | 1.1  | `packages/protocol/test/secrets.test.ts + invariant-registry.test.ts` | 70   | 0    | 0    |
 | 1.2  | `keychain-port.test.ts`                                               | 130  | 0    | 0    |
 | 1.3  | `keychain-ffi.test.ts`                                                | 170  | 0    | 0    |
-| 2.1  | `redaction.test.ts`                                                   | 800  | 0    | 0    |
-| 2.2  | `stream-redaction.test.ts`                                            | 1530 | 0    | 0    |
+| 2.1  | `redaction.test.ts`                                                   | 970  | 0    | 0    |
+| 2.2  | `stream-redaction.test.ts`                                            | 1740 | 0    | 0    |
 | 2.3  | `paste.test.ts`                                                       | 100  | 0    | 0    |
 | 3.1  | `entitlement.test.ts`                                                 | 350  | 0    | 0    |
 | 3.2  | `injection.test.ts`                                                   | 110  | 0    | 0    |
-| 3.3  | `sink-safety.test.ts`                                                 | 320  | 0    | 0    |
+| 3.3  | `sink-safety.test.ts`                                                 | 330  | 0    | 0    |
 
 Full command: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10 > log; echo $?`.
-Result: **3520 pass, 0 fail, exit 0**, 1398610 assertions across nine files,
-seed 1835991974 (rerun after the structural fixes and coordinator rebase). Read-only C3 invariant consistency passes; no shared registry
+Result: **3910 pass, 0 fail, exit 0**, 1669360 assertions across nine files,
+seed 63071559 (rerun after the routing-key grammar repair). Read-only C3 invariant consistency passes; no shared registry
 wording/schema edit was made. Native smoke remains unrun and coordinator-owned.
 Task 1.1's executable check supports the already recorded manual owner exception.
+
+## Routing-key regression repair
+
+- `194926d`: the new text/data/stream/sink controls first produced 22 failures,
+  including `{code: "unsafe_identity", ok: false}` for the benign routing frame.
+  The generic key suffix now applies only to uppercase env names. Explicit
+  api/private/secret/access/signing key labels remain sensitive. Task 2.1 repeated
+  ten times passes 970 tests; positive text/data controls protect those secret labels.
+- Stream regression: every byte split of the benign key assignments and serialized frame
+  passes unchanged. Shared-label secret split fuzz includes the new explicit key
+  variants. Task 2.2 repeated ten times passes 1740 tests.
+- `5835dfc`: parsed benign frames traverse all 17 real sink adapters unchanged.
+  Task 3.3 repeated ten times passes 330 tests. No native API was invoked.
+
+The grammar change preserves the structural-identity refusal rule: an actual
+secret in requestKey still cannot be forwarded with a changed routing identity.
+The optional new assignment syntaxes were not added in this focused repair.
 
 ## Post-rebase structural fixes
 
