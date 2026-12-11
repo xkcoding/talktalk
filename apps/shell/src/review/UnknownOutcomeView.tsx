@@ -230,6 +230,7 @@ export function UnknownOutcomeView({
           labelledBy={markTitleId}
           slot="mark-result-dialog"
           className="bg-background border-separator flex w-full flex-col gap-3 rounded-[var(--field-radius)] border p-4 text-left"
+          cancelDisabled={busy}
           onCancel={() => setPanel("none")}
         >
           <h3 id={markTitleId} className="text-ui text-foreground m-0 font-semibold">
@@ -295,6 +296,7 @@ export function UnknownOutcomeView({
           describedBy={redispatchDescId}
           slot="redispatch-dialog"
           className="bg-background border-separator flex flex-col gap-3 rounded-[var(--field-radius)] border p-4"
+          cancelDisabled={busy}
           onCancel={() => setPanel("none")}
         >
           <h3 id={redispatchTitleId} className="text-ui text-foreground m-0 font-semibold">

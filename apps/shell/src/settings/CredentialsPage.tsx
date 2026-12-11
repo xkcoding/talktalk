@@ -293,6 +293,7 @@ export function CredentialsPage({
           labelledBy={enterTitleId}
           slot="credential-enter-sheet"
           className="bg-surface border-separator flex w-full flex-col gap-3 rounded-[var(--field-radius)] border p-4 text-left"
+          cancelDisabled={busy}
           onCancel={handleCancelEnter}
           dialogRef={enterSheetRef}
         >
@@ -353,6 +354,7 @@ export function CredentialsPage({
           describedBy={removeDescId}
           slot="credential-remove-dialog"
           className="bg-surface border-separator flex max-w-md flex-col gap-3 rounded-[var(--field-radius)] border p-5 shadow-lg"
+          cancelDisabled={busy}
           onCancel={() => setRemovingId(null)}
         >
           <h3 id={removeTitleId} className="text-title text-foreground m-0">

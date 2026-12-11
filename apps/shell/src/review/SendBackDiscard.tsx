@@ -188,6 +188,7 @@ export function DiscardDialog({
       describedBy={descId}
       slot="discard-dialog"
       className="bg-surface border-separator flex max-w-md flex-col gap-3 rounded-[var(--field-radius)] border p-5 shadow-lg"
+      cancelDisabled={submitting}
       onCancel={onCancel}
     >
       <h2 id={titleId} className="text-title text-foreground m-0">

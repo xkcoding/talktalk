@@ -33,6 +33,8 @@ export interface ModalDialogProps {
   readonly className: string;
   /** Esc and the platform's cancel gesture; the dialog closes when the caller stops rendering it. */
   readonly onCancel: () => void;
+  /** While the dialog's command is in flight Esc does nothing, like its disabled Cancel button. */
+  readonly cancelDisabled?: boolean;
   readonly dialogRef?: RefObject<HTMLDialogElement | null>;
   readonly children: ReactNode;
 }
@@ -49,6 +51,7 @@ export function ModalDialog({
   slot,
   className,
   onCancel,
+  cancelDisabled = false,
   dialogRef,
   children,
 }: ModalDialogProps) {
@@ -56,9 +59,13 @@ export function ModalDialog({
   useEffect(() => {
     const dialog = ownRef.current;
     if (dialog === null) return undefined;
+    // Focus goes back to whatever opened the dialog when it closes (the dialog unmounts first, so
+    // the platform's own restore cannot run).
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!dialog.open) dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
+      if (opener?.isConnected === true) opener.focus();
     };
   }, []);
   return (
@@ -75,7 +82,7 @@ export function ModalDialog({
       className={`modal-dialog text-foreground ${className}`}
       onCancel={(event) => {
         event.preventDefault();
-        onCancel();
+        if (!cancelDisabled) onCancel();
       }}
       onKeyDown={(event) => {
         if (ownRef.current !== null) wrapTab(ownRef.current, event.nativeEvent);

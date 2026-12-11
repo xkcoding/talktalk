@@ -15,6 +15,10 @@ const FILES = [
   "template-reconcile.ndjson",
   "settings-rejections.ndjson",
   "live-views.ndjson",
+  "review-dialogs.ndjson",
+  "unknown-outcome.ndjson",
+  "credential-lost-ack.ndjson",
+  "template-save-edit.ndjson",
 ];
 
 function lines(file: string): Record<string, unknown>[] {
@@ -42,7 +46,7 @@ describe("work-surface flow transcripts decode with the protocol schemas", () =>
             expect(command.ok ? "ok" : JSON.stringify(command)).toBe("ok");
           }
         } else {
-          expect(entry["dir"]).toBe("owner");
+          expect(["owner", "bridge"]).toContain(String(entry["dir"]));
         }
       }
     });

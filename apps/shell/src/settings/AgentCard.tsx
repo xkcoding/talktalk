@@ -39,18 +39,22 @@ export function AgentCard({
   const dialogDescId = useId();
 
   useEffect(() => {
+    if (!openOptIn) return;
+    cancelWrapRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [openOptIn]);
+
+  useEffect(() => {
     if (!openOptIn) return undefined;
-    const cancelBtn = cancelWrapRef.current?.querySelector<HTMLButtonElement>("button");
-    cancelBtn?.focus();
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
+      // Not while the opt-in is being sent (review round 2, new #5).
+      if (event.key === "Escape" && !busy) {
         event.preventDefault();
         onCloseOptIn();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openOptIn, onCloseOptIn]);
+  }, [openOptIn, onCloseOptIn, busy]);
 
   const handleSaveInstance = async () => {
     const trimmedPath = binaryPath.trim();
@@ -201,6 +205,7 @@ export function AgentCard({
           describedBy={dialogDescId}
           slot="agent-opt-in-dialog"
           className="bg-background border-separator flex flex-col gap-3 rounded-[var(--field-radius)] border p-4"
+          cancelDisabled={busy}
           onCancel={onCloseOptIn}
         >
           <h4 id={dialogTitleId} className="text-ui text-foreground m-0 font-semibold">

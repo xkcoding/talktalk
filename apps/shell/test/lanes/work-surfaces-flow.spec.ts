@@ -11,6 +11,8 @@ import { expect, test, type Page } from "@playwright/test";
 type Frame = Record<string, unknown>;
 type OwnerStep = {
   readonly open?: string;
+  /** A key press on whatever has focus. */
+  readonly press?: string;
   readonly click?: {
     readonly testId?: string;
     readonly role?: "button" | "checkbox" | "tab";
@@ -25,12 +27,17 @@ type OwnerStep = {
     readonly row?: string;
     readonly testId?: string;
     readonly noTestId?: string;
+    readonly noText?: string;
+    readonly focused?: string;
     readonly attr?: readonly [string, string];
     readonly field?: string;
     readonly value?: string;
   };
 };
-type Entry = { readonly dir: "core" | "client"; readonly frame: Frame } | ({ readonly dir: "owner" } & OwnerStep);
+type Entry =
+  | { readonly dir: "core" | "client"; readonly frame: Frame }
+  | { readonly dir: "bridge"; readonly state: "connected" | "reconnecting" | "disconnected" }
+  | ({ readonly dir: "owner" } & OwnerStep);
 
 function load(name: string): Entry[] {
   return readFileSync(path.join(import.meta.dirname, "transcripts", name), "utf8")
@@ -110,6 +117,7 @@ async function runOwnerStep(page: Page, step: OwnerStep): Promise<void> {
   if (step.open !== undefined) {
     await page.locator(`.shell-rail__tile[aria-label="${step.open}"]`).click();
   }
+  if (step.press !== undefined) await page.keyboard.press(step.press);
   if (step.click !== undefined) {
     const { testId, role, name } = step.click;
     if (testId !== undefined) {
@@ -137,6 +145,8 @@ async function runOwnerStep(page: Page, step: OwnerStep): Promise<void> {
   if (e.field !== undefined) await expect(page.getByLabel(e.field, { exact: true })).toHaveValue(e.value ?? "");
   if (e.text !== undefined) await expect(page.getByText(e.text)).toBeVisible();
   if (e.noTestId !== undefined) await expect(page.getByTestId(e.noTestId)).toHaveCount(0);
+  if (e.noText !== undefined) await expect(page.getByText(e.noText)).toHaveCount(0);
+  if (e.focused !== undefined) await expect(page.getByTestId(e.focused)).toBeFocused();
   if (e.status !== undefined) {
     const scope = e.row !== undefined ? page.getByTestId("lanes-row").filter({ hasText: e.row }) : page;
     await expect(scope.locator(`[data-status="${e.status}"]`).first()).toBeVisible();
@@ -151,6 +161,11 @@ async function replay(page: Page, name: string): Promise<void> {
   const ids = new Map<string, string>();
   let consumed = 0;
   for (const entry of load(name)) {
+    if (entry.dir === "bridge") {
+      // The Tauri host reports the core connection changing (reconnecting, disconnected, back).
+      await emit(page, { kind: "state", state: entry.state });
+      continue;
+    }
     if (entry.dir === "owner") {
       await runOwnerStep(page, entry);
       continue;
@@ -187,6 +202,10 @@ for (const transcript of [
   "template-reconcile.ndjson",
   "settings-rejections.ndjson",
   "live-views.ndjson",
+  "review-dialogs.ndjson",
+  "unknown-outcome.ndjson",
+  "credential-lost-ack.ndjson",
+  "template-save-edit.ndjson",
 ]) {
   test(`work-surfaces-flow · ${transcript}`, async ({ page }) => {
     await installShim(page);
