@@ -11,7 +11,7 @@ import { frameHandlers } from "./frames.ts";
 import { startLane } from "./start.ts";
 import { spawnCoreChild, type ChildEvent } from "./testing/core-child.ts";
 import { fakeLaneStart, shortRoot } from "./testing/core.ts";
-import { LANE_A, range } from "./testing/support.ts";
+import { LANE_A, range, reportMetric } from "./testing/support.ts";
 
 const cleanup: (() => void)[] = [];
 afterAll(() => {
@@ -80,6 +80,8 @@ test("INV-DISPATCH-007 survives core kill: lane host and agent keep running and 
   const again = await second.next((event) => event.kind === "connected");
   await second.next(appliedAt(7));
   expect(again).toMatchObject({ kind: "connected", hostPid: started.hostPid, agentPid });
+  const ended = [started.hostPid, agentPid].filter((pid) => !signal(pid, 0)).length;
+  reportMetric("lane or agent processes ended by a core restart", ended, 0);
   expect(signal(started.hostPid, 0)).toBe(true);
   expect(signal(agentPid, 0)).toBe(true);
   expect(first.events.filter((event) => event.kind === "applied" && event.offset >= 5)).toEqual([]);

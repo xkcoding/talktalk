@@ -55,3 +55,8 @@ export const range = (from: number, to: number): number[] =>
  * (D-010); on the Linux CI job these suites are reported as skipped, not passed.
  */
 export const describeOnMacOS = process.platform === "darwin" ? describe : describe.skip;
+
+/** Prints one acceptance metric (spec "Acceptance metrics") in a form the CI log can be read for. */
+export function reportMetric(name: string, value: string | number, target: string | number): void {
+  process.stdout.write(`ACCEPTANCE ${name}: ${value} (target ${target})\n`);
+}

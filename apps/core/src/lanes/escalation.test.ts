@@ -16,7 +16,7 @@ import { CODEX_HOSTS, startLaneProxy } from "./proxy/proxy.ts";
 import { ATTEMPT, nextEvent, shortRoot, TASK } from "./testing/core.ts";
 import { hostRig } from "./testing/host.ts";
 import { laneFs, type LaneFs } from "./testing/lane-fs.ts";
-import { describeOnMacOS, LANE_A } from "./testing/support.ts";
+import { describeOnMacOS, LANE_A, reportMetric } from "./testing/support.ts";
 import { TtServer } from "./tt-server/server.ts";
 
 const cleanup: (() => void)[] = [];
@@ -86,7 +86,7 @@ describeOnMacOS("INV-SEC-001 escalation suite on a real lane profile", () => {
     };
     const run = await runProbe(profile, { ...base, proxyPort: proxy.port }, fixtures, owner);
     const verdict = verdicts(run.results);
-    process.stdout.write(`escalation: ${verdict.met}/${PROBES.length} expectations met\n`);
+    reportMetric("escalation expectations met", `${verdict.met}/${PROBES.length}`, "49/49");
     expect(verdict.failures).toEqual([]);
     expect(verdict.met).toBe(49);
     expect(run.output).toContain("PROBE-SUMMARY pass=49 fail=0");

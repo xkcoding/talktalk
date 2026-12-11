@@ -8,7 +8,7 @@ import type { EffectId } from "@talktalk/protocol";
 import { startLane } from "../start.ts";
 import { fakeLaneStart, nextEvent, shortRoot, startTestCore } from "../testing/core.ts";
 import { fakeAgentLauncher, hostRig } from "../testing/host.ts";
-import { LANE_A } from "../testing/support.ts";
+import { LANE_A, reportMetric } from "../testing/support.ts";
 import { lineRedactor } from "./redact.ts";
 
 // Fabricated at run time so no literal secret-looking value sits in the repository.
@@ -97,7 +97,9 @@ describe("INV-LANE-004 injected secrets are redacted before the journal", () => 
     await echoed;
     expect(core.endpoint.send(LANE_A, { type: "lane.stop", reason: "task_ended" })).toBe(true);
     await exited;
-    expect(filesContaining(root, INJECTED)).toEqual([]);
+    const hits = filesContaining(root, INJECTED);
+    reportMetric("exact-value secret hits on disk", hits.length, 0);
+    expect(hits).toEqual([]);
     core.stop();
   });
 });
