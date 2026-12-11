@@ -10,7 +10,7 @@ All tests run under the isolation preload (ADR 0003 §2.4); `authz/` is sans-IO 
 
 - [x] 1.1 Implement the mandate model, bounds (`externalEffects` empty, `maxFixRounds ≤ 2`, intent) and `instantiateMandate` in `apps/core/src/authz/mandate/`; verify with `bun test apps/core/src/authz/mandate` (INV-AUTHZ-011 table: 3 fix rounds rejected, external effect rejected; inferred intent authorizes nothing).
 - [x] 1.2 Implement owner-only widening with version CAS and audit rows; verify with `bun test apps/core/src/authz/mandate --test-name-pattern "INV-AUTHZ-003"` (agent/Bot/tt/code actors rejected and audited; owner grant bumps version once).
-- [ ] 1.3 Integration on a real SQLite file: task + mandate in one transaction with a fault injected between the inserts, and refusal of an effect for a subject without a mandate; verify with `bun test apps/core/src/authz/mandate --test-name-pattern "same transaction"`.
+- [x] 1.3 Integration on a real SQLite file: task + mandate in one transaction with a fault injected between the inserts, and refusal of an effect for a subject without a mandate; verify with `bun test apps/core/src/authz/mandate --test-name-pattern "same transaction"`.
 - [ ] 1.4 Implement versioned templates per (repo, kind) with save-time validation (interpreters in prefix allowlist rejected, credential refs need a tier-3 owner confirmation) and the "no template → hold for owner" result; verify with `bun test apps/core/src/authz/templates`.
 
 ## 2. Normalizer and digest
