@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { DEMO_SURFACES } from "../src/review/work-surface-states.ts";
+import { WORK_SURFACES } from "../src/review/work-surface-states.ts";
 
 type Rgb = [number, number, number];
 type Rgba = [number, number, number, number];
@@ -78,8 +78,8 @@ function collectDomSamples(stateLabel: string): ColorSample[] {
     for (let cur: Element | null = el; cur !== null; cur = cur.parentElement) {
       opacity *= Number(getComputedStyle(cur).opacity);
       // WCAG 1.4.3 / 1.4.11 exempt inactive components; HeroUI marks them with data-disabled.
+      // `inert` content is not exempt: terminal cards (expired, superseded) must stay readable.
       if (
-        cur.hasAttribute("inert") ||
         cur.getAttribute("aria-disabled") === "true" ||
         cur.hasAttribute("disabled") ||
         cur.getAttribute("data-disabled") === "true"
@@ -122,18 +122,33 @@ function collectDomSamples(stateLabel: string): ColorSample[] {
   return samples;
 }
 
-// Every declared state of every work surface (task 7.3), light and dark, one test per surface.
-for (const entry of DEMO_SURFACES) {
+/** The catalogue page and container of one declared state (approval-card uses its own harness). */
+function pageOf(entry: (typeof WORK_SURFACES)[number], state: string, scheme: string) {
+  if (entry.harness === "approval") {
+    return state === "queued"
+      ? { url: `/?demo=approval-queue&theme=${scheme}`, container: "approval-demo-queue" }
+      : { url: `/?demo=approval-states&state=${state}&theme=${scheme}`, container: "approval-demo-state" };
+  }
+  return {
+    url: `/?demo=surface&surface=${entry.surface}&state=${state}&theme=${scheme}&motion=reduced`,
+    container: "work-surface-stage",
+  };
+}
+
+// Every declared state of every surface in the shared table, approval-card included (task 7.3,
+// review finding 12), light and dark, one test per surface.
+for (const entry of WORK_SURFACES) {
   for (const scheme of ["light", "dark"] as const) {
     test(`work-surfaces contrast · ${entry.surface} · ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
       const allSamples: ColorSample[] = [];
 
       for (const { id: state } of entry.states) {
-        await page.goto(`/?demo=surface&surface=${entry.surface}&state=${state}&theme=${scheme}&motion=reduced`);
+        const { url, container } = pageOf(entry, state, scheme);
+        await page.goto(url);
         await page.waitForSelector('html[data-ready="true"]');
         // The demo is a lazy chunk: data-ready can precede its first render.
-        await expect(page.getByTestId("work-surface-stage")).not.toBeEmpty();
+        await expect(page.getByTestId(container)).not.toBeEmpty();
         const samples = await page.evaluate(collectDomSamples, `${entry.surface}:${state}`);
         expect(samples.length, `${entry.surface}:${state} has no text to sample`).toBeGreaterThan(0);
         allSamples.push(...samples);

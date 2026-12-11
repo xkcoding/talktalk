@@ -5,9 +5,9 @@
   transition: opacity var(--motion-base) var(--ease-standard);
 }
 
+/* Terminal cards are flattened, not faded: their text must stay readable (≥ 4.5:1, finding 12). */
 .approval-card[data-expired="true"],
 .approval-card[data-superseded="true"] {
-  opacity: 0.68;
   box-shadow: none;
   border: 1px solid var(--separator);
 }
@@ -24,10 +24,6 @@
   align-items: center;
   gap: 8px;
   padding-block: 6px;
-}
-
-.approval-card__receipt[data-superseded="true"] {
-  opacity: 0.72;
 }
 
 .approval-queue {
