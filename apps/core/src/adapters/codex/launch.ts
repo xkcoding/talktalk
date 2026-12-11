@@ -1,0 +1,99 @@
+import { isPlainObject } from "@talktalk/protocol";
+
+import { refuse, type OpResult, type SessionIdentity } from "../contract.ts";
+
+const OVERRIDES = [
+  "features.hooks=false",
+  "plugins._default.enabled=false",
+  "features.apps=false",
+  "features.memories=false",
+  "notify=[]",
+] as const;
+
+export interface LaunchContext {
+  readonly identity: SessionIdentity;
+  readonly cwd: string;
+  /** Constructed by the host from its explicit settings and authorized secret injection. */
+  readonly env: Readonly<Record<string, string>>;
+  readonly profile: {
+    readonly validated: boolean;
+    readonly laneId: string;
+    readonly connEpoch: number;
+    readonly agentRealPath: string;
+  };
+}
+
+export interface CodexLaunch {
+  readonly executable: string;
+  readonly argv: readonly string[];
+  readonly cwd: string;
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/** Encode exactly one TOML key segment, never a dotted path supplied by a server name. */
+function tomlKey(name: string): string | undefined {
+  if (name.length === 0 || name.length > 512 || !name.isWellFormed()) return undefined;
+  for (let index = 0; index < name.length; index += 1) {
+    const code = name.charCodeAt(index);
+    if (code < 32 || code === 127) return undefined;
+  }
+  return /^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(name);
+}
+
+/** Called with an in-memory CLI result; only names and transport kinds survive into the argv. */
+export function isolationArguments(inventory: unknown): OpResult<readonly string[]> {
+  if (!Array.isArray(inventory) || inventory.length > 1024) return refuse("not_ready", "invalid_mcp_inventory");
+  const names = new Set<string>();
+  const overrides: string[] = [...OVERRIDES];
+  for (const value of inventory) {
+    if (!isPlainObject(value)) return refuse("not_ready", "invalid_mcp_inventory");
+    const name = value["name"];
+    const transport = value["transport"];
+    if (typeof name !== "string" || names.has(name) || !isPlainObject(transport))
+      return refuse("not_ready", "invalid_mcp_inventory");
+    const key = tomlKey(name);
+    if (key === undefined) return refuse("not_ready", "invalid_mcp_name");
+    names.add(name);
+    if (transport["type"] === "stdio") overrides.push(`mcp_servers.${key}={enabled=false, command="/usr/bin/false"}`);
+    else if (transport["type"] === "streamable_http")
+      overrides.push(`mcp_servers.${key}={enabled=false, url="http://127.0.0.1:9/"}`);
+    else return refuse("not_ready", "unknown_mcp_transport");
+  }
+  return { ok: true, value: overrides.flatMap((value) => ["-c", value]) };
+}
+
+/** The same validated lane profile and explicit environment must contain both CLI invocations. */
+export async function prepareLaunch(
+  context: LaunchContext,
+  inspect: (command: CodexLaunch) => Promise<{ readonly exitCode: number; readonly stdout: string }>,
+): Promise<OpResult<CodexLaunch>> {
+  const { identity, profile, env, cwd } = context;
+  if (
+    !profile.validated ||
+    profile.laneId !== identity.laneId ||
+    profile.connEpoch !== identity.connEpoch ||
+    !profile.agentRealPath.startsWith("/")
+  ) {
+    return refuse("not_ready", "validated_lane_profile_required");
+  }
+  if (
+    !cwd.startsWith("/") ||
+    !env["HOME"]?.startsWith("/") ||
+    !env["TMPDIR"]?.startsWith("/") ||
+    !env["PATH"] ||
+    Object.hasOwn(env, "CODEX_HOME")
+  ) {
+    return refuse("not_ready", "explicit_lane_environment_required");
+  }
+  // Snapshot the caller's configuration: later mutation cannot change what launches.
+  const base = { executable: profile.agentRealPath, cwd, env: { ...env } };
+  try {
+    const list = await inspect({ ...base, argv: ["mcp", "list", "--json"] });
+    if (list.exitCode !== 0 || list.stdout.length > 4 * 1024 * 1024) return refuse("not_ready", "mcp_inventory_failed");
+    const inventory: unknown = JSON.parse(list.stdout);
+    const args = isolationArguments(inventory);
+    return args.ok ? { ok: true, value: { ...base, argv: ["app-server", ...args.value] } } : args;
+  } catch {
+    return refuse("not_ready", "mcp_inventory_failed");
+  }
+}
