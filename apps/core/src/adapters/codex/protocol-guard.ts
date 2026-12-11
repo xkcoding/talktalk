@@ -48,32 +48,51 @@ export class CodexProtocolGuard {
       return false;
     }
     if (frame.kind !== "request" || REQUESTS.has(frame.method)) return true;
+    void this.reject(frame, source);
+    return false;
+  }
+  readonly #pending = new Set<Promise<void>>();
+  drain(): Promise<unknown> {
+    return Promise.all(this.#pending);
+  }
+  reject(frame: Request, source: SourceRef): Promise<void> {
+    const pending = this.#reject(frame, source);
+    this.#pending.add(pending);
+    void pending.then(() => this.#pending.delete(pending));
+    return pending;
+  }
+  async #reject(frame: Request, source: SourceRef): Promise<void> {
     this.#ports.onError(source);
+    const expired = Promise.withResolvers<void>();
     const timeout = this.#ports.scheduler.after(1000, () => {
       this.#ports.transport.close("unsupported_request_timeout");
+      expired.resolve();
     });
     try {
       const ctx = this.#ports.context(frame, source);
       if (ctx === undefined) {
-        timeout();
         this.#ports.transport.close("unsupported_request_context_missing");
-        return false;
+        return;
       }
-      void this.#ports.transport
-        .rejectUnknown(frame.id, ctx)
-        .then((result) => {
-          timeout();
-          if (!result.ok) this.#ports.transport.close("unsupported_request_write_failed");
-          return undefined;
-        })
-        .catch(() => {
-          timeout();
-          this.#ports.transport.close("unsupported_request_write_failed");
-        });
+      const result =
+        frame.method === "mcpServer/elicitation/request"
+          ? { action: "decline", content: null, _meta: null }
+          : frame.method === "item/permissions/requestApproval"
+            ? { permissions: {}, scope: "turn" }
+            : frame.method === "item/tool/requestUserInput"
+              ? { answers: {} }
+              : { decision: "decline" };
+      await Promise.race([
+        REQUESTS.has(frame.method)
+          ? this.#ports.transport.respond(frame.id, result, ctx)
+          : this.#ports.transport.rejectUnknown(frame.id, ctx),
+        expired.promise,
+      ]);
     } catch {
+      // Unknown delivery is never retried.
+    } finally {
       timeout();
-      this.#ports.transport.close("unsupported_request_context_failed");
+      this.#ports.transport.close("server_request_refused");
     }
-    return false;
   }
 }

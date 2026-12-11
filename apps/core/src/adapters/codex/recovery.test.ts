@@ -342,7 +342,7 @@ test("old epoch pending requests never become answerable in a new process", asyn
   expect(next.transport.restore(checkpoint.transport).ok).toBe(false);
 });
 
-test("historical turn notifications during catch-up cannot resolve a lost active turn", async () => {
+test("invented historical flags cannot suppress live journal notifications", async () => {
   const first = await recoveryFixture();
   await activeRecovery(first);
   const checkpoint = await first.session.checkpoint(),
@@ -364,8 +364,8 @@ test("historical turn notifications during catch-up cannot resolve a lost active
       })
     ).ok,
   ).toBe(true);
-  expect(attached.events).toEqual([]);
-  expect(attached.session.snapshot().activeTurnId).toBe("turn");
+  expect(attached.events).toMatchObject([{ type: "turn.completed", status: "interrupted" }]);
+  expect(attached.session.snapshot().activeTurnId).toBeUndefined();
   expect(attached.write.frames()).toEqual([]);
 });
 

@@ -40,6 +40,7 @@ export class IsolationGate {
   readonly #cwd: string;
   #phase: "new" | "checking_before" | "before" | "checking_after" | "ready" | "broken" = "new";
   #stopRequested = false;
+  readonly #declined = new Set<RpcId>();
 
   constructor(ports: IsolationPorts, cwd: string) {
     this.#ports = ports;
@@ -76,12 +77,13 @@ export class IsolationGate {
   /** State is fenced synchronously, before the first await. No event payload enters diagnostics. */
   async observe(envelope: Envelope): Promise<boolean> {
     if (!dangerous(envelope)) return false;
-    if (this.#broken()) return true;
     this.#phase = "broken";
     if (envelope.kind !== "request") {
       this.#stop("isolation_broken");
       return true;
     }
+    if (this.#declined.has(envelope.id)) return true;
+    this.#declined.add(envelope.id);
     const expired = Promise.withResolvers<void>();
     const cancel = this.#ports.scheduler.after(1000, () => expired.resolve());
     try {

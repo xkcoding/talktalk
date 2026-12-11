@@ -244,12 +244,12 @@ test("new epochs and superseded attempts cannot load or consume old request orig
   expect(h.store.commits).toBe(1);
 });
 
-test("historical observations never reopen requests or fabricate item context", async () => {
+test("an invented historical flag cannot hide a live server request", async () => {
   const h = await open();
   await h.book.consume(request(1, { historical: true }), h.source(1));
   await h.book.consume({ kind: "notification", method: "item/started", params: { historical: true } }, h.source(2));
-  expect(h.book.snapshot()).toMatchObject({ requests: [], items: [] });
-  expect(h.store.events).toEqual([]);
+  expect(h.book.snapshot().requests).toHaveLength(1);
+  expect(h.store.events[0]?.type).toBe("request.opened");
 });
 
 test("secrets are redacted before persistence and raw inherited metadata is omitted", async () => {

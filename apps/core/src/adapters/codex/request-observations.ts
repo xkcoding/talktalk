@@ -33,7 +33,7 @@ export function requestObservation(
 ): OpResult<readonly EventBody[]> {
   if (envelope.kind !== "notification") return { ok: true, value: [] };
   const params = envelope.params;
-  if (!isPlainObject(params) || params["historical"] === true) return { ok: true, value: [] };
+  if (!isPlainObject(params)) return { ok: true, value: [] };
   if (
     envelope.method === "turn/completed" &&
     isPlainObject(params["turn"]) &&

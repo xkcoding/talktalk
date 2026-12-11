@@ -358,3 +358,11 @@ test.each([
     false,
   );
 });
+
+test("every elicitation is declined after an earlier isolation violation", async () => {
+  const h = gateHarness();
+  await h.gate.observe({ kind: "notification", method: "hook/started", params: {} });
+  for (const id of [0, "0", 1])
+    await h.gate.observe({ kind: "request", id, method: "mcpServer/elicitation/request", params: {} });
+  expect(h.declines).toHaveLength(3);
+});

@@ -266,7 +266,7 @@ export class CodexLifecycle {
   }
 
   /** Called once per host journal line, after the transport registers the envelope's IDs. */
-  observe(envelope: Envelope, source: SourceRef): void {
+  observe(envelope: Envelope, source: SourceRef, alreadyFenced = false): void {
     if (this.#state.closed) return;
     if (!validJournalSource(source, this.#options.identity)) {
       this.#state.closed = true;
@@ -275,7 +275,7 @@ export class CodexLifecycle {
     }
     if (source.kind !== "journal" || source.journalOffset <= this.#state.offset) return;
     this.#state.offset = source.journalOffset;
-    this.fenceIsolation(envelope, source);
+    if (!alreadyFenced) this.fenceIsolation(envelope, source);
     if (envelope.kind !== "notification") return;
     const { method, params } = envelope;
     if (!isPlainObject(params)) {
@@ -283,7 +283,6 @@ export class CodexLifecycle {
       return;
     }
     // History from a resume response is not fed here as live work.
-    if (params["historical"] === true) return;
     try {
       this.#notification(method, params, source);
     } catch {

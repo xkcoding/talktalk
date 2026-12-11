@@ -48,3 +48,34 @@ test("C13 authorization mismatch emits no response and close remains idempotent"
   await h.session.close();
   expect(h.events.filter((event) => event.type === "session.error")).toHaveLength(1);
 });
+
+test("approval for another thread is declined and closes the session", async () => {
+  const h = await recoveryFixture();
+  await activeRecovery(h);
+  await h.receive({
+    id: 71,
+    method: "item/commandExecution/requestApproval",
+    params: { threadId: "wrong", turnId: "turn", command: "echo ok", cwd: "/lane" },
+  });
+  expect(h.write.frames().at(-1)).toEqual({ id: 71, result: { decision: "decline" } });
+  expect(h.transport.closed).toBe(true);
+  expect(h.order).toContain("host-stop");
+});
+test("lifecycle protocol errors close transport, stop host and flag later requests", async () => {
+  const h = await recoveryFixture();
+  await activeRecovery(h);
+  await h.receive({
+    method: "turn/started",
+    params: { threadId: "wrong", turn: { id: "turn", status: "inProgress" } },
+  });
+  expect(h.transport.closed).toBe(true);
+  expect(h.order).toContain("host-stop");
+  const before = h.events.length;
+  await h.receive({
+    id: 99,
+    method: "item/fileChange/requestApproval",
+    params: { threadId: "thread", turnId: "turn" },
+  });
+  expect(h.events.length).toBeGreaterThan(before);
+  expect(h.events.at(-1)).toMatchObject({ type: "session.error", code: "protocol_error" });
+});

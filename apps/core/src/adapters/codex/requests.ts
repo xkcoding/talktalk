@@ -255,7 +255,7 @@ export class CodexRequests {
   }
 
   #item(params: unknown): OpResult<ObservedItem | undefined> {
-    if (!isPlainObject(params) || params["historical"] === true) return { ok: true, value: undefined };
+    if (!isPlainObject(params)) return { ok: true, value: undefined };
     const item = params["item"];
     if (!isPlainObject(item) || (item["type"] !== "commandExecution" && item["type"] !== "fileChange"))
       return { ok: true, value: undefined };
@@ -282,7 +282,6 @@ export class CodexRequests {
   ): OpResult<RequestEntry | undefined> {
     const params = envelope.params;
     if (!isPlainObject(params)) return refuse("protocol_error", "request_params_invalid");
-    if (params["historical"] === true) return { ok: true, value: undefined };
     if (!wireId(params["threadId"]) || !wireId(params["turnId"]))
       return refuse("protocol_error", "request_identity_missing");
     const request = {

@@ -1,3 +1,5 @@
+import { isPlainObject } from "@talktalk/protocol";
+
 import {
   refuse,
   type AgentSession,
@@ -11,7 +13,7 @@ import {
   type TurnInput,
   type WriteAccepted,
 } from "../contract.ts";
-import type { Envelope } from "./envelope.ts";
+import { decodeEnvelope, type Envelope } from "./envelope.ts";
 import { validJournalSource, type JournalRpc } from "./journal-rpc.ts";
 import type { LifecycleCheckpoint } from "./lifecycle-state.ts";
 import type { CodexLifecycle } from "./lifecycle.ts";
@@ -33,6 +35,7 @@ interface SessionComponents {
   readonly rpc: JournalRpc;
   readonly transport: CodexTransport;
   readonly protocol: CodexProtocolGuard;
+  readonly stop: () => void;
   /** C13 compares the supplied answer with the current persisted authorized payload, including question arrays. */
   readonly matchesAuthorizedAnswer: (answer: RequestAnswer, ctx: EffectContext) => Promise<boolean>;
 }
@@ -70,18 +73,33 @@ export class CodexSession implements AgentSession {
       return;
     }
     this.#parts.lifecycle.fenceIsolation(frame, origin);
+    if (
+      frame.kind === "request" &&
+      frame.method !== "mcpServer/elicitation/request" &&
+      (this.#parts.lifecycle.snapshot().state === "closed" ||
+        !isPlainObject(frame.params) ||
+        frame.params["threadId"] !== this.#parts.lifecycle.threadId)
+    ) {
+      this.#tail = this.#parts.protocol.reject(frame, origin).then(() => this.#end());
+      return;
+    }
     const accepted = this.#parts.protocol.observe(frame, origin);
-    if (!accepted && frame.kind === "request") return;
+    if (!accepted && frame.kind === "request") {
+      this.#tail = this.#parts.protocol.drain().then(() => this.#end());
+      return;
+    }
     const projected = !accepted && frame.kind === "notification" ? { ...frame, params: {} } : frame;
     this.#tail = this.#tail
       .then(async () => {
         if (this.#closed) return undefined;
         const persisted = await this.#parts.requests.consume(projected, origin);
         if (!persisted.ok) {
+          if (projected.kind === "request") await this.#parts.protocol.reject(projected, origin);
           await this.close();
           return undefined;
         }
-        this.#parts.lifecycle.observe(projected, origin);
+        this.#parts.lifecycle.observe(projected, origin, true);
+        if (this.#parts.lifecycle.snapshot().state === "closed") this.#end();
         for (const event of persisted.value) {
           if (event.type === "request.resolved") {
             const entry = this.#parts.requests.lookup(event.requestKey);
@@ -95,9 +113,15 @@ export class CodexSession implements AgentSession {
       });
   }
   async receive(line: string, source: SourceRef): Promise<void> {
+    if (this.#closed) {
+      const frame = decodeEnvelope(line);
+      if (frame?.kind === "request" && validJournalSource(source, this.identity))
+        this.#parts.lifecycle.protocolError(source);
+      return;
+    }
     this.#parts.rpc.receive(line, source);
     await this.#tail;
-    if (this.#parts.transport.closed) this.#end();
+    if (this.#parts.transport.closed || this.#parts.lifecycle.snapshot().state === "closed") this.#end();
   }
   async send(input: TurnInput, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
     await this.#tail;
@@ -160,6 +184,7 @@ export class CodexSession implements AgentSession {
     this.#parts.recovery.end();
     this.#parts.lifecycle.close({ kind: "exit", laneId: this.identity.laneId, connEpoch: this.identity.connEpoch });
     this.#parts.transport.close();
+    this.#parts.stop();
   }
   exit(code: number | null, signal: string | null): void {
     if (this.#closed) return;

@@ -174,7 +174,7 @@ test.each(["success", "failed", "interrupted"])(
     expect(h.isolationCalls).toEqual(["before", "thread-1"]);
     expect(h.lifecycle.snapshot()).toMatchObject({
       state: "idle",
-      openItems: variant === "interrupted" ? ["item-1"] : [],
+      openItems: [],
       inFlight: [],
     });
     expect(JSON.stringify(h.events)).not.toContain("synthetic-secret");
@@ -215,21 +215,16 @@ test("a terminal turn with an open item blocks new work and does not invent item
   h.transport.close();
 });
 
-test("journal redelivery and historical turns cannot duplicate events or unlock a pending send", async () => {
+test("journal redelivery cannot duplicate events", async () => {
   const h = await harness();
   await start(h);
   await h.lifecycle.send({ text: "first" }, effectContext(h.identity));
   const frame = {
     method: "turn/started",
-    params: { threadId: "thread-1", historical: true, turn: { id: "old", status: "inProgress" } },
+    params: { threadId: "thread-1", turn: { id: "turn-1", status: "inProgress" } },
   };
-  h.receive(frame);
-  expect(h.lifecycle.snapshot().state).toBe("turn_requested");
   const source = h.source();
-  const live = {
-    ...frame,
-    params: { ...frame.params, historical: false, turn: { id: "turn-1", status: "inProgress" } },
-  };
+  const live = frame;
   h.receive(live, source);
   h.receive(live, source);
   expect(h.events.filter((event) => event.type === "turn.started")).toHaveLength(1);

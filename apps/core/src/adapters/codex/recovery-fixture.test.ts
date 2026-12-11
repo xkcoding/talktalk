@@ -199,6 +199,9 @@ export async function recoveryFixture(identity = testIdentity(), store = new Rec
     recovery,
     rpc,
     transport,
+    stop: () => {
+      order.push("host-stop");
+    },
     protocol: new CodexProtocolGuard({
       scheduler,
       transport,
