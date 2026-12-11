@@ -2,6 +2,7 @@
 // with the changed top-level keys in `fieldsChanged`; updates that change nothing call no observer.
 import { expect, test } from "bun:test";
 
+import { parseJsonObject } from "./record.ts";
 import type { Transition, TransitionObserver } from "./registry.ts";
 import { recordTableSql } from "./schema.ts";
 import { commitWrites, count, fakeStore, fixtureRegistry, query } from "./testing/fixture.ts";
@@ -168,4 +169,25 @@ test("changed fields compare JSON values per top-level key: added, removed or di
   expect(changedFields(before, after)).toEqual(["added", "gone", "moved"]);
   expect(changedFields({ list: [1, 2] }, { list: [2, 1] })).toEqual(["list"]);
   expect(changedFields({}, {})).toEqual([]);
+});
+
+// Review finding 1: own keys named like Object.prototype members (JSON.parse makes them own keys).
+const own = parseJsonObject;
+
+test("own fields named __proto__, toString or constructor count as added, changed or removed", async () => {
+  const { seen, log } = logged();
+  const { store } = observed([["log", log]]);
+  await commitWrites(store, insert("task_a", "queued", own('{"generation":1,"__proto__":{},"toString":null}')));
+  await commitWrites(store, update("task_a", 1, { fields: own('{"constructor":null}') }));
+  await commitWrites(store, update("task_a", 2, { fields: own('{"__proto__":{"a":1}}') }));
+  expect(seen.map((t) => t.fieldsChanged)).toEqual([
+    ["__proto__", "generation", "toString"],
+    ["constructor"],
+    ["__proto__"],
+  ]);
+  expect(changedFields(own('{"__proto__":{},"toString":null,"constructor":null}'), {})).toEqual([
+    "__proto__",
+    "constructor",
+    "toString",
+  ]);
 });
