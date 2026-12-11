@@ -10,10 +10,13 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@heroui/react": "3.2.8",
     "@heroui/styles": "3.2.8",
     "@talktalk/protocol": "workspace:*",
     "@tauri-apps/api": "2.13.0",
+    "morphicons": "2.0.2",
     "react": "catalog:",
+    "react-aria-components": "1.23.0",
     "react-dom": "catalog:"
   },
   "devDependencies": {

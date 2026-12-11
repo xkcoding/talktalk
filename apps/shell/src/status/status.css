@@ -1,0 +1,167 @@
+/* Status components (StatusIndicator, RiskChip, CountBadge, StatusCapsule, KindLegend).
+ * Colours come from theme.css (--status-<kind>-fg); motion durations and curves from tokens.css. */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  transition: color var(--motion-fast) var(--ease-standard);
+}
+.status--dot,
+.status--icon {
+  line-height: 0;
+}
+.status--label {
+  gap: 4px;
+  white-space: nowrap;
+}
+.status--row {
+  gap: 6px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.status--row .status__label {
+  font-weight: 500;
+}
+.status__label {
+  flex: none;
+}
+.status__meta {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.status--row .status__meta:first-of-type:not(:last-child) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status__meta::before {
+  content: "·";
+  margin-inline-end: 4px;
+}
+.status__glyph {
+  flex: none;
+  display: block;
+  transform-origin: 50% 50%;
+}
+
+@keyframes status-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes status-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.status__glyph[data-motion="spin"] {
+  animation: status-spin var(--motion-spin) var(--ease-linear) infinite;
+}
+.status__glyph[data-motion="breathe"] {
+  animation: status-breathe calc(var(--motion-spin) * 2) var(--ease-standard) infinite;
+}
+.status__glyph[data-paused],
+.status__typing[data-paused] i {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .status__glyph[data-motion="spin"] {
+    animation-name: status-breathe;
+    animation-duration: calc(var(--motion-spin) * 2);
+  }
+}
+:root[data-motion="reduced"] .status__glyph[data-motion="spin"] {
+  animation-name: status-breathe;
+  animation-duration: calc(var(--motion-spin) * 2);
+}
+
+.status__typing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.status__typing i {
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+@keyframes status-typing {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: none;
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-1.5px);
+  }
+}
+@keyframes status-typing-reduced {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+.status__typing[data-motion="spin"] i {
+  animation: status-typing calc(var(--motion-spin) * 1.4) var(--ease-standard) infinite;
+}
+.status__typing[data-motion="breathe"] i {
+  animation: status-typing-reduced calc(var(--motion-spin) * 1.4) var(--ease-standard) infinite;
+}
+.status__typing i:nth-child(2) {
+  animation-delay: calc(var(--motion-spin) * 0.2);
+}
+.status__typing i:nth-child(3) {
+  animation-delay: calc(var(--motion-spin) * 0.4);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .status__typing[data-motion="spin"] i {
+    animation-name: status-typing-reduced;
+  }
+}
+:root[data-motion="reduced"] .status__typing[data-motion="spin"] i {
+  animation-name: status-typing-reduced;
+}
+
+.risk-chip .status__glyph {
+  margin-inline-end: 2px;
+}
+
+.badge.status-count {
+  --badge-bg: var(--foreground);
+  --badge-fg: var(--background);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-capsule .status {
+  margin-inline-end: 4px;
+}
+
+.kind-legend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 24px;
+}
+.kind-legend__item {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  column-gap: 8px;
+  align-items: start;
+}
+.kind-legend__item .status__glyph {
+  margin-top: 2px;
+}
