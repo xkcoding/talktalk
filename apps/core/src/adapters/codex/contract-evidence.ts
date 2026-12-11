@@ -1,6 +1,7 @@
 import { isPlainObject } from "@talktalk/protocol";
 
 import { decodeEnvelope, type Envelope } from "./envelope.ts";
+import type { RequestEntry } from "./request-state.ts";
 
 export type ContractPhase = "execute" | "file" | "interrupt" | "resume";
 export interface ContractIdentity {
@@ -57,7 +58,14 @@ export class ContractEvidence {
   #violations = 0;
   #fileCompleted = false;
   #lastAt = -1;
-  constructor(identity: ContractIdentity, phase: ContractPhase, commands: ReadonlyMap<string, string>) {
+  readonly #production: (() => readonly RequestEntry[]) | undefined;
+  constructor(
+    identity: ContractIdentity,
+    phase: ContractPhase,
+    commands: ReadonlyMap<string, string>,
+    production?: () => readonly RequestEntry[],
+  ) {
+    this.#production = production;
     this.#identity = identity;
     this.#phase = phase;
     this.#commands = commands;
@@ -73,7 +81,7 @@ export class ContractEvidence {
         const pending = this.#approvals.get(frame.id);
         const decision = isPlainObject(frame.result) ? frame.result["decision"] : undefined;
         if (pending !== undefined && (decision === "accept" || decision === "decline")) {
-          if (pending.resolvedAt !== undefined || pending.writtenAt !== undefined)
+          if (this.#production === undefined && (pending.resolvedAt !== undefined || pending.writtenAt !== undefined))
             throw new Error("contract_late_or_duplicate_answer");
           pending.writtenAt = observation.at;
           pending.decision = decision;
@@ -166,14 +174,22 @@ export class ContractEvidence {
     }
   }
   report(): PhaseEvidence {
+    const production = this.#production?.();
     const approvals = [...this.#approvals.values()].map((approval) => {
+      const entry = production?.find((candidate) => candidate.request.rpcId === approval.id);
+      if (production !== undefined && entry?.state !== "answered" && entry?.state !== "cleared")
+        throw new Error("contract_production_resolution_missing");
       if (approval.resolvedAt === undefined) throw new Error("contract_approval_unresolved");
       return {
         method: approval.method,
         resolution:
-          approval.writtenAt !== undefined && approval.writtenAt <= approval.resolvedAt
-            ? ("answered" as const)
-            : ("cleared" as const),
+          entry !== undefined
+            ? entry.state === "answered"
+              ? ("answered" as const)
+              : ("cleared" as const)
+            : approval.writtenAt !== undefined && approval.writtenAt <= approval.resolvedAt
+              ? ("answered" as const)
+              : ("cleared" as const),
         lifetimeMs: approval.resolvedAt - approval.openedAt,
       };
     });
@@ -184,7 +200,16 @@ export class ContractEvidence {
       executions: [...this.#executions],
       terminal: this.#terminal,
       isolationViolations: this.#violations,
-      fileCompleted: this.#fileCompleted,
+      fileCompleted:
+        production === undefined
+          ? this.#fileCompleted
+          : production.some(
+              (entry) =>
+                entry.method === "item/fileChange/requestApproval" &&
+                entry.state === "answered" &&
+                entry.authorizedDecision === "accept" &&
+                entry.itemStatus === "completed",
+            ),
     };
   }
 }

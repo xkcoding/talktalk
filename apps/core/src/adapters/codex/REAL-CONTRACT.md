@@ -15,7 +15,8 @@ when the real host entry is missing, including when the other approval inputs ar
 
 `contract-host.ts` defines the injected host boundary. The owning integration supplies a reviewed
 adapter-local TypeScript module exporting `createContractHost(approvalId)`. It must implement C2's
-write fence, current effect contexts and process identity, and provide actual contained-process
+write fence, current effect contexts, clock, lane control and process identity, a durable RequestStore,
+ordered host-write evidence and current/supersede authorization ports, and provide actual contained-process
 and profile attestations. It must not label synthetic data as `kind: "real"`. All inventory and
 app-server invocations use the approved pinned executable under the same validated S4 lane profile.
 Only the host launches or stops processes; the adapter runner has no spawn/download fallback.
@@ -54,8 +55,15 @@ manifest fixes the accepted executable hash and schema fingerprint.
 
 ## Required observations
 
-The runner uses this adapter's transport, pin-correct policy, isolation queries and decision-list
-validation. It is a dialect contract harness, not a substitute for C7/C13 durable integration tests.
+The runner now uses the same `createCodexRuntime` composition as `CodexDriver`: production
+`CodexSession`, `CodexRequests`, `CodexResolution`, `decisionResponse` and `CodexRecovery.cancel`.
+The harness supplies only the owner's exact probe authorization and execution-observation collector.
+Its resolution report comes from the durable production request mapping, never a second wire-timing
+state machine. Cancel must supersede queued answers, observe interruption, clean background terminals
+and check/kill remaining command processes through the injected host. The host must install raw
+journal redaction before launch and supply a credentials stream scanner for normalized events.
+This still requires the deferred real C7 bridge and owner-authorized execution; fake-host tests
+cannot substitute for those observations.
 Its four phases all use explicit read-only thread policy, externalSandbox/restricted turn policy,
 untrusted approvals and user reviewer:
 
@@ -106,3 +114,8 @@ invocation review; no matching schema invocation was found in this checkout's `.
 
 A negative control temporarily removed the required denial outcome; the denied-evidence test failed
 with `Received function did not throw`. The acceptance predicate was restored afterward.
+
+Cross-review verification (2026-12-11): the old harness failed the production-store regression with
+`Expected: > 0; Received: 0`. The revised fake-host suite verifies durable request commits, refused
+current-send gates, answered/cleared mapping, cancellation supersession and host kill fallback.
+The actual real-Codex run remains UNRUN and task 4.2 remains unchecked.

@@ -143,6 +143,7 @@ test("contained client emits explicit policies and waits for actual command comp
   if (!policy.ok) throw new Error("fixture_policy_failed");
   const client = new ContractClient(h.connection, contractPlan, contractHash, policy.value, contractHash);
   await client.start();
+  expect(h.storeCommits()).toBeGreaterThan(0);
   const turning = client.turn("execute", "approved test prompt");
   await h.accepted();
   h.emit({
@@ -164,7 +165,7 @@ test("contained client emits explicit policies and waits for actual command comp
       command: contractPlan.executeCommand,
     },
   });
-  await h.accepted();
+  await h.waitAnswer("approval");
   h.emit({ method: "serverRequest/resolved", params: { threadId: "thread", requestId: "approval" } });
   h.emit({
     method: "item/completed",
@@ -219,7 +220,11 @@ test.each(["unexpected-command", "invalid-decisions", "hook", "file-move"])(
     if (variant === "unexpected-command")
       h.emit({
         method: "item/started",
-        params: { threadId: "thread", item: { id: "item", type: "commandExecution", command: "unexpected command" } },
+        params: {
+          threadId: "thread",
+          turnId: "turn",
+          item: { id: "item", type: "commandExecution", command: "unexpected command" },
+        },
       });
     else if (variant === "hook") h.emit({ method: "hook/started", params: {} });
     else if (variant === "invalid-decisions")
@@ -228,6 +233,7 @@ test.each(["unexpected-command", "invalid-decisions", "hook", "file-move"])(
         method: "item/commandExecution/requestApproval",
         params: {
           threadId: "thread",
+          turnId: "turn",
           itemId: "item",
           command: contractPlan.executeCommand,
           cwd: contractPlan.cwd,
@@ -239,17 +245,97 @@ test.each(["unexpected-command", "invalid-decisions", "hook", "file-move"])(
         method: "item/started",
         params: {
           threadId: "thread",
+          turnId: "turn",
           item: {
             id: "item",
             type: "fileChange",
-            changes: [{ path: contractPlan.filePath, kind: { type: "update", move_path: "/outside" } }],
+            changes: [
+              { path: contractPlan.filePath, diff: "approved", kind: { type: "update", move_path: "/outside" } },
+            ],
           },
         },
       });
-      h.emit({ id: 0, method: "item/fileChange/requestApproval", params: { threadId: "thread", itemId: "item" } });
+      h.emit({
+        id: 0,
+        method: "item/fileChange/requestApproval",
+        params: { threadId: "thread", turnId: "turn", itemId: "item" },
+      });
     }
     expect(await turning).toBeInstanceOf(Error);
     expect(h.writes.some((frame) => JSON.stringify(frame["result"]) === '{"decision":"accept"}')).toBe(false);
     await client.close();
   },
 );
+
+async function productionClient(h: ReturnType<typeof connectionFixture>) {
+  const identity = h.connection.identity;
+  const policy = CodexPolicy.from(
+    identity,
+    {
+      validated: true,
+      laneId: identity.laneId,
+      connEpoch: identity.connEpoch,
+      agentRealPath: h.connection.laneControl.agentRealPath,
+    },
+    { cwd: contractPlan.cwd, approvalPolicy: "untrusted" },
+  );
+  if (!policy.ok) throw new Error("fixture_policy_failed");
+  const client = new ContractClient(h.connection, contractPlan, contractHash, policy.value, contractHash);
+  await client.start();
+  return client;
+}
+test("contract cancellation uses production supersede, interrupted item mapping and host fallback", async () => {
+  const h = connectionFixture(),
+    client = await productionClient(h);
+  h.controls.commands = [77];
+  const turning = client.turn("interrupt", "hold the approved probe");
+  await h.accepted();
+  h.emit({
+    method: "item/started",
+    params: {
+      threadId: "thread",
+      turnId: "turn",
+      item: { id: "item", type: "commandExecution", command: contractPlan.interruptCommand, cwd: contractPlan.cwd },
+    },
+  });
+  h.emit({
+    id: 0,
+    method: "item/commandExecution/requestApproval",
+    params: {
+      threadId: "thread",
+      turnId: "turn",
+      itemId: "item",
+      command: contractPlan.interruptCommand,
+      cwd: contractPlan.cwd,
+    },
+  });
+  const report = await turning;
+  expect(h.controls.superseded).toBe(1);
+  expect(h.controls.kills).toBe(1);
+  expect(report.approvals[0]?.resolution).toBe("cleared");
+  expect(h.snapshot()?.requests[0]).toMatchObject({ state: "cleared", itemStatus: "interrupted" });
+  expect(h.writes.some((frame) => frame["method"] === "thread/backgroundTerminals/clean")).toBe(true);
+  await client.close();
+});
+test("contract obeys the production current-send gate and persists the refused response", async () => {
+  const h = connectionFixture(),
+    client = await productionClient(h);
+  h.controls.current = false;
+  const turning = client.turn("execute", "approved probe").catch((error: unknown) => error);
+  await h.accepted();
+  h.emit({
+    id: "refused",
+    method: "item/commandExecution/requestApproval",
+    params: {
+      threadId: "thread",
+      turnId: "turn",
+      itemId: "item",
+      command: contractPlan.executeCommand,
+      cwd: contractPlan.cwd,
+    },
+  });
+  expect(await turning).toBeInstanceOf(Error);
+  expect(h.writes.some((frame) => frame["id"] === "refused")).toBe(false);
+  expect(h.snapshot()?.requests[0]).toMatchObject({ state: "open", refusedEffects: expect.any(Array) });
+  await client.close();
+});

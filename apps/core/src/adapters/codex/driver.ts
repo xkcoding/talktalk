@@ -26,6 +26,9 @@ const CAPABILITIES: Capabilities = {
   configIsolation: "enforced",
   toolDenialEndsTurn: "unknown",
 };
+export function codexCapabilities(): Capabilities {
+  return structuredClone(CAPABILITIES);
+}
 export interface DriverBinding extends Omit<RuntimeOptions, "request" | "policy" | "capabilities" | "readiness"> {
   readonly context: LaunchContext;
   readonly mandate: unknown;
@@ -51,7 +54,7 @@ export class CodexDriver implements AgentDriver {
     this.host = host;
   }
   capabilities(): Capabilities {
-    return structuredClone(CAPABILITIES);
+    return codexCapabilities();
   }
   async discover(instance: InstanceConfig): Promise<Readiness> {
     try {

@@ -1,8 +1,16 @@
-import { testIdentity, effectContext, VirtualScheduler } from "../../../../../packages/testkit/src/agents/ports.ts";
+import {
+  testIdentity,
+  effectContext,
+  VirtualScheduler,
+  virtualClock,
+} from "../../../../../packages/testkit/src/agents/ports.ts";
+import { requestKeyOf } from "../contract.ts";
+import type { SourceRef } from "../contract.ts";
 import type { WriteReceipt } from "../contract.ts";
 import type { ContractFacts } from "./contract-acceptance.ts";
 import { ContractEvidence, type ContractPhase } from "./contract-evidence.ts";
 import type { ContractConnection, ContractPlan } from "./contract-host.ts";
+import type { HostWriteEvidence, RequestSnapshot } from "./request-state.ts";
 
 export const contractPlan: ContractPlan = {
   cwd: "/workspace/lane",
@@ -99,20 +107,88 @@ const noEvent = () => {};
 export function connectionFixture(version = "0.173.0") {
   const identity = testIdentity(),
     scheduler = new VirtualScheduler();
-  let receive: (line: string) => void = noEvent,
+  let receive: (line: string, source: SourceRef) => void = noEvent,
     ended: () => void = noEvent;
   const writes: Record<string, unknown>[] = [],
     receipts: Promise<WriteReceipt>[] = [];
-  let stops = 0;
-  const emit = (frame: unknown) => receive(JSON.stringify(frame));
+  let stops = 0,
+    storeCommits = 0;
+  let snapshot: RequestSnapshot | undefined;
+  let offset = 0;
+  const proofs = new Map<string, HostWriteEvidence>();
+  const answers = new Map<string | number, () => void>();
+  const controls = { current: true, superseded: 0, commands: [] as number[], kills: 0 };
+  const source = (): SourceRef => ({
+    kind: "journal",
+    laneId: identity.laneId,
+    connEpoch: identity.connEpoch,
+    journalOffset: ++offset,
+  });
+  const emit = (frame: unknown) => receive(JSON.stringify(frame), source());
+  const store = {
+    load: () => Promise.resolve(snapshot),
+    commit: (revision: number, next: RequestSnapshot) => {
+      if (revision !== (snapshot?.revision ?? 0)) return Promise.resolve(false);
+      storeCommits++;
+      snapshot = structuredClone(next);
+      return Promise.resolve(true);
+    },
+  };
   const connection: ContractConnection = {
     identity,
+    clock: virtualClock(scheduler),
+    store,
+    journalRedactionInstalled: true,
+    redact: Object.assign((text: string) => text, {
+      stream: () => ({
+        push: (text: string) => ({ ok: true as const, value: text }),
+        end: () => ({ ok: true as const, value: "" }),
+        cancel: () => {},
+      }),
+    }),
+    laneControl: {
+      agentRealPath: "/approved/codex",
+      commandProcesses: () => Promise.resolve(controls.commands),
+      killCommandTree: () => {
+        controls.kills++;
+        const pids = controls.commands;
+        controls.commands = [];
+        return Promise.resolve({ killed: pids.length, pids });
+      },
+    },
+    current: () => Promise.resolve(controls.current),
+    supersedeQueued: () => {
+      controls.superseded++;
+      controls.current = false;
+      return Promise.resolve({ ok: true, value: true });
+    },
+    evidence: (_entry, ctx) => {
+      const proof = proofs.get(ctx.outboxId);
+      if (!proof) throw new Error("fixture_proof_missing");
+      return Promise.resolve(proof);
+    },
     scheduler,
     monotonicNow: () => scheduler.now,
     pid: 10,
     profileSha256: contractHash,
     validatedProfile: true,
-    effect: () => effectContext(identity),
+    effect: (id) => {
+      const key = id === undefined ? undefined : requestKeyOf({ ...identity, rpcId: id });
+      return effectContext(
+        identity,
+        key?.ok
+          ? {
+              preconditions: {
+                controlVersion: 1,
+                mandateVersion: 1,
+                attemptGeneration: identity.generation,
+                requestKey: key.value,
+                approvalState: "sending",
+              },
+            }
+          : {},
+      );
+    },
     subscribe: (line, end) => {
       receive = line;
       ended = end;
@@ -126,9 +202,21 @@ export function connectionFixture(version = "0.173.0") {
       return Promise.resolve();
     },
     write: {
-      write: (line) => {
+      write: (line, ctx) => {
         const frame: Record<string, unknown> = JSON.parse(line);
         writes.push(frame);
+        if (frame["method"] === undefined && (typeof frame["id"] === "string" || typeof frame["id"] === "number")) {
+          const entry = snapshot?.requests.find((item) => item.request.rpcId === frame["id"]);
+          if (entry)
+            proofs.set(ctx.outboxId, {
+              requestKey: entry.requestKey,
+              outboxId: ctx.outboxId,
+              claimEpoch: ctx.claimEpoch,
+              requestVersion: entry.requestVersion,
+              source: source(),
+            });
+          answers.get(frame["id"])?.();
+        }
         const receipt = Promise.resolve<WriteReceipt>({ written: true });
         receipts.push(receipt);
         const method = frame["method"];
@@ -149,6 +237,23 @@ export function connectionFixture(version = "0.173.0") {
             };
           if (method === "turn/start") result = { turn: { id: "turn", status: "inProgress" } };
           emit({ id: frame["id"], result });
+          if (method === "turn/start")
+            emit({
+              method: "turn/started",
+              params: { threadId: "thread", turn: { id: "turn", status: "inProgress" } },
+            });
+          if (method === "turn/interrupt") {
+            emit({
+              method: "turn/completed",
+              params: { threadId: "thread", turn: { id: "turn", status: "interrupted" } },
+            });
+            for (const entry of snapshot?.requests ?? [])
+              if (entry.state === "open" || entry.state === "queued")
+                emit({
+                  method: "serverRequest/resolved",
+                  params: { threadId: "thread", requestId: entry.request.rpcId },
+                });
+          }
         }
         return receipt;
       },
@@ -156,6 +261,14 @@ export function connectionFixture(version = "0.173.0") {
   };
   return {
     connection,
+    storeCommits: () => storeCommits,
+    snapshot: () => structuredClone(snapshot),
+    store,
+    controls,
+    waitAnswer: (id: string | number) =>
+      writes.some((frame) => frame["id"] === id && frame["method"] === undefined)
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => answers.set(id, resolve)),
     scheduler,
     writes,
     emit,

@@ -1,8 +1,11 @@
 import type { RpcId, Scheduler } from "@talktalk/protocol";
+import type { Clock } from "@talktalk/protocol";
 
-import type { EffectContext, SessionIdentity, WritePort } from "../contract.ts";
+import type { EffectContext, SessionIdentity, WritePort, SourceRef, LaneControlPort, OpResult } from "../contract.ts";
+import type { Redact } from "./content-events.ts";
 import type { CodexLaunch, LaunchContext } from "./launch.ts";
 import type { RecordingPorts } from "./record.ts";
+import type { HostWriteEvidence, RequestEntry, RequestStore } from "./request-state.ts";
 
 export interface ContractPlan {
   readonly cwd: string;
@@ -21,13 +24,21 @@ export interface ContractConnection {
   monotonicNow(): number;
   readonly scheduler: Scheduler;
   readonly write: WritePort;
+  readonly clock: Clock;
+  readonly laneControl: LaneControlPort;
+  readonly store: RequestStore;
+  readonly redact: Redact;
+  readonly journalRedactionInstalled: true;
+  current(entry: RequestEntry, ctx: EffectContext): Promise<boolean>;
+  evidence(entry: RequestEntry, ctx: EffectContext): Promise<HostWriteEvidence>;
+  supersedeQueued(ctx: EffectContext): Promise<OpResult<true>>;
   readonly pid: number;
   readonly profileSha256: string;
   readonly validatedProfile: true;
   /** All effect contexts must be real, current host-fenced effects, including protocol denials. */
   effect(requestId?: RpcId): EffectContext;
   /** Complete lines from the current contained process only. Subscribe before its first stdout line. */
-  subscribe(line: (text: string) => void, end: () => void): () => void;
+  subscribe(line: (text: string, source: SourceRef) => void, end: () => void): () => void;
   stop(): Promise<void>;
 }
 export interface ContractHost {
