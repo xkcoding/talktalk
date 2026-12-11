@@ -5,7 +5,8 @@
 import type { EffectId } from "@talktalk/protocol";
 
 import { fakePorts } from "../../kernel/fakes.ts";
-import { resultHandler, probeHandler } from "../outbox-rules.ts";
+import { isStoreError } from "../errors.ts";
+import { probeHandler, resultHandler } from "../outbox-rules.ts";
 import { runRecovery } from "../recovery.ts";
 import type { StoreHooks } from "../sql.ts";
 import { Store } from "../store.ts";
@@ -15,7 +16,7 @@ import { commitWrites, createTask, effect, enqueue, fixtureRegistry, FX, tempDb,
 import { dumpDatabase } from "./schema-fixtures.ts";
 
 interface Controls {
-  /** Count statements from now on (and fail at `failAt`). */
+  /** Count transactions and statements from now on (and fail at the fault point). */
   arm(): void;
 }
 
@@ -212,35 +213,55 @@ export const OPERATIONS: readonly Operation[] = [
 
 export interface OperationReport {
   readonly name: string;
+  /** Statements of every transaction plus each transaction's COMMIT. */
   readonly points: number;
   readonly partialCommits: number;
+  /** Fault points whose fault never fired (the harness would prove nothing there). */
+  readonly unfired: number;
+}
+
+/** Fail transaction `tx` (1-based, counted from `arm()`) after statement `at`, or just before its COMMIT. */
+interface FaultPoint {
+  readonly tx: number;
+  readonly at: number | "commit";
 }
 
 function fail(): never {
   throw new InjectedCrash("injected fault");
 }
 
-async function attempt(
-  operation: Operation,
-  failAt: number | "commit" | undefined,
-): Promise<{ statements: number; partial: boolean }> {
+interface Attempt {
+  /** Statements per transaction (the counting run). */
+  readonly statements: readonly number[];
+  readonly fired: boolean;
+  readonly partial: boolean;
+}
+
+async function attempt(operation: Operation, point: FaultPoint | undefined): Promise<Attempt> {
   let armed = false;
-  let statements = 0;
+  let fired = false;
   let before = "";
+  const statements: number[] = [];
   const path = tempDb();
+  const inTarget = () => armed && point !== undefined && statements.length === point.tx;
   const hooks: StoreHooks = {
     // The content before each transaction: a failing one must leave exactly that.
     beforeBegin: () => {
-      if (armed) before = dumpDatabase(path);
+      if (!armed) return;
+      statements.push(0);
+      if (inTarget()) before = dumpDatabase(path);
     },
     afterStatement: () => {
-      if (!armed) return;
-      statements += 1;
-      if (statements === failAt) fail();
+      if (!armed || statements.length === 0) return;
+      statements[statements.length - 1] = (statements.at(-1) ?? 0) + 1;
+      if (inTarget() && statements.at(-1) === point?.at) {
+        fired = true;
+        fail();
+      }
     },
     beforeCommit: () => {
-      if (armed && failAt === "commit") {
-        armed = false; // one transaction only
+      if (inTarget() && point?.at === "commit") {
+        fired = true;
         fail();
       }
     },
@@ -249,33 +270,35 @@ async function attempt(
   const store = Store.open({ path, registry: fixture.registry, ports: fakePorts(5), hooks });
   await commitWrites(store, createTask("task_a"));
   const id = await operation.setup(store, fixture);
-  await operation
-    .run(store, id, {
-      arm: () => {
-        before = dumpDatabase(path);
-        armed = true;
-      },
-    })
-    .catch(() => undefined);
-  const partial = failAt !== undefined && store.health === "read_only" && dumpDatabase(path) !== before;
+  await operation.run(store, id, { arm: () => void (armed = true) }).catch(() => undefined);
+  // Compared whatever the store's health: a fault that did not stop the transaction is a partial commit too.
+  const partial = point !== undefined && dumpDatabase(path) !== before;
   store.close();
-  return { statements, partial };
+  return { statements, fired, partial };
 }
 
 /**
- * For each operation: fault points 1..n and COMMIT, and partial commits found. A fault ends the
- * store's writes (read-only), so a multi-transaction operation stops at its first failing one and
- * the database must still equal its content when that transaction began.
+ * For each operation: every statement and the COMMIT of every one of its transactions is a fault
+ * point. The fault must fire there, and the database must then equal its content when that
+ * transaction began (later transactions cannot run: the store is read-only after the fault).
  */
 export async function faultMatrix(): Promise<OperationReport[]> {
   const reports: OperationReport[] = [];
   for (const operation of OPERATIONS) {
     const { statements } = await attempt(operation, undefined);
-    let partialCommits = 0;
-    for (const failAt of [...Array.from({ length: statements }, (_, i) => i + 1), "commit" as const]) {
-      if ((await attempt(operation, failAt)).partial) partialCommits += 1;
+    const points: FaultPoint[] = [];
+    for (const [i, count] of statements.entries()) {
+      for (let at = 1; at <= count; at += 1) points.push({ tx: i + 1, at });
+      points.push({ tx: i + 1, at: "commit" });
     }
-    reports.push({ name: operation.name, points: statements + 1, partialCommits });
+    let partialCommits = 0;
+    let unfired = 0;
+    for (const point of points) {
+      const result = await attempt(operation, point);
+      if (result.partial) partialCommits += 1;
+      if (!result.fired) unfired += 1;
+    }
+    reports.push({ name: operation.name, points: points.length, partialCommits, unfired });
   }
   return reports;
 }
@@ -289,6 +312,7 @@ const MIGRATION_STATEMENTS = [
 /** A migration failing at each of its statements in turn: the schema and rows stay as they were. */
 export function migrationFaults(): OperationReport {
   let partialCommits = 0;
+  let unfired = 0;
   for (let failing = 0; failing < MIGRATION_STATEMENTS.length; failing += 1) {
     const path = tempDb();
     const v1 = {
@@ -304,12 +328,14 @@ export function migrationFaults(): OperationReport {
     ).join("\n");
     const second = fixtureRegistry();
     second.registry.registerMigrations("dispatch", [v1, { version: 2, sql }]);
+    let refused: unknown;
     try {
       Store.open({ path, registry: second.registry, ports: fakePorts(), hooks: { volatileForTests: true } }).close();
-    } catch {
-      // migration_failed is the expected refusal; what matters is the content below.
+    } catch (error) {
+      refused = error;
     }
+    if (!isStoreError(refused, "migration_failed")) unfired += 1;
     if (dumpDatabase(path) !== before) partialCommits += 1;
   }
-  return { name: "migration", points: MIGRATION_STATEMENTS.length, partialCommits };
+  return { name: "migration", points: MIGRATION_STATEMENTS.length, partialCommits, unfired };
 }

@@ -6,7 +6,10 @@ test("INV-STORE-001: a fault after any statement of any kind of store transactio
   const reports = await faultMatrix();
   console.log(
     reports
-      .map((report) => `${report.name}: ${report.points} fault points, ${report.partialCommits} partial`)
+      .map(
+        (report) =>
+          `${report.name}: ${report.points} fault points, ${report.partialCommits} partial, ${report.unfired} unfired`,
+      )
       .join("\n"),
   );
   expect(reports.map((report) => report.name)).toEqual(OPERATIONS.map((operation) => operation.name));
@@ -20,5 +23,5 @@ test("INV-STORE-001: a fault after any statement of any kind of store transactio
 }, 60_000);
 
 test("INV-STORE-001: a migration failing at any of its statements leaves the previous schema and rows", () => {
-  expect(migrationFaults()).toEqual({ name: "migration", points: 3, partialCommits: 0 });
+  expect(migrationFaults()).toEqual({ name: "migration", points: 3, partialCommits: 0, unfired: 0 });
 }, 60_000);
