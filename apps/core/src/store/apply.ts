@@ -13,7 +13,7 @@ import type { ReadContext, Writes } from "./types.ts";
 import { validateWrites, writtenKeys } from "./validate.ts";
 import { applyWriteSet, mergeWrites, type Applied, type InternalWrites } from "./writes.ts";
 
-export const MAX_OBSERVER_ROUNDS = 3;
+const MAX_OBSERVER_ROUNDS = 3;
 
 type Observers = readonly { readonly name: string; readonly fn: TransitionObserver }[];
 

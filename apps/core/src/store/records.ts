@@ -12,7 +12,7 @@ import type { ChangeEvent, JsonObject, ReadContext, RecordOp, RecordRow } from "
 // Record columns; a record's fields may hold anything else (e.g. an attention item's `kind`).
 const RESERVED_FIELDS = new Set(["id", "version", "asOf"]);
 
-export function recordTableOf(registry: Registry, kind: string): string {
+function recordTableOf(registry: Registry, kind: string): string {
   const descriptor = registry.recordKind(kind);
   if (descriptor === undefined) {
     throw new StoreError("unknown_entity", `record kind "${kind}" is not registered`, { kind });
@@ -20,7 +20,7 @@ export function recordTableOf(registry: Registry, kind: string): string {
   return descriptor.table;
 }
 
-export function decodeRecord(kind: string, rec: Rec): RecordRow {
+function decodeRecord(kind: string, rec: Rec): RecordRow {
   return {
     kind,
     id: rec.str("id"),

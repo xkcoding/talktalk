@@ -43,4 +43,4 @@ change directory.
 
 ## 9. Gates
 
-- [ ] 9.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check && committed --config committed.toml origin/main..HEAD`
+- [x] 9.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check && committed --config committed.toml origin/main..HEAD`
