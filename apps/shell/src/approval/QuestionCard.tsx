@@ -9,7 +9,7 @@ import { KeyHint, StaleAction } from "./ApprovalCardParts.tsx";
 import { formatClockHm, parseTimestampMs } from "./types.ts";
 
 export type QuestionProjectionRow = Infer<typeof QuestionRow>;
-export type QuestionStateKey = StateOf<"question">;
+type QuestionStateKey = StateOf<"question">;
 export type QuestionAnswerValue = NonNullable<QuestionProjectionRow["answer"]>;
 
 export interface QuestionCardProjection {
@@ -37,16 +37,16 @@ export interface QuestionCardProps {
   readonly initialChoice?: string | null;
 }
 
-export function questionReasonCode(
+function questionReasonCode(
   state: "superseded",
   reason: string | undefined,
 ): ReasonOf<"question.superseded"> | undefined;
-export function questionReasonCode(
+function questionReasonCode(
   state: "delivery_failed",
   reason: string | undefined,
 ): ReasonOf<"question.delivery_failed"> | undefined;
-export function questionReasonCode(state: QuestionStateKey, reason: string | undefined): ReasonCode | undefined;
-export function questionReasonCode(state: QuestionStateKey, reason: string | undefined): ReasonCode | undefined {
+function questionReasonCode(state: QuestionStateKey, reason: string | undefined): ReasonCode | undefined;
+function questionReasonCode(state: QuestionStateKey, reason: string | undefined): ReasonCode | undefined {
   if (reason === undefined) return undefined;
   if (state === "superseded") {
     if (reason === "task_ended") return "question.superseded.task_ended";
@@ -77,7 +77,7 @@ export function composeQuestionAnswer(
   return null;
 }
 
-export function formatQuestionAnswerText(
+function formatQuestionAnswerText(
   answer: QuestionAnswerValue | undefined,
   options: QuestionProjectionRow["options"],
 ): string | null {

@@ -4,7 +4,7 @@ import type { CommandClient, CommandOutcome } from "../transport/command-client.
 import type { TaskProjectionRow } from "./board-model.ts";
 
 export type DispatchCheckItem = Infer<typeof RepoCheck>;
-export type DispatchAgentId = TaskProjectionRow["instanceId"];
+type DispatchAgentId = TaskProjectionRow["instanceId"];
 
 export type DispatchPreflightResult =
   | { readonly ok: true }
@@ -35,13 +35,6 @@ export interface DispatchTemplateOption {
   readonly label: string;
   readonly credentialRefs: readonly { readonly envName: string; readonly credentialName: string }[];
   readonly coverageGaps: readonly string[];
-}
-
-export interface DispatchSelection {
-  readonly repoId: RepoId | null;
-  readonly changeId: string;
-  readonly instanceId: DispatchAgentId | null;
-  readonly templateId: TemplateId | null;
 }
 
 export interface DispatchBlockReason {
@@ -83,7 +76,7 @@ export function evaluateDispatchReadiness(input: {
   return { blocked: false, reason: null };
 }
 
-export function dispatchControlKey(repoId: RepoId, changeId: string): string {
+function dispatchControlKey(repoId: RepoId, changeId: string): string {
   return `task.dispatch:${repoId}:${changeId}`;
 }
 

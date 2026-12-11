@@ -7,7 +7,7 @@ export type EvidenceCheckItem = EvidenceProjectionRow["checks"][number];
 export type EvidenceChecklistItem = EvidenceProjectionRow["checklist"][number];
 export type EvidenceTamperFlag = EvidenceProjectionRow["flags"][number];
 
-export interface ReviewDeniedCounts {
+interface ReviewDeniedCounts {
   readonly paths: number;
   readonly hosts: number;
 }

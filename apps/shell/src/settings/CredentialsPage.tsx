@@ -13,7 +13,7 @@ export type CredentialStatusKey = Extract<StatusKey, `credential.${string}`>;
 export const CREDENTIALS_EMPTY_POEM = "君子藏器于身，待时而动。";
 export const CREDENTIALS_EMPTY_SOURCE = "《周易·系辞下》";
 
-export function credentialStatusKey(state: CredentialProjectionRow["state"]): CredentialStatusKey {
+function credentialStatusKey(state: CredentialProjectionRow["state"]): CredentialStatusKey {
   return `credential.${state}`;
 }
 

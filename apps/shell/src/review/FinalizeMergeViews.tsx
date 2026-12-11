@@ -14,7 +14,7 @@ export async function submitTaskOpenPr(
   return await client.issue("task.openPr", args);
 }
 
-export type FinalizeStepState = "pending" | "step.running" | "step.done" | "step.failed";
+type FinalizeStepState = "pending" | "step.running" | "step.done" | "step.failed";
 
 export interface FinalizeStepItem {
   readonly id: string;
@@ -24,7 +24,7 @@ export interface FinalizeStepItem {
   readonly detail?: string;
 }
 
-export interface CiCheckItem {
+interface CiCheckItem {
   readonly id: string;
   readonly name: string;
   readonly state: "step.running" | "step.done" | "step.failed";

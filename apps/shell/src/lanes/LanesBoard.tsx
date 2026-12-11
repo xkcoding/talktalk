@@ -37,7 +37,7 @@ export interface LanesBoardProps {
   readonly visibleSubjects?: VisibleSubjectsRegistry;
 }
 
-export function MiddleTruncatedText({ value, className }: { readonly value: string; readonly className?: string }) {
+function MiddleTruncatedText({ value, className }: { readonly value: string; readonly className?: string }) {
   const { head, tail } = middleTruncateParts(value);
   return (
     <Tooltip delay={200}>

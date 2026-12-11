@@ -78,11 +78,11 @@ export function taskReasonCode(state: TaskStateKey, reason: string | undefined):
   return undefined;
 }
 
-export function isTerminalTaskState(state: TaskStateKey): boolean {
+function isTerminalTaskState(state: TaskStateKey): boolean {
   return state === "done" || state === "failed" || state === "cancelled";
 }
 
-export function isNeedsOwnerTask(task: Pick<TaskProjectionRow, "state" | "reason">): boolean {
+function isNeedsOwnerTask(task: Pick<TaskProjectionRow, "state" | "reason">): boolean {
   if (
     task.state === "waiting_approval" ||
     task.state === "awaiting_review" ||
@@ -95,7 +95,7 @@ export function isNeedsOwnerTask(task: Pick<TaskProjectionRow, "state" | "reason
 }
 
 /** Order within needs-you: approvals -> questions -> review -> merge -> unknown. */
-export function needsOwnerRank(task: Pick<TaskProjectionRow, "state" | "reason">): number {
+function needsOwnerRank(task: Pick<TaskProjectionRow, "state" | "reason">): number {
   if (task.state === "waiting_approval") return 0;
   if (task.state === "blocked" && task.reason === "owner_input") return 1;
   if (task.state === "awaiting_review") return 2;

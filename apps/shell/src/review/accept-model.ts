@@ -112,7 +112,7 @@ export function buildTaskAcceptArgs(
   };
 }
 
-export function isStaleCandidateError(error: ProtocolError): boolean {
+function isStaleCandidateError(error: ProtocolError): boolean {
   return error.code === "precondition_failed" && error.details?.["reason"] === "stale_candidate";
 }
 

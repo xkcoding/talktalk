@@ -10,7 +10,7 @@ export type ApprovalStatusKey = Extract<StatusKey, `approval.${string}`>;
 /** Tier 1 and 2 decisions may grant for the whole task. */
 export type Tier12Decision = "allow_once" | "allow_for_task" | "deny";
 /** Tier 3 decisions never carry a task-scope grant (INV-SURFACE-002). */
-export type Tier3Decision = "allow_once" | "deny";
+type Tier3Decision = "allow_once" | "deny";
 export type DecisionForTier<T extends Tier> = T extends 3 ? Tier3Decision : Tier12Decision;
 
 export interface ApprovalAnswerCommand<T extends Tier = Tier> {
@@ -120,10 +120,6 @@ export function offeredApprovalActions(
 
 export function isApprovalReceiptState(state: ApprovalStateKey): boolean {
   return state === "allowed_once" || state === "allowed_for_task" || state === "denied";
-}
-
-export function isApprovalTerminalState(state: ApprovalStateKey): boolean {
-  return isApprovalReceiptState(state) || state === "expired" || state === "superseded";
 }
 
 export function buildApprovalAnswerCommand<T extends Tier>(

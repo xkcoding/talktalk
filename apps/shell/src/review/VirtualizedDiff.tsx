@@ -2,12 +2,12 @@ import { useCallback, useMemo, useState, type UIEvent } from "react";
 
 import "./review.css";
 
-export const DIFF_VIRTUALIZE_THRESHOLD = 500;
-export const DIFF_ROW_HEIGHT = 22;
+const DIFF_VIRTUALIZE_THRESHOLD = 500;
+const DIFF_ROW_HEIGHT = 22;
 const DEFAULT_VIEWPORT_HEIGHT = 440;
 const OVERSCAN_ROWS = 12;
 
-export type DiffLineKind = "context" | "add" | "del" | "hunk";
+type DiffLineKind = "context" | "add" | "del" | "hunk";
 
 export interface DiffLine {
   readonly index: number;
@@ -38,7 +38,7 @@ export interface VisibleDiffRange {
 
 const EMPTY_FILES: readonly DiffFileSummary[] = [];
 
-export function computeVisibleDiffRange(
+function computeVisibleDiffRange(
   totalLines: number,
   scrollTop: number,
   viewportHeight: number,
