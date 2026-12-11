@@ -50,3 +50,16 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 - [x] 7.1 Run the full lane suite with `--rerun-each 10` to prove determinism; verify with `bun test apps/core/src/lanes apps/core/src/tt packages/testkit/src/sandbox --rerun-each 10`.
 - [ ] 7.2 manual: S4 "Not covered" items, run once on macOS with the built binary and a real sandboxed Codex lane after explicit owner authorization (`TT_REAL_AGENTS=1`): core restart during a running turn and during a pending approval with journal replay; two concurrent lanes; the repo's package registry hosts through the lane proxy; token refresh under the profile. The human checks each outcome and attaches the output to the PR; a failure becomes a follow-up before C16.
 - [x] 7.3 Run the gates: `openspec validate --all --strict` and `bun run check:fast`; both exit 0 and their output is pasted into the PR.
+
+## 8. Cross-review rework (codex review C7, 10 confirmed + 1 speculative finding)
+
+- [x] 8.1 Exact proxy host match, no wildcard form, malformed allow entries stop the proxy; verify with `bun test apps/core/src/lanes/proxy`.
+- [x] 8.2 Reject `/`, the owner's home and shared roots as grants, and grants overlapping other lanes; verify with `bun test apps/core/src/lanes/profile --test-name-pattern "INV-LANE-003"`.
+- [x] 8.3 Contiguous acknowledgements: an unavailable commit is retried and blocks later acks; the property test injects `store_busy`; verify with `bun test apps/core/src/lanes/endpoint apps/core/src/lanes/journal --test-name-pattern "INV-DISPATCH-007"`.
+- [x] 8.4 Redact meta details and tt arguments, never echo an unknown op; verify with `bun test apps/core/src/lanes/tt-server --test-name-pattern "INV-LANE-004"`.
+- [x] 8.5 Bound tt.sock (one call per connection, 64 waiting, expiry) and the lane proxy (buffer cap, handshake deadline); verify with `bun test apps/core/src/lanes/tt-server apps/core/src/lanes/proxy --test-name-pattern "bounds"`.
+- [x] 8.6 Lane membership and reaping: stop kills every recorded lane process (SIGTERM, bound, freeze, SIGKILL) even after the agent exited, a double fork + setsid survivor seen by a sweep, and starts the kill without waiting for the journal; verify with `bun test apps/core/src/lanes/host --test-name-pattern "stop|stopAll|tree kill"`.
+- [x] 8.7 Codex-identity trust-config probes and their mutation test; verify on macOS with `bun test apps/core/src/lanes/escalation.test.ts packages/testkit/src/sandbox`.
+- [x] 8.8 Artifact snapshots instead of mutable paths (design D6 consumer contract); verify with `bun test apps/core/src/lanes/tt-server --test-name-pattern "snapshot"`.
+- [x] 8.9 The macOS CI job runs the lane and sandbox suites; verify with `bun test packages/testkit/src/sandbox/ci.test.ts && actionlint .github/workflows/ci.yml && zizmor .github/workflows/ci.yml`.
+- [ ] 8.10 manual: the owner confirms the residual risk in design D9 (a double fork + setsid whose intermediates live and die within one 100 ms sweep survives stop, still sandboxed, with worktree write access until the worktree is removed) or asks for a privileged mechanism.
