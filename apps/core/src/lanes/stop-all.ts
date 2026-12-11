@@ -1,16 +1,19 @@
 // Uninstall support (design D9, spec "All lane hosts stop on uninstall"): `setsid` lane hosts
 // survive `launchctl bootout` of the core (S4), so daemon-lifecycle calls this after the owner
 // confirmed ending running lanes. It needs no serving core: it reads the lane records, asks each
-// live lane host to stop (SIGTERM runs the lane stop sequence), and after the stop bound kills
-// whatever of the lane host and its agent tree is still alive, journaling the exit itself.
+// live lane host to stop (SIGTERM runs the lane stop sequence), and after the stop bound reaps
+// (host/reap.ts) the lane host and every lane member it recorded (`members.json`, plus anything
+// in the lane host's session group), journaling the exit itself when the lane host could not.
 import type { LaneId } from "@talktalk/protocol";
 
 import { systemPorts, type Scheduler } from "../kernel/ports.ts";
+import { LaneMembers } from "./host/members.ts";
+import { reap } from "./host/reap.ts";
 import { STOP_BOUND_MS } from "./host/stop.ts";
-import { descendants, systemProcessTable, type ProcessTable } from "./host/tree.ts";
+import { systemProcessTable, type ProcessTable } from "./host/tree.ts";
 import { openJournalFile } from "./journal/file.ts";
 import { Journal } from "./journal/journal.ts";
-import { hostAlive, journalPath, listLaneRecords, type LaneRecord } from "./records.ts";
+import { hostAlive, journalPath, listLaneRecords, membersPath, type LaneRecord } from "./records.ts";
 
 export interface StopAllOptions {
   readonly boundMs?: number;
@@ -30,18 +33,19 @@ export async function stopAllLaneHosts(controlDir: string, options: StopAllOptio
   const live = listLaneRecords(controlDir).filter(hostAlive);
   const targets = live.map((record) => {
     const hostPid = record.hostPid ?? 0;
-    const tree = descendants(processes.list(), hostPid);
+    const members = new LaneMembers(processes, { file: membersPath(controlDir, record.laneId) });
+    members.add(hostPid); // its session group holds the agent and every command it did not regroup
+    members.sweep();
     processes.kill(hostPid, "SIGTERM");
-    return { record, hostPid, tree };
+    return { record, members };
   });
   const sleep = () => new Promise<void>((resolve) => scheduler.after(POLL_MS, resolve));
   for (let waited = 0; waited < bound && targets.some(({ record }) => hostAlive(record)); waited += POLL_MS)
     await sleep();
-  for (const { record, hostPid, tree } of targets) {
-    if (!hostAlive(record) && tree.every((pid) => !processes.kill(pid, 0))) continue;
-    for (const pid of [hostPid, ...tree]) processes.kill(pid, "SIGKILL");
-    await sleep();
-    journalForcedExit(controlDir, record, options.clock ?? ports.clock);
+  for (const { record, members } of targets) {
+    const forced = hostAlive(record);
+    const pids = await reap({ members, processes, scheduler, boundMs: STOP_BOUND_MS });
+    if (forced || pids.length > 0) journalForcedExit(controlDir, record, options.clock ?? ports.clock);
   }
   return targets.map(({ record }) => record.laneId);
 }

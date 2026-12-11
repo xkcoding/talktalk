@@ -5,6 +5,7 @@ import path from "node:path";
 import type { LaneId } from "@talktalk/protocol";
 
 import { fakePorts, type FakePorts } from "../../kernel/fakes.ts";
+import { systemPorts, type Scheduler } from "../../kernel/ports.ts";
 import type { Store } from "../../store/store.ts";
 import { LaneEndpoint, type TtHandler } from "../endpoint/endpoint.ts";
 import { Liveness } from "../endpoint/liveness.ts";
@@ -60,6 +61,12 @@ export async function hostRig(
     readonly tt?: TtHandler;
     /** Whether the lane host process counts as alive for liveness (default: true). */
     readonly alive?: () => boolean;
+    /**
+     * The stop sequence's scheduler and bound. Stop waits for real processes to die, so it runs on
+     * the system scheduler (default) with a short bound (default 1 s), like `stopAllLaneHosts`.
+     */
+    readonly stopScheduler?: Scheduler;
+    readonly stopBoundMs?: number;
   } = {},
 ): Promise<HostRig> {
   const laneId = options.laneId ?? LANE_A;
@@ -103,7 +110,11 @@ export async function hostRig(
   });
   const exit: { resolve?: () => void } = {};
   const stopped = new Promise<void>((resolve) => (exit.resolve = resolve));
-  installControl(host, { scheduler: ports.scheduler, exit: () => exit.resolve?.() });
+  installControl(host, {
+    scheduler: options.stopScheduler ?? systemPorts().scheduler,
+    boundMs: options.stopBoundMs ?? 1_000,
+    exit: () => exit.resolve?.(),
+  });
   const liveness = new Liveness(endpoint, {
     store,
     controlDir,

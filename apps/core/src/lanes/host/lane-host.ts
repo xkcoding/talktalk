@@ -20,7 +20,8 @@ import { CoreFrame, type FrameOf } from "../wire.ts";
 import type { AgentLauncher, AgentProcess, ExitStatus } from "./agent.ts";
 import { WriteFence } from "./fence.ts";
 import { Forwarder } from "./forwarder.ts";
-import type { ProcessTable } from "./tree.ts";
+import { LaneMembers, SWEEP_MS } from "./members.ts";
+import { systemProcessTable, type ProcessTable } from "./tree.ts";
 
 export interface LaneHostOptions {
   readonly laneId: LaneId;
@@ -36,6 +37,8 @@ export interface LaneHostOptions {
   readonly redact: (line: string) => string;
   /** The process table for command tree listing and kills (default: the system's). */
   readonly processes?: ProcessTable;
+  /** Lane process membership (default: in memory over `processes`; run.ts persists it). */
+  readonly members?: LaneMembers;
   /** Diagnostics (refs and counts only, never agent content). */
   readonly log?: (event: string, detail?: Readonly<Record<string, unknown>>) => void;
 }
@@ -61,11 +64,16 @@ export class LaneHost {
   readonly options: LaneHostOptions;
   readonly fence = new WriteFence();
   readonly #handlers = new Map<string, Handler>();
+  /** Every lane process seen (design D9); swept every SWEEP_MS while any may be alive. */
+  readonly members: LaneMembers;
   #agent: Agent | undefined;
   #link: Link | undefined;
+  #sweeping = false;
+  #halted = false;
 
   constructor(options: LaneHostOptions) {
     this.options = options;
+    this.members = options.members ?? new LaneMembers(options.processes ?? systemProcessTable);
     this.on("lane.welcome", (frame, link) => this.#welcome(frame, link));
     this.on("lane.ack", (frame) => void this.options.forwarder.acknowledge(frame.offset));
     this.on("ping", (frame, link) => link.port.send({ type: "pong", nonce: frame.nonce }));
@@ -195,12 +203,31 @@ export class LaneHost {
     const process = this.options.launcher.launch(connEpoch);
     const agent: Agent = { process, connEpoch, running: true, done: Promise.resolve({ code: null, signal: null }) };
     this.#agent = agent;
+    this.members.add(process.pid);
+    this.#sweep();
     await this.options.journal
       .record({ dir: "meta", event: "process.started", detail: { pid: process.pid } }, connEpoch)
       .then((record) => this.options.forwarder.push(record));
     Object.assign(agent, { done: this.#pump(agent) });
     this.options.log?.("agent.started", { pid: process.pid, connEpoch });
     return process;
+  }
+
+  /** Stops the membership sweeps (the stop sequence sweeps on its own). */
+  halt(): void {
+    this.#halted = true;
+  }
+
+  /** Sweeps membership every SWEEP_MS while the agent runs or any recorded lane process lives. */
+  #sweep(): void {
+    if (this.#sweeping || this.#halted) return;
+    this.#sweeping = true;
+    this.options.scheduler.after(SWEEP_MS, () => {
+      this.#sweeping = false;
+      if (this.#halted) return;
+      const live = this.members.sweep();
+      if (this.#agent?.running === true || live.length > 0) this.#sweep();
+    });
   }
 
   /** Diagnostics only: stderr is drained (so the agent never blocks on it) and counted, not kept. */

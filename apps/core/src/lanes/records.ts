@@ -25,6 +25,9 @@ export const journalPath = (controlDir: string, laneId: LaneId): string =>
   path.join(laneDir(controlDir, laneId), "journal.ndjson");
 export const ackedPath = (controlDir: string, laneId: LaneId): string =>
   path.join(laneDir(controlDir, laneId), "acked.json");
+/** Every lane process the lane host has seen (host/members.ts), for uninstall without it. */
+export const membersPath = (controlDir: string, laneId: LaneId): string =>
+  path.join(laneDir(controlDir, laneId), "members.json");
 const recordPath = (controlDir: string, laneId: LaneId): string => path.join(laneDir(controlDir, laneId), "host.json");
 
 export const hashToken = (token: string): string => createHash("sha256").update(token).digest("hex");

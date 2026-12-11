@@ -1,0 +1,106 @@
+// Lane process membership (design D9 "Lane membership"): every process the lane ever ran that the
+// lane host has seen, kept by (pid, start time) so pid reuse never makes an unrelated process a
+// member, and persisted next to the journal so `stopAllLaneHosts` can reap without the lane host.
+//
+// A sweep re-reads the process table and adds, until nothing changes, every live process whose
+// parent is a live member or whose process group id is the pid of a member, live or dead (a
+// double fork after `setsid` leaves the survivor in the group of the intermediate that called it).
+// macOS offers no unprivileged marker that survives a double fork plus `setsid` and names the lane
+// (measured, design D9), so a process whose whole chain of intermediates lived and died between
+// two sweeps is not seen: that is the residual risk design D9 documents.
+import fs from "node:fs";
+import path from "node:path";
+
+import type { ProcessRow, ProcessTable } from "./tree.ts";
+
+/** How often the lane host sweeps while lane processes exist. */
+export const SWEEP_MS = 100;
+
+type Known = ReadonlyMap<number, string>;
+
+function decode(text: string): Map<number, string> {
+  const known = new Map<number, string>();
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return known;
+  }
+  if (!Array.isArray(value)) return known;
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const pid: unknown = Reflect.get(entry, "pid");
+    const start: unknown = Reflect.get(entry, "start");
+    if (Number.isSafeInteger(pid) && Number(pid) > 1 && typeof start === "string") known.set(Number(pid), start);
+  }
+  return known;
+}
+
+/** The members alive in `rows`, after adding every newly linked process to `known`. */
+function closure(rows: readonly ProcessRow[], known: Map<number, string>, never: ReadonlySet<number>): number[] {
+  const byPid = new Map(rows.map((row) => [row.pid, row]));
+  const isLive = (pid: number) => byPid.get(pid)?.start === known.get(pid);
+  // A member's pid names a lane group unless another process now holds that pid (pid reuse).
+  const isGroup = (pgid: number) => known.has(pgid) && (!byPid.has(pgid) || isLive(pgid));
+  const live = new Set([...known.keys()].filter(isLive));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const row of rows) {
+      if (live.has(row.pid) || never.has(row.pid) || row.pid <= 1) continue;
+      if (!live.has(row.ppid) && !isGroup(row.pgid)) continue;
+      known.set(row.pid, row.start);
+      live.add(row.pid);
+      grew = true;
+    }
+  }
+  return [...live];
+}
+
+export class LaneMembers {
+  readonly #table: ProcessTable;
+  readonly #file: string | undefined;
+  readonly #known: Map<number, string>;
+  /** Never members: the lane host itself (an in-process test host shares its process group). */
+  readonly #never: ReadonlySet<number>;
+
+  constructor(table: ProcessTable, options: { readonly file?: string; readonly never?: readonly number[] } = {}) {
+    this.#table = table;
+    this.#file = options.file;
+    this.#never = new Set([process.pid, ...(options.never ?? [])]);
+    let text = "";
+    try {
+      text = options.file === undefined ? "" : fs.readFileSync(options.file, "utf8");
+    } catch {
+      text = "";
+    }
+    this.#known = decode(text);
+  }
+
+  get known(): Known {
+    return this.#known;
+  }
+
+  /** Records a root of the lane (the agent process, or the lane host for uninstall). */
+  add(pid: number): void {
+    const row = this.#table.list().find((entry) => entry.pid === pid);
+    if (row === undefined || this.#never.has(pid)) return;
+    this.#known.set(pid, row.start);
+    this.#persist();
+  }
+
+  /** Re-reads the process table, records every newly linked process; the live members. */
+  sweep(): number[] {
+    const before = this.#known.size;
+    const live = closure(this.#table.list(), this.#known, this.#never);
+    if (this.#known.size !== before) this.#persist();
+    return live;
+  }
+
+  #persist(): void {
+    if (this.#file === undefined) return;
+    const entries = [...this.#known].map(([pid, start]) => ({ pid, start }));
+    fs.mkdirSync(path.dirname(this.#file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(`${this.#file}.tmp`, `${JSON.stringify(entries)}\n`, { mode: 0o600 });
+    fs.renameSync(`${this.#file}.tmp`, this.#file);
+  }
+}

@@ -1,13 +1,44 @@
 // A small stdio agent for lane-host tests: reads JSON commands on stdin, writes JSON lines on
 // stdout. It opens no files or sockets; `spawn` starts `/bin/sleep` grandchildren (optionally in a
-// new session, i.e. another process group) for the command tree tests.
+// new session, i.e. another process group, or ignoring SIGTERM) for the command tree tests.
 //   {"cmd":"emit","lines":[...]}  print each line      {"cmd":"env"}  print its environment
-//   {"cmd":"spawn","newGroup":b}  start a grandchild   {"cmd":"exit","code":n}  exit with n
-//   anything else                 print {"got": <line>}
+//   {"cmd":"spawn","newGroup":b,"ignoreTerm":b}  start a grandchild
+//   {"cmd":"daemonize"}  start a double-fork intermediate (testing/daemon.ts) whose sleeper calls
+//                        setsid; prints {"daemon": sleeper, "intermediate": pid}
+//   {"cmd":"release"}    let the intermediate exit (the sleeper is orphaned); prints {"released"}
+//   {"cmd":"exit","code":n}  exit with n                anything else  print {"got": <line>}
 // argv: `--emit <n>` prints n numbered lines at start; `--later <ms> <n>` prints n lines after ms.
+
+import { DAEMON_ENTRY } from "./daemon.ts";
 
 /** Path of this entrypoint, for the parent's spawn. */
 export const FAKE_AGENT_ENTRY = import.meta.path;
+
+/** A sleeper that ignores SIGTERM (an ignored signal stays ignored across exec). */
+const IGNORE_TERM = ["/bin/sh", "-c", "trap '' TERM; exec /bin/sleep 600"];
+
+async function daemonize(intermediates: Bun.Subprocess<"pipe", "pipe", "ignore">[]): Promise<void> {
+  const intermediate = Bun.spawn([process.execPath, DAEMON_ENTRY], { stdio: ["pipe", "pipe", "ignore"], env: {} });
+  intermediates.push(intermediate);
+  const reader = intermediate.stdout.getReader();
+  let text = "";
+  while (!text.includes("\n")) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += new TextDecoder().decode(value);
+  }
+  reader.releaseLock();
+  out({ daemon: Number(text.trim()), intermediate: intermediate.pid });
+}
+
+async function release(intermediates: Bun.Subprocess<"pipe", "pipe", "ignore">[]): Promise<void> {
+  const intermediate = intermediates.shift();
+  if (intermediate === undefined) return;
+  void intermediate.stdin.write("go\n");
+  await intermediate.stdin.end();
+  await intermediate.exited;
+  out({ released: intermediate.pid });
+}
 
 type Obj = Readonly<Record<string, unknown>>;
 const isObj = (value: unknown): value is Obj => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -36,6 +67,7 @@ async function main(): Promise<void> {
   }
   for (let n = 0; n < count; n += 1) out({ n });
   const children: Bun.Subprocess[] = [];
+  const intermediates: Bun.Subprocess<"pipe", "pipe", "ignore">[] = [];
   let buffer = "";
   for await (const chunk of Bun.stdin.stream()) {
     buffer += new TextDecoder().decode(chunk);
@@ -47,7 +79,7 @@ async function main(): Promise<void> {
         for (const text of command["lines"]) process.stdout.write(`${String(text)}\n`);
       } else if (command?.["cmd"] === "env") out({ env: process.env, argv: process.argv.slice(2), cwd: process.cwd() });
       else if (command?.["cmd"] === "spawn") {
-        const child = Bun.spawn(["/bin/sleep", "600"], {
+        const child = Bun.spawn(command["ignoreTerm"] === true ? IGNORE_TERM : ["/bin/sleep", "600"], {
           detached: command["newGroup"] === true,
           stdio: ["ignore", "ignore", "ignore"],
           env: {},
@@ -55,7 +87,9 @@ async function main(): Promise<void> {
         children.push(child);
         void child.exited.then(() => out({ reaped: child.pid }));
         out({ spawned: child.pid });
-      } else if (command?.["cmd"] === "exit") {
+      } else if (command?.["cmd"] === "daemonize") await daemonize(intermediates);
+      else if (command?.["cmd"] === "release") await release(intermediates);
+      else if (command?.["cmd"] === "exit") {
         process.exit(Number(command["code"] ?? 0));
       } else out({ got: line });
     }

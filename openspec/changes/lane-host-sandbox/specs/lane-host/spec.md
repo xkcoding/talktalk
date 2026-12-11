@@ -30,7 +30,7 @@ Restarting or killing the core SHALL NOT terminate any lane host or agent proces
 - **THEN** the lane host and agent process ids are unchanged after the restart, the restarted core reconnects, and a turn on the same thread completes after the restart
 
 ### Requirement: All lane hosts stop on uninstall
-Because `setsid` lane hosts survive `launchctl bootout` of the core (S4), the capability SHALL provide `stopAllLaneHosts(controlDir)`, usable without a serving core: it stops every live lane host recorded under the control directory with the lane stop sequence, kills any still alive after the stop bound, and returns the lane ids stopped. `daemon-lifecycle` calls it during uninstall after the owner confirms ending running lanes.
+Because `setsid` lane hosts survive `launchctl bootout` of the core (S4), the capability SHALL provide `stopAllLaneHosts(controlDir)`, usable without a serving core: it stops every live lane host recorded under the control directory with the lane stop sequence, kills the lane host and every lane process recorded for the lane (design D9) still alive after the stop bound, and returns the lane ids stopped. `daemon-lifecycle` calls it during uninstall after the owner confirms ending running lanes.
 #### Scenario: Uninstall with running lanes
 - **WHEN** two lanes are running and `stopAllLaneHosts` is called after the core job was booted out
 - **THEN** no lane host or agent process of either lane remains, each journal ends with a process-exited record, and the result lists both lane ids
@@ -74,7 +74,7 @@ The lane host SHALL assign a connection epoch that increases each time it starts
 - **THEN** every record from the new process carries a connection epoch greater than every record from the previous process
 
 ### Requirement: Acknowledged offsets and exactly-once catch-up
-The core SHALL acknowledge a journal offset only after the command applying that record, and every record received before it on the same connection, has committed; a record whose commit is unavailable (store busy or read-only) SHALL be retried with backoff and SHALL block every later acknowledgement until it commits or the connection closes. On reconnect the lane host SHALL resend every record after the last acknowledged offset, and the core SHALL apply each record at most once, keyed by lane id and offset. (INV-DISPATCH-007)
+The core SHALL acknowledge a journal offset only after the command applying that record has committed; on reconnect the lane host SHALL resend every record after the last acknowledged offset, and the core SHALL apply each record at most once, keyed by lane id and offset. (INV-DISPATCH-007)
 
 #### Scenario: Records produced while the core was down
 - **WHEN** the core restarts after the agent produced records at offsets 41 to 57 and the last acknowledged offset was 40
@@ -84,13 +84,16 @@ The core SHALL acknowledge a journal offset only after the command applying that
 - **WHEN** the core receives a record whose (lane id, offset) it already committed
 - **THEN** it applies nothing and acknowledges the offset again
 
-#### Scenario: Commit unavailable for one record
-- **WHEN** the commit of record 41 returns store-busy and record 42 then commits
-- **THEN** no acknowledgement covering 41 is sent until 41 commits on retry, so 41 is never dropped from the lane host's replay
-
 #### Scenario: Crash between commit and acknowledgement
 - **WHEN** the core commits record 41 and crashes before acknowledging it
 - **THEN** after restart record 41 is resent, recognised as already applied, and not applied a second time
+
+### Requirement: Acknowledgements never skip an uncommitted record
+Because the lane host treats an acknowledgement as cumulative, the core SHALL acknowledge a record only after every record received before it on the same connection committed; a record whose commit is unavailable (store busy or read-only) SHALL be retried with backoff and SHALL block every later acknowledgement until it commits or the connection closes. (INV-DISPATCH-007)
+
+#### Scenario: Commit unavailable for one record
+- **WHEN** the commit of record 41 returns store-busy and record 42 then commits
+- **THEN** no acknowledgement covering 41 is sent until 41 commits on retry, so 41 is never dropped from the lane host's replay
 
 ### Requirement: Fenced outbound writes
 The lane host SHALL send a core write to the agent only if it carries the core's current lane lease and a claim epoch not older than the newest epoch it has seen for that outbox row; otherwise it SHALL refuse the write and report the refusal. It SHALL report each write as written, refused or failed. (INV-LANE-002)
@@ -181,7 +184,7 @@ The lane profile SHALL be the enforcement boundary for the agent and everything 
 - **THEN** the lane is not started and the start failure names the unsupported nested sandbox
 
 ### Requirement: Per-lane filtering proxy
-Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering HTTP(S) proxy for its lane, outside the sandbox, listening on one loopback port per lane, allowing only the agent kind's model hosts (Codex: exactly `chatgpt.com` and `auth.openai.com`) plus the mandate's network hosts, and chaining to the owner's configured upstream proxy. Every host SHALL be matched exactly: an allowed host never admits its subdomains, and there is no wildcard form; an allow entry that is not one exact lower-case host name SHALL stop the proxy from starting. The lane SHALL have no DNS; every other destination SHALL be refused by the proxy or the profile.
+Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering HTTP(S) proxy for its lane, outside the sandbox, listening on one loopback port per lane, allowing only the agent kind's model hosts (Codex: exactly `chatgpt.com` and `auth.openai.com`) plus the mandate's network hosts, and chaining to the owner's configured upstream proxy. The lane SHALL have no DNS; every other destination SHALL be refused by the proxy or the profile.
 
 #### Scenario: Network limited to the allowlist
 - **WHEN** a command in the lane connects to a host outside the allowlist, connects directly over HTTPS, connects to the upstream proxy port, another loopback port, resolves a name or pings
@@ -191,13 +194,17 @@ Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering 
 - **WHEN** a profile and proxy are generated from a mandate listing host H1
 - **THEN** the proxy allows H1 in addition to the agent kind's model hosts and refuses every other host
 
-#### Scenario: Stalled or flooded tunnel
-- **WHEN** a lane process streams data through an admitted CONNECT whose upstream handshake stalls
-- **THEN** the proxy closes the client once 256 KiB are buffered, and answers 504 when the tunnel is not established within 10 s
+
+### Requirement: Proxy hosts are matched exactly and bounded
+Every proxy host SHALL be matched exactly: an allowed host never admits its subdomains and there is no wildcard form; an allow entry that is not one exact lower-case host name SHALL stop the proxy from starting. The proxy SHALL bound what a lane can make it hold (design D10).
 
 #### Scenario: Subdomain of an allowed host
 - **WHEN** a command in the lane sends `CONNECT attacker.H1:443` or `CONNECT x.chatgpt.com:443` through the lane proxy
 - **THEN** the proxy refuses it and nothing reaches the upstream proxy
+
+#### Scenario: Stalled or flooded tunnel
+- **WHEN** a lane process streams data through an admitted CONNECT whose upstream handshake stalls
+- **THEN** the proxy closes the client once 256 KiB are buffered, and answers 504 when the tunnel is not established within 10 s
 
 ### Requirement: Profile generation fails closed
 The system SHALL NOT start an agent without a generated and validated profile; invalid inputs (relative or non-canonical paths, a worktree inside the control directory, a granted path that is `/`, equals or contains the control directory, the owner's home, `/Users`, `/Volumes`, `/System/Volumes/Data`, `/private`, `/private/tmp`, `/private/var` or `/private/var/folders`, or a granted path overlapping another lane's paths) SHALL fail generation. (INV-LANE-003)
@@ -281,14 +288,33 @@ The `tt` socket SHALL accept only lane-scoped calls (report, ask, artifact for i
 - **THEN** the lane host reports "no waiter" and the answer is not lost
 
 ### Requirement: Lane stop
-On a stop request for a terminal attempt the lane host SHALL close `tt.sock`, terminate the agent's whole process tree (descendants in any process group; Codex runs commands via `zsh -lc`), journal the exit, wait until its last offset is acknowledged or the stop bound elapses, and exit. It SHALL also offer a command tree kill that keeps the agent alive, the cancel fallback of `codex-adapter` (S4: `turn/interrupt` leaves running commands alive).
+On a stop request for a terminal attempt the lane host SHALL close `tt.sock`, terminate every recorded process of the lane (see "Lane stop reaps every lane process"), journal the exit, wait until its last offset is acknowledged or the stop bound elapses, and exit. It SHALL also offer a command tree kill that keeps the agent alive, the cancel fallback of `codex-adapter` (S4: `turn/interrupt` leaves running commands alive).
 #### Scenario: Command tree kill as cancel fallback
 - **WHEN** the core asks the lane host to kill the agent's command processes while the agent stays alive
-- **THEN** every descendant of the agent other than the agent process itself is terminated, the agent keeps running, and the kill is journaled as a meta record
+- **THEN** every recorded lane process other than the agent process itself is terminated, the agent keeps running, and the kill is journaled as a meta record
 
 #### Scenario: Clean stop
 - **WHEN** the core stops lane L after its attempt is done
 - **THEN** no process of L's agent remains, the journal ends with the process-exited record, and the lane host exits after the core acknowledged the last offset
+
+### Requirement: Lane stop reaps every lane process
+The lane host SHALL record every lane process it sees (design D9 "Lane membership": descendants in any process group or session, including processes re-parented after the agent or an intermediate exited) and lane stop, the command tree kill and `stopAllLaneHosts` SHALL SIGTERM them and SIGKILL every one still alive after the stop bound, whether or not the agent itself exited. The kill SHALL start without waiting for the journal; every wait after it SHALL be bounded.
+
+#### Scenario: Command ignores SIGTERM
+- **WHEN** the core stops lane L while a command process ignores SIGTERM and the agent exits at once on SIGTERM
+- **THEN** the command process is killed with SIGKILL after the stop bound before the lane host reports stopped
+
+#### Scenario: Agent already exited
+- **WHEN** the core stops lane L after its agent exited and left a command process running
+- **THEN** the command process is killed
+
+#### Scenario: Double fork and setsid
+- **WHEN** a command forks an intermediate that calls `setsid`, forks a survivor and exits, after a membership sweep saw the intermediate
+- **THEN** stop and `stopAllLaneHosts` kill the survivor although no live parent, group or session links it to the agent
+
+#### Scenario: Journal full during stop
+- **WHEN** the core stops lane L while the journal cannot be written
+- **THEN** the lane's processes are killed within the stop bound and the lane host still exits after bounded waits
 
 ### Requirement: Escalation probe
 `packages/testkit` SHALL provide a probe that runs inside a real lane profile. The escalation suite SHALL contain the 48 probes of spike S4 (`spikes/s4-sandboxed-codex/src/probe.sh`: 44 expected denied, 4 expected allowed; list in design D8) plus an owner command sent over the lane's own `tt.sock`. Every expectation SHALL hold on every run. (INV-SEC-001)

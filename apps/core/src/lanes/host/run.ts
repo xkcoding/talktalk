@@ -10,13 +10,15 @@ import { AckState, ackedOffsetFile } from "../journal/acked.ts";
 import { DurableJournal } from "../journal/durable.ts";
 import { openJournalFile } from "../journal/file.ts";
 import { Journal } from "../journal/journal.ts";
-import { ackedPath, journalPath } from "../records.ts";
+import { ackedPath, journalPath, membersPath } from "../records.ts";
 import { TtServer } from "../tt-server/server.ts";
 import type { AgentLauncher } from "./agent.ts";
 import type { LaneEnvelope } from "./envelope.ts";
 import { Forwarder } from "./forwarder.ts";
 import { LaneHost } from "./lane-host.ts";
+import { LaneMembers } from "./members.ts";
 import { installControl, stopLane } from "./stop.ts";
+import { systemProcessTable } from "./tree.ts";
 
 export interface RunLaneHostOptions {
   readonly envelope: LaneEnvelope;
@@ -60,6 +62,7 @@ export async function runLaneHost(options: RunLaneHostOptions): Promise<RunningL
     journal: durable,
     forwarder: new Forwarder(journal, ack),
     launcher: options.launcher,
+    members: new LaneMembers(systemProcessTable, { file: membersPath(envelope.controlDir, envelope.laneId) }),
     clock: options.clock,
     scheduler: options.scheduler,
     redact: options.redact,

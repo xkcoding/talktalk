@@ -45,6 +45,17 @@ function appliedLines(rig: HostRig, text: string, n: number): Promise<string[]> 
   });
 }
 
+/** A live process that is not `ps` (the lane hosts sweep membership with it). */
+function isAgent(pid: number): boolean {
+  const comm = Bun.spawnSync(["/bin/ps", "-o", "comm=", "-p", String(pid)], {
+    stdout: "pipe",
+    env: { PATH: "/usr/bin:/bin" },
+  })
+    .stdout.toString()
+    .trim();
+  return comm !== "" && !/(^|\/)ps$/.test(comm);
+}
+
 const byNumber = (a: number, b: number) => a - b;
 const pidsOf = (lines: readonly string[], key: string) =>
   lines.map((line) => Number(JSON.parse(line)[key])).toSorted(byNumber);
@@ -94,7 +105,8 @@ describe("stopAllLaneHosts", () => {
       await ready;
     }
     core.stop(); // the core job was booted out
-    const agents = hosts.flatMap((pid) => descendants(systemProcessTable.list(), pid));
+    // The lane hosts' own transient `ps` (membership sweeps) are not agents.
+    const agents = hosts.flatMap((pid) => descendants(systemProcessTable.list(), pid)).filter(isAgent);
     leftovers.push(...agents);
     expect(agents).toHaveLength(2);
     expect((await stopAllLaneHosts(controlDir)).toSorted()).toEqual([LANE_A, LANE_B].toSorted());
