@@ -3,8 +3,9 @@
 // member, and persisted next to the journal so `stopAllLaneHosts` can reap without the lane host.
 //
 // A sweep re-reads the process table and adds, until nothing changes, every live process whose
-// parent is a live member or whose process group id is the pid of a member, live or dead (a
-// double fork after `setsid` leaves the survivor in the group of the intermediate that called it).
+// parent is a live member or whose process group leader is a live member — always the recorded
+// incarnation (pid and start time). A group whose leader is gone is never trusted: its id may
+// since name an unrelated group (pid reuse), so its members join only if seen individually.
 // macOS offers no unprivileged marker that survives a double fork plus `setsid` and names the lane
 // (measured, design D9), so a process whose whole chain of intermediates lived and died between
 // two sweeps is not seen: that is the residual risk design D9 documents.
@@ -39,15 +40,14 @@ function decode(text: string): Map<number, string> {
 /** The members alive in `rows`, after adding every newly linked process to `known`. */
 function closure(rows: readonly ProcessRow[], known: Map<number, string>, never: ReadonlySet<number>): number[] {
   const byPid = new Map(rows.map((row) => [row.pid, row]));
-  const isLive = (pid: number) => byPid.get(pid)?.start === known.get(pid);
-  // A member's pid names a lane group unless another process now holds that pid (pid reuse).
-  const isGroup = (pgid: number) => known.has(pgid) && (!byPid.has(pgid) || isLive(pgid));
+  const isLive = (pid: number) => known.has(pid) && byPid.get(pid)?.start === known.get(pid);
   const live = new Set([...known.keys()].filter(isLive));
   for (let grew = true; grew;) {
     grew = false;
     for (const row of rows) {
       if (live.has(row.pid) || never.has(row.pid) || row.pid <= 1) continue;
-      if (!live.has(row.ppid) && !isGroup(row.pgid)) continue;
+      // The group leader must be a live recorded incarnation (`live` holds only those).
+      if (!live.has(row.ppid) && !live.has(row.pgid)) continue;
       known.set(row.pid, row.start);
       live.add(row.pid);
       grew = true;
@@ -86,6 +86,12 @@ export class LaneMembers {
     if (row === undefined || this.#never.has(pid)) return;
     this.#known.set(pid, row.start);
     this.#persist();
+  }
+
+  /** Of `pids`, those that are still the recorded incarnation in a fresh read of the table. */
+  confirm(pids: readonly number[]): Set<number> {
+    const rows = new Map(this.#table.list().map((row) => [row.pid, row.start]));
+    return new Set(pids.filter((pid) => this.#known.has(pid) && rows.get(pid) === this.#known.get(pid)));
   }
 
   /** Re-reads the process table, records every newly linked process; the live members. */

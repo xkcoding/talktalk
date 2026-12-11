@@ -3,11 +3,13 @@
 // survivor the membership sweep saw while its intermediate lived. Stop starts the kill even when
 // the journal cannot be written.
 import { afterAll, describe, expect, test } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
 
 import type { JournalFile } from "../journal/file.ts";
 import { nextEvent } from "../testing/core.ts";
 import { hostRig, type HostRig } from "../testing/host.ts";
-import { LANE_A } from "../testing/support.ts";
+import { LANE_A, tempDir } from "../testing/support.ts";
 import { systemProcessTable } from "./tree.ts";
 
 const leftovers: number[] = [];
@@ -95,6 +97,22 @@ describe("lane stop reaps every lane process", () => {
     expect(rig.endpoint.send(LANE_A, { type: "lane.stop", reason: "task_ended" })).toBe(true);
     await rig.stopped;
     expect(live(survivor)).toBe(false);
+  }, 10_000);
+
+  test("stop: a command that ignores SIGTERM and keeps forking leaves no process behind", async () => {
+    const { rig, agent } = await connectedRig({ stopBoundMs: 300 });
+    const log = path.join(tempDir("forker"), "pids");
+    fs.writeFileSync(log, "");
+    const started = appliedLine(rig, '"forker"');
+    agent.write(`${JSON.stringify({ cmd: "forker", log })}\n`);
+    leftovers.push(Number((await started)["forker"]));
+    rig.ports.time.advance(SWEEP_TICK_MS); // a membership sweep while it forks
+    expect(rig.endpoint.send(LANE_A, { type: "lane.stop", reason: "task_ended" })).toBe(true);
+    await rig.stopped;
+    const sleepers = fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map(Number);
+    leftovers.push(...sleepers);
+    expect(sleepers.length).toBeGreaterThan(0);
+    expect(sleepers.filter(live)).toEqual([]);
   }, 10_000);
 
   test("stop: the kill starts within the bound even when the journal cannot be written", async () => {

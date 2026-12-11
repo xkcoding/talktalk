@@ -6,6 +6,8 @@
 //   {"cmd":"daemonize"}  start a double-fork intermediate (testing/daemon.ts) whose sleeper calls
 //                        setsid; prints {"daemon": sleeper, "intermediate": pid}
 //   {"cmd":"release"}    let the intermediate exit (the sleeper is orphaned); prints {"released"}
+//   {"cmd":"forker","log":file}  a shell that ignores SIGTERM and keeps starting sleepers (which
+//                        inherit that), appending each pid to `file`; prints {"forker": pid}
 //   {"cmd":"exit","code":n}  exit with n                anything else  print {"got": <line>}
 // argv: `--emit <n>` prints n numbered lines at start; `--later <ms> <n>` prints n lines after ms.
 
@@ -89,7 +91,14 @@ async function main(): Promise<void> {
         out({ spawned: child.pid });
       } else if (command?.["cmd"] === "daemonize") await daemonize(intermediates);
       else if (command?.["cmd"] === "release") await release(intermediates);
-      else if (command?.["cmd"] === "exit") {
+      else if (command?.["cmd"] === "forker" && typeof command["log"] === "string") {
+        const loop = 'trap "" TERM; while :; do /bin/sleep 600 & echo $! >> "$1"; /bin/sleep 0.01; done';
+        const forker = Bun.spawn(["/bin/sh", "-c", loop, "forker", command["log"]], {
+          stdio: ["ignore", "ignore", "ignore"],
+          env: { PATH: "/usr/bin:/bin" },
+        });
+        out({ forker: forker.pid });
+      } else if (command?.["cmd"] === "exit") {
         process.exit(Number(command["code"] ?? 0));
       } else out({ got: line });
     }
