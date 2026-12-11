@@ -1,0 +1,118 @@
+import { isPlainObject } from "@talktalk/protocol";
+
+import type { Redact } from "./content-events.ts";
+import type { ServerRequest } from "./generated/ServerRequest.ts";
+import type { FileUpdateChange } from "./generated/v2/FileUpdateChange.ts";
+import type { NetworkApprovalContext } from "./generated/v2/NetworkApprovalContext.ts";
+import type { ActionDetails, ApprovalMethod, ObservedItem, RequestContext } from "./request-state.ts";
+
+export const APPROVAL_METHODS = [
+  "item/commandExecution/requestApproval",
+  "item/fileChange/requestApproval",
+] as const satisfies readonly ServerRequest["method"][];
+const DECISIONS = new Set(["accept", "decline", "cancel", "acceptForSession"]);
+export function decisionList(value: unknown): { availableDecisions?: readonly string[]; decisionsValid: boolean } {
+  if (value === undefined || value === null) return { decisionsValid: true };
+  if (!Array.isArray(value) || value.length > 64) return { decisionsValid: false, availableDecisions: [] };
+  const decisions: string[] = [];
+  for (const choice of value) {
+    if (typeof choice === "string" && DECISIONS.has(choice)) decisions.push(choice);
+    else if (
+      isPlainObject(choice) &&
+      Object.keys(choice).length === 1 &&
+      (Object.hasOwn(choice, "acceptWithExecpolicyAmendment") || Object.hasOwn(choice, "applyNetworkPolicyAmendment"))
+    )
+      decisions.push(Object.keys(choice)[0] ?? "unsupported");
+    else return { decisionsValid: false, availableDecisions: [] };
+  }
+  return { decisionsValid: true, availableDecisions: decisions };
+}
+
+/** Preserve supported fields separately; the caller can see exactly which source supplied them. */
+export function actionDetails(
+  value: Record<string, unknown>,
+  redact: Redact,
+): { detail: ActionDetails; redacted: boolean } {
+  let redacted = false;
+  const clean = (text: string): string => {
+    if (text.length > 1024 * 1024) throw new Error("action_detail_limit");
+    const safe = redact(text);
+    redacted ||= safe !== text;
+    return safe;
+  };
+  const fields: { command?: string; cwd?: string; reason?: string; grantRoot?: string } = {};
+  for (const key of ["command", "cwd", "reason", "grantRoot"] as const) {
+    if (value[key] != null && typeof value[key] !== "string") throw new Error("action_field_invalid");
+    if (typeof value[key] === "string") fields[key] = clean(value[key]);
+  }
+  const changes: FileUpdateChange[] = [];
+  if (Array.isArray(value["changes"])) {
+    if (value["changes"].length > 1024) throw new Error("action_change_limit");
+    for (const change of value["changes"]) {
+      if (
+        !isPlainObject(change) ||
+        typeof change["path"] !== "string" ||
+        typeof change["diff"] !== "string" ||
+        !isPlainObject(change["kind"])
+      )
+        throw new Error("action_change_invalid");
+      const type = change["kind"]["type"];
+      if (type === "add" || type === "delete")
+        changes.push({ path: clean(change["path"]), diff: clean(change["diff"]), kind: { type } });
+      else if (
+        type === "update" &&
+        (change["kind"]["move_path"] === null || typeof change["kind"]["move_path"] === "string")
+      ) {
+        const move = change["kind"]["move_path"];
+        changes.push({
+          path: clean(change["path"]),
+          diff: clean(change["diff"]),
+          kind: { type, move_path: move === null ? null : clean(move) },
+        });
+      } else throw new Error("action_change_invalid");
+    }
+  }
+  const network = value["networkApprovalContext"];
+  const protocol = isPlainObject(network) ? network["protocol"] : undefined;
+  const net: NetworkApprovalContext | undefined =
+    isPlainObject(network) &&
+    typeof network["host"] === "string" &&
+    network["host"].length > 0 &&
+    (protocol === "http" || protocol === "https" || protocol === "socks5Tcp" || protocol === "socks5Udp")
+      ? { host: clean(network["host"]), protocol }
+      : undefined;
+  return {
+    redacted,
+    detail: {
+      ...fields,
+      ...(Array.isArray(value["changes"]) ? { changes } : {}),
+      ...(net === undefined ? {} : { network: net }),
+    },
+  };
+}
+
+export function requestContext(
+  method: ApprovalMethod,
+  params: Record<string, unknown>,
+  item: ObservedItem | undefined,
+  redact: Redact,
+): RequestContext {
+  const request = actionDetails(params, redact);
+  const problems: string[] = [];
+  const expected = method === "item/commandExecution/requestApproval" ? "commandExecution" : "fileChange";
+  if (item === undefined) problems.push("item_missing");
+  else if (item.kind !== expected) problems.push("item_kind_conflict");
+  for (const key of ["command", "cwd"] as const) {
+    const own = request.detail[key],
+      observed = item?.detail[key];
+    if (own !== undefined && observed !== undefined && own !== observed) problems.push(`${key}_conflict`);
+    if (expected === "commandExecution" && !own?.trim() && !observed?.trim()) problems.push(`${key}_missing`);
+  }
+  if (expected === "fileChange" && !request.detail.changes?.length && !item?.detail.changes?.length)
+    problems.push("changes_missing");
+  if (params["networkApprovalContext"] != null && request.detail.network === undefined)
+    problems.push("network_context_missing");
+  const redacted = request.redacted || item?.redacted === true;
+  if (redacted) problems.push("context_redacted");
+  return { request: request.detail, ...(item === undefined ? {} : { item: item.detail }), problems, redacted };
+}
