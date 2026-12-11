@@ -13,6 +13,14 @@ export {
 export { EvidenceChecklist, type EvidenceChecklistProps } from "./EvidenceChecklist.tsx";
 export { ReviewScreen, type ReviewScreenProps } from "./ReviewScreen.tsx";
 export {
+  DiscardDialog,
+  SendBackPanel,
+  submitTaskDiscard,
+  submitTaskSendBack,
+  type DiscardDialogProps,
+  type SendBackPanelProps,
+} from "./SendBackDiscard.tsx";
+export {
   computeVisibleDiffRange,
   DIFF_ROW_HEIGHT,
   DIFF_VIRTUALIZE_THRESHOLD,
