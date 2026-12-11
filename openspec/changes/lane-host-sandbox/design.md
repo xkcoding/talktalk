@@ -81,7 +81,7 @@ Exactly (S4): `HOME`, `USER`, `PATH` with Command Line Tools first, `TMPDIR` = l
 
 ### D7. Redaction in the lane host before the journal
 
-The lane host holds injected values in memory (passed over the authenticated lane-host connection at start, never on argv or disk) and runs `credentials`' redaction (pattern rules + exact values) over the string values of each parsed JSON line before journaling (overview §2.12). Lines that fail to parse are redacted as raw text.
+The lane host holds injected values in memory (passed over the authenticated lane-host connection at start, never on argv or disk) and runs `credentials`' redaction (pattern rules + exact values) over the string values of each parsed JSON line before journaling (overview §2.12). Lines that fail to parse are redacted as raw text. The same redactor runs over every meta record's detail and over the arguments of each `tt` call before it is journaled or forwarded (a call whose redacted arguments no longer decode is refused); a refused op outside the allowlist is journaled as `(not permitted)`, never verbatim.
 
 ### D8. Escalation probe on a real profile, stand-in sockets
 

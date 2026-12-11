@@ -12,8 +12,10 @@ import {
   ErrorSchema,
   errorFrom,
   FRAME_LIMITS,
+  isPlainObject,
   parseFrame,
   TtCall,
+  ttOpAllowed,
   type AttemptId,
   type CallId,
   type Infer,
@@ -39,6 +41,8 @@ export interface TtServerOptions {
 type WireError = Infer<typeof ErrorSchema>;
 type Reply = { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: WireError };
 type Call = Infer<typeof TtCall>;
+type Refusal = { readonly ok: false; readonly reason: string; readonly error: ProtocolError };
+const refuse = (reason: string, error: ProtocolError): Refusal => ({ ok: false, reason, error });
 
 interface Pending {
   readonly call: Call;
@@ -113,17 +117,21 @@ export class TtServer {
   async #call(frames: SocketFrames, line: string): Promise<void> {
     const parsed = parseFrame(TtCall, line);
     if (!parsed.ok) return frames.close();
-    const call = parsed.frame;
-    const refusal = this.#check(call);
-    if (refusal !== undefined) {
-      answer(frames, call.callId, { ok: false, error: refusal.error });
+    const received = parsed.frame;
+    const checked = this.#check(received);
+    const refusal = checked.ok ? this.#redactArgs(received) : checked;
+    if (!refusal.ok) {
+      answer(frames, received.callId, { ok: false, error: refusal.error });
+      // An op outside the allowlist is never echoed: it is lane-supplied text (it may be a secret).
+      const op = ttOpAllowed(received.op) ? received.op : "(not permitted)";
       await this.#host.record({
         dir: "meta",
         event: "tt.refused",
-        detail: { callId: call.callId, op: call.op.slice(0, 64), generation: call.generation, reason: refusal.reason },
+        detail: { callId: received.callId, op, generation: received.generation, reason: refusal.reason },
       });
       return;
     }
+    const call = refusal.call;
     const known = this.#calls.get(call.callId);
     if (known?.reply !== undefined) return answer(frames, call.callId, known.reply);
     if (known !== undefined) {
@@ -142,25 +150,34 @@ export class TtServer {
     if (pending.waiters.delete(frames) && pending.reply === undefined) this.#options.onHangUp?.(pending.call.callId);
   }
 
-  #check(call: Call): { readonly reason: string; readonly error: ProtocolError } | undefined {
-    if (this.#closed) return { reason: "lane_closed", error: errorFrom("lane_closed", "the attempt ended") };
+  #check(call: Call): { readonly ok: true } | Refusal {
+    if (this.#closed) return refuse("lane_closed", errorFrom("lane_closed", "the attempt ended"));
+    if (!ttOpAllowed(call.op)) return refuse("not_permitted", errorFrom("not_permitted", "this op is not permitted"));
     const decoded = decodeTtCall(call.op, call.args);
-    if (!decoded.ok) return { reason: decoded.error.code, error: decoded.error };
+    if (!decoded.ok) return refuse(decoded.error.code, decoded.error);
     if (call.taskId !== this.#options.taskId || call.attemptId !== this.#options.attemptId)
-      return { reason: "foreign_attempt", error: errorFrom("lane_mismatch", "the call names another task or attempt") };
+      return refuse("foreign_attempt", errorFrom("lane_mismatch", "the call names another task or attempt"));
     if (call.generation !== this.#options.generation)
-      return {
-        reason: "stale_generation",
-        error: errorFrom("stale_generation", `generation ${call.generation} is not current`),
-      };
+      return refuse("stale_generation", errorFrom("stale_generation", `generation ${call.generation} is not current`));
     if (decoded.call.op === "artifact.add" && !this.#insideWorktree(decoded.call.args.path))
-      return {
-        reason: "path_outside_worktree",
-        error: errorFrom("invalid_args", "artifact.add: path resolves outside the worktree", {
+      return refuse(
+        "path_outside_worktree",
+        errorFrom("invalid_args", "artifact.add: path resolves outside the worktree", {
           details: { field: "path", reason: "path_outside_worktree" },
         }),
-      };
-    return undefined;
+      );
+    return { ok: true };
+  }
+
+  /** The call with every argument string redacted; refused when the redacted form no longer decodes. */
+  #redactArgs(call: Call): { readonly ok: true; readonly call: Call } | Refusal {
+    const args = this.#host.redactObject(isPlainObject(call.args) ? call.args : {});
+    if (args !== undefined && decodeTtCall(call.op, args).ok) return { ok: true, call: { ...call, args } };
+    return {
+      ok: false,
+      reason: "redaction_invalid",
+      error: errorFrom("invalid_args", `${call.op}: arguments are not valid once credentials are redacted`),
+    };
   }
 
   #insideWorktree(relative: string): boolean {

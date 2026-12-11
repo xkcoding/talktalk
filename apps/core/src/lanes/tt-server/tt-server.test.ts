@@ -6,6 +6,7 @@ import path from "node:path";
 import { PROTOCOL_VERSION, type CallId } from "@talktalk/protocol";
 
 import type { TtFrame, TtReply } from "../endpoint/endpoint.ts";
+import { lineRedactor } from "../host/redact.ts";
 import { ATTEMPT, nextEvent, shortRoot, TASK } from "../testing/core.ts";
 import { hostRig, type HostRig } from "../testing/host.ts";
 import { LANE_A, tempDir } from "../testing/support.ts";
@@ -47,13 +48,17 @@ export function send(socketPath: string, frame: object): Promise<Record<string, 
   });
 }
 
-async function rigWithTt(handler: (call: TtFrame) => TtReply = () => ({ ok: true, value: { applied: true } })) {
+async function rigWithTt(
+  handler: (call: TtFrame) => TtReply = () => ({ ok: true, value: { applied: true } }),
+  redact?: (line: string) => string,
+) {
   const calls: TtFrame[] = [];
   const rig = await hostRig({
     tt: async (_laneId, call) => {
       calls.push(call);
       return handler(call);
     },
+    ...(redact === undefined ? {} : { redact }),
   });
   const root = shortRoot();
   roots.push(root);
@@ -155,5 +160,37 @@ describe("INV-DISPATCH-009 tt.sock is lane-scoped", () => {
     expect(server.closed).toBe(true);
     expect(fs.existsSync(socketPath)).toBe(false);
     expect(await send(socketPath, ttCall("report", { kind: "progress", summary: "late" }))).toBe("connect_failed");
+  });
+});
+
+describe("INV-LANE-004 tt calls are redacted before they are journaled or forwarded", () => {
+  // Fabricated at run time; short enough (<= 64 characters) to be a schema-valid op.
+  const INJECTED = ["fake", "tt", crypto.randomUUID()].join("-");
+  const redact = lineRedactor({ TT_FAKE_SECRET: INJECTED });
+
+  test("an unknown op that is an injected secret is refused without echoing it anywhere", async () => {
+    const { rig, socketPath, calls } = await rigWithTt(undefined, redact);
+    const audited = refusalAudits(rig);
+    const reply = await send(socketPath, ttCall(INJECTED, {}));
+    expect(reply).toMatchObject({ ok: false, error: { code: "not_permitted" } });
+    await audited;
+    expect(JSON.stringify(reply)).not.toContain(INJECTED);
+    expect(JSON.stringify(rig.journal.after(-1))).not.toContain(INJECTED);
+    expect(JSON.stringify(rig.store.auditTrail("lane", LANE_A))).not.toContain(INJECTED);
+    expect(calls).toEqual([]);
+  });
+
+  test("report and ask arguments carrying an injected secret reach the core redacted", async () => {
+    const { socketPath, calls } = await rigWithTt(undefined, redact);
+    await send(socketPath, ttCall("report", { kind: "progress", summary: `token is ${INJECTED}` }));
+    expect(calls).toHaveLength(1);
+    expect(JSON.stringify(calls)).not.toContain(INJECTED);
+    expect(calls[0]?.args).toEqual({ kind: "progress", summary: "token is [redacted]" });
+  });
+
+  test("a meta record's detail is redacted before the journal", async () => {
+    const rig = await hostRig({ redact });
+    await rig.host.record({ dir: "meta", event: "process.start_failed", detail: { reason: `bad ${INJECTED}` } });
+    expect(JSON.stringify(rig.journal.after(-1))).not.toContain(INJECTED);
   });
 });

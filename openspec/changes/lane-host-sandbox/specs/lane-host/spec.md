@@ -221,11 +221,15 @@ The lane host SHALL start the agent with `sandbox-exec` and the lane profile, wi
 - **THEN** that variable is absent from the agent's environment
 
 ### Requirement: Injected secrets stay in memory
-The lane host SHALL receive injected credential values only in memory, SHALL pass them only in the agent's spawn environment, and SHALL redact them by exact match (plus the secret-pattern rules from `credentials`) from every record before it is journaled or forwarded. (INV-LANE-004, INV-CRED-001)
+The lane host SHALL receive injected credential values only in memory, SHALL pass them only in the agent's spawn environment, and SHALL redact them by exact match (plus the secret-pattern rules from `credentials`) from every record before it is journaled or forwarded, including meta records (refused `tt` calls) and the arguments of forwarded `tt` calls; an op outside the `tt` allowlist SHALL never be echoed in a journal record, audit row or reply. (INV-LANE-004, INV-CRED-001)
 
 #### Scenario: Agent echoes an injected token
 - **WHEN** the agent emits a message containing the exact value of an injected credential
 - **THEN** the journal record and the forwarded message contain a redaction marker instead of the value
+
+#### Scenario: Secret sent over tt
+- **WHEN** a lane process sends a `tt` call whose op, or whose report or ask argument, contains an injected credential value
+- **THEN** neither the reply, the journal, the core's audit rows nor the call forwarded to the core contains the value
 
 #### Scenario: Secret never written to disk by the lane host
 - **WHEN** a lane with one injected credential runs a full replay transcript

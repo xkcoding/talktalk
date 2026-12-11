@@ -15,7 +15,7 @@ import {
 import type { Clock, Scheduler } from "../../kernel/ports.ts";
 import type { FramePort } from "../frames.ts";
 import type { DurableJournal } from "../journal/durable.ts";
-import type { JournalPayload, JournalRecord } from "../journal/record.ts";
+import { isMetaDetail, type JournalPayload, type JournalRecord } from "../journal/record.ts";
 import { CoreFrame, type FrameOf } from "../wire.ts";
 import type { AgentLauncher, AgentProcess, ExitStatus } from "./agent.ts";
 import { WriteFence } from "./fence.ts";
@@ -152,11 +152,35 @@ export class LaneHost {
     } as const;
   }
 
-  /** Journals a record, then forwards it. Resolves once it is durable and handed to the forwarder. */
+  /**
+   * Journals a record, then forwards it. Resolves once it is durable and handed to the forwarder.
+   * A meta record's detail is redacted first (it may carry lane-supplied text such as a refused op).
+   */
   async record(payload: JournalPayload): Promise<JournalRecord> {
-    const record = await this.options.journal.record(payload, Math.max(1, this.connEpoch));
+    const safe: JournalPayload =
+      payload.dir === "meta" ? { ...payload, detail: this.#redactDetail(payload.detail) } : payload;
+    const record = await this.options.journal.record(safe, Math.max(1, this.connEpoch));
     this.options.forwarder.push(record);
     return record;
+  }
+
+  /**
+   * Every string in `value` run through the credentials redactor (patterns + injected values);
+   * `undefined` when the redacted form is no longer a JSON object (the caller refuses the input).
+   */
+  redactObject(value: object): Readonly<Record<string, unknown>> | undefined {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(this.options.redact(JSON.stringify(value)));
+    } catch {
+      return undefined;
+    }
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? { ...parsed } : undefined;
+  }
+
+  #redactDetail(detail: object) {
+    const redacted = this.redactObject(detail);
+    return redacted !== undefined && isMetaDetail(redacted) ? redacted : { redacted: true };
   }
 
   /** Sends to the current core connection, if any. */

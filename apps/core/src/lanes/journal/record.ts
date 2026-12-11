@@ -52,7 +52,7 @@ function isMetaValue(value: unknown, depth = 0): value is MetaValue {
   if (Array.isArray(value)) return value.every((entry) => isMetaValue(entry, depth + 1));
   return isObj(value) && Object.values(value).every((entry) => isMetaValue(entry, depth + 1));
 }
-const isMetaDetail = (value: unknown): value is MetaDetail => isObj(value) && isMetaValue(value);
+export const isMetaDetail = (value: unknown): value is MetaDetail => isObj(value) && isMetaValue(value);
 
 function decodeTime(value: unknown): RecordTime | undefined {
   if (!isObj(value)) return undefined;
