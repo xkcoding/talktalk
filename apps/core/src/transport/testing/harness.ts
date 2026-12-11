@@ -62,6 +62,7 @@ export function harness(endpoint: "owner" | "helper" = "owner", overrides: Parti
     ...overrides,
   };
   const options: IngressOptions = {
+    connectionId: ports.ids.next(),
     endpoint,
     peer,
     auth,

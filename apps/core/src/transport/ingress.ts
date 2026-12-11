@@ -13,6 +13,7 @@ import {
   isCompatible,
   notifyOnlyAllows,
   parseFrame,
+  presenceAllowed,
   type BootId,
   type CommandId,
   type DecodedCommand,
@@ -24,6 +25,7 @@ import {
 import type { Ports } from "../kernel/ports.ts";
 import { Authenticator, type Principal, type Session } from "./auth.ts";
 import type { Peer } from "./peer.ts";
+import type { PresenceSink } from "./presence.ts";
 
 export type WireFrame = CoreFrame | Infer<typeof CoreToLaneFrame>;
 type Owner = Extract<Principal, { kind: "owner" }>;
@@ -45,6 +47,8 @@ export interface IngressHooks {
 }
 
 export interface IngressOptions {
+  readonly connectionId: string;
+  readonly presence?: PresenceSink;
   readonly endpoint: "owner" | "helper";
   readonly peer: Peer | undefined;
   readonly auth: Authenticator;
@@ -66,6 +70,7 @@ export class Ingress {
   #hello: Extract<Client, { type: "hello" }> | undefined;
   #laneEpoch = 0;
   #closed = false;
+  #presenceDelivered = false;
 
   constructor(options: IngressOptions) {
     this.#options = options;
@@ -84,9 +89,13 @@ export class Ingress {
     this.#queue.length = 0;
     this.#bytes = 0;
     try {
-      this.#options.hooks.disconnected();
+      if (this.#presenceDelivered) this.#options.presence?.disconnected(this.#options.connectionId);
     } finally {
-      this.#options.hooks.close();
+      try {
+        this.#options.hooks.disconnected();
+      } finally {
+        this.#options.hooks.close();
+      }
     }
   }
 
@@ -252,6 +261,18 @@ export class Ingress {
       return;
     }
     switch (frame.type) {
+      case "presence":
+        if (!this.#hello || !presenceAllowed({ kind: this.#hello.client.kind, mode: this.#hello.mode })) {
+          this.fail("not_permitted");
+          return;
+        }
+        if (!this.#options.presence) {
+          this.fail("unavailable");
+          return;
+        }
+        this.#presenceDelivered = true;
+        this.#options.presence.present(this.#options.connectionId, frame);
+        return;
       case "ping":
         this.send({ type: "pong", nonce: frame.nonce });
         return;
