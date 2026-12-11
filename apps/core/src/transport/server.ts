@@ -6,7 +6,7 @@ import type { Ports } from "../kernel/ports.ts";
 import type { Store } from "../store/store.ts";
 import type { Authenticator } from "./auth.ts";
 import { nativeBindIO } from "./bind-native.ts";
-import { bindEndpoint, type BindAuthority, type Endpoint } from "./bind.ts";
+import { BindError, bindEndpoint, type BindAuthority, type Endpoint } from "./bind.ts";
 import { Ingress, type IngressHooks, type WireFrame } from "./ingress.ts";
 import { nativeListener } from "./listener-native.ts";
 import { macPeerAPI } from "./peer-native.ts";
@@ -136,7 +136,7 @@ export async function serveEndpoint(options: ServerOptions) {
     });
     if (startupFailure) {
       binding.close();
-      throw new Error("bind_failed");
+      throw new BindError("bind_failed");
     }
     let closed = false;
     return {

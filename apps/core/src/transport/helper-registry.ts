@@ -5,7 +5,7 @@ import { recordTableSql } from "../store/schema.ts";
 import type { Store } from "../store/store.ts";
 import type { JsonObject, RecordRow } from "../store/types.ts";
 
-export const HELPER_KIND = "transport.helper";
+const HELPER_KIND = "transport.helper";
 
 export interface HelperRegistration {
   readonly laneId: string;

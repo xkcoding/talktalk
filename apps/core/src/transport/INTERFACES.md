@@ -28,6 +28,6 @@ bun test apps/core/src/store/committed-view.test.ts \
 ```
 
 Result: 90 passed, 0 failed, 370 assertions, seed 3272161448.
-Tests used a disposable TMPDIR inside this checkout. Main specs have not yet
+Tests used the repository isolation preload and temporary store files. Main specs have not yet
 incorporated the extension at archive time; the merged extension design's Interfaces
 table and store README are the current additive contract, as directed by the owner.

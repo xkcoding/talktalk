@@ -76,3 +76,30 @@ baseline is `parallel.allAgentSessions.maxPerDay = 15`,
 `statusPolls.manualPolls = 55`, `statusPolls.scheduledStatusCommands = 637`.
 Those historical sessions are not a measured lane concurrency limit. These local
 checks do not establish workflow savings or reduced owner attention.
+
+## Repository gates (task 3.3)
+
+Final `bun run check:fast`: **all green**, exit 0.
+
+| Step                  | Status | Time  | Note                     |
+| --------------------- | ------ | ----- | ------------------------ |
+| format                | PASS   | 0.1s  | 30 changed files         |
+| lint                  | PASS   | 1.2s  | 26 files                 |
+| css-motion            | SKIP   | 0.0s  | No changed CSS           |
+| typecheck             | PASS   | 0.7s  | 1 project                |
+| tests                 | PASS   | 43.4s | @talktalk/core           |
+| tests --rerun-each 10 | PASS   | 14.2s | 8 new/changed test files |
+
+- `openspec validate --all --strict`: 18/18 items passed.
+- `bun run ratchet`: zero suppressions, zero files over 400 lines and zero knip
+  findings, all at baseline zero. Initial knip findings were resolved by keeping
+  internal helper/type names private and using `BindError` for native startup
+  failure; no baseline was raised.
+- `committed --config committed.toml origin/main..HEAD`: passed for the completed
+  task commits; the final task commit also runs the commit-message hook.
+- Platform review found that TypeScript CI runs on Ubuntu. The two native cases
+  check explicit unsupported-platform refusal there; on macOS they execute the
+  real child scenarios above. This run verifies macOS behavior, not Ubuntu CI.
+
+Only transport files and this change's task ticks were edited. Store/protocol,
+test isolation guards, CI, governance and ratchet configuration remain unchanged.

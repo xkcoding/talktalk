@@ -3,6 +3,7 @@ import net from "node:net";
 
 /** Bind synchronously under the caller's restrictive umask, then let Bun drive descriptor I/O. */
 export function nativeListener(file: string, connection: (socket: net.Socket) => void, failed: () => void) {
+  if (process.platform !== "darwin") throw new Error("unsupported_listener");
   const { i32, u32, pointer } = FFIType;
   const lib = dlopen("/usr/lib/libSystem.B.dylib", {
     socket: { args: [i32, i32, i32], returns: i32 },
