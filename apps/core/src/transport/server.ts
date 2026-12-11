@@ -16,6 +16,10 @@ import type { CommandReceipts } from "./receipts.ts";
 import type { Projection } from "./snapshot.ts";
 import { Subscriptions } from "./subscriptions.ts";
 
+// Shared by owner and helper listeners; count sockets until the OS close event.
+const liveSockets = new Set<net.Socket>();
+const CONNECTION_CAP = 128;
+
 export interface ServerOptions {
   readonly root: string;
   readonly endpoint: Endpoint;
@@ -77,6 +81,14 @@ export async function serveEndpoint(options: ServerOptions) {
       socket.destroy();
       return;
     }
+    if (!peer || peer.uid !== options.uid || peer.sandbox !== "clear" || liveSockets.size >= CONNECTION_CAP) {
+      socket.destroy();
+      return;
+    }
+    liveSockets.add(socket);
+    socket.once("close", () => {
+      liveSockets.delete(socket);
+    });
     let blocked = false;
     let ended = false;
     let ingress: Ingress;

@@ -11,6 +11,7 @@ import { bindEndpoint } from "../bind.ts";
 import { nativeListener } from "../listener-native.ts";
 import { CommandReceipts } from "../receipts.ts";
 import { serveEndpoint, type ServerOptions } from "../server.ts";
+import { UnixClient } from "./client.ts";
 import { harness } from "./harness.ts";
 import { transportStore } from "./store.ts";
 
@@ -45,7 +46,7 @@ async function exchange(file: string, frames: unknown[], count: number): Promise
   });
 }
 
-async function serverCheck(root: string, unsupported = false) {
+async function serverCheck(root: string, scenario = "server") {
   const h = transportStore(1, path.join(root, "store.sqlite"));
   const wire = harness("helper");
   const uid = statSync(root).uid;
@@ -85,7 +86,7 @@ async function serverCheck(root: string, unsupported = false) {
     },
   };
   let owner: Awaited<ReturnType<typeof serveEndpoint>> | undefined, helper: typeof owner;
-  if (unsupported) {
+  if (scenario === "unsupported") {
     let code: unknown;
     try {
       owner = await serveEndpoint({ ...base, endpoint: "owner", peerInspection: () => undefined });
@@ -100,9 +101,51 @@ async function serverCheck(root: string, unsupported = false) {
     return;
   }
 
+  const clients: UnixClient[] = [];
   try {
+    if (scenario === "rejected-peer") {
+      let calls = 0;
+      owner = await serveEndpoint({
+        ...base,
+        endpoint: "owner",
+        peerInspection: () => {
+          calls += 1;
+          return calls === 1 ? { uid, pid: process.pid, sandbox: "clear" as const } : undefined;
+        },
+      });
+      const client = new UnixClient(owner.file);
+      clients.push(client);
+      await client.ready;
+      client.send(wire.ownerHello);
+      await client.closed;
+      assert.equal(client.frames.length, 0, "uninspectable peers must be rejected at accept without hello output");
+      return;
+    }
     owner = await serveEndpoint({ ...base, endpoint: "owner" });
     helper = await serveEndpoint({ ...base, endpoint: "helper" });
+    if (scenario === "admission") {
+      for (let i = 0; i < 128; i += 1) {
+        const client = new UnixClient(i === 127 ? helper.file : owner.file);
+        clients.push(client);
+        await client.ready;
+        client.send(i === 127 ? { ...wire.laneHello, hostPid: process.pid } : wire.ownerHello);
+        await client.take(1);
+      }
+      const excess = new UnixClient(helper.file);
+      clients.push(excess);
+      await excess.ready;
+      excess.send({ ...wire.laneHello, hostPid: process.pid });
+      const outcome = await Promise.race([
+        excess.take(1).then(
+          () => "admitted",
+          () => "closed",
+        ),
+        excess.closed.then(() => "closed"),
+      ]);
+      assert.equal(outcome, "closed", "both endpoints must share the 128-connection cap");
+      assert.equal(excess.frames.length, 0);
+      return;
+    }
     assert.equal(statSync(path.join(root, "run")).mode & 0o777, 0o700);
     for (const file of [owner.file, helper.file]) {
       assert.equal(statSync(file).mode & 0o777, 0o600);
@@ -143,6 +186,8 @@ async function serverCheck(root: string, unsupported = false) {
     assert.equal(refused, true);
     assert.partialDeepStrictEqual(await exchange(owner.file, [wire.ownerHello], 1), [{ type: "welcome" }]);
   } finally {
+    for (const client of clients) client.close();
+    await Promise.all(clients.map((client) => client.closed));
     owner?.close();
     helper?.close();
     wire.connection.close();
@@ -173,7 +218,9 @@ async function cleanupCheck(root: string) {
 const root = process.argv[2];
 assert(root && path.dirname(root) === process.cwd() && path.basename(root).startsWith(".transport-"));
 if (process.argv[3] === "server") await serverCheck(root);
-else if (process.argv[3] === "unsupported") await serverCheck(root, true);
+else if (process.argv[3] === "unsupported") await serverCheck(root, "unsupported");
+else if (process.argv[3] === "admission" || process.argv[3] === "rejected-peer")
+  await serverCheck(root, process.argv[3]);
 else if (process.argv[3] === "cleanup") await cleanupCheck(root);
 else throw new Error("unknown_native_check");
 console.log("native-check: PASS");

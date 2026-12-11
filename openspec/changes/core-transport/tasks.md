@@ -35,7 +35,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 4.4 Remove raw helper tokens before invoking any lane hook. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [x] 4.5 Use committed read-only helper snapshots, preserve authentication in read_only mode, and close revoked live sessions. Verify: `bun test apps/core/src/transport/auth.test.ts`.
 - [x] 4.6 Self-test native peer inspection at startup and expose a typed owner repair condition when unavailable. Verify: `bun test apps/core/src/transport/native.test.ts`.
-- [ ] 4.7 Cap all accepted connections and reject failed peer inspections before hello. Verify: `bun test apps/core/src/transport/native.test.ts`.
+- [x] 4.7 Cap all accepted connections and reject failed peer inspections before hello. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [ ] 4.8 Contain throwing presence/disconnect callbacks without preventing cleanup or other clients. Verify: `bun test apps/core/src/transport/presence.test.ts`.
 - [ ] 4.9 Distinguish permanent subscription/row limits from retryable resnapshot overflow. Verify: `bun test apps/core/src/transport/reconnect.test.ts`.
 - [ ] 4.10 Investigate audit-token sandbox classification without variadic FFI; use the owner-authorized documented residual-risk path if unavailable. Verify: `bun test apps/core/src/transport/peer-contract.test.ts`; manual: review the native ABI and design risk statement.

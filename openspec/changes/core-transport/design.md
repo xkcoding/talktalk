@@ -101,3 +101,11 @@ FFI setup, unavailable descriptor inspection, a failed probe or its five-second
 deadline closes the binding and throws `BindError.code = unsupported_peer_check`
 to C6 for owner repair. No unauthenticated client receives repair internals.
 The Bun `_handle.fd` dependency is tested at startup rather than assumed stable.
+
+## Review correction: process-wide admission
+
+Both listeners share 128 client-socket slots. Startup probes are bounded to one
+per listener and do not create ingress. At accept, failed/foreign/sandboxed peer
+inspection or a full budget closes the socket before a decoder or hello timer is
+created. The slot remains held through output shutdown until the socket close
+event, so slow readers cannot evade the cap by closing logical sessions.

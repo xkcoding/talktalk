@@ -124,3 +124,12 @@ Helper authentication and per-frame revalidation SHALL use committed read-only s
 - **WHEN** the store enters read_only mode while an unchanged helper registration remains committed
 - **THEN** the helper remains authenticated and may reconnect without acquiring a write transaction
 - **AND** the internal verifier topic cannot be subscribed to through the wire protocol
+
+### Requirement: Native admission is bounded before hello
+
+Owner and helper listeners SHALL share a process-wide maximum of 128 client sockets, including unauthenticated and closing sockets. Failed kernel peer inspection SHALL reject at accept before creating ingress state or a hello timer.
+
+#### Scenario: Connection saturation and unknown peer
+- **WHEN** a 129th client connects across the two endpoints or kernel peer inspection fails
+- **THEN** the accepted socket closes without application frames and without allocating an ingress session
+- **AND** a slot is released only when its socket closes
