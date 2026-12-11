@@ -276,6 +276,17 @@ The `tt` socket SHALL accept only lane-scoped calls (report, ask, artifact for i
 - **WHEN** `tt artifact add` names a path that resolves outside the lane's worktree
 - **THEN** the call is rejected and no file is attached
 
+### Requirement: Artifacts cross as immutable snapshots
+For `tt artifact add` the lane host SHALL open the worktree path without following a final symlink, accept only a regular file with one link, within the size cap, that is the file the path resolves to inside the worktree, and forward a snapshot of its bytes (written under the lane's control-directory record, named by its sha256) instead of a path the core would open; the core SHALL read the artifact only from that snapshot (design D6 consumer contract).
+
+#### Scenario: File swapped after the call
+- **WHEN** a lane adds `report.txt` and then replaces it with a symlink to a credential file
+- **THEN** the artifact the core reads is the snapshot of the original bytes, and the credential is never read
+
+#### Scenario: Hard link or special file
+- **WHEN** `tt artifact add` names a hard link to a file outside the worktree, a directory, or a file over the size cap
+- **THEN** the call is rejected, audited, and nothing is forwarded
+
 ### Requirement: tt ask returns the owner's answer to the asking call
 `tt ask` SHALL block until the core delivers an answer for its question or its timeout elapses; the lane host SHALL deliver the answer to the waiting call and confirm delivery to the core. If no call is waiting, it SHALL report "no waiter" so the core keeps the answer for pickup.
 

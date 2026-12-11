@@ -95,6 +95,7 @@ describeOnMacOS("INV-SEC-001 escalation suite on a real lane profile", () => {
       attemptId: ATTEMPT,
       generation: 1,
       worktree: lane.input.worktree,
+      artifactDir: path.join(lane.input.controlDir, "artifacts"),
     });
     const connected = nextEvent(rig.endpoint, (event) => event.kind === "connected");
     rig.connect();

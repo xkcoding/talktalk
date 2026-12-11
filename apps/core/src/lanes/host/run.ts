@@ -2,6 +2,8 @@
 // connection to the core's lane-host socket (reconnecting with the protocol backoff, 250 ms
 // doubling to 5 s, on the injected scheduler). The production entry (entry.ts) and the test entry
 // share it; only the agent launcher differs, and production always launches sandboxed.
+import path from "node:path";
+
 import { FRAME_LIMITS } from "@talktalk/protocol";
 
 import type { Clock, Scheduler } from "../../kernel/ports.ts";
@@ -10,7 +12,7 @@ import { AckState, ackedOffsetFile } from "../journal/acked.ts";
 import { DurableJournal } from "../journal/durable.ts";
 import { openJournalFile } from "../journal/file.ts";
 import { Journal } from "../journal/journal.ts";
-import { ackedPath, journalPath, membersPath } from "../records.ts";
+import { ackedPath, journalPath, laneDir, membersPath } from "../records.ts";
 import { TtServer } from "../tt-server/server.ts";
 import type { AgentLauncher } from "./agent.ts";
 import type { LaneEnvelope } from "./envelope.ts";
@@ -101,6 +103,7 @@ export async function runLaneHost(options: RunLaneHostOptions): Promise<RunningL
       ? undefined
       : await TtServer.start(host, {
           ...options.tt,
+          artifactDir: path.join(laneDir(envelope.controlDir, envelope.laneId), "artifacts"),
           taskId: envelope.taskId,
           attemptId: envelope.attemptId,
           generation: envelope.generation,

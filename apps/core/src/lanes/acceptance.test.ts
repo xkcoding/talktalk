@@ -122,6 +122,7 @@ test("INV-DISPATCH-009 accepted cross-lane or stale-generation tt calls: 0", asy
     attemptId: ATTEMPT,
     generation: 3,
     worktree: tempDir("wt"),
+    artifactDir: tempDir("artifacts"),
   });
   const ready = nextEvent(rig.endpoint, (event) => event.kind === "connected");
   rig.connect();

@@ -69,6 +69,7 @@ async function lane(handler: (call: TtFrame) => Promise<TtReply>) {
     attemptId: ATTEMPT,
     generation: 3,
     worktree: tempDir("wt"),
+    artifactDir: tempDir("artifacts"),
   });
   const ready = nextEvent(rig.endpoint, (event) => event.kind === "connected");
   rig.connect();

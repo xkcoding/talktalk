@@ -70,6 +70,7 @@ async function askLane() {
     attemptId: ATTEMPT,
     generation: 1,
     worktree: tempDir("wt"),
+    artifactDir: tempDir("artifacts"),
     onHangUp: () => hangUps.resolve(),
   });
   const hungUp = new Promise<void>((resolve) => (hangUps.resolve = resolve));

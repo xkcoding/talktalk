@@ -1,5 +1,6 @@
 // The lane's tt.sock server (task 5.1, INV-DISPATCH-009).
 import { afterAll, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -67,17 +68,20 @@ async function rigWithTt(
   fs.writeFileSync(path.join(worktree, "report.txt"), "ok\n");
   fs.symlinkSync("/etc/hosts", path.join(worktree, "escape"));
   const socketPath = path.join(root, "tt.sock");
+  const artifactDir = path.join(rig.controlDir, "lanes", LANE_A, "artifacts");
   const server = await TtServer.start(rig.host, {
     socketPath,
     taskId: TASK,
     attemptId: ATTEMPT,
     generation: 2,
     worktree,
+    artifactDir,
+    maxArtifactBytes: 1024,
   });
   const ready = nextEvent(rig.endpoint, (event) => event.kind === "connected");
   rig.connect();
   await ready;
-  return { rig, server, socketPath, calls };
+  return { rig, server, socketPath, calls, worktree, artifactDir };
 }
 
 const refusalAudits = (rig: HostRig) =>
@@ -245,5 +249,45 @@ describe("tt.sock bounds on the unsandboxed lane host", () => {
     });
     await rig.endpoint.probe(LANE_A, 1_000); // frames are handled in order: both calls came first
     expect(calls.map((call) => call.callId)).toEqual([CALL]);
+  });
+});
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+describe("artifact.add hands the core an immutable snapshot, never a mutable path", () => {
+  test("the forwarded call names a content snapshot in the control dir that later lane writes do not change", async () => {
+    const { socketPath, calls, worktree, artifactDir } = await rigWithTt(() => ({
+      ok: true,
+      value: { artifactId: "artifact_01JF0000000000000000000001" },
+    }));
+    await send(socketPath, ttCall("artifact.add", { path: "report.txt", kind: "report" }));
+    const digest = sha256("ok\n");
+    expect(calls[0]?.args).toEqual({
+      path: "report.txt",
+      kind: "report",
+      snapshot: { file: path.join(artifactDir, digest), sha256: digest, bytes: 3 },
+    });
+    fs.writeFileSync(path.join(worktree, "report.txt"), "swapped after the call\n");
+    fs.rmSync(path.join(worktree, "report.txt"));
+    fs.symlinkSync("/etc/hosts", path.join(worktree, "report.txt"));
+    expect(fs.readFileSync(path.join(artifactDir, digest), "utf8")).toBe("ok\n");
+  });
+
+  test.each([
+    ["a hard link to a file outside the worktree", "linked", "not_single_link"],
+    ["a directory", "subdir", "not_regular_file"],
+    ["a file over the size cap", "big.bin", "too_large"],
+  ])("%s is refused and nothing is forwarded", async (_name, file, reason) => {
+    const { rig, socketPath, calls, worktree } = await rigWithTt();
+    const outside = path.join(tempDir("outside"), "secret.txt");
+    fs.writeFileSync(outside, "outside the worktree\n");
+    fs.linkSync(outside, path.join(worktree, "linked"));
+    fs.mkdirSync(path.join(worktree, "subdir"));
+    fs.writeFileSync(path.join(worktree, "big.bin"), Buffer.alloc(2048));
+    const audited = refusalAudits(rig);
+    const reply = await send(socketPath, ttCall("artifact.add", { path: file }));
+    expect(reply).toMatchObject({ ok: false, error: { code: "invalid_args" } });
+    expect(await audited).toBe(reason);
+    expect(calls).toEqual([]);
   });
 });

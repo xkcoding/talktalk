@@ -7,6 +7,7 @@
 // core's audit, every op outside report/ask/artifact.add (owner commands included), a call for
 // another attempt or generation, and an artifact outside the worktree; it forwards the rest to
 // the core once per client call id and answers every waiting caller with the same reply.
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -38,6 +39,13 @@ export interface TtServerOptions {
   readonly generation: number;
   /** The lane's worktree (a real path): artifacts must resolve inside it. */
   readonly worktree: string;
+  /**
+   * Where artifact snapshots are written (`<control dir>/lanes/<laneId>/artifacts`, denied to the
+   * lane): the core reads an artifact from here by its sha256, never from the worktree.
+   */
+  readonly artifactDir: string;
+  /** Largest artifact snapshotted (default 16 MiB); a larger one is refused. */
+  readonly maxArtifactBytes?: number;
   /** Diagnostics: a waiting caller hung up before its reply (e.g. `tt ask` timed out). */
   readonly onHangUp?: (callId: CallId) => void;
 }
@@ -47,6 +55,25 @@ type Reply = { readonly ok: true; readonly value: unknown } | { readonly ok: fal
 type Call = Infer<typeof TtCall>;
 type Refusal = { readonly ok: false; readonly reason: string; readonly error: ProtocolError };
 const refuse = (reason: string, error: ProtocolError): Refusal => ({ ok: false, reason, error });
+
+interface Snapshot {
+  /** `<artifactDir>/<sha256>`: written by the lane host, unreachable from the lane. */
+  readonly file: string;
+  readonly sha256: string;
+  readonly bytes: number;
+}
+
+const MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
+
+const outsideWorktree = (): Refusal =>
+  refuse(
+    "path_outside_worktree",
+    errorFrom("invalid_args", "artifact.add: path resolves outside the worktree", {
+      details: { field: "path", reason: "path_outside_worktree" },
+    }),
+  );
+const artifactRefusal = (reason: string, what: string): Refusal =>
+  refuse(reason, errorFrom("invalid_args", `artifact.add: the path ${what}`, { details: { field: "path" } }));
 
 interface Pending {
   readonly call: Call;
@@ -157,7 +184,8 @@ export class TtServer {
     if (!parsed.ok) return frames.close();
     const received = parsed.frame;
     const checked = this.#check(received);
-    const refusal = checked.ok ? this.#redactArgs(received) : checked;
+    const redacted = checked.ok ? this.#redactArgs(received) : checked;
+    const refusal = redacted.ok ? this.#attachSnapshot(received, redacted.call) : redacted;
     if (!refusal.ok) {
       answer(frames, received.callId, { ok: false, error: refusal.error });
       // An op outside the allowlist is never echoed: it is lane-supplied text (it may be a secret).
@@ -224,14 +252,65 @@ export class TtServer {
       return refuse("foreign_attempt", errorFrom("lane_mismatch", "the call names another task or attempt"));
     if (call.generation !== this.#options.generation)
       return refuse("stale_generation", errorFrom("stale_generation", `generation ${call.generation} is not current`));
-    if (decoded.call.op === "artifact.add" && !this.#insideWorktree(decoded.call.args.path))
-      return refuse(
-        "path_outside_worktree",
-        errorFrom("invalid_args", "artifact.add: path resolves outside the worktree", {
-          details: { field: "path", reason: "path_outside_worktree" },
-        }),
-      );
     return { ok: true };
+  }
+
+  /** artifact.add: the call with a snapshot of the validated file attached (see #snapshot). */
+  #attachSnapshot(received: Call, call: Call): { readonly ok: true; readonly call: Call } | Refusal {
+    if (call.op !== "artifact.add" || !isPlainObject(received.args) || !isPlainObject(call.args))
+      return { ok: true, call };
+    const relative = received.args["path"];
+    const snapshot = typeof relative === "string" ? this.#snapshot(relative) : outsideWorktree();
+    return snapshot.ok
+      ? { ok: true, call: { ...call, args: { ...call.args, snapshot: snapshot.snapshot } } }
+      : snapshot;
+  }
+
+  /**
+   * An immutable identity for the artifact (consumer contract, design D6): open the worktree path
+   * without following a final symlink, require a regular file with one link within the size cap,
+   * require that the opened file is the one the path resolves to inside the worktree (same dev and
+   * inode), and copy its bytes, read through the open descriptor, to `<artifactDir>/<sha256>`. A
+   * swap of the path after this point changes nothing the core will read.
+   */
+  #snapshot(relative: string): { readonly ok: true; readonly snapshot: Snapshot } | Refusal {
+    const candidate = path.join(this.#options.worktree, relative);
+    const max = this.#options.maxArtifactBytes ?? MAX_ARTIFACT_BYTES;
+    let fd: number;
+    try {
+      fd = fs.openSync(candidate, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    } catch {
+      return outsideWorktree(); // missing, or a symlink (never followed)
+    }
+    try {
+      const opened = fs.fstatSync(fd);
+      if (!opened.isFile()) return artifactRefusal("not_regular_file", "is not a regular file");
+      if (opened.nlink !== 1) return artifactRefusal("not_single_link", "has more than one hard link");
+      if (opened.size > max) return artifactRefusal("too_large", `is larger than ${max} bytes`);
+      let real: string;
+      try {
+        real = fs.realpathSync(candidate);
+      } catch {
+        return outsideWorktree();
+      }
+      const resolved = fs.statSync(real);
+      if (!real.startsWith(`${this.#options.worktree}/`) || resolved.dev !== opened.dev || resolved.ino !== opened.ino)
+        return outsideWorktree();
+      const bytes = Buffer.alloc(max + 1);
+      let length = 0;
+      for (let read = -1; read !== 0 && length <= max; length += read)
+        read = fs.readSync(fd, bytes, length, max + 1 - length, length);
+      if (length > max) return artifactRefusal("too_large", `is larger than ${max} bytes`);
+      const content = bytes.subarray(0, length);
+      const sha256 = createHash("sha256").update(content).digest("hex");
+      const file = path.join(this.#options.artifactDir, sha256);
+      fs.mkdirSync(this.#options.artifactDir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(`${file}.tmp`, content, { mode: 0o600 });
+      fs.renameSync(`${file}.tmp`, file);
+      return { ok: true, snapshot: { file, sha256, bytes: length } };
+    } finally {
+      fs.closeSync(fd);
+    }
   }
 
   /** The call with every argument string redacted; refused when the redacted form no longer decodes. */
@@ -243,16 +322,6 @@ export class TtServer {
       reason: "redaction_invalid",
       error: errorFrom("invalid_args", `${call.op}: arguments are not valid once credentials are redacted`),
     };
-  }
-
-  #insideWorktree(relative: string): boolean {
-    let real: string;
-    try {
-      real = fs.realpathSync(path.join(this.#options.worktree, relative));
-    } catch {
-      return false;
-    }
-    return real.startsWith(`${this.#options.worktree}/`);
   }
 
   #forward(call: Call): void {
