@@ -24,7 +24,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 
 ## 3. Redaction and environment
 
-- [ ] 3.1 Apply `credentials` redaction (patterns + exact injected values) to parsed string values before journaling and forwarding; verify with `bun test apps/core/src/lanes/host --test-name-pattern "INV-LANE-004"` (echoed token redacted; exact-value scan of journal, runtime dir and logs finds 0).
+- [x] 3.1 Apply `credentials` redaction (patterns + exact injected values) to parsed string values before journaling and forwarding; verify with `bun test apps/core/src/lanes/host --test-name-pattern "INV-LANE-004"` (echoed token redacted; exact-value scan of journal, runtime dir and logs finds 0).
 - [ ] 3.2 Build the agent spawn with exactly the S4 lane environment (HOME, USER, PATH with CLT first, TMPDIR, GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM, proxy variables, empty NO_PROXY, TT_*) and argv-only paths; verify with `bun test apps/core/src/lanes/host --test-name-pattern "explicit env"` (the env dump equals the expected key set; a variable present only in the lane host's env is absent; a control dir path containing a space reaches the child intact).
 
 ## 4. Sandbox profile

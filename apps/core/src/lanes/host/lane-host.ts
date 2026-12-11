@@ -99,7 +99,11 @@ export class LaneHost {
       reply(errorFrom("lane_closed", "agent stdin is closed"));
       return;
     }
-    const record = this.options.journal.tryRecord({ dir: "out", outboxId, claimEpoch, line }, agent.connEpoch);
+    const journaled = this.options.redact(line); // the agent gets the write as sent; the journal a redacted copy
+    const record = this.options.journal.tryRecord(
+      { dir: "out", outboxId, claimEpoch, line: journaled },
+      agent.connEpoch,
+    );
     if (record === undefined) {
       reply(errorFrom("unavailable", "journal unavailable: nothing was sent"));
       return;
@@ -175,7 +179,15 @@ export class LaneHost {
     return process;
   }
 
+  /** Diagnostics only: stderr is drained (so the agent never blocks on it) and counted, not kept. */
+  async #drainStderr(agent: Agent): Promise<void> {
+    let bytes = 0;
+    for await (const chunk of agent.process.stderr) bytes += chunk.length;
+    this.options.log?.("agent.stderr", { pid: agent.process.pid, bytes });
+  }
+
   async #pump(agent: Agent): Promise<ExitStatus> {
+    void this.#drainStderr(agent);
     const decoder = new FrameDecoder(FRAME_LIMITS.lane);
     let failure: string | undefined;
     for await (const chunk of agent.process.stdout) {
