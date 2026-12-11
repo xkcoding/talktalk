@@ -66,17 +66,36 @@ export type Normalized =
 
 const fail = (code: NormalizeErrorCode, detail: string): Normalized => ({ ok: false, error: { code, detail } });
 
-/** `[sh|bash|…, -c|-lc, script]` with a simple script is that script's argv; anything else stays as is. */
-function unwrapShell(argv: readonly string[]): readonly string[] {
+/** Directories whose shells are system programs (a path-given shell elsewhere is a program to bind). */
+const SYSTEM_BIN = new Set(["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin", "/sbin", "/usr/sbin"]);
+
+/** A program named by path that resolves inside the worktree: the agent chose its code. */
+function worktreeProgram(argv0: string, cwd: string, ctx: NormalizeContext): boolean {
+  return argv0.includes("/") && inside(canonical(argv0, cwd, ctx.fs), ctx.worktree);
+}
+
+/**
+ * `[sh|bash|…, -c|-lc, script]` with a simple script is that script's argv — only when the shell is a
+ * bare name or a system path (review #1: `./bash -lc …` runs the worktree's `bash`, so it stays).
+ */
+function unwrapShell(argv: readonly string[], cwd: string, ctx: NormalizeContext): readonly string[] {
   const [shell, flag, script] = argv;
   if (argv.length !== 3 || shell === undefined || script === undefined) return argv;
   if (!SHELLS.some((name) => name === programName(shell)) || (flag !== "-c" && flag !== "-lc")) return argv;
+  const system =
+    !shell.includes("/") ||
+    (SYSTEM_BIN.has(shell.slice(0, shell.lastIndexOf("/"))) && !worktreeProgram(shell, cwd, ctx));
+  if (!system) return argv;
   const inner = tokenize(script);
   return inner.ok ? inner.argv : argv;
 }
 
-function commandArgv(command: string | readonly string[]): { argv: readonly string[] } | Normalized {
-  if (typeof command !== "string") return { argv: unwrapShell(command) };
+function commandArgv(
+  command: string | readonly string[],
+  cwd: string,
+  ctx: NormalizeContext,
+): { argv: readonly string[] } | Normalized {
+  if (typeof command !== "string") return { argv: unwrapShell(command, cwd, ctx) };
   const tokens = tokenize(command);
   if (tokens.ok) return { argv: tokens.argv };
   switch (tokens.reason) {
@@ -99,9 +118,10 @@ function operandPaths(argv: readonly string[], cwd: string, fs: FsPort): string[
 }
 
 function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext): Action {
-  const target = interpreterTarget(argv);
-  const interpreter =
-    target !== undefined && (target.type !== "program" || inside(canonical(target.file, cwd, ctx.fs), ctx.worktree));
+  const argv0 = argv[0] ?? "";
+  // A worktree program is bound to its own content whatever its name (review #1: `./bash`).
+  const target = worktreeProgram(argv0, cwd, ctx) ? { type: "program" as const, file: argv0 } : interpreterTarget(argv);
+  const interpreter = target !== undefined;
   return {
     kind: "exec",
     argv,
@@ -128,7 +148,7 @@ function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
           action: { ...base, kind: "network", network: { host: host.toLowerCase(), port, protocol } },
         };
       }
-      const parsed = commandArgv(request.command);
+      const parsed = commandArgv(request.command, cwd, ctx);
       if ("ok" in parsed) return parsed;
       return { ok: true, action: execAction(parsed.argv, cwd, ctx) };
     }

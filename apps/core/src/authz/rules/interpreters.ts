@@ -27,7 +27,7 @@ const PM_BUILTINS = new Set(
 export type InterpreterTarget =
   /** A script file named by the argv (resolved against cwd). */
   | { readonly type: "file"; readonly file: string }
-  /** argv[0] is a path: an interpreter iff it resolves inside the worktree (normalizer decides). */
+  /** argv[0] is a path that resolves inside the worktree (set by the normalizer, which resolves it). */
   | { readonly type: "program"; readonly file: string }
   /** A `package.json` script, or (for `bun run`) a file of that name when no script matches. */
   | { readonly type: "package_script"; readonly name: string; readonly fileFallback: boolean }
@@ -132,7 +132,6 @@ export function interpreterTarget(argv: readonly string[]): InterpreterTarget | 
   if (name === "git" && args.some((arg) => arg === "-c" || arg.startsWith("--config-env"))) {
     return { type: "unresolvable", why: "git -c" };
   }
-  if (argv0.includes("/")) return { type: "program", file: argv0 };
   return undefined;
 }
 
