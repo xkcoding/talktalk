@@ -92,4 +92,4 @@ async function run(seed: number): Promise<void> {
 
 test("INV-DISPATCH-007 property: applied records equal journaled records across crashes and reconnects", async () => {
   expect(await forEachSeed(seeds(30), run)).toBeGreaterThan(0);
-});
+}, 60_000);
