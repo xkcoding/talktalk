@@ -64,3 +64,39 @@ describe("design D9 lane membership is incarnation-checked", () => {
     expect(signals.filter(([, signal]) => signal === "SIGCONT").length).toBe(stops);
   });
 });
+
+describe("design D9 membership persistence never blocks termination", () => {
+  test("every recorded member is persisted and a later reader (uninstall) sees the same incarnations", () => {
+    const file = path.join(tempDir("members"), "members.json");
+    const { table, state } = syntheticTable([row(500, 1, 500, "Mon 09:00:00")]);
+    const members = new LaneMembers(table, { file });
+    members.add(500);
+    state.rows = [...state.rows, row(501, 500, 501, "Mon 09:00:01")];
+    members.sweep();
+    expect(members.persistError).toBeUndefined();
+    const reader = new LaneMembers(table, { file });
+    expect([...reader.known]).toEqual([
+      [500, "Mon 09:00:00"],
+      [501, "Mon 09:00:01"],
+    ]);
+  });
+
+  test("a members.json that cannot be written still lets reap signal every member, and is reported", async () => {
+    const dir = tempDir("members-ro");
+    const file = path.join(dir, "members.json");
+    const { table, state, signals } = syntheticTable([row(400, 1, 400, "Mon 09:00:00")]);
+    const members = new LaneMembers(table, { file });
+    members.add(400);
+    fs.chmodSync(dir, 0o500); // disk full or read-only from here on
+    state.rows = [...state.rows, row(401, 400, 401, "Mon 09:00:01")]; // a child the next sweep finds
+    const ports = fakePorts();
+    try {
+      await drive(ports.time, reap({ members, processes: table, scheduler: ports.scheduler, boundMs: 100 }));
+    } finally {
+      fs.chmodSync(dir, 0o700);
+    }
+    const killed = signals.filter(([, signal]) => signal === "SIGKILL").map(([pid]) => pid);
+    expect(killed.toSorted((a, b) => a - b)).toEqual([400, 401]);
+    expect(members.persistError).toContain("members.json");
+  });
+});

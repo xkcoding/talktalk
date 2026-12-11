@@ -89,6 +89,8 @@ async function stopSequence(host: LaneHost, reason: string, options: StopOptions
   // The exit record is the journal's last; wait for its acknowledgement while a core is attached.
   const head = host.options.journal.head;
   if (journaled && host.attached) await within(scheduler, bound, host.options.forwarder.whenAcked(head));
+  const persistError = host.members.persistError;
+  if (persistError !== undefined) host.options.log?.("members.persist_failed", { error: persistError });
   host.options.log?.("lane.stopped", { reason, offset: head, journaled });
   options.exit();
 }

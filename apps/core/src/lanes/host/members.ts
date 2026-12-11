@@ -102,11 +102,27 @@ export class LaneMembers {
     return live;
   }
 
+  /**
+   * The last failure to write `members.json`, if the latest write failed. Persistence serves only
+   * uninstall without the lane host; a failure never stops a sweep or a kill (the in-memory set
+   * stays complete) and is reported by the caller (`members.persist_failed`).
+   */
+  get persistError(): string | undefined {
+    return this.#persistError;
+  }
+
+  #persistError: string | undefined;
+
   #persist(): void {
     if (this.#file === undefined) return;
     const entries = [...this.#known].map(([pid, start]) => ({ pid, start }));
-    fs.mkdirSync(path.dirname(this.#file), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(`${this.#file}.tmp`, `${JSON.stringify(entries)}\n`, { mode: 0o600 });
-    fs.renameSync(`${this.#file}.tmp`, this.#file);
+    try {
+      fs.mkdirSync(path.dirname(this.#file), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(`${this.#file}.tmp`, `${JSON.stringify(entries)}\n`, { mode: 0o600 });
+      fs.renameSync(`${this.#file}.tmp`, this.#file);
+      this.#persistError = undefined;
+    } catch (error) {
+      this.#persistError = `${this.#file}: ${error instanceof Error ? error.message : String(error)}`;
+    }
   }
 }
