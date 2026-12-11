@@ -91,3 +91,10 @@ must demonstrate each review counterexample before the corresponding fix.
 Read authorization receives an immutable owner-confirmation or lane-request context.
 The storage gate resolves current authority independently; the context is not a grant.
 Reconciliation uses existence metadata only and never requests `kSecReturnData`.
+
+
+Streaming retains bounded text blocks and schedules scans geometrically while a
+candidate is withheld. At the 1 MiB limit it emits a mask and safe size notice,
+discards the candidate through EOL (PEM through END), and resumes later content.
+Explicit end/cancel releases sink stream IDs; stale deltas after terminal operations
+are invalid integration input. Malformed streams remain closed until end/cancel.

@@ -106,8 +106,14 @@ Use one `StreamRedactor` per logical stdout/stderr/message-delta stream, with th
 same active `Redactor` throughout its lifetime. Never create a new scanner per
 chunk or release exact registrations while buffered content remains. Safe prefixes
 advance before EOF; incomplete pattern candidates and exact-match lookbehind stay
-in memory. The bound is 1 MiB per stream, including unresolved content. Oversize,
-malformed UTF-8/string input and mode changes close the stream with a safe code.
+in memory. The retained text bound is 1 MiB per stream. Scans occur geometrically as withheld
+text grows, with bounded append blocks, so tiny deltas do not repeatedly rescan the
+whole candidate. At the cap, emit `[redacted]` and a `redaction_limit` notice, discard
+through EOL (through END for PEM), then continue. This conservative policy may also
+mask benign text on that line. Malformed encodings and mode changes close the stream.
+`SecretSafeSinks` counts active IDs and releases them on explicit end/cancel; callers
+must never send old deltas after these terminal operations. Failed streams remain
+closed until end/cancel, preventing an error from silently resetting lookbehind.
 EOF masks ambiguous suffixes, including partial exact matches; cancellation drops
 them. Byte mode decodes UTF-8 incrementally; string deltas may split surrogate pairs.
 C7 must enforce its active-stream count limit as well as this per-stream bound.

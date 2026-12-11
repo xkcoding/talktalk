@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { BENIGN_CORPUS, SECRET_CORPUS } from "./corpus.ts";
 import { entitlementFixture } from "./entitlement-fixture.ts";
 import { prepareLaneSecrets } from "./injection.ts";
-import { Redactor } from "./redaction.ts";
+import { MAX_REDACTION_BYTES, Redactor } from "./redaction.ts";
 import { SecretValue } from "./secret-value.ts";
 import { SecretSafeSinks, SINK_FAMILIES, type SafeSinkRecord } from "./sinks.ts";
 
@@ -157,4 +157,29 @@ test("corpus metrics are explicit and use synthetic cases as the denominator", (
       falsePositives,
     }),
   );
+});
+
+test.each(["end", "cancel"] as const)("review 6: %s releases active stream slots", (finish) => {
+  const f = fixture();
+  for (let i = 0; i < 128; i += 1) {
+    const id = `sequential-${i}`;
+    expect(f.sinks.stream(id, "stdout", "safe output.\n").ok).toBe(true);
+    if (finish === "end") expect(f.sinks.end(id).ok).toBe(true);
+    else f.sinks.cancel(id);
+  }
+  f.sinks.dispose();
+  f.redactor.dispose();
+});
+
+test("review 6: sink propagates size notice and continues without raw tail", () => {
+  const f = fixture();
+  const result = f.sinks.stream("large", "stdout", "Cookie: " + "x".repeat(MAX_REDACTION_BYTES));
+  expect(result).toEqual({ ok: true, value: undefined, notice: "redaction_limit" });
+  expect(f.sinks.stream("large", "stdout", "hidden-tail\nsafe continuation.\n").ok).toBe(true);
+  expect(f.sinks.end("large").ok).toBe(true);
+  const safe = JSON.stringify(f.records);
+  expect(safe.includes("hidden-tail")).toBe(false);
+  expect(safe.includes("safe continuation.")).toBe(true);
+  f.sinks.dispose();
+  f.redactor.dispose();
 });

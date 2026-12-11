@@ -66,27 +66,32 @@ function valueEnd(text: string, start: number, header: boolean): { end: number; 
 export function scanPatterns(text: string, eof = false): PatternScan {
   const spans: Span[] = [];
   let pending = text.length;
-  // A partial identifier can become any supported env suffix. Holding the whole token
-  // prevents finite-prefix lists from disagreeing with the accepted label grammar.
-  const partial = /[A-Za-z_][A-Za-z0-9_-]*$/.exec(text);
-  if (
-    partial &&
-    (!eof ||
-      [...ASSIGNMENT_LABELS, ...HEADER_LABELS, ...PROVIDER_PREFIXES].some(
-        (label) => label.toLowerCase().startsWith(partial[0].toLowerCase()) || partial[0].startsWith(label),
-      ))
-  )
-    pending = partial.index;
+  const lower = text.toLowerCase();
+  let coveredUntil = 0;
   for (const token of text.matchAll(/[A-Za-z_][A-Za-z0-9_-]*/g)) {
+    if (token.index < coveredUntil) continue;
+    const tokenLower = token[0].toLowerCase();
+    // Any unfinished env identifier may acquire a sensitive suffix in a later chunk.
+    if (
+      token.index + token[0].length === text.length &&
+      (!eof ||
+        sensitiveKey(token[0]) ||
+        [...ASSIGNMENT_LABELS, ...HEADER_LABELS, ...PROVIDER_PREFIXES].some(
+          (label) => label.toLowerCase().startsWith(tokenLower) || tokenLower.startsWith(label.toLowerCase()),
+        ))
+    )
+      pending = Math.min(pending, token.index);
     let labelText = token[0];
     let labelIndex = token.index;
-    // Preserve word-boundary labels after a hyphen in prose, e.g. x-password.
-    while (!sensitiveKey(labelText) && labelText.includes("-")) {
-      const skipped = labelText.indexOf("-") + 1;
-      labelText = labelText.slice(skipped);
-      labelIndex += skipped;
+    if (!sensitiveKey(labelText)) {
+      // Check bounded suffix alternatives once, rather than rescanning every hyphen suffix.
+      const suffix = [...ASSIGNMENT_LABELS, ...HEADER_LABELS].find((label) => tokenLower.endsWith(`-${label}`));
+      const lastPart = token[0].slice(token[0].lastIndexOf("-") + 1);
+      if (suffix) labelText = token[0].slice(-suffix.length);
+      else if (sensitiveKey(lastPart)) labelText = lastPart;
+      else continue;
+      labelIndex += token[0].length - labelText.length;
     }
-    if (!sensitiveKey(labelText)) continue;
     const label = { 0: labelText, index: labelIndex };
     let context = label.index;
     while (context > 0 && /["'\\]/.test(text[context - 1] ?? "")) context -= 1;
@@ -107,6 +112,7 @@ export function scanPatterns(text: string, eof = false): PatternScan {
       HEADER_LABELS.some((name) => name === label[0].toLowerCase()),
     );
     if (value.end > cursor) spans.push({ start: cursor, end: value.end, contextStart: context });
+    coveredUntil = value.end;
     if (value.pending) pending = Math.min(pending, context);
   }
   for (const match of text.matchAll(
@@ -122,7 +128,7 @@ export function scanPatterns(text: string, eof = false): PatternScan {
   }
   for (const prefix of [...PROVIDER_PREFIXES, "-----BEGIN "]) {
     for (let size = Math.min(prefix.length, text.length); size > 0; size -= 1) {
-      if (text.toLowerCase().endsWith(prefix.slice(0, size).toLowerCase())) {
+      if (lower.endsWith(prefix.slice(0, size).toLowerCase())) {
         pending = Math.min(pending, text.length - size);
         break;
       }

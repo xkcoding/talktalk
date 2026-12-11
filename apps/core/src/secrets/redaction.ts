@@ -6,7 +6,7 @@ export const REDACTION_VERSION = "credentials-v2";
 export const REDACTED = "[redacted]";
 export const MAX_REDACTION_BYTES = 1_048_576;
 export type SafeResult<T> =
-  | { readonly ok: true; readonly value: T }
+  | { readonly ok: true; readonly value: T; readonly notice?: "redaction_limit" }
   | {
       readonly ok: false;
       readonly code: "unsafe_identity" | "malformed_input" | "redaction_limit";

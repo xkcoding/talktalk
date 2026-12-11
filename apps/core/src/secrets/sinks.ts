@@ -41,7 +41,7 @@ export class SecretSafeSinks {
     if (!safe.ok) return safe;
     try {
       this.#write({ family, value: safe.value });
-      return { ok: true, value: undefined };
+      return safe.notice ? { ok: true, value: undefined, notice: safe.notice } : { ok: true, value: undefined };
     } catch {
       return { ok: false, code: "malformed_input" };
     }
@@ -82,12 +82,13 @@ export class SecretSafeSinks {
     const entry = this.#streams.get(id);
     if (!entry) return { ok: false, code: "malformed_input" };
     const safe = entry.scanner.end();
-    // Retain closed identities until dispose; an error/EOF cannot silently reset lookbehind.
+    this.#streams.delete(id);
     if (safe.ok && safe.value === "") return { ok: true, value: undefined };
     return this.#emit(entry.family, safe);
   }
   cancel(id: string): void {
     this.#streams.get(id)?.scanner.cancel();
+    this.#streams.delete(id);
   }
   dispose(): void {
     for (const entry of this.#streams.values()) entry.scanner.cancel();

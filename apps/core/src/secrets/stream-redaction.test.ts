@@ -87,7 +87,7 @@ test("safe output advances before EOF and independent streams never share candid
   expect(output(b.stream.end())).toBe("");
 });
 
-test("malformed UTF-8, incomplete encoding, mixed modes and oversize fail closed", () => {
+test("malformed UTF-8, incomplete encoding and mixed modes fail closed", () => {
   const malformed = make().stream;
   expect(malformed.push(Uint8Array.of(0xff))).toEqual({ ok: false, code: "malformed_input" });
   expect(malformed.push("raw").ok).toBe(false);
@@ -97,10 +97,6 @@ test("malformed UTF-8, incomplete encoding, mixed modes and oversize fail closed
   const mixed = make().stream;
   mixed.push("safe ");
   expect(mixed.push(Uint8Array.of(65)).ok).toBe(false);
-  const huge = make().stream;
-  expect(output(huge.push("Cookie: "))).toBe("");
-  expect(huge.push("x".repeat(MAX_REDACTION_BYTES))).toEqual({ ok: false, code: "redaction_limit" });
-  expect(huge.end().ok).toBe(false);
 });
 
 test("EOF never cuts through a full exact match that ends in a pattern prefix", () => {
@@ -163,4 +159,40 @@ test("review 3: exact values overlapping pattern labels survive every split safe
       }
     }
   }
+});
+
+test("review 6: oversized candidates are masked and subsequent lines continue", () => {
+  const pem = SECRET_CORPUS.find((sample) => sample.name === "private-key");
+  if (!pem) throw new Error("missing_pem_fixture");
+  for (const prefix of ["Cookie: ", 'password="', `${pem.text.split("\n")[0]}\n`]) {
+    const { stream } = make();
+    let safe = output(stream.push(prefix));
+    const result = stream.push("x".repeat(MAX_REDACTION_BYTES));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.notice).toBe("redaction_limit");
+    safe += output(result);
+    safe += output(
+      stream.push(
+        prefix.startsWith("-----")
+          ? `hidden-tail\n${pem.text.split("\n").at(-1)}\nsafe continuation.\n`
+          : "hidden-tail\nsafe continuation.\n",
+      ),
+    );
+    safe += output(stream.end());
+    expect(safe.includes("hidden-tail")).toBe(false);
+    expect(safe.includes("x")).toBe(false);
+    expect(safe.includes("[redacted]")).toBe(true);
+    expect(safe.includes("safe continuation.")).toBe(true);
+  }
+});
+
+test("review 6: one-byte unresolved input uses linear aggregate scanning work", () => {
+  const { stream } = make();
+  let safe = output(stream.push('password="'));
+  const length = 32768;
+  for (let i = 0; i < length; i += 1) safe += output(stream.push("x"));
+  safe += output(stream.push('"; done.\n')) + output(stream.end());
+  expect(safe.includes("xxx")).toBe(false);
+  expect(safe.includes("done.")).toBe(true);
+  expect(stream.scannedUnits).toBeLessThan(length * 12);
 });
