@@ -1,0 +1,81 @@
+// Grant matchers (design.md D5; spec "Grants", "Allow only inside scope with an exact match";
+// INV-AUTHZ-007, INV-AUTHZ-010): exact argv + cwd (+ content digest for interpreters), one network
+// destination, or exact paths of one file-change kind. No wildcards. A null digest never matches.
+import type { Action } from "../action.ts";
+import type { Grant, GrantMatcher } from "../mandate/model.ts";
+
+const sameList = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((item, i) => item === b[i]);
+
+/** The exact matcher a grant for `action` would hold, or `undefined` if no grant could ever match it. */
+export function matcherFor(action: Action): GrantMatcher | undefined {
+  switch (action.kind) {
+    case "exec":
+      if (action.interpreter && action.contentDigest === null) return undefined;
+      return {
+        type: "exec",
+        argv: action.argv,
+        cwd: action.cwd,
+        digest: action.interpreter ? action.contentDigest : null,
+      };
+    case "network":
+      if (action.network === undefined) return undefined;
+      return {
+        type: "network",
+        host: action.network.host,
+        port: action.network.port,
+        protocol: action.network.protocol,
+      };
+    case "write":
+    case "create":
+    case "delete":
+    case "move":
+      return action.paths.length === 0 ? undefined : { type: "path", kind: action.kind, paths: action.paths };
+    default:
+      return undefined;
+  }
+}
+
+/** Whether `matcher` matches `action` exactly. */
+export function matches(matcher: GrantMatcher, action: Action): boolean {
+  switch (matcher.type) {
+    case "exec":
+      if (action.kind !== "exec" || action.cwd !== matcher.cwd || !sameList(action.argv, matcher.argv)) return false;
+      return action.interpreter
+        ? action.contentDigest !== null && matcher.digest === action.contentDigest
+        : matcher.digest === null;
+    case "network": {
+      const destination = action.network;
+      return (
+        action.kind === "network" &&
+        destination !== undefined &&
+        destination.host === matcher.host &&
+        destination.port === matcher.port &&
+        destination.protocol === matcher.protocol
+      );
+    }
+    case "path":
+      break;
+  }
+  return (
+    action.kind === matcher.kind &&
+    action.paths.length > 0 &&
+    action.paths.every((path) => matcher.paths.includes(path))
+  );
+}
+
+export const matchGrant = (action: Action, grants: readonly Grant[]): Grant | undefined =>
+  grants.find((grant) => matches(grant.matcher, action));
+
+/** The exact grant text shown to the owner before choosing "Allow for task". */
+export function describeMatcher(matcher: GrantMatcher): string {
+  switch (matcher.type) {
+    case "exec":
+      return `exec ${JSON.stringify(matcher.argv)} in ${matcher.cwd}${matcher.digest === null ? "" : ` with content ${matcher.digest}`}`;
+    case "network":
+      return `network ${matcher.host}:${matcher.port}/${matcher.protocol}`;
+    case "path":
+      break;
+  }
+  return `${matcher.kind} ${matcher.paths.join(", ")}`;
+}

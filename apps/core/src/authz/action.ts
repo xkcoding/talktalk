@@ -1,6 +1,6 @@
 // The normalized action every agent request becomes (overview §2.7 step 1; design.md D3, D4) and the
 // reasons the classifier attaches to it (spec "Risk classification and tiers").
-import { ACTION_KINDS, type RiskId } from "@talktalk/protocol";
+import { ACTION_KINDS, s, type RiskId } from "@talktalk/protocol";
 
 export type ActionKind = (typeof ACTION_KINDS)[number];
 
@@ -32,4 +32,27 @@ export interface Action {
   readonly interpreter: boolean;
   /** `sha256:<hex>` over the code an interpreter action runs; null when not resolvable or not an interpreter. */
   readonly contentDigest: string | null;
+}
+
+const ActionSchema = s.object({
+  kind: s.enum(ACTION_KINDS),
+  argv: s.array(s.string({ max: 65_536 }), { max: 1024 }),
+  cwd: s.string({ min: 1, max: 4096 }),
+  paths: s.array(s.string({ min: 1, max: 4096 }), { max: 1024 }),
+  network: s.optional(
+    s.object({
+      host: s.string({ min: 1, max: 255 }),
+      port: s.int({ min: 1, max: 65_535 }),
+      protocol: s.string({ min: 1, max: 32 }),
+      method: s.optional(s.string({ min: 1, max: 16 })),
+    }),
+  ),
+  interpreter: s.boolean(),
+  contentDigest: s.nullable(s.string({ min: 1, max: 128 })),
+});
+
+/** A value that is a well-formed action; an unknown kind or a missing field is `undefined`. */
+export function decodeAction(value: unknown): Action | undefined {
+  const decoded = ActionSchema.decode(value);
+  return decoded.ok ? decoded.value : undefined;
 }

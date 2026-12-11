@@ -3,7 +3,13 @@ import type { Id, IdPrefix } from "@talktalk/protocol";
 
 import type { Capabilities } from "../../adapters/contract.ts";
 import type { Action } from "../action.ts";
-import { instantiateMandate, type InstantiateInput, type Mandate } from "../mandate/model.ts";
+import {
+  instantiateMandate,
+  type Grant,
+  type GrantMatcher,
+  type InstantiateInput,
+  type Mandate,
+} from "../mandate/model.ts";
 import type { Template, TemplateScopeValue } from "../templates/model.ts";
 
 /** A deterministic protocol id: `<prefix>_` + 26 Crockford characters. */
@@ -79,3 +85,20 @@ export function mandate(overrides: Partial<InstantiateInput> = {}, patch: Partia
 export function execAction(argv: readonly string[], overrides: Partial<Action> = {}): Action {
   return { kind: "exec", argv, cwd: WORKTREE, paths: [], interpreter: false, contentDigest: null, ...overrides };
 }
+
+export function networkAction(host: string, port = 443, protocol = "https"): Action {
+  const network = { host, port, protocol };
+  return { kind: "network", argv: [], cwd: WORKTREE, paths: [], network, interpreter: false, contentDigest: null };
+}
+
+export function fileAction(kind: "write" | "create" | "delete" | "move", ...paths: string[]): Action {
+  return { kind, argv: [], cwd: WORKTREE, paths, interpreter: false, contentDigest: null };
+}
+
+export function grant(matcher: GrantMatcher, n = 1): Grant {
+  return { id: tid("grant", n), matcher, approvalId: tid("approval", n), createdBy: "owner", at: AT };
+}
+
+/** A version-1 mandate with template scope overrides, holding `grants`. */
+export const mandateWith = (overrides: Partial<TemplateScopeValue>, grants: readonly Grant[] = []): Mandate =>
+  mandate({ template: template({ scope: scope(overrides) }) }, { grants });
