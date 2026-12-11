@@ -49,7 +49,7 @@ Reopened implementation tasks above are not accepted until the confirmed review 
 - [ ] 5.2 Implement the production AgentDriver, pinned executable/initialize version gate and approval coverage declarations. Verify: `bun test apps/core/src/adapters/codex/driver.test.ts`.
 - [x] 5.3 Close interrupted turn items without inventing item completion, permit the next turn and correct interrupt fixtures. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/replay.test.ts`.
 - [x] 5.4 Resolve answers by durable journal order, including receipts delivered after resolution processing. Verify: `bun test apps/core/src/adapters/codex/resolution.test.ts`.
-- [ ] 5.5 Redact streaming secrets across chunk boundaries before events and persistence. Verify: `bun test apps/core/src/adapters/codex/lifecycle.test.ts`.
+- [x] 5.5 Redact streaming secrets across chunk boundaries before events and persistence. Verify: `bun test apps/core/src/adapters/codex/message-redaction.test.ts apps/core/src/adapters/codex/lifecycle.test.ts`.
 - [x] 5.6 Reply to every live server request, validate session thread identity and contain protocol errors. Verify: `bun test apps/core/src/adapters/codex/session.test.ts apps/core/src/adapters/codex/isolation.test.ts apps/core/src/adapters/codex/requests.test.ts`.
 - [ ] 5.7 Drive production session/request/resolution/decision/recovery code from the real-contract harness. Verify: `bun test apps/core/src/adapters/codex/contract.test.ts`.
 - [x] 5.8 Enable experimental initialization, reject runtime isolation signals and incomplete hooks/MCP evidence. Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts apps/core/src/adapters/codex/transport.test.ts`.

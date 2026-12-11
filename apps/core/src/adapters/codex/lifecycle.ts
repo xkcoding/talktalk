@@ -1,23 +1,19 @@
-import { isPlainObject, type Clock } from "@talktalk/protocol";
+import { isPlainObject } from "@talktalk/protocol";
 
 import {
   refuse,
-  type AgentEvent,
-  type Capabilities,
   type EffectContext,
   type LifecycleSnapshot,
   type OpResult,
-  type Readiness,
   type ResumeInstruction,
-  type SessionIdentity,
   type SourceRef,
   type TurnInput,
   type WriteAccepted,
 } from "../contract.ts";
-import { contentEvents, wireId, type EventBody, type Redact } from "./content-events.ts";
+import { contentEvents, wireId, type EventBody } from "./content-events.ts";
 import type { Envelope } from "./envelope.ts";
-import type { IsolationGate } from "./isolation-gate.ts";
-import { validJournalSource, type LifecycleRpc } from "./journal-rpc.ts";
+import { validJournalSource } from "./journal-rpc.ts";
+import type { LifecycleOptions } from "./lifecycle-options.ts";
 import {
   precheckLifecycle,
   checkpoint,
@@ -25,30 +21,20 @@ import {
   LifecycleState,
   type LifecycleCheckpoint,
 } from "./lifecycle-state.ts";
-import type { CodexPolicy } from "./policy.ts";
+import { MessageRedaction } from "./message-redaction.ts";
 import { openThread } from "./thread-lifecycle.ts";
 import { trackTurn } from "./turn-tracker.ts";
-
-interface LifecycleOptions {
-  readonly identity: SessionIdentity;
-  readonly clock: Clock;
-  readonly policy: CodexPolicy;
-  readonly rpc: LifecycleRpc;
-  readonly isolation: Pick<IsolationGate, "beforeThread" | "afterThread" | "observe" | "ready">;
-  readonly readiness: Readiness;
-  readonly capabilities: Capabilities;
-  readonly redact: Redact;
-  readonly onEvent: (event: AgentEvent) => void;
-}
 
 /** Lifecycle projections only. Request persistence/decisions and recovery compose alongside it. */
 export class CodexLifecycle {
   readonly #options: LifecycleOptions;
   #state = new LifecycleState();
   #catchingUp = false;
+  readonly #messages: MessageRedaction;
 
   constructor(options: LifecycleOptions) {
     this.#options = options;
+    this.#messages = new MessageRedaction(options.redact);
   }
 
   get workReady(): boolean {
@@ -98,6 +84,7 @@ export class CodexLifecycle {
   }
   close(source?: SourceRef): LifecycleSnapshot {
     const previous = this.snapshot();
+    this.#messages.cancel();
     this.#state.closed = true;
     if (source !== undefined)
       this.#emit(source, "transport", {
@@ -334,7 +321,10 @@ export class CodexLifecycle {
       this.#item(method, params["item"], turnId, source);
       return;
     }
-    const events = contentEvents(method, params, this.#options.redact);
+    const events =
+      method === "item/agentMessage/delta"
+        ? this.#messages.delta(params)
+        : contentEvents(method, params, this.#options.redact);
     if (events === undefined) {
       this.#fail(source, "content_shape_invalid");
       return;
@@ -348,10 +338,13 @@ export class CodexLifecycle {
       this.#fail(source, projected.refusal.reason);
       return;
     }
+    if (method === "turn/completed") this.#messages.cancel();
     for (const event of projected.value) this.#emit(source, method, event);
   }
 
   #item(method: string, item: unknown, turnId: string, source: SourceRef): void {
+    if (method === "item/completed")
+      for (const event of this.#messages.complete(item, turnId)) this.#emit(source, method, event);
     const projected = this.#state.items.observe(
       method,
       item,

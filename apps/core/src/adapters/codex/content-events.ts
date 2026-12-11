@@ -11,7 +11,9 @@ export type EventBody = AgentEvent extends infer E
   : never;
 export const wireId = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= 1024;
-export type Redact = (text: string) => string;
+export type Redact = ((text: string) => string) & {
+  readonly stream?: () => import("./message-redaction.ts").TextRedactionStream;
+};
 
 const COUNTERS: Readonly<Record<keyof EventOf<"usage">["counters"], keyof TokenUsageBreakdown>> = {
   inputTokens: "inputTokens",
