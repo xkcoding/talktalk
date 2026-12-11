@@ -94,10 +94,14 @@ function LiveTauriShell() {
       since: coreBanner.sinceMs,
       ...(coreBanner.reason !== undefined ? { reason: coreBanner.reason } : {}),
       ...(conn.staleSince !== null ? { asOf: conn.staleSince } : {}),
-      ...(coreBanner.canStart && !startState.inactive
+      ...(startState.error !== null ? { detailNote: startState.error } : {}),
+      ...(coreBanner.canStart
         ? {
             action: {
               label: "启动",
+              busy: startState.busy,
+              inactive: startState.inactive,
+              inactiveReason: startState.inactiveReason,
               onPress: () => {
                 void startController.trigger();
               },

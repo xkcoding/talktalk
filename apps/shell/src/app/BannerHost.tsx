@@ -16,6 +16,7 @@ export interface BannerItem<K extends StatusKey = StatusKey> {
   readonly since?: number;
   readonly reason?: ReasonOf<K>;
   readonly asOf?: string | null;
+  readonly detailNote?: string | null;
   readonly action?: BannerAction;
 }
 
@@ -98,17 +99,26 @@ export function BannerHost({ items }: BannerHostProps) {
         size="sm"
         variant="tertiary"
         className="ml-auto min-h-[28px]"
-        aria-busy={action.busy === true}
+        isPending={action.busy === true}
         aria-disabled={action.busy === true || action.inactive === true}
+        data-busy={action.busy === true ? "true" : "false"}
         onPress={() => {
           if (action.busy === true || action.inactive === true) return;
           action.onPress();
         }}
         data-testid="banner-action"
       >
+        {action.busy === true ? <StatusIndicator status="core.reconnecting" placement="icon" /> : null}
         {action.label}
       </Button>
     );
+
+  const noteNode =
+    top.detailNote !== null && top.detailNote !== undefined && top.detailNote.length > 0 ? (
+      <span className="text-caption text-muted" data-testid="banner-error-note">
+        {top.detailNote}
+      </span>
+    ) : null;
 
   if (isError) {
     return (
@@ -125,6 +135,7 @@ export function BannerHost({ items }: BannerHostProps) {
             {staleStamp}
           </span>
         )}
+        {noteNode}
         {actionNode}
       </div>
     );
@@ -143,6 +154,7 @@ export function BannerHost({ items }: BannerHostProps) {
           {staleStamp}
         </span>
       )}
+      {noteNode}
       {actionNode}
     </output>
   );
