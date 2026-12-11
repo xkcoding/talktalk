@@ -30,7 +30,7 @@ All tests run under the isolation preload (ADR 0003 §2.4); `authz/` is sans-IO 
 - [x] 4.3 Fault tests: classifier exception, unknown kind, missing mandate field and rule-set load failure each yield owner; verify with `bun test apps/core/src/authz/pipeline --test-name-pattern "INV-AUTHZ-004"`.
 - [x] 4.4 Implement `appendGrant` (owner actor, tier ≤ 2, exact matcher, mandate-scoped) and grant matching; verify with `bun test apps/core/src/authz/grants` (INV-AUTHZ-007, INV-AUTHZ-010: no cross-task match, per-destination network grants, tier-3 grant rejected).
 - [x] 4.5 Implement coverage gaps from capability flags; verify with `bun test apps/core/src/authz/mandate --test-name-pattern "INV-AUTHZ-008"`.
-- [ ] 4.6 Redact argv and paths through `credentials` before storing actions and grants; verify with `bun test apps/core/src/authz --test-name-pattern "redact"` (a secret in argv is stored as a marker; the decision still carries reason credential).
+- [x] 4.6 Redact argv and paths through `credentials` before storing actions and grants; verify with `bun test apps/core/src/authz --test-name-pattern "redact"` (a secret in argv is stored as a marker; the decision still carries reason credential).
 
 ## 5. Acceptance corpus
 
