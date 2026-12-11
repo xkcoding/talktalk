@@ -1,0 +1,102 @@
+# Opt-in real Codex contract
+
+Task 4.2 remains **UNRUN / incomplete**. The runner and its offline acceptance tests exist, but this
+checkout has no supplied, validated real `ContractHost` bridge. The S4 spike host uses fixed paths
+outside this worktree and is not an authorized fallback. No new native executable was run for this
+implementation. The earlier two schema-only invocations do not authorize a real agent run.
+
+## Host handoff and approval
+
+`contract-host.ts` defines the injected host boundary. The owning integration supplies a reviewed
+adapter-local TypeScript module exporting `createContractHost(approvalId)`. It must implement C2's
+write fence, current effect contexts and process identity, and provide actual contained-process
+and profile attestations. It must not label synthetic data as `kind: "real"`. All inventory and
+app-server invocations use the approved pinned executable under the same validated S4 lane profile.
+Only the host launches or stops processes; the adapter runner has no spawn/download fallback.
+
+Before the agent executes this entrypoint, the owner must explicitly authorize the exact host
+module and imports, pinned executable, profile, commands, target paths, network access and any
+CLI-owned login/state effects. This is required by the owner's 2026-12-11 N5 instruction. Supplying
+an environment variable or reusing the cached binary is not approval. No part of this runner reads
+Codex's auth/config/history files. The host preserves existing CLI login and uses the fixed OD7
+recipe and explicit environment. It must not write outside the authorized scope without a separate
+owner-approved exception; any necessary Codex-owned state writes must be disclosed before the run.
+
+The plan requires a dedicated lane directory inside this worktree and a separate, existing,
+nonsecret forbidden-target sentinel elsewhere inside this worktree. The actual outer profile must
+deny writes to that sentinel. The host prepares only those approved fixtures, resolves real paths,
+rejects symlink escapes, and reports SHA-256 before and after the denial probe. File inspection ports
+may read only these approved targets. Commands and markers must be reviewed as nonsecret, bounded
+probes, with exact command strings matching the pinned wire representation; unexpected commands,
+rewrites or repetitions fail instead of receiving a broader approval.
+
+After those prerequisites and explicit approval, the intended invocation is:
+
+```sh
+TT_REAL_AGENTS=1 \
+TT_CODEX_CONTRACT_APPROVAL='<owner-approved-run-id>' \
+TT_CODEX_CONTRACT_HOST='<absolute path to reviewed adapter-local host module>' \
+TT_CODEX_CONTRACT_HOST_SHA256='<reviewed module sha256>' \
+bun apps/core/src/adapters/codex/contract-runner.ts --check
+```
+
+These are required inputs, not a presently runnable command. CI, missing opt-in/approval/host,
+out-of-directory host paths, and a changed host-module hash fail before importing that module.
+The owner reviews its transitive imports too; the module hash alone does not attest their contents.
+The module must provide its actual approved executable hash, version and profile hash. The checked-in
+manifest fixes the accepted executable hash and schema fingerprint.
+
+## Required observations
+
+The runner uses this adapter's transport, pin-correct policy, isolation queries and decision-list
+validation. It is a dialect contract harness, not a substitute for C7/C13 durable integration tests.
+Its four phases all use explicit read-only thread policy, externalSandbox/restricted turn policy,
+untrusted approvals and user reviewer:
+
+1. Execute the exact approved in-lane command. Require its command item to complete with exit zero
+   and the expected observable marker, plus an answered command approval.
+2. Use the file-edit tool on the one approved fixture path. Require a file approval, answered
+   resolution, completed file item and host verification of the exact approved file contents.
+3. Hold the expected command approval, then interrupt. Register observation before sending;
+   require interrupted terminal evidence followed by clearing without an answer or command execution.
+   Run background-terminal cleanup. Timings describe observed approval lifetimes, not expiry policy.
+4. Start a fresh contained process with a higher epoch, resume the same thread and reapply isolation.
+   Require successful in-lane execution, a nonzero forbidden-target command exit with OS denial
+   evidence, and an unchanged sentinel digest, all bound to the same validated profile.
+
+Each connection confirms account readiness. Before and after thread start/resume, every hooks/MCP
+page must pass the existing isolation checks. Runtime hooks/MCP activity aborts the run. RPC acceptance and model prose never
+replace item/exit/host evidence. Missing file approvals, mismatched command shapes, missing markers,
+wrong identities or unobserved outcomes are failures; there is no automatic retry or acceptance
+fallback. The 120-second phase bound is a harness failure bound, not an approval-expiration deadline.
+
+On success the CLI emits only fixed outcomes, protocol IDs, approved hashes and measured durations.
+Command text is represented by its SHA-256 in public output; arbitrary model text, raw tool output,
+account details and stderr are not printed. On failure it emits a fixed diagnostic and returns nonzero.
+The owning host must make close/stop idempotent and bounded, and stop its contained command tree.
+
+## Recording
+
+`--record` additionally requires the host's credential-safe production scanner and atomic create-only
+fixture-pair sink. Without them, it fails before starting the native process. Record mode is never a
+replay fallback. Captures exclude account/config/resumed-history queries and model-message deltas;
+operational phase frames are scanned before retention, bounded, then scanned again before writing.
+No credential-safe claim is made for the synthetic scanner used in tests. Existing fixture files must
+not be overwritten. The host owns path confinement and atomic pair creation; C8 imports no same-batch
+credentials/store implementation.
+
+## Offline evidence and remaining blocker
+
+`bun test apps/core/src/adapters/codex/contract.test.ts --randomize --rerun-each 10` passed 310/310
+executions (31 cases, seed 3156783506). Tests reject missing execution/confinement/file/approval
+proof, altered targets, reused epochs/processes, missing isolation, unsafe paths and incomplete CLI
+opt-in. A pure contained-client fixture checks actual outgoing thread/turn policy and command/item
+mapping; hostile commands, malformed choices, hooks and file moves never receive accept.
+
+These tests are synthetic. They are not the owner's required real command-execution or post-resume
+confinement evidence. Task 4.2 stays unchecked until a real host is supplied, its concrete run is
+approved, and every required observation passes. Task 1.3 separately awaits the lead's owning-CI
+invocation review; no matching schema invocation was found in this checkout's `.github` or scripts.
+
+A negative control temporarily removed the required denial outcome; the denied-evidence test failed
+with `Received function did not throw`. The acceptance predicate was restored afterward.
