@@ -1,9 +1,10 @@
 import { Button, Skeleton, Tooltip } from "@heroui/react";
 import type { TaskId } from "@talktalk/protocol";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { EmptyPoem } from "../app/EmptyPoem.tsx";
 import { StaleActionButton } from "../app/StaleActionButton.tsx";
+import type { VisibleSubjectsRegistry } from "../app/visible-subjects.ts";
 import { formatClockHm, parseTimestampMs } from "../approval/types.ts";
 import { Icon } from "../icons/Icon.tsx";
 import { aggregate, counter, labelOf, StatusCapsule, StatusIndicator } from "../status/index.ts";
@@ -20,6 +21,7 @@ import {
   type TaskBoardItem,
   type TaskStatusKey,
 } from "./board-model.ts";
+import { useRegisterVisibleSubjects } from "./routing.ts";
 
 import "./lanes.css";
 
@@ -32,6 +34,7 @@ export interface LanesBoardProps {
   readonly onRetryTask?: (taskId: TaskId) => void;
   readonly onDispatch?: () => void;
   readonly onRetryLoad?: () => void;
+  readonly visibleSubjects?: VisibleSubjectsRegistry;
 }
 
 export function MiddleTruncatedText({ value, className }: { readonly value: string; readonly className?: string }) {
@@ -214,7 +217,10 @@ export function LanesBoard({
   onRetryTask,
   onDispatch,
   onRetryLoad,
+  visibleSubjects,
 }: LanesBoardProps) {
+  const boardSubjects = useMemo(() => items.map((it) => ({ entity: "task" as const, id: it.task.id })), [items]);
+  useRegisterVisibleSubjects(visibleSubjects, boardSubjects);
   const groups = groupBoardTasks(items);
   const liveItems = [...groups.needs, ...groups.active, ...groups.queued];
   const liveKeys: readonly TaskStatusKey[] = liveItems.map((it) => taskStatusKey(it.task.state));

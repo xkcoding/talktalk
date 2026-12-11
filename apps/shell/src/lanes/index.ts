@@ -34,3 +34,14 @@ export {
 export { DispatchSheet, type DispatchSheetProps } from "./DispatchSheet.tsx";
 export { LaneDetail, type LaneDetailProps, type StepProjectionRow } from "./LaneDetail.tsx";
 export { LanesBoard, MiddleTruncatedText, type LanesBoardProps } from "./LanesBoard.tsx";
+export { NeedsYou, NEEDS_YOU_EMPTY_POEM, NEEDS_YOU_EMPTY_SOURCE, type NeedsYouProps } from "./NeedsYou.tsx";
+export {
+  attentionKindRank,
+  routeFor,
+  SLICE1_ATTENTION_KINDS,
+  useRegisterVisibleSubjects,
+  visibleSubjectsForAttention,
+  type AttentionProjectionRow,
+  type VisibleSubjectEntry,
+  type WorkSurfaceRoute,
+} from "./routing.ts";

@@ -1,13 +1,15 @@
 import { AlertDialog, Button } from "@heroui/react";
 import type { Infer, StepRow, TaskId } from "@talktalk/protocol";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { StaleActionButton } from "../app/StaleActionButton.tsx";
+import type { VisibleSubjectsRegistry } from "../app/visible-subjects.ts";
 import { ApprovalCard, ApprovalQueue, type ApprovalCardProjection, type ApprovalCommand } from "../approval/index.ts";
 import { formatClockHm, parseTimestampMs } from "../approval/types.ts";
 import { Icon } from "../icons/Icon.tsx";
 import { labelOf, LONG_TASK_MS, StatusIndicator } from "../status/index.ts";
 import { taskReasonCode, taskStatusKey, type TaskProjectionRow } from "./board-model.ts";
+import { useRegisterVisibleSubjects, type VisibleSubjectEntry } from "./routing.ts";
 
 import "./lanes.css";
 
@@ -31,6 +33,7 @@ export interface LaneDetailProps {
   readonly onOpenLane?: (taskId: TaskId) => void;
   readonly onCancelTask?: (taskId: TaskId) => void;
   readonly onApprovalCommand?: (command: ApprovalCommand) => void;
+  readonly visibleSubjects?: VisibleSubjectsRegistry;
 }
 
 function renderTitleTaskStatus(task: TaskProjectionRow) {
@@ -165,8 +168,18 @@ export function LaneDetail({
   onOpenLane,
   onCancelTask,
   onApprovalCommand,
+  visibleSubjects,
 }: LaneDetailProps) {
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+
+  const detailSubjects = useMemo<readonly VisibleSubjectEntry[]>(
+    () => [
+      { entity: "task", id: task.id },
+      ...approvals.map((a) => ({ entity: "approval" as const, id: a.approval.id })),
+    ],
+    [task.id, approvals],
+  );
+  useRegisterVisibleSubjects(visibleSubjects, detailSubjects);
 
   const orderedSteps = [...steps].toSorted((a, b) => a.ordinal - b.ordinal);
   const openApprovals = approvals.filter(
