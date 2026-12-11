@@ -10,7 +10,21 @@ Default `bun test` never imports the runner or loads Keychain.
 The runner without its flags only prints this prerequisite and exits 2. Building
 or typechecking it is not evidence of native behavior.
 
-## Coordinator acceptance setup
+## One-command run (owner-approved 2026-12-10)
+
+`bash apps/core/src/secrets/native-smoke-run.sh` replaces the manual setup below. It creates the two
+throwaway keychains with a random in-memory password, generates a one-day self-signed code-signing
+identity with `/usr/bin/openssl`, imports it into the signing keychain only (the PEM/P12 files are
+deleted right after import), pre-authorizes `/usr/bin/codesign`, runs the runner, and on exit deletes
+both keychains and restores the user keychain search list. During the run only the signing keychain
+is added to the search list (codesign cannot find an identity in an unlisted keychain); the items
+keychain stays out of it, so `absentFromDefaultSearchList` still proves the item scope.
+
+Known behaviour: the changed-identity probe triggers a legacy file-keychain password prompt despite
+the UI-fail flag; the owner must click **Deny** (never type a password). First run 2026-12-10:
+all ten checks and cleanup passed.
+
+## Coordinator acceptance setup (manual alternative)
 
 At acceptance, confirm authorization for use **and deletion** of the two
 throwaway keychains below. They must contain no personal or production material.
