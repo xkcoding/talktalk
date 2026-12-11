@@ -109,3 +109,20 @@ The report SHALL count pattern/exact-value cases, split positions, all sink fami
 - **WHEN** offline tests run with an in-memory Keychain fake and randomized ordering repeated 10 times
 - **THEN** every listed corpus case and sink passes, with passed/total counts and false-positive/false-negative counts reported
 - **AND** the report cites baseline credentials.credentialItemsTotal = 13 and its 10/2/1 breakdown as historical exposure, not a denominator for synthetic recall or a claim of universal detection
+
+#### Scenario: Assignment and header syntax variants
+- **WHEN** input uses env names ending in `_TOKEN`, `_SECRET`, `_PASSWORD`, `_API_KEY` or `_KEY`, JSON-quoted keys, arbitrary authorization schemes, or escaped/unterminated quotes
+- **THEN** redaction masks the complete credential value through its closing delimiter or line end without leaving a tail
+- **AND** whole-text and streaming recognition use the same label grammar, including separator-free `apikey`, `accesstoken`, `refreshtoken` and `clientsecret`
+
+
+#### Scenario: Programming and command-line credential assignments
+- **WHEN** text or parsed data uses camelCase/kebab secret keys, `:=` or `=>` operators, quoted subscript assignments, or `--flag value` / `--flag=value`
+- **THEN** the shared grammar identifies the complete credential value in whole-text, parsed-data and streaming paths
+- **AND** every corpus example remains safe at every byte and string split, including partial CLI prefixes and operators
+
+
+#### Scenario: Writes carry owner confirmation through the storage boundary
+- **WHEN** create, replace or remove is requested, including a paste save
+- **THEN** the port requires an owner-confirmation context and passes its ID with the stable ref and operation to the independent authorization gate
+- **AND** missing context, lane-only authority or a confirmation rejected by the current gate causes no storage access

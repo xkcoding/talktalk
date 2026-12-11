@@ -27,3 +27,14 @@ condition = "AND"
 regexTarget = "line"
 regexes = ['''bun run tokens:build''']
 paths = ['''^design/system/motion\.json$''']
+
+[[allowlists]]
+# Checked 2026-12-10 by the coordinator: the redaction corpus holds fabricated values
+# ("…synthetic123456789", base64 of "synthetic…") that never authenticate anywhere. Scoped to
+# this file and to lines containing "synthetic" so a real key added here is still caught.
+description = "Synthetic secret corpus for redaction tests"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "line"
+regexes = ['''synthetic''', '''c3ludGhldGlj''']
+paths = ['''^apps/core/src/secrets/corpus\.ts$''']

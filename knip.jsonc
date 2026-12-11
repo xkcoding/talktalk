@@ -13,9 +13,19 @@
       "project": ["scripts/**/*.ts", "!scripts/**/fixtures/**"],
     },
     "apps/core": {
-      // src/adapters/contract.ts: the agent adapter contract has no importer until adapter-codex
-      // (C8) uses it; C8 removes this entry in the change that imports the contract.
-      "entry": ["src/main.ts", "src/adapters/contract.ts"],
+      "entry": [
+        "src/main.ts",
+        // The agent adapter contract has no importer until adapter-codex (C8) uses it; C8 removes
+        // this entry in the change that imports the contract.
+        "src/adapters/contract.ts",
+        // C16 removes these entries once main imports the production Keychain composition.
+        "src/secrets/native-api.ts",
+        "src/secrets/native-keychain.ts",
+        // C3 acceptance owner removes these when retired or wired via a discoverable runner.
+        // Native smoke remains opt-in; generated probe entry code is not visible to knip.
+        "src/secrets/native-smoke.ts",
+        "src/secrets/native-smoke-probe.ts",
+      ],
       "project": ["src/**/*.ts"],
     },
     "apps/shell": {

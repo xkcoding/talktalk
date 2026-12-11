@@ -79,3 +79,49 @@ After sign-off/C0, introduce ports and fake tests before enabling FFI. Later C11
 ## Open Questions
 
 No additional owner preference is needed: Q18 already chose once-per-template confirmation. The owner reviews the explicit transient-path clarification at sign-off. Actual provider validators and external hosts are configured by the owner when first used, not guessed by this change.
+
+## Security-review refinements
+
+The v2 redaction grammar includes environment-name credential suffixes, quoted JSON
+keys, arbitrary authorization schemes and nested quote escaping. Static and stream
+scanners share that grammar; unterminated quoted values mask to line end. New tests
+must demonstrate each review counterexample before the corresponding fix.
+
+
+Read authorization receives an immutable owner-confirmation or lane-request context.
+The storage gate resolves current authority independently; the context is not a grant.
+Reconciliation uses existence metadata only and never requests `kSecReturnData`.
+
+
+Streaming retains bounded text blocks and schedules scans geometrically while a
+candidate is withheld. At the 1 MiB limit it emits a mask and safe size notice,
+discards the candidate through EOL (PEM through END), and resumes later content.
+Explicit end/cancel releases sink stream IDs; stale deltas after terminal operations
+are invalid integration input. Malformed streams remain closed until end/cancel.
+
+
+Round 2 extends the same grammar to camelCase/kebab secret suffixes, compound
+assignment operators, quoted subscripts and CLI values. Partial flags/operators
+retain their recognition context across chunks. The synthetic v3 corpus and
+parsed-object tests cover those forms; no separate streaming label list is added.
+
+
+Create/replace/remove now require an owner confirmation context at the storage
+port, including paste saves. `confirmationId` is an identifier, not authority:
+the injected gate must resolve its current owner/ref/operation binding. Lane
+contexts cannot authorize writes. Missing or malformed owner context fails before
+authorization or storage; denied paste saves still consume the ephemeral offer.
+
+
+Discarded PEM lookbehind is detection-only and never re-enters redaction input.
+After detecting END at an oversize boundary, discard its remaining line before
+resuming. END can occur inside another quoted value whose label is already gone;
+resuming mid-line would lose that context and expose a suffix.
+
+
+After the coordinator rebase, shared credential reference/request/confirmation
+contracts live in `credential-context.ts`. Both the Keychain port and entitlement
+resolver depend on it; it depends only on the public protocol types. This removes
+the type-only storage/entitlement cycle without changing authorization behavior.
+All protocol imports use `@talktalk/protocol`; no protocol or shared config edit
+is required. The existing dependency boundary gate is the structural regression.
