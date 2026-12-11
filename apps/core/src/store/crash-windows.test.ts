@@ -9,7 +9,7 @@ import { fakePorts } from "../kernel/fakes.ts";
 import { isStoreError } from "./errors.ts";
 import { RECOVERY_STEPS, runRecovery, type RecoveryStep } from "./recovery.ts";
 import { Store } from "./store.ts";
-import { CRASH_CHILD, type CrashPlan, type MatrixPoint } from "./testing/crash-child.ts";
+import { CRASH_CHILD, recoveryHookCommand, type CrashPlan, type MatrixPoint } from "./testing/crash-child.ts";
 import { planFor, spawnCrash } from "./testing/faults.ts";
 import { count, fixtureRegistry, FX, query, tempDb } from "./testing/fixture.ts";
 import { OutboxWorker } from "./worker.ts";
@@ -21,6 +21,12 @@ async function restartAfter(point: MatrixPoint, extra: Partial<CrashPlan> = {}) 
   const plan = planFor(point, extra);
   expect(await spawnCrash(plan)).toEqual({ signal: "SIGKILL", stderr: "" });
   const fixture = fixtureRegistry();
+  if (point === "mid_recovery") {
+    const { command, handler } = recoveryHookCommand(plan);
+    fixture.registry.registerRecoveryHook("lanes", 10, async (ctx) => {
+      await ctx.commit(command, handler);
+    });
+  }
   // The child ran on the real clock; restart later than any real time so its deadlines are past.
   const ports = fakePorts(99, Date.UTC(2030, 0, 1));
   const store = Store.open({ path: plan.path, registry: fixture.registry, ports });
@@ -72,9 +78,9 @@ describe("external effect done, result not committed (overview §8.1 row 8), thr
 });
 
 describe("a SIGKILL in the middle of recovery", () => {
-  test.each(RECOVERY_STEPS.filter((step) => step !== "module_hooks"))(
-    "INV-OUTBOX-002: killed after %s, the next start completes recovery with nothing applied or executed twice",
-    async (step: RecoveryStep) => {
+  test.each<RecoveryStep | "inside_in_flight">([...RECOVERY_STEPS, "inside_in_flight"])(
+    "INV-OUTBOX-002: killed at %s, the next start completes recovery with nothing applied or executed twice",
+    async (step) => {
       const { plan, store, fixture } = await restartAfter("mid_recovery", { recoveryStep: step });
       const statuses = Object.fromEntries(
         query(plan.path, "SELECT dedupe_key, status FROM outbox").map((row) => [
@@ -91,6 +97,7 @@ describe("a SIGKILL in the middle of recovery", () => {
       });
       expect(count(plan.path, "audit", "decider = 'rule:fixture.unknown'")).toBe(1);
       expect(count(plan.path, "audit", "decider = 'rule:fixture.timer'")).toBe(1);
+      expect(count(plan.path, "audit", "decider = 'rule:test.recovery_hook'")).toBe(1);
       expect(query(plan.path, "SELECT holder FROM leases")).toEqual([{ holder: null }]);
       expect(fixture.log.map((execution) => execution.dedupeKey).toSorted()).toEqual([
         "claimed",

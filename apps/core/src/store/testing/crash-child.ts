@@ -42,8 +42,12 @@ export interface CrashPlan {
   readonly crashAt?: number | "commit";
   /** Executions of the child's executors are appended here (one JSON line each). */
   readonly effectsLog: string;
-  /** `mid_recovery`: crash right after this recovery step. */
-  readonly recoveryStep?: RecoveryStep;
+  /**
+   * `mid_recovery`: crash right after this recovery step; `inside_in_flight` crashes inside
+   * recovery.in_flight after the first row's write, before its COMMIT; `module_hooks` crashes inside
+   * a module recovery hook, after the hook's own command committed.
+   */
+  readonly recoveryStep?: RecoveryStep | "inside_in_flight";
 }
 
 /** Points driven through the real worker; the crash happens inside its executor, commit or probe. */
@@ -80,6 +84,17 @@ export function matrixCommand(plan: Pick<CrashPlan, "commandId" | "scenario" | "
   const command = { commandId: plan.commandId, name: "crash.target", args: { plan: plan.scenario }, actor: "owner" };
   const handler = () => ({ result: { ok: true }, changes: twoRowsTwoEffects(plan).changes.slice(0, 1) });
   return { command, handler };
+}
+
+const reconnected = () => ({
+  result: null,
+  audit: [{ entity: "lane", id: "lane_reconnected", to: "reconnected", decider: "rule:test.recovery_hook" }],
+});
+
+/** The command a module recovery hook commits in `mid_recovery` (the parent registers the same). */
+export function recoveryHookCommand(plan: Pick<CrashPlan, "commandId">) {
+  const command = { commandId: plan.commandId, name: "lanes.reconnect", args: {}, actor: "code:lanes" };
+  return { command, handler: reconnected };
 }
 
 /** Returns the number of statements the target transaction ran (when it did not crash). */
@@ -124,8 +139,24 @@ export async function runCrashPlan(plan: CrashPlan, crash: () => void, ports: Po
   if (plan.scenario === "mid_recovery") {
     await leaveCrashedState(store, plan);
     store.close();
-    const restarted = Store.open({ path: plan.path, registry: fixture.registry, ports });
-    await runRecovery(restarted, { afterStep: (step) => (step === plan.recoveryStep ? crash() : undefined) });
+    let insideInFlight = false;
+    const { command, handler } = recoveryHookCommand(plan);
+    fixture.registry.registerRecoveryHook("lanes", 10, async (ctx) => {
+      await ctx.commit(command, handler);
+      if (plan.recoveryStep === "module_hooks") crash();
+    });
+    const restarted = Store.open({
+      path: plan.path,
+      registry: fixture.registry,
+      ports,
+      hooks: { afterStatement: (_index, label) => (insideInFlight && label === "outbox.update" ? crash() : undefined) },
+    });
+    await runRecovery(restarted, {
+      afterStep: (step) => {
+        if (plan.recoveryStep === "inside_in_flight" && step === "expire_leases") insideInFlight = true;
+        if (step === plan.recoveryStep) crash();
+      },
+    });
     restarted.close();
     return statements;
   }
