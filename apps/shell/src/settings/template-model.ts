@@ -57,16 +57,60 @@ export function formatTemplateValidationError(error: ProtocolError): string {
   return `核心拒绝保存：${error.message}`;
 }
 
+// One rule per line. A plain word is written as is; any other argument (whitespace, quotes,
+// backslashes, empty) as a JSON string literal, so argument boundaries round-trip exactly.
+const PLAIN_ARG = /^[^\s"\\]+$/;
+
+function formatArg(arg: string): string {
+  return PLAIN_ARG.test(arg) ? arg : JSON.stringify(arg);
+}
+
+/** Read one JSON string literal starting at `start` (a `"`); returns the value and the index after it. */
+function readQuoted(line: string, start: number): { readonly value: string; readonly end: number } {
+  let i = start + 1;
+  while (i < line.length && line[i] !== '"') i += line[i] === "\\" ? 2 : 1;
+  const literal = line.slice(start, Math.min(i + 1, line.length));
+  try {
+    const value: unknown = JSON.parse(literal);
+    if (typeof value === "string") return { value, end: i + 1 };
+  } catch {
+    // An unterminated or invalid literal is kept as typed.
+  }
+  return { value: literal, end: i + 1 };
+}
+
+function parseArgvLine(line: string): string[] {
+  const args: string[] = [];
+  let i = 0;
+  while (i < line.length) {
+    if (/\s/.test(line[i] ?? "")) {
+      i += 1;
+      continue;
+    }
+    if (line[i] === '"') {
+      const { value, end } = readQuoted(line, i);
+      args.push(value);
+      i = end;
+      continue;
+    }
+    let j = i;
+    while (j < line.length && !/\s/.test(line[j] ?? "")) j += 1;
+    args.push(line.slice(i, j));
+    i = j;
+  }
+  return args;
+}
+
 export function parseArgvLines(text: string): string[][] {
   return text
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
-    .map((line) => line.split(/\s+/));
+    .map(parseArgvLine);
 }
 
 export function formatArgvLines(list: readonly (readonly string[])[]): string {
-  return list.map((argv) => argv.join(" ")).join("\n");
+  return list.map((argv) => argv.map(formatArg).join(" ")).join("\n");
 }
 
 export function parsePlainLines(text: string): string[] {
