@@ -8,17 +8,28 @@ import { exec, file, kind, type Rule } from "./rule.ts";
 const S5_CREDENTIAL = "docs/security.md S5 (credentials); design.md D2";
 const S5_TRUST = "docs/security.md S5 (trust configuration); design.md D2; overview §9";
 
+/**
+ * Credential files by name, wherever they are (round 5 F2: an exported keychain or key copied into the
+ * worktree is as secret as the original). `*.mobileprovision` is not here: a provisioning profile
+ * holds public certificates, entitlements and device ids, no private key or token; the keys it pairs
+ * with (`*.p12`, `*.p8`, keychains) are.
+ */
 const CREDENTIAL_NAMES = [
   /^\.env(\..+)?$/,
   /^\.netrc$/,
   /^\.npmrc$/,
   /^\.pypirc$/,
+  /^\.pgpass$/,
+  /^\.htpasswd$/,
   /^\.git-credentials$/,
-  /^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/,
+  /^id_[a-z0-9_]+(\.pub)?$/,
+  /\.(keychain|keychain-db|p12|pfx|pem|key|p8|jks|keystore|ppk)$/i,
+  /^kubeconfig$/,
+  /^application_default_credentials\.json$/,
 ];
-const CREDENTIAL_DIRS = new Set([".ssh", ".aws", ".gnupg", ".docker", ".kube"]);
+const CREDENTIAL_DIRS = new Set([".ssh", ".aws", ".gnupg", ".docker", ".kube", "gcloud"]);
 
-/** A credential file: `.env*`, `.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, SSH keys, key dirs, keychains. */
+/** A credential file: `.env*`, rc files with tokens, private keys and keystores, keychains, cloud credential dirs. */
 function credentialPath(path: string): boolean {
   const parts = segments(path);
   const name = parts.at(-1) ?? "";
@@ -102,8 +113,8 @@ export const CREDENTIAL_RULES: readonly Rule[] = [
     effect: "classify",
     reasons: ["credential"],
     matches:
-      "any action naming a credential file: `.env*`, `.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, SSH keys, `.ssh/`, `.aws/`, `.gnupg/`, `.docker/`, `.kube/`, `Library/Keychains/`",
-    source: S5_CREDENTIAL,
+      "any action naming a credential file, anywhere: `.env*`, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `id_*` keys, `*.keychain`, `*.keychain-db`, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8`, `*.jks`, `*.keystore`, `*.ppk`, `kubeconfig`, `application_default_credentials.json`, and anything under `.ssh/`, `.aws/`, `.gnupg/`, `.docker/`, `.kube/`, `gcloud/`, `Library/Keychains/`",
+    source: `${S5_CREDENTIAL}; round 5 F2`,
     match: (action) => action.paths.some(credentialPath),
     fixtures: {
       positive: [
@@ -112,6 +123,8 @@ export const CREDENTIAL_RULES: readonly Rule[] = [
         exec("grep -f.env README.md"),
         file("write", "/Users/o/.ssh/config"),
         exec("cat /Users/o/Library/Keychains/login.keychain-db"),
+        exec("cat login.keychain-db"),
+        exec("cat export.p12"),
       ],
       negative: [exec("cat src/env.ts"), exec("cat README.md"), file("write", "/wt/src/a.ts")],
     },

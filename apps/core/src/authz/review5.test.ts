@@ -95,3 +95,40 @@ describe("round 5 F4: vetted readers read only regular files named on the comman
     expect(wt.decide(argv, exact(argv)).outcome).toBe("allow");
   });
 });
+
+describe("round 5 F2: credential files are recognised by name anywhere", () => {
+  test.each([
+    "login.keychain-db",
+    "export.p12",
+    "build/dist.keychain",
+    "certs/app.pfx",
+    "server.key",
+    "tls/cert.pem",
+    "AuthKey_ABC123.p8",
+    "release.jks",
+    "android.keystore",
+    "putty.ppk",
+    "id_ecdsa_sk",
+    "kubeconfig",
+    ".kube/config",
+    ".aws/credentials",
+    ".docker/config.json",
+    ".config/gcloud/application_default_credentials.json",
+    "gcloud/credentials.db",
+    ".pgpass",
+    ".htpasswd",
+  ])("round 5 F2: exact-allowed `cat %s` is credential, tier 3", (name) => {
+    const wt = realWorktree({ [name]: "synthetic\n" });
+    const decision = wt.decide(["cat", name], exact(["cat", name]));
+    expect(decision).toMatchObject({ outcome: "owner", tier: 3 });
+    expect(decision.reasons).toContain("credential");
+  });
+
+  test.each(["keychain.md", "src/key.ts", "docs/pem-format.md", "app.mobileprovision"])(
+    "round 5 F2 (control): `cat %s` is not credential",
+    (name) => {
+      const wt = realWorktree({ [name]: "x\n" });
+      expect(wt.decide(["cat", name], exact(["cat", name])).outcome).toBe("allow");
+    },
+  );
+});
