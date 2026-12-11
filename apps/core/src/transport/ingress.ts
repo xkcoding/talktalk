@@ -25,13 +25,14 @@ import {
 
 import type { Ports } from "../kernel/ports.ts";
 import { Authenticator, type Principal, type Session } from "./auth.ts";
+import type { HelperConnection } from "./helper-fences.ts";
 import type { Peer } from "./peer.ts";
 import type { PresenceSink } from "./presence.ts";
 import { RejectionLog } from "./rejections.ts";
 
 export type WireFrame = CoreFrame | Infer<typeof CoreToLaneFrame>;
 type Owner = Extract<Principal, { kind: "owner" }>;
-type Helper = Extract<Principal, { kind: "helper" }>;
+type Helper = Extract<Principal, { kind: "helper" }> & { readonly connection: HelperConnection };
 type Client = ClientFrame;
 type Lane = Infer<typeof LaneHostFrame>;
 
@@ -69,6 +70,7 @@ export class Ingress {
   readonly #cancelHello: () => void;
   #draining: Promise<void> | undefined;
   #session: Session | undefined;
+  #helperConnection: HelperConnection | undefined;
   #hello: Extract<Client, { type: "hello" }> | undefined;
   #laneEpoch = 0;
   #closed = false;
@@ -91,6 +93,7 @@ export class Ingress {
     const cleanup = [
       () => this.#cancelHello(),
       () => this.#session?.close(),
+      () => this.#helperConnection?.close(),
       () => {
         if (this.#presenceDelivered) this.#options.presence?.disconnected(this.#options.connectionId);
       },
@@ -203,7 +206,12 @@ export class Ingress {
         this.fail("not_permitted");
         return;
       }
-      await this.#helper(parsed.value, this.#session.principal);
+      const connection = this.#helperConnection;
+      if (!connection?.current()) {
+        this.close();
+        return;
+      }
+      await this.#helper(parsed.value, { ...this.#session.principal, connection });
     }
   }
 
@@ -254,16 +262,21 @@ export class Ingress {
         serverTime: ports.clock.now(),
       });
     } else if (session.principal.kind === "helper") {
+      const connection = auth.helperConnections.claim(session.principal.registration.laneId, () => this.close());
+      this.#helperConnection = connection;
       const { type, laneId, protocolVersion, hostPid, agentPid, connEpoch, journalHead } = frame;
-      const ackedOffset = await hooks.laneWelcome(session.principal, {
-        type,
-        laneId,
-        protocolVersion,
-        hostPid,
-        agentPid,
-        connEpoch,
-        journalHead,
-      });
+      const ackedOffset = await hooks.laneWelcome(
+        { ...session.principal, connection },
+        {
+          type,
+          laneId,
+          protocolVersion,
+          hostPid,
+          agentPid,
+          connEpoch,
+          journalHead,
+        },
+      );
       if (!(await session.valid()) || this.#closed) return;
       this.#laneEpoch = frame.connEpoch;
       this.send({ type: "lane.welcome", coreVersion, protocolVersion: PROTOCOL_VERSION, ackedOffset });

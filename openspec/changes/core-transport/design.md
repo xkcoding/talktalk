@@ -156,3 +156,12 @@ refusals; accept-time rejection uses the same metadata shape. Only server time,
 connection id, endpoint and a static error code are retained. No client frame,
 claimed identity, token, argument or exception text is recorded. Records are
 local bounded diagnostics, not business receipts or a new wire topic.
+
+### Server-owned helper connection fencing
+
+Each Authenticator owns one active connection lease per authenticated lane. A new
+authenticated hello replaces and closes the previous connection, irrespective of
+client-chosen connEpoch. Both lane hooks receive an opaque server connection ID
+and `connection.current()` guard. C7 must check that guard immediately before a
+durable mutation after an await; transport suppresses late output from superseded
+connections. The five-second hello deadline includes asynchronous laneWelcome.

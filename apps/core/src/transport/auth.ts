@@ -1,4 +1,5 @@
 import type { Ports } from "../kernel/ports.ts";
+import { HelperConnections } from "./helper-fences.ts";
 import type { Helpers, HelperRegistration } from "./helper-registry.ts";
 import type { Peer } from "./peer.ts";
 import { matchesToken, tokenVerifier } from "./token.ts";
@@ -17,6 +18,7 @@ export interface Session {
 
 /** All authentication failures have one public diagnosis; callers never echo hello or exceptions. */
 export class Authenticator {
+  readonly helperConnections: HelperConnections;
   readonly #uid: number;
   readonly #helpers: Helpers;
   readonly #ports: Ports;
@@ -25,6 +27,7 @@ export class Authenticator {
   readonly #ownerClosures = new Set<() => void>();
 
   constructor(uid: number, ownerToken: string, helpers: Helpers, ports: Ports, ownerUntil = Infinity) {
+    this.helperConnections = new HelperConnections(ports.ids);
     this.#uid = uid;
     this.#owner = tokenVerifier("owner", ownerToken);
     this.#helpers = helpers;
