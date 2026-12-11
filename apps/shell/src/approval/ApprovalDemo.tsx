@@ -113,6 +113,8 @@ function QueueHarness({ variant }: { readonly variant: string | null }) {
 
   const handleCommand = (cmd: ApprovalCommand) => {
     setCommands((prev) => [...prev, cmd]);
+    // `hold`: the core has not answered yet; the projection stays as it is.
+    if (variant === "hold") return;
     if (cmd.kind === "answer") {
       setItems((prev) =>
         prev.map((item) => {

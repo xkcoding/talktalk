@@ -45,3 +45,27 @@ test("finding 9: after 允许一次, 拒绝 cannot replace the decision while th
   await expect(page.getByTestId("approval-allow-once")).toHaveAttribute("data-busy", "true");
   await expect(page.getByTestId("approval-deny")).not.toHaveAttribute("data-busy", "true");
 });
+
+test("round 2 #9: in the queue, 允许一次 then ⌘⌫ sends one allowance and keeps its spinner", async ({ page }) => {
+  await page.goto("/?demo=approval-queue&variant=hold");
+  await page.waitForSelector('[data-testid="approval-queue"]');
+  await page.getByTestId("approval-allow-once").click();
+  await page.keyboard.press("Meta+Backspace");
+  const log = await commandLog(page);
+  expect(log).toHaveLength(1);
+  expect(log[0]).toMatchObject({ decision: "allow_once" });
+  await expect(page.getByTestId("approval-allow-once")).toHaveAttribute("data-busy", "true");
+  await expect(page.getByTestId("approval-deny")).not.toHaveAttribute("data-busy", "true");
+});
+
+test("note field: plain ↩ denies with the note, once", async ({ page }) => {
+  await page.goto("/?demo=approval-queue&variant=hold");
+  await page.waitForSelector('[data-testid="approval-queue"]');
+  await page.getByTestId("approval-toggle-details").click();
+  const note = page.getByTestId("approval-note-input");
+  await note.fill("先别推送");
+  await note.press("Enter");
+  const log = await commandLog(page);
+  expect(log).toHaveLength(1);
+  expect(log[0]).toMatchObject({ kind: "answer", decision: "deny", note: "先别推送" });
+});

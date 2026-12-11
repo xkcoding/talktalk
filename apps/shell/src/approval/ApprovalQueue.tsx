@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { labelOf, specOf } from "../status/registry.ts";
 import { RiskChip } from "../status/RiskChip.tsx";
@@ -87,6 +87,23 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
   const [keyDecisions, setKeyDecisions] = useState<Readonly<Record<string, Tier12Decision>>>({});
   const lockedDecision = (item: ApprovalCardProjection): Tier12Decision | undefined =>
     item.approval.state === "pending" ? keyDecisions[item.approval.id] : undefined;
+
+  // One record of the decision sent for each request, whether by click or key: while it is pending
+  // the card shows that decision and no other answer is sent (review round 2, #9).
+  const sendFor = useCallback(
+    (approvalId: string, cmd: ApprovalCommand): unknown => {
+      if (cmd.kind !== "answer") return onCommand(cmd);
+      setKeyDecisions((prev) => ({ ...prev, [approvalId]: cmd.decision }));
+      const result = onCommand(cmd);
+      const settle = async () => {
+        if (!isRefusedOutcome(await result)) return;
+        setKeyDecisions((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== approvalId)));
+      };
+      void settle();
+      return result;
+    },
+    [onCommand],
+  );
 
   const activeItem = openItems.find((item) => item.approval.id === selectedId) ?? openItems[0] ?? null;
   const activeId = activeItem?.approval.id ?? null;
@@ -200,17 +217,7 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
       const isBusy = (busyIds?.has(activeItem.approval.id) ?? false) || keyLocked;
       const send = (cmd: ApprovalCommand) => {
         event.preventDefault();
-        if (cmd.kind === "answer") {
-          const id = activeItem.approval.id;
-          setKeyDecisions((prev) => ({ ...prev, [id]: cmd.decision }));
-          const settle = async () => {
-            if (!isRefusedOutcome(await onCommand(cmd))) return;
-            setKeyDecisions((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id)));
-          };
-          void settle();
-          return;
-        }
-        onCommand(cmd);
+        return sendFor(activeItem.approval.id, cmd);
       };
       if (action === "allow_once_or_retry") {
         const kind = activeItem.approval.state === "delivery_failed" ? "resend" : "allow_once";
@@ -231,7 +238,7 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeItem, activeExpanded, openItems, stale, busyIds, onCommand, keyDecisions]);
+  }, [activeItem, activeExpanded, openItems, stale, busyIds, keyDecisions, sendFor]);
 
   const activePending =
     activeItem === null ? undefined : (pendingDecisions?.[activeItem.approval.id] ?? lockedDecision(activeItem));
@@ -265,7 +272,7 @@ export function ApprovalQueue({ items, onCommand, stale = false, busyIds, pendin
         <div key={activeItem.approval.id} tabIndex={-1} data-testid="approval-active-slot">
           <ApprovalCard
             projection={activeItem}
-            onCommand={onCommand}
+            onCommand={(cmd) => sendFor(activeItem.approval.id, cmd)}
             stale={stale}
             active
             expanded={activeExpanded}
