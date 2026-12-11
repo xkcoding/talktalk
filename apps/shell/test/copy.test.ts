@@ -1,9 +1,30 @@
 import { describe, expect, test } from "bun:test";
 
 import { ERROR_CODES, errorFrom } from "@talktalk/protocol";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
-import { FIRST_LAUNCH_POEM, FIRST_LAUNCH_SLOGAN, FIRST_LAUNCH_SOURCE, formatStaleClock } from "../src/app/index.ts";
-import { counter, ENTITIES, formatDuration, formatElapsed, REASONS, RISKS, STATUS } from "../src/status/index.ts";
+import { BannerHost } from "../src/app/BannerHost.tsx";
+import { AppFrame, createModuleRegistry } from "../src/app/index.ts";
+import { StaleActionButton } from "../src/app/StaleActionButton.tsx";
+import {
+  counter,
+  ENTITIES,
+  formatDuration,
+  formatElapsed,
+  labelOf,
+  REASONS,
+  RISKS,
+  specOf,
+  STATUS,
+  StatusCapsule,
+  StatusIndicator,
+  StatusNowProvider,
+  type ReasonCode,
+  type ReasonOf,
+  type StatusKey,
+} from "../src/status/index.ts";
+import { RiskChip } from "../src/status/RiskChip.tsx";
 import { createTauriCoreControl } from "../src/transport/core-control.ts";
 import { formatCommandError } from "../src/transport/errors.ts";
 
@@ -73,6 +94,37 @@ export function checkCopy(text: string): CopyViolation[] {
   return out;
 }
 
+function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&apos;", "'")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+}
+
+/** Extract all visible text segments plus aria-label and title attribute values from rendered HTML. */
+function extractRenderedCopy(html: string): string[] {
+  const withoutStyleOrSvg = html
+    .replace(/<style[\s\S]*?<\/style>/giu, "")
+    .replace(/<script[\s\S]*?<\/script>/giu, "")
+    .replace(/<svg[\s\S]*?<\/svg>/giu, "");
+  const items: string[] = [];
+
+  for (const match of withoutStyleOrSvg.matchAll(/\b(?:aria-label|title)="([^"]*)"/giu)) {
+    const value = decodeHtmlEntities(match[1] ?? "").trim();
+    if (value.length > 0) items.push(value);
+  }
+
+  const stripped = withoutStyleOrSvg.replace(/<[^>]+>/gu, "\n");
+  for (const part of stripped.split("\n")) {
+    const value = decodeHtmlEntities(part).trim();
+    if (value.length > 0 && value !== "·") items.push(value);
+  }
+  return items;
+}
+
 describe("Chinese-only copy rules (voice.md)", () => {
   test("fails on fixture strings with English sentence, missing space, straight quote, and 'outbox'", () => {
     expect(checkCopy("Connection lost, please retry later.").map((v) => v.rule)).toContain("english-sentence");
@@ -81,19 +133,96 @@ describe("Chinese-only copy rules (voice.md)", () => {
     expect(checkCopy("等待 outbox 刷新").map((v) => v.rule)).toContain("internal-term");
   });
 
-  test("every frame string, error table message, core-control copy, and formatted output passes voice.md", async () => {
+  test("extractRenderedCopy catches English or forbidden copy inside rendered aria-label/title/text", () => {
+    const badHtml = '<nav aria-label="Main navigation"><button title="retry outbox">完成3项</button></nav>';
+    const rules = new Set(extractRenderedCopy(badHtml).flatMap((s) => checkCopy(s).map((v) => v.rule)));
+    expect(rules.has("english-sentence")).toBe(true);
+    expect(rules.has("internal-term")).toBe(true);
+    expect(rules.has("mixed-script-spacing")).toBe(true);
+  });
+
+  test("rendered AppFrame, BannerHost, StaleActionButton, error table, and core-control copy pass voice.md", async () => {
     const unavailable = await createTauriCoreControl(() => Promise.reject({ code: "unknown_command" })).kickstart();
     const failed = await createTauriCoreControl(() => Promise.reject(new Error("boom"))).kickstart();
+    const unavailableReason = !unavailable.ok ? unavailable.reason : "";
+    const failedReason = !failed.ok ? failed.reason : "";
 
-    const frameStrings: string[] = [
-      "躬行",
-      "主导航",
-      "模块导航",
-      "启动",
-      FIRST_LAUNCH_SLOGAN,
-      FIRST_LAUNCH_POEM,
-      FIRST_LAUNCH_SOURCE,
-      formatStaleClock("2026-12-10T14:02:00.000Z") ?? "",
+    const emptyHtml = renderToStaticMarkup(createElement(AppFrame, { registry: createModuleRegistry() }));
+
+    const moduleRegistry = createModuleRegistry([
+      {
+        id: "demo-tasks",
+        label: "任务",
+        icon: "list-todo",
+        order: 1,
+        render: (ctx) =>
+          createElement(StaleActionButton, {
+            label: "接受",
+            stale: ctx.stale,
+            onPress: () => undefined,
+          }),
+      },
+    ]);
+
+    const disconnectedHtml = renderToStaticMarkup(
+      createElement(
+        StatusNowProvider,
+        { value: () => 1_765_375_320_000 },
+        createElement(AppFrame, {
+          registry: moduleRegistry,
+          stale: true,
+          asOf: "2026-12-10T14:02:00.000Z",
+          liveAnnouncement: labelOf("core.disconnected"),
+          banner: createElement(BannerHost, {
+            items: [
+              {
+                id: "core",
+                status: "core.disconnected",
+                asOf: "2026-12-10T14:02:00.000Z",
+                detailNote: failedReason,
+                action: {
+                  label: "启动",
+                  inactive: true,
+                  inactiveReason: unavailableReason,
+                  onPress: () => undefined,
+                },
+              },
+            ],
+          }),
+        }),
+      ),
+    );
+
+    const versionMismatchHtml = renderToStaticMarkup(
+      createElement(BannerHost, {
+        items: [
+          {
+            id: "core-ver",
+            status: "core.disconnected",
+            reason: "core.disconnected.version_mismatch",
+            asOf: "2026-12-10T14:02:00.000Z",
+          },
+        ],
+      }),
+    );
+
+    const renderedCopy = [
+      ...extractRenderedCopy(emptyHtml),
+      ...extractRenderedCopy(disconnectedHtml),
+      ...extractRenderedCopy(versionMismatchHtml),
+    ];
+
+    // Confirm real rendered nav aria-labels, title, banner, stale stamp, and reason copy were captured.
+    expect(renderedCopy).toContain("主导航");
+    expect(renderedCopy).toContain("模块导航");
+    expect(renderedCopy).toContain("躬行");
+    expect(renderedCopy).toContain("核心未运行");
+    expect(renderedCopy).toContain("更新于 14:02");
+    expect(renderedCopy).toContain("启动");
+    expect(renderedCopy.some((s) => s.includes(unavailableReason))).toBe(true);
+    expect(renderedCopy).toContain(failedReason);
+
+    const formattedAndErrors: string[] = [
       formatDuration(800),
       formatDuration(41_000),
       formatDuration(192_000),
@@ -102,30 +231,60 @@ describe("Chinese-only copy rules (voice.md)", () => {
       counter("unread", 12),
       ...ERROR_CODES.map((code) => formatCommandError(errorFrom(code, "test")).message),
     ];
-    if (!unavailable.ok) frameStrings.push(unavailable.reason);
-    if (!failed.ok) frameStrings.push(failed.reason);
 
-    const violations = frameStrings.flatMap((s) => checkCopy(s));
+    const violations = [...renderedCopy, ...formattedAndErrors].flatMap((s) => checkCopy(s));
     expect(violations).toEqual([]);
   });
 
-  test("every registry state label, slow label, reason, risk, and entity label passes voice.md", () => {
-    const registryStrings: string[] = [];
-    for (const entity of Object.values(ENTITIES)) {
-      registryStrings.push(entity.label);
+  test("rendered StatusIndicator, StatusCapsule, RiskChip, and registry copy pass voice.md", () => {
+    const parts: string[] = [
+      renderToStaticMarkup(
+        createElement(StatusCapsule, { statuses: ["task.waiting_approval", "task.running"], counter: "tasks" }),
+      ),
+    ];
+    for (const risk of Object.keys(RISKS)) {
+      if (
+        risk === "scope" ||
+        risk === "external" ||
+        risk === "irreversible" ||
+        risk === "credential" ||
+        risk === "trust_config"
+      ) {
+        parts.push(renderToStaticMarkup(createElement(RiskChip, { risk })));
+      }
     }
-    for (const spec of Object.values(STATUS)) {
-      if (spec.label !== null) registryStrings.push(spec.label);
-      if ("after" in spec && spec.after !== undefined) registryStrings.push(spec.after.label);
-    }
-    for (const reason of Object.values(REASONS)) {
-      registryStrings.push(reason);
-    }
-    for (const risk of Object.values(RISKS)) {
-      registryStrings.push(risk.label);
+    for (const key of Object.keys(STATUS)) {
+      const entity = key.slice(0, key.indexOf("."));
+      if (!(entity in ENTITIES)) continue;
+      for (const entityEntry of Object.values(ENTITIES)) {
+        for (const statusKey of entityEntry.states) {
+          if (statusKey !== key) continue;
+          const spec = specOf(statusKey);
+          const firstReason: ReasonCode | undefined = spec.defaultReason ?? spec.reasons[0];
+          const props: {
+            status: StatusKey;
+            placement: "row";
+            reason?: ReasonOf<StatusKey>;
+          } = { status: statusKey, placement: "row" };
+          if (firstReason !== undefined) props.reason = firstReason;
+          parts.push(renderToStaticMarkup(createElement(StatusIndicator, props)));
+        }
+      }
     }
 
-    const violations = registryStrings.flatMap((s) => checkCopy(s));
+    const renderedRegistryStrings = parts.flatMap((html) => extractRenderedCopy(html));
+    expect(renderedRegistryStrings.length).toBeGreaterThan(50);
+
+    const allRegistryStrings: string[] = [
+      ...renderedRegistryStrings,
+      ...Object.values(ENTITIES).map((e) => e.label),
+      ...Object.values(REASONS),
+      ...Object.values(STATUS)
+        .filter((s) => "after" in s && s.after !== undefined)
+        .map((s) => ("after" in s && s.after !== undefined ? s.after.label : "")),
+    ];
+
+    const violations = allRegistryStrings.flatMap((s) => checkCopy(s));
     expect(violations).toEqual([]);
   });
 });
