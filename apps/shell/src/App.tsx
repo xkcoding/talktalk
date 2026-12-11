@@ -54,6 +54,14 @@ const DevReviewDemo =
       })
     : null;
 
+const DevWorkSurfacesDemo =
+  import.meta.env.VITE_CATALOGUE === "1"
+    ? lazy(async () => {
+        const mod = await import("./review/WorkSurfacesDemo.tsx");
+        return { default: mod.WorkSurfacesDemo };
+      })
+    : null;
+
 function createLiveIds() {
   return {
     next(): string {
@@ -178,6 +186,13 @@ export function App() {
       return (
         <Suspense fallback={null}>
           <DevLanesDemo mode={demo} />
+        </Suspense>
+      );
+    }
+    if (DevWorkSurfacesDemo !== null && demo === "surface") {
+      return (
+        <Suspense fallback={null}>
+          <DevWorkSurfacesDemo />
         </Suspense>
       );
     }

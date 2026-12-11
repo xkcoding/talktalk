@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
+import { statesOf } from "../src/review/work-surface-states.ts";
 import { diffPngBuffers } from "./png-diff.ts";
 
 const APPROVAL_BASELINE_MAX_DIFF_RATIO = 0.01;
@@ -21,21 +22,8 @@ const VARIANTS: readonly Variant[] = [
   { suffix: "reduced-light", scheme: "light", reduced: true },
 ];
 
-const APPROVAL_BASELINE_STATES = [
-  "pending",
-  "pending-expanded",
-  "sending",
-  "sending-slow",
-  "allowed_once",
-  "allowed_for_task",
-  "denied",
-  "expired",
-  "superseded",
-  "delivery_failed",
-  "tier3",
-  "queued",
-  "stale",
-] as const;
+// The approval-card states of the shared table (work-surface-states.ts), task 1.7.
+const APPROVAL_BASELINE_STATES = statesOf("approval-card");
 
 async function applyVariant(page: Page, variant: Variant): Promise<void> {
   await page.emulateMedia({
