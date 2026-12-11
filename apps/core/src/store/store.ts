@@ -281,6 +281,15 @@ export class Store {
   #afterCommit(applied: Applied): void {
     this.#publish(applied.events);
     this.#applyTimerOps(applied.timers);
+    for (const unknown of applied.unattended) {
+      for (const observer of this.registry.unknownFallbacks()) {
+        try {
+          observer(unknown);
+        } catch (error) {
+          this.#backgroundErrors.push(error);
+        }
+      }
+    }
     if (applied.effects > 0) for (const listener of this.#committed) listener();
   }
 

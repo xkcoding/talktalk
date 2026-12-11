@@ -183,12 +183,16 @@ export type CommitOutcome<R extends JsonValue> =
   | { readonly ok: true; readonly value: R; readonly duplicate: boolean }
   | { readonly ok: false; readonly error: Failure; readonly duplicate: boolean };
 
-/** A changed row on the change stream, tagged with the audit sequence of its transition. */
-export interface ChangeEvent {
-  readonly seq: number;
-  readonly topic: string;
-  readonly row: StateRow;
-}
+/** Topic of outbox status changes the store decided (each with an audit row): unknown, superseded, … */
+export const OUTBOX_TOPIC = "outbox";
+
+/**
+ * A change on the change stream, tagged with the audit sequence of its transition: a state row of a
+ * registered entity (`kind: "row"`), or an outbox row the store moved (`kind: "outbox"`).
+ */
+export type ChangeEvent =
+  | { readonly kind: "row"; readonly seq: number; readonly topic: string; readonly row: StateRow }
+  | { readonly kind: "outbox"; readonly seq: number; readonly topic: typeof OUTBOX_TOPIC; readonly outbox: OutboxRow };
 
 export interface Snapshot {
   readonly asOf: Timestamp;

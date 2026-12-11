@@ -82,6 +82,17 @@ type FactResolution =
 export type FactResolver = (ctx: ReadContext, row: OutboxRow, fact: JsonValue) => FactResolution;
 export type TimerHandler = (ctx: ReadContext, timer: TimerRow) => Writes;
 export type RecoveryHook = (ctx: RecoveryContext) => void | Promise<void>;
+/** A row that became unknown without its onUnknown hook: refs only, never payload values. */
+export interface UnattendedUnknown {
+  readonly id: OutboxRow["id"];
+  readonly type: string;
+  readonly subject: string | null;
+  /** Why no hook ran: `no_hook`, `hook_threw`, a refusal code, or the worker's unrecordable cause. */
+  readonly code: string;
+}
+
+export type UnknownFallback = (unknown: UnattendedUnknown) => void;
+
 /** True when `value` contains a secret. Called on every string the store writes. */
 export type PersistFilter = (value: string) => boolean;
 
@@ -103,6 +114,7 @@ export class Registry {
   readonly #timers = new Map<string, TimerHandler>();
   readonly #recovery: { name: string; order: number; fn: RecoveryHook }[] = [];
   readonly #filters: PersistFilter[] = [];
+  readonly #fallbacks: UnknownFallback[] = [];
 
   registerMigrations(namespace: string, migrations: readonly Migration[]): void {
     if (namespace === STORE_NAMESPACE || this.#migrations.some((set) => set.namespace === namespace)) {
@@ -156,6 +168,19 @@ export class Registry {
 
   registerPersistFilter(filter: PersistFilter): void {
     this.#filters.push(filter);
+  }
+
+  /**
+   * Observe every row that became `unknown` without its module's onUnknown hook having run (no hook,
+   * a hook that threw or whose writes were refused, the worker's effect.unrecordable, recovery's
+   * fallback), after that transaction committed, so the owner still gets an item (C10).
+   */
+  registerUnknownFallback(observer: UnknownFallback): void {
+    this.#fallbacks.push(observer);
+  }
+
+  unknownFallbacks(): readonly UnknownFallback[] {
+    return this.#fallbacks;
   }
 
   // ─── Lookups used by the store ───

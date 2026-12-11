@@ -135,11 +135,26 @@ registry.registerExecutor("git.push", async (effect) => ({ kind: "completed", va
 
 - The executor runs only after the row's `in_flight` mark committed. Results are commands keyed by
   `(outboxId, claimEpoch)`; a stale epoch is `stale_claim_epoch`, audited, kept as row evidence.
+- Module hooks run guarded: a hook that throws, or whose writes fail validation or a persist
+  filter, is not applied. A refused `onResult` sends the row to `unknown` with its `onUnknown` hook
+  (reason `result_hook_refused`, the result kept on the row); a refused `onUnknown` still makes the
+  row `unknown`, without the hook (audited as `code:store.outbox.hook_refused`).
 - The worker never leaves a row in flight unattended: a result (or probe verdict) a persist filter
-  refuses is recorded with its kind only; one that cannot be applied (e.g. a module hook whose writes
-  are refused) makes the row `unknown` via `effect.unrecordable` (audited, no hooks); busy or
-  read-only results are retried after a backoff. A deadline applies even while the executor hangs.
-  Unexpected errors of background work are listed in `worker.failures`.
+  refuses is recorded with its kind only; any other non-transient refusal makes the row `unknown`
+  via `effect.unrecordable` (audited, no hooks); busy or read-only results are retried after a
+  backoff. Only `stale_claim_epoch` means the row moved on. A deadline applies even while the
+  executor hangs. Unexpected errors of background work are listed in `worker.failures`.
+- **Unknown without a hook still reaches the owner.** Every row that becomes `unknown` without its
+  `onUnknown` having run (no hook registered, a hook that threw or was refused, `effect.unrecordable`,
+  recovery's fallback) is passed, after its transaction committed, to every
+  `registry.registerUnknownFallback(fn)` observer as `{id, type, subject, code}` (no payload values;
+  C10 raises the attention item), and the row change is published on the `outbox` topic:
+
+```ts
+registry.registerUnknownFallback(({ id, type, subject, code }) => raiseUnknownItem(id, type, subject, code));
+store.subscribe(["outbox"], (event) => event.kind === "outbox" && show(event.outbox));
+```
+
 - `ambiguous`, a deadline expiry and a crash with the row `in_flight` share one rule: `idempotent`
   re-runs (bounded by `retry.maxAttempts`, default 3), `probeable` runs its probe (`confirmed` →
   `done`, otherwise `unknown`), `once` becomes `unknown` and `onUnknown` runs in that transaction.
@@ -171,13 +186,15 @@ executor is never called. Use the protocol's `SendPreconditions` fields; never t
 ## Snapshot, change stream, audit trail, health
 
 ```ts
-const unsubscribe = store.subscribe(["tasks"], (event) => push(event.seq, event.row)); // after commit, in seq order
+const unsubscribe = store.subscribe(["tasks"], (event) => event.kind === "row" && push(event.seq, event.row)); // after commit, seq order
 const { asOf, seq, rows } = store.snapshot(["tasks"]); // one read transaction
 const trail = store.auditTrail("task", taskId);
 store.onHealth((health) => banner(health)); // "ok" | "read_only"
 ```
 
-A client applies the snapshot, then live changes with `seq` above it. After recovery `seq >= 1`
+A client applies the snapshot, then live changes with `seq` above it. Events are `kind: "row"` (a
+state row of a registered entity) or `kind: "outbox"` (topic `outbox`: an outbox status change the
+store decided and audited, such as `unknown`, `superseded`, a retry or a probe round). After recovery `seq >= 1`
 (the boot audit row). A commit failure other than a refusal or `SQLITE_BUSY` returns
 `store_unavailable` and switches to `read_only` (no writes, no claims, reads continue); only
 `store.leaveReadOnly("owner")` (a probe write that must commit; it re-arms timers and wakes the

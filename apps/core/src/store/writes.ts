@@ -7,10 +7,18 @@ import type { EffectId, Id, IdPrefix, Timestamp } from "@talktalk/protocol";
 import { StoreError } from "./errors.ts";
 import { assertOutboxTransition } from "./outbox-states.ts";
 import { WITHHELD, withhold } from "./persist-filter.ts";
-import type { Registry } from "./registry.ts";
-import { readState, tableOf } from "./rows.ts";
+import type { Registry, UnattendedUnknown } from "./registry.ts";
+import { readOutbox, readState, tableOf } from "./rows.ts";
 import type { Sql } from "./sql.ts";
-import type { AuditEntry, ChangeEvent, JsonValue, OutboxStatus, TimerOp, Writes } from "./types.ts";
+import {
+  OUTBOX_TOPIC,
+  type AuditEntry,
+  type ChangeEvent,
+  type JsonValue,
+  type OutboxStatus,
+  type TimerOp,
+  type Writes,
+} from "./types.ts";
 
 /** A store-internal outbox status change, conditional on the status and epoch it was decided on. */
 export interface OutboxSet {
@@ -33,6 +41,8 @@ export interface InternalWrites extends Writes {
   readonly evidence?: readonly { readonly id: EffectId; readonly entry: JsonValue }[];
   /** Timers that fire in this transaction (`timer.fired`). */
   readonly firedTimers?: readonly string[];
+  /** Rows made unknown here without their onUnknown hook (reported to fallback observers). */
+  readonly unattended?: readonly UnattendedUnknown[];
 }
 
 export interface WriteScope {
@@ -50,6 +60,7 @@ export interface Applied {
   readonly events: readonly ChangeEvent[];
   readonly timers: readonly TimerOp[];
   readonly effects: number;
+  readonly unattended: readonly UnattendedUnknown[];
 }
 
 const json = (value: unknown): string => JSON.stringify(value ?? null);
@@ -142,7 +153,7 @@ function applyChanges(scope: WriteScope, writes: InternalWrites): ChangeEvent[] 
       ...(change.refs === undefined ? {} : { refs: change.refs }),
     });
     const row = readState(scope.sql, scope.registry, change.entity, change.id);
-    if (row !== undefined) events.push({ seq, topic, row });
+    if (row !== undefined) events.push({ kind: "row", seq, topic, row });
   }
   return events;
 }
@@ -249,7 +260,8 @@ function applyTimersAndLeases(scope: WriteScope, writes: InternalWrites): void {
   }
 }
 
-function applyOutboxSets(scope: WriteScope, writes: InternalWrites): void {
+function applyOutboxSets(scope: WriteScope, writes: InternalWrites): ChangeEvent[] {
+  const events: ChangeEvent[] = [];
   for (const op of writes.outbox ?? []) {
     assertOutboxTransition(op.id, op.expect.status, op.status);
     const changed = scope.sql.write(
@@ -272,7 +284,11 @@ function applyOutboxSets(scope: WriteScope, writes: InternalWrites): void {
       op.expect.epoch,
     );
     if (changed !== 1) throw new StoreError("handler_failed", `outbox ${op.id} changed under its decision`);
-    if (op.audit !== undefined) insertAudit(scope, op.audit);
+    if (op.audit !== undefined) {
+      const seq = insertAudit(scope, op.audit);
+      const row = readOutbox(scope.sql, op.id);
+      if (row !== undefined) events.push({ kind: "outbox", seq, topic: OUTBOX_TOPIC, outbox: row });
+    }
   }
   for (const { id, entry } of writes.evidence ?? []) {
     scope.sql.write(
@@ -283,6 +299,7 @@ function applyOutboxSets(scope: WriteScope, writes: InternalWrites): void {
       id,
     );
   }
+  return events;
 }
 
 /** Apply validated writes in the order of design.md D1 / D6. */
@@ -292,8 +309,13 @@ export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied 
   applySupersede(scope, writes);
   const effects = applyEffects(scope, writes);
   applyTimersAndLeases(scope, writes);
-  applyOutboxSets(scope, writes);
-  return { events, timers: writes.timers ?? [], effects: effects + (writes.outbox?.length ?? 0) };
+  const outboxEvents = applyOutboxSets(scope, writes);
+  return {
+    events: [...events, ...outboxEvents],
+    timers: writes.timers ?? [],
+    effects: effects + (writes.outbox?.length ?? 0),
+    unattended: writes.unattended ?? [],
+  };
 }
 
 /** Concatenate write sets (a handler's own writes plus module hooks run in the same transaction). */
@@ -308,5 +330,6 @@ export function mergeWrites(...parts: readonly InternalWrites[]): InternalWrites
     outbox: parts.flatMap((part) => part.outbox ?? []),
     evidence: parts.flatMap((part) => part.evidence ?? []),
     firedTimers: parts.flatMap((part) => part.firedTimers ?? []),
+    unattended: parts.flatMap((part) => part.unattended ?? []),
   };
 }

@@ -60,7 +60,7 @@ function checkedRule(registry: Registry, ctx: ReadContext, row: OutboxRow): Inte
   }
   if (refused === undefined) return writes;
   const audit = { entity: "outbox", id: row.id, decider: `${ACTOR}.hook_refused`, refs: { type: row.type, refused } };
-  return mergeWrites(inFlightRule(registry, ctx, row, "crash", false), { audit: [audit] });
+  return mergeWrites(inFlightRule(registry, ctx, row, "crash", refused), { audit: [audit] });
 }
 
 export async function runRecovery(store: Store, options: RecoveryOptions = {}): Promise<BootId> {

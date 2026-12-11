@@ -220,7 +220,11 @@ describe("publish and execute only after commit", () => {
     for (let i = 1; i <= 10; i += 1) await commitWrites(store, start(`task_${String(i).padStart(2, "0")}`, 1));
     const seen: { seq: number; id: string; visibleToOthers: number }[] = [];
     store.subscribe(["tasks"], (event) =>
-      seen.push({ seq: event.seq, id: event.row.id, visibleToOthers: count(path, "audit", "seq = ?", event.seq) }),
+      seen.push({
+        seq: event.seq,
+        id: event.kind === "row" ? event.row.id : event.outbox.id,
+        visibleToOthers: count(path, "audit", "seq = ?", event.seq),
+      }),
     );
     await commitWrites(store, { changes: [...createTask("task_x").changes!, ...createTask("task_y").changes!] });
     expect(seen).toEqual([

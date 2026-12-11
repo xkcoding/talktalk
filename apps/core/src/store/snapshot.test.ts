@@ -46,7 +46,7 @@ test("a client applying the snapshot and then live changes above its seq misses 
   await commitWrites(store, createTask(id(6)));
   const client = new Map<string, StateRow>(snapshot.rows.map((row) => [row.id, row]));
   const applied = buffered.filter((event) => event.seq > snapshot.seq);
-  for (const event of applied) client.set(event.row.id, event.row);
+  for (const event of applied) if (event.kind === "row") client.set(event.row.id, event.row);
   expect(applied.map((event) => event.seq)).toEqual([6, 7, 8, 9, 10, 11]);
   expect([...client.values()].toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
     ...store.snapshot(["tasks"]).rows,

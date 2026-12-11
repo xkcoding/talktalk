@@ -73,7 +73,7 @@ function toUnknown(
   row: OutboxRow,
   reason: string,
   decider: string,
-  withHooks = true,
+  skipHooks?: string,
   extra: { readonly result?: JsonValue; readonly refs?: Readonly<Record<string, JsonValue>> } = {},
 ): InternalWrites {
   const unknownSet = set(row, {
@@ -84,8 +84,10 @@ function toUnknown(
     audit: audit(row, "unknown", decider, reason, extra.refs),
   });
   const own = { outbox: [unknownSet] };
-  const hook = withHooks ? registry.effect(row.type)?.onUnknown : undefined;
-  if (hook === undefined) return own;
+  const unattended = (code: string) => ({ unattended: [{ id: row.id, type: row.type, subject: row.subject, code }] });
+  if (skipHooks !== undefined) return mergeWrites(own, unattended(skipHooks));
+  const hook = registry.effect(row.type)?.onUnknown;
+  if (hook === undefined) return mergeWrites(own, unattended("no_hook"));
   const unknownRow: OutboxRow = { ...row, status: "unknown", claimEpoch: row.claimEpoch + 1, reason };
   const run = guardHook(registry, ctx, own, () => hook(ctx, unknownRow));
   if (run.ok) return run.writes;
@@ -95,21 +97,21 @@ function toUnknown(
     decider: "code:store.outbox.hook_refused",
     refs: { type: row.type, hook: "onUnknown", code: run.code },
   };
-  return mergeWrites(own, { audit: [refusal] });
+  return mergeWrites(own, { audit: [refusal] }, unattended(run.code));
 }
 
 export type UnclearCause = "ambiguous" | "deadline" | "crash";
 
 /**
- * The class rule for an `in_flight` row whose outcome the store cannot know. `withHooks: false`
- * leaves out the module's unknown hook (recovery's fallback when the hook's writes are refused).
+ * The class rule for an `in_flight` row whose outcome the store cannot know. `skipHooks` (a refusal
+ * code) leaves out the module's unknown hook (recovery's fallback when the hook's writes are refused).
  */
 export function inFlightRule(
   registry: Registry,
   ctx: ReadContext,
   row: OutboxRow,
   cause: UnclearCause,
-  withHooks = true,
+  skipHooks?: string,
 ): InternalWrites {
   if (row.class === "probeable") {
     if (row.phase === "probe") return { outbox: [set(row, { status: "in_flight", nextAt: ctx.nowMs })] };
@@ -148,10 +150,10 @@ export function inFlightRule(
       row,
       `${cause}_attempts_exhausted`,
       "code:store.outbox.rerun_idempotent",
-      withHooks,
+      skipHooks,
     );
   }
-  return toUnknown(registry, ctx, row, cause, "code:store.outbox.once_unknown", withHooks);
+  return toUnknown(registry, ctx, row, cause, "code:store.outbox.once_unknown", skipHooks);
 }
 
 export interface ResultArgs {
@@ -198,7 +200,7 @@ function withResultHook(
   const run = guardHook(registry, ctx, own, () => hook(ctx, row, result));
   if (run.ok) return run.writes;
   const value = result.kind === "completed" ? result.value : result.kind === "failed" ? result.error : undefined;
-  return toUnknown(registry, ctx, row, "result_hook_refused", "code:store.outbox.result_hook_refused", true, {
+  return toUnknown(registry, ctx, row, "result_hook_refused", "code:store.outbox.result_hook_refused", undefined, {
     ...(value === undefined ? {} : { result: value }),
     refs: { kind: result.kind, code: run.code },
   });
@@ -256,6 +258,7 @@ export function unrecordableHandler(outboxId: EffectId, claimEpoch: number, code
     return {
       result: { status: "unknown" },
       outbox: [set(row, { status: "unknown", raiseEpoch: true, reason, audit: entry })],
+      unattended: [{ id: row.id, type: row.type, subject: row.subject, code }],
     };
   };
 }
