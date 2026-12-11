@@ -20,7 +20,7 @@ All tests run under the isolation preload (ADR 0003 §2.4); `authz/` is sans-IO 
 
 ## 3. Classifier and hard list
 
-- [ ] 3.1 Implement the rule table (ids, matchers, reasons, `ruleSetVersion`) and the classifier with tier mapping in `apps/core/src/authz/rules/`; verify with `bun test apps/core/src/authz/rules` (every rule has a positive and a negative fixture row; the test fails if a rule lacks either).
+- [x] 3.1 Implement the rule table (ids, matchers, reasons, `ruleSetVersion`) and the classifier with tier mapping in `apps/core/src/authz/rules/`; verify with `bun test apps/core/src/authz/rules` (every rule has a positive and a negative fixture row; the test fails if a rule lacks either).
 - [ ] 3.2 manual: the owner reviews the rule table (hard list, interpreter list, hard-deny rules) in the PR and confirms it matches `docs/security.md` S5 and overview §2.7.
 
 ## 4. Pipeline and grants
