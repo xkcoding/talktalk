@@ -1,6 +1,7 @@
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
+import { readFileSet } from "./read-file-set.ts";
 import {
   checkSchema,
   digest,
@@ -11,19 +12,19 @@ import {
 } from "./schema.ts";
 
 export async function readGenerated(root: string): Promise<GeneratedFiles> {
-  const files = new Map<string, Uint8Array>();
+  const names: string[] = [];
   async function visit(relative: string): Promise<void> {
     const directory = join(root, relative);
     if (!(await lstat(directory)).isDirectory()) throw new SchemaCheckError("schema_directory_invalid");
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const name = relative === "" ? entry.name : `${relative}/${entry.name}`;
       if (entry.isDirectory()) await visit(name);
-      else if (entry.isFile()) files.set(name, await readFile(join(root, name)));
+      else if (entry.isFile()) names.push(name);
       else throw new SchemaCheckError("schema_special_file_refused");
     }
   }
   await visit("");
-  return files;
+  return readFileSet(names, (name) => readFile(join(root, name)));
 }
 
 /** Run only from an explicitly supplied executable; never discover, download or install a CLI. */

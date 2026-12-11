@@ -9,6 +9,7 @@ import type { SandboxPolicy } from "./generated/v2/SandboxPolicy.ts";
 import type { ThreadResumeParams } from "./generated/v2/ThreadResumeParams.ts";
 import type { ThreadStartParams } from "./generated/v2/ThreadStartParams.ts";
 import type { TurnStartParams } from "./generated/v2/TurnStartParams.ts";
+import { readFileSet } from "./read-file-set.ts";
 import {
   checkSchema,
   compareGenerated,
@@ -154,4 +155,42 @@ test("pinned generated types preserve supported policy fields and reject invente
   const turn: SandboxPolicy = { type: "externalSandbox", networkAccess: "restricted" };
   expect(mode).toBe("read-only");
   expect(turn.type).toBe("externalSandbox");
+});
+
+test("complete captured-file reads overlap within a fixed bound without dropping bytes", async () => {
+  const names = Array.from({ length: 40 }, (_, index) => `file-${index}.ts`);
+  const held = Promise.withResolvers<void>();
+  let active = 0,
+    peak = 0;
+  const visited: string[] = [];
+  const result = readFileSet(names, async (name) => {
+    active += 1;
+    peak = Math.max(peak, active);
+    visited.push(name);
+    await held.promise;
+    active -= 1;
+    return new TextEncoder().encode(name);
+  });
+  expect(visited).toHaveLength(16);
+  held.resolve();
+  const capturedFiles = await result;
+  expect(peak).toBe(16);
+  expect(visited.toSorted()).toEqual(names.toSorted());
+  expect(capturedFiles.size).toBe(40);
+  for (const name of names) expect(new TextDecoder().decode(capturedFiles.get(name))).toBe(name);
+});
+
+test("a file-read error rejects the full capture rather than accepting a partial fingerprint", async () => {
+  const attempted: string[] = [];
+  const read = (name: string) => {
+    attempted.push(name);
+    return name === "bad.ts"
+      ? Promise.reject(new Error("synthetic-read-failure"))
+      : Promise.resolve(new Uint8Array([1]));
+  };
+  const failure = await readFileSet(["ok.ts", "bad.ts", "last.ts"], read).catch((error: unknown) => error);
+  expect(failure).toEqual(new Error("synthetic-read-failure"));
+  const duplicate = await readFileSet(["same.ts", "same.ts"], read).catch((error: unknown) => error);
+  expect(duplicate).toEqual(new Error("schema_read_plan_invalid"));
+  expect(attempted).toEqual(["ok.ts", "bad.ts", "last.ts"]);
 });

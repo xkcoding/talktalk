@@ -14,6 +14,8 @@ Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof o
 - [x] 1.2 Add CODEX_VERSION, generator manifest, generated types using `--experimental` and complete-file-set drift runner, with pin/type-absence and add/change/delete negative tests; document pin maintenance locally. Verify: `bun test apps/core/src/adapters/codex/schema.test.ts --randomize --rerun-each 10`.
 - [ ] 1.3 Validate regeneration against an explicitly supplied 0.173.0 generator without starting an agent; verify: `bun apps/core/src/adapters/codex/check-drift.ts --check --binary "$TT_CODEX_SCHEMA_BINARY"`. Missing binary/version mismatch is failure, never skip; manual: lead verifies the CI/pin-maintenance invocation is supplied by its owning integration change and includes a deliberate generated-file drift negative control, without C8 editing root CI.
 
+- [x] 1.4 Repair the captured-schema gate discovered during task 3.4: read the complete file set with bounded concurrency without increasing timeouts or omitting files. Plan deviation: repeated full-gate runs exceeded the default 5-second test bound while reading 972 files serially. Verify: `bun test apps/core/src/adapters/codex/schema.test.ts --randomize --rerun-each 10` and `bun run check:fast`.
+
 ## 2. Transport, isolation and lifecycle
 
 - [x] 2.1 Implement stdio request routing/handshake/framing with separate client/server ID tables, ID-zero/string-number cases and secret-safe errors; add replay fixtures and transport docs. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts --randomize --rerun-each 10`.
