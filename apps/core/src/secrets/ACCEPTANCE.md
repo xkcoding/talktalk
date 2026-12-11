@@ -1,4 +1,4 @@
-# C3 acceptance evidence after coordinator rebase
+# C3 acceptance evidence after routing-key regression repair
 
 Stage: 06. Change: `credentials-keychain`. This is owned-component evidence;
 C7/C11/C14/C16 runtime composition is not claimed. Native smoke is **unrun** and
@@ -13,24 +13,28 @@ the `knip.jsonc` native entry declarations; the zero ratchet baseline is unchang
 ## Corpus and sinks (task 3.3)
 
 Verification: `bun test apps/core/src/secrets/sink-safety.test.ts --randomize --rerun-each 10 > log; echo $?`.
-Result: **320 pass, 0 fail, exit 0** (seed 3278600146).
+Result: **330 pass, 0 fail, exit 0** (seed 40673482).
 
 | Measure                                        | Result per corpus run                                            |
 | ---------------------------------------------- | ---------------------------------------------------------------- |
 | Pattern recall                                 | 46/46                                                            |
 | Exact-value recall                             | 3/3                                                              |
 | False negatives                                | 0/49                                                             |
-| Benign false positives                         | 0/9                                                              |
+| Benign text false positives                    | 0/18                                                             |
 | Every two-part byte split, including endpoints | 1827 positions                                                   |
 | Every two-part string delta split              | 1811 positions                                                   |
 | Sink families                                  | 17                                                               |
 | Text + nested JSON canary cases across sinks   | 1666/1666                                                        |
-| Benign cases across sinks                      | 153/153                                                          |
+| Benign text cases across sinks                 | 306/306                                                          |
 | Byte-at-a-time stdout/stderr/message streams   | 147/147                                                          |
 | File/argv/log/general-wire negative controls   | 4/4 detect real sink output with omitted exact registration      |
 | Foreign-login negative control                 | 1/1 detects a real scoped-gate bypass into the in-memory backend |
 
-The `credentials-v3` corpus adds camelCase/kebab keys, compound operators,
+The `credentials-v4` corpus preserves all eight benign camelCase key names and a
+requestKey/dedupeKey/serialKey frame. The parsed frame passes unchanged through
+all 17 sinks (17/17); its serialized form and the eight assignments survive every
+byte split. Explicit secret-key words and SCREAMING_SNAKE `_KEY` names remain
+masked. The corpus retains camelCase/kebab secret keys, compound operators,
 quoted subscripts and CLI flags to the prior env/JSON/header/quote cases.
 Every corpus case runs exhaustive byte and delta splits. Additional shared-label
 and exact-overlap fuzz remains active. Parsed-object tests cover camelCase/kebab

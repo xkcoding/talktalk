@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { BENIGN_CORPUS, SECRET_CORPUS } from "./corpus.ts";
+import { BENIGN_CORPUS, BENIGN_FRAME_CORPUS, SECRET_CORPUS } from "./corpus.ts";
 import { entitlementFixture } from "./entitlement-fixture.ts";
 import { prepareLaneSecrets } from "./injection.ts";
 import { KEYCHAIN_SERVICE } from "./keychain-port.ts";
@@ -46,6 +46,18 @@ test("declared benign controls pass unchanged through every sink family", () => 
       expect(f.sinks.text(family, text).ok).toBe(true);
       expect(f.records.at(-1)?.value).toBe(text);
     }
+  f.sinks.dispose();
+  f.redactor.dispose();
+});
+
+test("benign routing frames pass unchanged through every sink family", () => {
+  const f = fixture();
+  for (const family of SINK_FAMILIES)
+    for (const frame of BENIGN_FRAME_CORPUS) {
+      expect(f.sinks.frame(family, new TextEncoder().encode(JSON.stringify(frame))).ok).toBe(true);
+      expect(f.records.at(-1)?.value).toEqual(frame);
+    }
+  expect(f.records).toHaveLength(SINK_FAMILIES.length * BENIGN_FRAME_CORPUS.length);
   f.sinks.dispose();
   f.redactor.dispose();
 });
@@ -166,6 +178,7 @@ test("corpus metrics are explicit and use synthetic cases as the denominator", (
       patternCases: pattern,
       exactCases: SECRET_CORPUS.length - pattern,
       benignCases: BENIGN_CORPUS.length,
+      benignFrameCases: BENIGN_FRAME_CORPUS.length,
       byteSplitPositions: bytes,
       deltaSplitPositions: deltas,
       sinkFamilies: SINK_FAMILIES.length,
