@@ -1,7 +1,8 @@
 // Content digests for interpreter actions (design.md D4; spec "Content digest for interpreter and
 // script actions"; RC8; cross-review #6, #8): SHA-256 over the sorted list of `[key, sha256(content)]`
 // for every executable input the runner will run — the script and every code-loader file, the
-// `package.json` script body with its `pre`/`post` lifecycle scripts, the Makefile / justfile recipe,
+// `package.json` script body with its `pre`/`post` lifecycle scripts, the whole Makefile / justfile
+// with the recipe and its prerequisites (includes are unresolved),
 // runner config that can inject code (`bunfig.toml`, `.yarnrc*`; absent ones are recorded as absent),
 // and, recursively, every worktree program or interpreter target those bodies run. Only worktree
 // files count. Anything that cannot be resolved exactly gives `null`, which never matches a grant, so
@@ -189,10 +190,17 @@ function addRecipe(
   const names = target.file === null ? RECIPE_FILES[target.runner] : [target.file];
   const found = names.map((name) => readText(name, cwd, ctx)).find((file) => file !== undefined);
   if (found === undefined) return false;
+  // Included files (make) and imported modules (just) are not followed: unresolved (review #7).
+  if (/^\s*(-?include|sinclude|import|mod)\s/m.test(found.text)) return false;
+  // A custom shell is a program whose content the file does not show (`SHELL := ./x.sh`, `set shell`).
+  if (/^\s*(export\s+)?(SHELL|\.SHELLFLAGS)\s*[:?+!]*=|^\s*set\s+(shell|windows-shell)\b/m.test(found.text))
+    return false;
   const { recipes, first } = parseRecipes(found.text, target.runner);
   const start = target.target ?? first;
   if (start === undefined || !recipes.has(start)) return false;
   const key = relative(found.file, ctx.worktree);
+  // The whole file: variables, SHELL / `set shell`, .ONESHELL and implicit rules change what runs.
+  entries.set(key, sha256(found.text));
   const pending = [start];
   const seen = new Set<string>();
   while (pending.length > 0) {
@@ -200,8 +208,8 @@ function addRecipe(
     const recipe = recipes.get(name);
     if (seen.has(name) || recipe === undefined) continue;
     seen.add(name);
-    if (!bodyInputs(`${key}#${name}`, [recipe.header, ...recipe.body].join("\n"), cwd, ctx, entries, depth))
-      return false;
+    const lines = recipe.body.map((line) => line.trimStart().replace(/^[@+-]+/, ""));
+    if (!bodyInputs(`${key}#${name}`, lines.join("\n"), cwd, ctx, entries, depth)) return false;
     pending.push(...recipe.deps);
   }
   return true;

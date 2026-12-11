@@ -47,15 +47,16 @@ describe("content digest", () => {
     expect(wt.digest("npm run build")).not.toBe(afterFile);
   });
 
-  test("digest: a Makefile target covers its recipe and its prerequisites, not unrelated targets", () => {
+  test("digest: a Makefile target covers the whole Makefile and the scripts its recipes run", () => {
     const wt = worktree({ Makefile: makefile("echo one", "x"), "scripts/b.ts": "b\n" });
     const build = wt.digest("make build");
     expect(build).not.toBeNull();
+    expect(wt.digest("make")).toBe(build);
+    wt.write("scripts/b.ts", "changed\n");
+    const afterScript = wt.digest("make build");
+    expect(afterScript).not.toBe(build);
     wt.write("Makefile", makefile("echo one", "y"));
-    expect(wt.digest("make build")).toBe(build);
-    wt.write("Makefile", makefile("echo one", "y").replace("echo gen", "echo changed"));
-    expect(wt.digest("make build")).not.toBe(build);
-    expect(wt.digest("make")).toBe(wt.digest("make build"));
+    expect(wt.digest("make build")).not.toBe(afterScript);
   });
 
   test("digest: a justfile recipe is bound to its body", () => {
