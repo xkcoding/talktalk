@@ -93,6 +93,7 @@ export function execAction(argv: readonly string[], overrides: Partial<Action> =
     interpreter: false,
     contentDigest: null,
     readOnly,
+    recursiveRead: false,
     ...overrides,
   };
 }

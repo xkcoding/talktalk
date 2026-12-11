@@ -58,7 +58,16 @@ export const actionArb: fc.Arbitrary<Action> = fc
     const contentDigest = exec && interpreter ? digest : null;
     if (kind !== "network") {
       const readOnly = exec && !interpreter && parseVetted(argv)?.namesFile === false;
-      return { kind, cwd, paths, argv: exec ? argv : [], interpreter: exec && interpreter, contentDigest, readOnly };
+      return {
+        kind,
+        cwd,
+        paths,
+        argv: exec ? argv : [],
+        interpreter: exec && interpreter,
+        contentDigest,
+        readOnly,
+        recursiveRead: false,
+      };
     }
     const network =
       method === undefined ? { host, port, protocol: "https" } : { host, port, protocol: "https", method };

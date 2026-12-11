@@ -1,6 +1,7 @@
 // Renders the rule table and the interpreter list as markdown for the owner's review (task 3.2).
 import type { Action } from "../action.ts";
 import {
+  BUILD_TOOLS,
   DIGEST_RUNNERS,
   PACKAGE_MANAGERS,
   PACKAGE_RUNNERS,
@@ -8,7 +9,6 @@ import {
   RECIPE_RUNNERS,
   RUNTIMES,
   SHELLS,
-  TOOLCHAIN_RUN,
   WRAPPERS,
 } from "./interpreters.ts";
 import { VETTED_PROGRAMS } from "./readonly.ts";
@@ -73,7 +73,7 @@ export function renderRules(rules: readonly Rule[]): string {
     `- Package managers (every invocation: scripts, and installs that run lifecycle scripts): ${PACKAGE_MANAGERS.join(", ")}`,
     `- Recipe runners: ${RECIPE_RUNNERS.join(", ")}`,
     `- Program-text tools: ${PROGRAM_TEXT_TOOLS.join(", ")}`,
-    `- \`run\` subcommand: ${TOOLCHAIN_RUN.join(", ")}`,
+    `- Build tools (every invocation: build scripts, proc macros, generators and plugins run repository code): ${BUILD_TOOLS.join(", ")}`,
     `- Wrappers (the hard list also classifies the command after env, nice, timeout, nohup, command, exec, time): ${WRAPPERS.join(", ")}`,
     "- `find` with `-exec`, `-execdir`, `-ok`, `-okdir`",
     "- Any program given by a path that resolves inside the worktree",
@@ -90,6 +90,12 @@ export function renderRules(rules: readonly Rule[]): string {
     "the program reads. An exact template argv allows a command only if it is not an interpreter and either",
     "has no option at all, or every option is in its program's grammar, none names a file, and a program",
     "that descends has no directory operand.",
+    "",
+    "A command that may read file contents below a directory — a recursive flag (`-r`, `-R`, `--recursive`,",
+    "`-d recurse`), any directory operand, or a program that recurses by default (`rg`, `ag`, `ack`, `ug`) —",
+    "is never allowed by exact argv and never grantable: the owner is asked every time. Programs that read",
+    "only names and metadata below a directory or never descend (`ls`, `find`, `du`, `tree`, `cat`, `wc`, …)",
+    "are exempt (`normalize/normalize.ts`). No walk of the tree is attempted; this is the fail-closed choice.",
     "",
     "| Program | Prefix entry | Short flags | Short options with a value | Long options | Options naming a file | Directory operands |",
     "|---|---|---|---|---|---|---|",

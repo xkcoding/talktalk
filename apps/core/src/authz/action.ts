@@ -49,6 +49,12 @@ export interface Action {
    * operand for a program that descends, no git helper configured. Absent means no (fail closed).
    */
   readonly readOnly?: boolean;
+  /**
+   * May read file contents below a directory (a recursive flag, a directory operand, or a program that
+   * recurses by default): never grantable nor allowed by exact argv. Only `false` makes an exec action
+   * grantable; absent fails closed.
+   */
+  readonly recursiveRead?: boolean;
 }
 
 export const FileChangeSchema = s.object({
@@ -74,6 +80,7 @@ const ActionSchema = s.object({
   interpreter: s.boolean(),
   contentDigest: s.nullable(s.string({ min: 1, max: 128 })),
   readOnly: s.optional(s.boolean()),
+  recursiveRead: s.optional(s.boolean()),
 });
 
 /** A value that is a well-formed action; an unknown kind or a missing field is `undefined`. */

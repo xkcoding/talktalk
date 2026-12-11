@@ -54,7 +54,7 @@ export function exec(command: string, overrides: Partial<Action> = {}): Action {
     interpreter: false,
     contentDigest: null,
   };
-  return { ...base, readOnly, ...overrides };
+  return { ...base, readOnly, recursiveRead: false, ...overrides };
 }
 
 export function file(of: Extract<ActionKind, "write" | "create" | "delete" | "move">, ...paths: string[]): Action {

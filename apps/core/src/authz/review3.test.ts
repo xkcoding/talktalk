@@ -79,7 +79,7 @@ describe("round 3 F1 exact argv with an option that names a file", () => {
       ["cat", "README.md"],
       ["grep", "-n", "x", "README.md"],
       ["wc", "-l", "README.md"],
-      ["cargo", "build"],
+      ["sort", "README.md"],
     ].map((argv) => ({ argv, text: argv.join(" ") })),
   )("round 3 (control): exact argv `$text` is still allowed", ({ argv }) => {
     expect(realWorktree({ "README.md": "r\n" }).decide(argv, exact(argv)).outcome).toBe("allow");

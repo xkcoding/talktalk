@@ -14,6 +14,8 @@ export function matcherFor(action: Action): GrantMatcher | undefined {
   switch (action.kind) {
     case "exec":
       if (action.interpreter && action.contentDigest === null) return undefined;
+      // A content read below a directory is never grantable (follow-up to round 3); absent fails closed.
+      if (!action.interpreter && action.recursiveRead !== false) return undefined;
       return {
         type: "exec",
         argv: action.argv,

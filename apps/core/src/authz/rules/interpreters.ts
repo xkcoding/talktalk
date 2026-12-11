@@ -6,7 +6,8 @@
 // Owner decision 2026-12-11 (cross-review round 3 F4, F5): a content digest exists only for the
 // simplest form, `sh|bash|node|bun|python3 <file>` with no option and no further argument, the runner
 // given by name or from a system directory. Every other interpreter form (scripts, recipes, preloads,
-// options, package managers, worktree programs) has no digest, so it goes to the owner every time.
+// options, package managers, build tools, worktree programs) has no digest, so it goes to the owner
+// every time.
 
 export const SHELLS = ["sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"] as const;
 export const RUNTIMES = ["python", "node", "bun", "deno", "ruby", "perl", "php", "lua", "osascript", "pwsh"] as const;
@@ -16,8 +17,27 @@ export const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn"] as const;
 export const RECIPE_RUNNERS = ["make", "gmake", "just"] as const;
 /** Text tools whose argument is a program (awk `system()`, sed `e`). */
 export const PROGRAM_TEXT_TOOLS = ["awk", "gawk", "mawk", "nawk", "sed", "gsed"] as const;
-/** Toolchains whose `run` subcommand builds and runs a whole package. */
-export const TOOLCHAIN_RUN = ["cargo", "go"] as const;
+/**
+ * Build tools: every invocation may run repository code (build scripts, proc macros, `go generate`,
+ * plugins, project files that are programs). Follow-up to round 3 (owner decision 2026-12-11).
+ */
+export const BUILD_TOOLS = [
+  "cargo",
+  "go",
+  "swift",
+  "swiftc",
+  "gradle",
+  "mvn",
+  "xcodebuild",
+  "bazel",
+  "cmake",
+  "ninja",
+  "meson",
+  "sbt",
+  "ant",
+  "dotnet",
+  "msbuild",
+] as const;
 /** Programs that run another command given in their arguments. */
 export const WRAPPERS = ["env", "xargs", "nohup", "time", "nice", "timeout", "command", "exec", "watch"] as const;
 /** The runners that may have a content digest, by exact program name. */
@@ -54,9 +74,9 @@ function isInterpreter(name: string, args: readonly string[]): boolean {
     RECIPE_RUNNERS,
     PROGRAM_TEXT_TOOLS,
     WRAPPERS,
+    BUILD_TOOLS,
   ];
   if (lists.some((list) => has(list, name))) return true;
-  if (has(TOOLCHAIN_RUN, name) && args[0] === "run") return true;
   if (name === "find" && args.some((arg) => FIND_EXEC.has(arg))) return true;
   // Any git invocation may run code: hooks (post-index-change on `git status`), submodule helpers,
   // configured drivers and pagers, `-c` (round 3 F2; owner decision 2026-12-11). Never auto-allowed.
@@ -93,5 +113,5 @@ export function interpreterPrefix(prefix: readonly string[]): boolean {
   const [argv0] = prefix;
   if (argv0 === undefined) return true;
   const name = programName(argv0);
-  return argv0.includes("/") || name === "find" || has(TOOLCHAIN_RUN, name) || isInterpreter(name, prefix.slice(1));
+  return argv0.includes("/") || name === "find" || isInterpreter(name, prefix.slice(1));
 }
