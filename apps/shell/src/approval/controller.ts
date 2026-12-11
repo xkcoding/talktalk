@@ -3,6 +3,7 @@ import {
   buildApprovalAnswerCommand,
   buildApprovalResendCommand,
   effectiveApprovalTier,
+  offeredApprovalActions,
   type ApprovalCardProjection,
   type ApprovalCommand,
   type ApprovalStateKey,
@@ -47,6 +48,8 @@ export function resolveApprovalOwnerAction(
     return buildApprovalResendCommand(approval.id);
   }
   if (approval.state !== "pending") return null;
+  // Only a decision the core offered for this request (offers, tier and widening rules).
+  if (!offeredApprovalActions(approval).includes(action)) return null;
   const tier = effectiveApprovalTier(approval);
   if (action === "allow_for_task" && !allowsTaskScope(approval)) return null;
   if (tier === 3) {

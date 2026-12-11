@@ -8,7 +8,7 @@ import { StatusIndicator } from "../status/StatusIndicator.tsx";
 import { ApprovalDetails, ApprovalReceipt, formatGrantDetails, KeyHint, StaleAction } from "./ApprovalCardParts.tsx";
 import { reconcileApprovalDraft, resolveApprovalOwnerAction } from "./controller.ts";
 import {
-  allowsTaskScope,
+  offeredApprovalActions,
   approvalReasonCode,
   approvalStatusKey,
   effectiveApprovalTier,
@@ -80,7 +80,10 @@ export function ApprovalCard({
   }
 
   const tier = effectiveApprovalTier(approval);
-  const canAllowForTask = allowsTaskScope(approval);
+  const offered = offeredApprovalActions(approval);
+  const canAllowOnce = offered.includes("allow_once");
+  const canAllowForTask = offered.includes("allow_for_task");
+  const canDeny = offered.includes("deny");
   const isNetwork = approval.action.kind === "network";
   const widening = isPermissionWidening(approval);
   const statusKey = approvalStatusKey(approval.state);
@@ -235,12 +238,14 @@ export function ApprovalCard({
             <div className="flex flex-wrap items-center gap-2">
               {stale ? (
                 <>
-                  <StaleAction
-                    label="允许一次"
-                    reason={staleReason}
-                    variant={tier === 3 ? "danger-soft" : "primary"}
-                    testId="approval-allow-once"
-                  />
+                  {canAllowOnce && (
+                    <StaleAction
+                      label="允许一次"
+                      reason={staleReason}
+                      variant={tier === 3 ? "danger-soft" : "primary"}
+                      testId="approval-allow-once"
+                    />
+                  )}
                   {canAllowForTask && (
                     <StaleAction
                       label="本任务内允许"
@@ -249,30 +254,34 @@ export function ApprovalCard({
                       testId="approval-allow-for-task"
                     />
                   )}
-                  <StaleAction label="拒绝" reason={staleReason} variant="tertiary" testId="approval-deny" />
+                  {canDeny && (
+                    <StaleAction label="拒绝" reason={staleReason} variant="tertiary" testId="approval-deny" />
+                  )}
                 </>
               ) : (
                 <>
-                  <Button
-                    size="sm"
-                    variant={tier === 3 ? "danger-soft" : "primary"}
-                    className="min-h-[28px]"
-                    isDisabled={isBusy && activeDecision !== "allow_once"}
-                    isPending={isBusy && activeDecision === "allow_once"}
-                    data-busy={isBusy && activeDecision === "allow_once" ? "true" : undefined}
-                    data-testid="approval-allow-once"
-                    onPress={() => issueDecision("allow_once")}
-                  >
-                    {isBusy && activeDecision === "allow_once" && (
-                      <StatusIndicator
-                        status="approval.sending"
-                        placement="icon"
-                        {...(sinceMs !== undefined ? { since: sinceMs } : {})}
-                      />
-                    )}
-                    允许一次
-                    {!isBusy && active && <KeyHint keys={["command", "enter"]} light={tier !== 3} />}
-                  </Button>
+                  {canAllowOnce && (
+                    <Button
+                      size="sm"
+                      variant={tier === 3 ? "danger-soft" : "primary"}
+                      className="min-h-[28px]"
+                      isDisabled={isBusy && activeDecision !== "allow_once"}
+                      isPending={isBusy && activeDecision === "allow_once"}
+                      data-busy={isBusy && activeDecision === "allow_once" ? "true" : undefined}
+                      data-testid="approval-allow-once"
+                      onPress={() => issueDecision("allow_once")}
+                    >
+                      {isBusy && activeDecision === "allow_once" && (
+                        <StatusIndicator
+                          status="approval.sending"
+                          placement="icon"
+                          {...(sinceMs !== undefined ? { since: sinceMs } : {})}
+                        />
+                      )}
+                      允许一次
+                      {!isBusy && active && <KeyHint keys={["command", "enter"]} light={tier !== 3} />}
+                    </Button>
+                  )}
                   {canAllowForTask && (
                     <Button
                       size="sm"
@@ -295,26 +304,28 @@ export function ApprovalCard({
                       {!isBusy && active && <KeyHint keys={["option", "command", "enter"]} />}
                     </Button>
                   )}
-                  <Button
-                    size="sm"
-                    variant="tertiary"
-                    className="min-h-[28px]"
-                    isDisabled={isBusy && activeDecision !== "deny"}
-                    isPending={isBusy && activeDecision === "deny"}
-                    data-busy={isBusy && activeDecision === "deny" ? "true" : undefined}
-                    data-testid="approval-deny"
-                    onPress={() => issueDecision("deny", noteText)}
-                  >
-                    {isBusy && activeDecision === "deny" && (
-                      <StatusIndicator
-                        status="approval.sending"
-                        placement="icon"
-                        {...(sinceMs !== undefined ? { since: sinceMs } : {})}
-                      />
-                    )}
-                    拒绝
-                    {!isBusy && active && <KeyHint keys={["command", "delete"]} />}
-                  </Button>
+                  {canDeny && (
+                    <Button
+                      size="sm"
+                      variant="tertiary"
+                      className="min-h-[28px]"
+                      isDisabled={isBusy && activeDecision !== "deny"}
+                      isPending={isBusy && activeDecision === "deny"}
+                      data-busy={isBusy && activeDecision === "deny" ? "true" : undefined}
+                      data-testid="approval-deny"
+                      onPress={() => issueDecision("deny", noteText)}
+                    >
+                      {isBusy && activeDecision === "deny" && (
+                        <StatusIndicator
+                          status="approval.sending"
+                          placement="icon"
+                          {...(sinceMs !== undefined ? { since: sinceMs } : {})}
+                        />
+                      )}
+                      拒绝
+                      {!isBusy && active && <KeyHint keys={["command", "delete"]} />}
+                    </Button>
+                  )}
                 </>
               )}
               <Button
