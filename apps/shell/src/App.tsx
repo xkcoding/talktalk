@@ -1,6 +1,18 @@
+import { encodeUlid } from "@talktalk/protocol";
+import { isTauri } from "@tauri-apps/api/core";
 import { lazy, Suspense, useEffect, useState } from "react";
 
+import { BannerHost, type BannerItem } from "./app/BannerHost.tsx";
 import { AppFrame, createModuleRegistry } from "./app/index.ts";
+import { labelOf, STATUS } from "./status/index.ts";
+import { createShellChannelClient } from "./transport/channel.ts";
+import {
+  initialConnectionState,
+  isConnectionStale,
+  visibleCoreBanner,
+  type CoreConnectionState,
+} from "./transport/connection.ts";
+import { createStartActionController, createTauriCoreControl } from "./transport/core-control.ts";
 
 const DevStateCatalogue =
   import.meta.env.VITE_CATALOGUE === "1"
@@ -17,6 +29,96 @@ const DevFrameDemo =
         return { default: mod.FrameDemo };
       })
     : null;
+
+function createLiveIds() {
+  return {
+    next(): string {
+      const bytes = new Uint8Array(10);
+      crypto.getRandomValues(bytes);
+      return encodeUlid(Date.now(), bytes);
+    },
+  };
+}
+
+function LiveTauriShell() {
+  const [registry] = useState(() => createModuleRegistry());
+  const [startController] = useState(() => createStartActionController(createTauriCoreControl()));
+  const [conn, setConn] = useState<CoreConnectionState>(() => {
+    const now = Date.now();
+    return initialConnectionState(now, new Date(now).toISOString());
+  });
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [, setStartVersion] = useState(0);
+
+  useEffect(() => {
+    const unsubStart = startController.subscribe(() => setStartVersion((v) => v + 1));
+    const client = createShellChannelClient({
+      clock: {
+        nowMs: () => Date.now(),
+        now: () => new Date().toISOString(),
+      },
+      ids: createLiveIds(),
+    });
+    const unsubConn = client.onConnection((next) => {
+      setConn(next);
+      setNowMs(Date.now());
+    });
+    void client.connect().catch(() => {
+      // Host emits disconnected state via the downstream channel when no core listens.
+    });
+    return () => {
+      unsubConn();
+      unsubStart();
+      void client.close();
+    };
+  }, [startController]);
+
+  useEffect(() => {
+    if (conn.status !== "core.reconnecting") return undefined;
+    const delayMs = STATUS["core.reconnecting"].showAfterMs ?? 1_000;
+    const waitMs = Math.max(0, conn.sinceMs + delayMs - nowMs);
+    if (waitMs === 0) return undefined;
+    const timer = setTimeout(() => setNowMs(Date.now()), waitMs + 16);
+    return () => clearTimeout(timer);
+  }, [conn, nowMs]);
+
+  const stale = isConnectionStale(conn);
+  const coreBanner = visibleCoreBanner(conn, nowMs);
+  const startState = startController.getState();
+
+  const bannerItems: BannerItem[] = [];
+  if (coreBanner !== null) {
+    bannerItems.push({
+      id: "core",
+      status: coreBanner.status,
+      since: coreBanner.sinceMs,
+      ...(coreBanner.reason !== undefined ? { reason: coreBanner.reason } : {}),
+      ...(conn.staleSince !== null ? { asOf: conn.staleSince } : {}),
+      ...(coreBanner.canStart && !startState.inactive
+        ? {
+            action: {
+              label: "启动",
+              onPress: () => {
+                void startController.trigger();
+              },
+            },
+          }
+        : {}),
+    });
+  }
+
+  const liveAnnouncement = conn.status === "core.disconnected" ? labelOf("core.disconnected") : "";
+
+  return (
+    <AppFrame
+      registry={registry}
+      stale={stale}
+      asOf={conn.staleSince}
+      liveAnnouncement={liveAnnouncement}
+      banner={<BannerHost items={bannerItems} />}
+    />
+  );
+}
 
 export function App() {
   const [registry] = useState(() => createModuleRegistry());
@@ -44,6 +146,10 @@ export function App() {
         </Suspense>
       );
     }
+  }
+
+  if (isTauri()) {
+    return <LiveTauriShell />;
   }
 
   return <AppFrame registry={registry} />;
