@@ -38,7 +38,7 @@ change directory.
 
 ## 8. Registry, documentation, review
 
-- [ ] 8.1 Register INV-STORE-012 and INV-PROTOCOL-008 (owner `core-store-extensions`) and document the new interfaces in `apps/core/src/store/README.md`. Verify: `bun test packages/protocol/test/invariant-registry.test.ts`
+- [x] 8.1 Register INV-STORE-012 and INV-PROTOCOL-008 (owner `core-store-extensions`) and document the new interfaces in `apps/core/src/store/README.md`. Verify: `bun test packages/protocol/test/invariant-registry.test.ts`
 - [ ] 8.2 Review the interface table of design.md with the C5 and C10 owners. Verify: manual: the lead confirms `core-transport` and `attention-notifications` can call every interface they list (delete tombstones, receipt seq/at, record kinds, transition observer, committed view, change identity) without editing `store/` or `packages/protocol/src/client/`
 
 ## 9. Gates
