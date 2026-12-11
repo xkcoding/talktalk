@@ -20,7 +20,7 @@ Ordinary tests inject an in-memory Keychain before any FFI load, use the isolati
 
 - [x] 3.1 Implement the versioned template entitlement gate, safe unique env names, reserved-name rejection and all-or-nothing value resolution; add revocation and scope-mismatch tests. Verify: `bun test apps/core/src/secrets/entitlement.test.ts --randomize --rerun-each 10`.
 - [x] 3.2 Implement the one-use memory-only handoff API and injected pre-spawn fence/redactor-registration contract; test successful, partial, revoked, host-loss and verification-purpose cases with fake hosts/sinks. Document C7/C11 integration obligations without editing their files. Verify: `bun test apps/core/src/secrets/injection.test.ts --randomize --rerun-each 10`.
-- [ ] 3.3 Verify all declared sink families with synthetic canaries and negative controls for file/argv/log/general-wire leaks and foreign-login reads; produce corpus recall/false-positive counts. Verify: `bun test apps/core/src/secrets/sink-safety.test.ts --randomize --rerun-each 10`.
+- [x] 3.3 Verify all declared sink families with synthetic canaries and negative controls for file/argv/log/general-wire leaks and foreign-login reads; produce corpus recall/false-positive counts. Verify: `bun test apps/core/src/secrets/sink-safety.test.ts --randomize --rerun-each 10`.
 
 ## 4. Integration and delivery gates
 
