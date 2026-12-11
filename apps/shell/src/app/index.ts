@@ -1,5 +1,13 @@
 export { AppFrame, type AppFrameProps } from "./AppFrame.tsx";
 export {
+  BannerHost,
+  formatStaleClock,
+  selectTopBanner,
+  type BannerAction,
+  type BannerHostProps,
+  type BannerItem,
+} from "./BannerHost.tsx";
+export {
   EmptyPoem,
   FIRST_LAUNCH_POEM,
   FIRST_LAUNCH_SLOGAN,
@@ -14,6 +22,7 @@ export {
   type RegistryLogger,
   type ShellModule,
 } from "./module-registry.ts";
+export { StaleActionButton, type StaleActionButtonProps } from "./StaleActionButton.tsx";
 export {
   createVisibleSubjectsRegistry,
   type VisibleSubject,
