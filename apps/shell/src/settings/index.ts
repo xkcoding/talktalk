@@ -10,7 +10,20 @@ export {
   type AgentStatusKey,
   type SettingsProjectionRow,
 } from "./AgentsPage.tsx";
+export {
+  CREDENTIALS_EMPTY_POEM,
+  CREDENTIALS_EMPTY_SOURCE,
+  CredentialsPage,
+  credentialStatusKey,
+  readAndClearSecretInput,
+  submitCredentialRemove,
+  submitCredentialSet,
+  type CredentialProjectionRow,
+  type CredentialsPageProps,
+  type CredentialStatusKey,
+} from "./CredentialsPage.tsx";
 export { RepoTemplatesPage, type RepoTemplatesPageProps } from "./RepoTemplatesPage.tsx";
+export { SettingsScreen, type SettingsScreenProps, type SettingsTabId } from "./SettingsScreen.tsx";
 export {
   ALWAYS_OWNER_EFFECTS,
   clampFixRounds,
