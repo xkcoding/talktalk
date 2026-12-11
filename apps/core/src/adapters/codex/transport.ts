@@ -192,7 +192,8 @@ export class CodexTransport {
     if (this.#servers.get(id) !== "pending") return refuse("invalid_origin", "server_request_not_pending");
     this.#servers.set(id, "sending");
     const receipt = await this.#write({ id, result }, ctx);
-    if (this.#servers.has(id)) this.#servers.set(id, receipt.ok ? "sent" : "unknown");
+    if (this.#servers.has(id))
+      this.#servers.set(id, receipt.ok ? "sent" : receipt.refusal.code === "transport_lost" ? "unknown" : "pending");
     return receipt;
   }
 
@@ -202,7 +203,8 @@ export class CodexTransport {
     if (this.#servers.get(id) !== "pending") return refuse("invalid_origin", "server_request_not_pending");
     this.#servers.set(id, "sending");
     const receipt = await this.#write({ id, error: { code: -32601, message: "Method not supported" } }, ctx);
-    if (this.#servers.has(id)) this.#servers.set(id, receipt.ok ? "sent" : "unknown");
+    if (this.#servers.has(id))
+      this.#servers.set(id, receipt.ok ? "sent" : receipt.refusal.code === "transport_lost" ? "unknown" : "pending");
     return receipt;
   }
 

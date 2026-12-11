@@ -34,7 +34,7 @@ function harness(write: WritePort = new RecordingWritePort(), maxFrameBytes = 10
     onNotification: (event) => events.push(event),
     onError: (code) => errors.push(code),
   });
-  return { transport, ctx, scheduler, events, errors, write };
+  return { transport, ctx, identity, scheduler, events, errors, write };
 }
 async function ready(h: ReturnType<typeof harness>) {
   const initialized = h.transport.initialize(params, h.ctx);
@@ -226,3 +226,26 @@ test("production initialize always declares experimentalApi for background clean
   expect((await initialized).ok).toBe(true);
   expect(write.frames()[0]).toMatchObject({ params: { capabilities: { experimentalApi: true } } });
 });
+
+test.each(["stale_claim", "superseded", "lane_closed"] as const)(
+  "host no-byte refusal %s permits a fresh owner decline through the real transport",
+  async (reason) => {
+    let refused = false;
+    const written: unknown[] = [];
+    const h = harness({
+      write: async (line) => {
+        if (refused) return { written: false, reason };
+        written.push(JSON.parse(line));
+        return { written: true };
+      },
+    });
+    await ready(h);
+    h.transport.receive(bytes({ id: 42, method: "item/commandExecution/requestApproval", params: {} }));
+    refused = true;
+    expect((await h.transport.respond(42, { decision: "accept" }, h.ctx)).ok).toBe(false);
+    refused = false;
+    expect((await h.transport.respond(42, { decision: "decline" }, effectContext(h.identity))).ok).toBe(true);
+    expect(written.at(-1)).toEqual({ id: 42, result: { decision: "decline" } });
+    expect(written.some((frame) => JSON.stringify(frame).includes('"accept"'))).toBe(false);
+  },
+);

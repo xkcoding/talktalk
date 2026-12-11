@@ -79,3 +79,28 @@ test("lifecycle protocol errors close transport, stop host and flag later reques
   expect(h.events.length).toBeGreaterThan(before);
   expect(h.events.at(-1)).toMatchObject({ type: "session.error", code: "protocol_error" });
 });
+
+test("real session transport permits decline after a host-refused accept", async () => {
+  const h = await recoveryFixture();
+  await activeRecovery(h, true);
+  const entry = h.book.snapshot().requests[0]!;
+  h.write.queue({ written: false, reason: "stale_claim" });
+  expect(
+    (
+      await h.session.respond(
+        { kind: "decision", requestKey: entry.requestKey, decision: "accept" },
+        approvalContext(h.identity, entry.requestKey),
+      )
+    ).ok,
+  ).toBe(false);
+  h.control.decision = "decline";
+  expect(
+    (
+      await h.session.respond(
+        { kind: "decision", requestKey: entry.requestKey, decision: "decline" },
+        approvalContext(h.identity, entry.requestKey),
+      )
+    ).ok,
+  ).toBe(true);
+  expect(h.write.frames().at(-1)).toEqual({ id: 0, result: { decision: "decline" } });
+});

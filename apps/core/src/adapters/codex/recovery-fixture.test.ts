@@ -52,6 +52,7 @@ export async function recoveryFixture(
     kills: 0,
     keepAfterKill: false,
     answersCurrent: true,
+    decision: "accept" as "accept" | "decline",
     isolation: true,
     onWrite: undefined as ((frame: Record<string, unknown>) => void) | undefined,
   };
@@ -171,10 +172,17 @@ export async function recoveryFixture(
       order.push("supersede-queued");
       control.answersCurrent = false;
       for (const entry of book.value.snapshot().requests.filter((request) => request.state === "queued"))
-        await book.value.transition(entry.requestKey, entry.requestVersion, (current) => ({
-          ok: true,
-          value: { ...current, state: "not_written" },
-        }));
+        await book.value.transition(entry.requestKey, entry.requestVersion, (current) => {
+          const { effect, authorizedDecision: _decision, ...open } = current;
+          return {
+            ok: true,
+            value: {
+              ...open,
+              state: "open",
+              refusedEffects: [...(current.refusedEffects ?? []), ...(effect ? [effect.outboxId] : [])],
+            },
+          };
+        });
       return { ok: true, value: true };
     },
   });
@@ -183,7 +191,8 @@ export async function recoveryFixture(
     identity,
     decisionPorts({
       current: () => Promise.resolve(control.answersCurrent),
-      authorize: () => Promise.resolve({ ok: true, value: { kind: "decision", by: "owner", decision: "accept" } }),
+      authorize: () =>
+        Promise.resolve({ ok: true, value: { kind: "decision", by: "owner", decision: control.decision } }),
       write: async (entry, ctx, result) => {
         if (!control.answersCurrent) return { written: false };
         const written = await transport.respond(entry.request.rpcId, result, ctx);
