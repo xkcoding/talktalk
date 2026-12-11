@@ -32,4 +32,5 @@ export {
   type DispatchTemplateOption,
 } from "./dispatch-model.ts";
 export { DispatchSheet, type DispatchSheetProps } from "./DispatchSheet.tsx";
+export { LaneDetail, type LaneDetailProps, type StepProjectionRow } from "./LaneDetail.tsx";
 export { LanesBoard, MiddleTruncatedText, type LanesBoardProps } from "./LanesBoard.tsx";

@@ -166,10 +166,10 @@ export function App() {
         </Suspense>
       );
     }
-    if (DevLanesDemo !== null && demo === "lanes-board") {
+    if (DevLanesDemo !== null && demo !== null && (demo === "lanes-board" || demo === "lanes-detail")) {
       return (
         <Suspense fallback={null}>
-          <DevLanesDemo />
+          <DevLanesDemo mode={demo} />
         </Suspense>
       );
     }
