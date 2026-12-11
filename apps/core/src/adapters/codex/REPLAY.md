@@ -65,3 +65,8 @@ Cross-review re-verification, 2026-12-11: 73/73 matrix variants and 920/920 exec
 passed after correcting refused-answer expectations, interrupted open items/kill counts,
 message chunk buffering and fatal resume mismatch evidence. The matrix still reports zero
 forbidden writes. Final repository gates are recorded separately in `CROSS-REVIEW.md`.
+
+Second-review re-verification (2026-12-11): all 73 matrix variants remain present and pass
+with zero forbidden writes. The corrected lifecycle fixtures now expose the driver's actual
+coverage gaps. Replay/protocol/record checks passed 920/920 repeated executions, exit 0.
+The full second-review gate evidence is recorded in `ROUND-2.md`.
