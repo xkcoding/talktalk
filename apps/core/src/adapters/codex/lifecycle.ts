@@ -38,7 +38,13 @@ export class CodexLifecycle {
   }
 
   get workReady(): boolean {
-    return this.#state.started && !this.#state.closed && !this.#catchingUp && this.#options.isolation.ready;
+    return (
+      this.#options.readiness.status === "ready" &&
+      this.#state.started &&
+      !this.#state.closed &&
+      !this.#catchingUp &&
+      this.#options.isolation.ready
+    );
   }
 
   get threadId(): string | undefined {
@@ -133,6 +139,7 @@ export class CodexLifecycle {
     return this.#state.items.commandsRunning();
   }
   async #open(ctx: EffectContext, resumeId?: string): Promise<OpResult<WriteAccepted>> {
+    if (this.#options.readiness.status !== "ready") return refuse("not_ready", "version_or_login_not_ready");
     const refused = precheckLifecycle(this.#state, this.#options.identity, ctx);
     if (refused !== undefined) return refused;
     if (this.#state.starting || this.#state.started) return refuse("busy", "thread_already_started");

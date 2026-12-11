@@ -32,7 +32,10 @@ function buffered(redact: Redact): TextRedactionStream {
 /** Raw held suffixes are memory-only; checkpoints and event journals receive sanitized text only. */
 export class MessageRedaction {
   readonly #streams = new Map<string, TextRedactionStream>();
-  constructor(readonly redact: Redact) {}
+  readonly redact: Redact;
+  constructor(redact: Redact) {
+    this.redact = redact;
+  }
   #key(turnId: string, itemId: string): string {
     return JSON.stringify([turnId, itemId]);
   }

@@ -44,7 +44,7 @@ test.each([{ args: [] }, { args: ["--check", "--binary", ""] }, { args: ["--chec
   },
 );
 
-test("INV-ADAPTER-002: exact pin and complete capture pass using an offline generator", async () => {
+test("exact pin and complete capture pass using an offline generator", async () => {
   expect(readManifest(manifest, pin)).toEqual(manifest);
   expect(
     await checkSchema(pin, manifest, captured, {
@@ -95,7 +95,7 @@ test.each(["version", "binary", "capture"] as const)("%s mismatch refuses genera
   expect(generations).toBe(0);
 });
 
-test("INV-ADAPTER-002: captured pin and manifest cover the complete generated file set", async () => {
+test("captured pin and manifest cover the complete generated file set", async () => {
   const version = (await Bun.file(`${import.meta.dir}/CODEX_VERSION`).text()).trim();
   verifyVersion(pin, version);
   const actualManifest = readManifest(await Bun.file(`${import.meta.dir}/generator-manifest.json`).json(), version);

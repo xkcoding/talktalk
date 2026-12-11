@@ -38,7 +38,12 @@ export const recoveryThread = {
   approvalsReviewer: "user",
   sandbox: { type: "readOnly", networkAccess: false },
 };
-export async function recoveryFixture(identity = testIdentity(), store = new RecoveryStore(), initialize = true) {
+export async function recoveryFixture(
+  identity = testIdentity(),
+  store = new RecoveryStore(),
+  initialize = true,
+  versionStatus: "tested" | "untested" = "tested",
+) {
   const scheduler = new VirtualScheduler(),
     write = new RecordingWritePort(),
     events: AgentEvent[] = [];
@@ -124,7 +129,12 @@ export async function recoveryFixture(identity = testIdentity(), store = new Rec
     policy: policy.value,
     isolation,
     clock: virtualClock(scheduler),
-    readiness: { instanceId: identity.instanceId, status: "ready", versionStatus: "tested", coverageGaps: [] },
+    readiness: {
+      instanceId: identity.instanceId,
+      status: versionStatus === "tested" ? "ready" : "untested",
+      versionStatus,
+      coverageGaps: [],
+    },
     capabilities: {
       driver: "codex",
       testedVersions: ["0.173.0"],

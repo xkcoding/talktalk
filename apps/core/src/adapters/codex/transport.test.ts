@@ -219,9 +219,10 @@ test.each(["refused", "eof", "accepted"] as const)("initialized write %s control
 });
 
 test("production initialize always declares experimentalApi for background cleanup", async () => {
-  const h = harness();
+  const write = new RecordingWritePort();
+  const h = harness(write);
   const initialized = h.transport.initialize({ clientInfo: params.clientInfo }, h.ctx);
   h.transport.receive(bytes({ id: 0, result: {} }));
   expect((await initialized).ok).toBe(true);
-  expect(h.write.frames()[0]).toMatchObject({ params: { capabilities: { experimentalApi: true } } });
+  expect(write.frames()[0]).toMatchObject({ params: { capabilities: { experimentalApi: true } } });
 });

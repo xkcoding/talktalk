@@ -13,7 +13,10 @@ import type { InitializeParams } from "./generated/InitializeParams.ts";
 import { validTransportCheckpoint, type TransportCheckpoint, type ServerState } from "./transport-state.ts";
 
 export function initializeParams(): InitializeParams {
-  return { clientInfo: { name: "talktalk", version: "0.0.0" }, capabilities: { experimentalApi: true } };
+  return {
+    clientInfo: { name: "talktalk", title: "talktalk", version: "0.0.0" },
+    capabilities: { experimentalApi: true, requestAttestation: false },
+  };
 }
 
 type Result = OpResult<unknown>;

@@ -1,6 +1,6 @@
 import { isPlainObject } from "@talktalk/protocol";
 
-import { refuse, type OpResult, type SessionIdentity } from "../contract.ts";
+import { refuse, type Capabilities, type OpResult, type SessionIdentity } from "../contract.ts";
 import type { AskForApproval } from "./generated/v2/AskForApproval.ts";
 import type { ThreadResumeParams } from "./generated/v2/ThreadResumeParams.ts";
 import type { ThreadStartParams } from "./generated/v2/ThreadStartParams.ts";
@@ -72,6 +72,21 @@ export class CodexPolicy {
       approvalPolicy: structuredClone(this.#approval),
       approvalsReviewer: "user",
       sandbox: "read-only",
+    };
+  }
+  capabilities(base: Capabilities): Capabilities {
+    const rules = typeof this.#approval === "object" ? this.#approval.granular : undefined;
+    if (this.#approval !== "never" && rules === undefined) return structuredClone(base);
+    const command = rules !== undefined && (rules.sandbox_approval || rules.rules);
+    return {
+      ...base,
+      approvalCoverage: {
+        ...base.approvalCoverage,
+        exec: command ? "gated" : "not_gated",
+        write: command ? "gated" : "not_gated",
+        network: command ? "gated" : "not_gated",
+        sandbox_widen: rules?.request_permissions ? "gated" : "not_gated",
+      },
     };
   }
   resume(threadId: string): ThreadResumeParams {

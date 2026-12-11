@@ -96,7 +96,7 @@ export function acceptedFacts(): ContractFacts {
 
 const noEvent = () => {};
 
-export function connectionFixture() {
+export function connectionFixture(version = "0.173.0") {
   const identity = testIdentity(),
     scheduler = new VirtualScheduler();
   let receive: (line: string) => void = noEvent,
@@ -134,6 +134,7 @@ export function connectionFixture() {
         const method = frame["method"];
         if (typeof method === "string" && method !== "initialized") {
           let result: unknown = {};
+          if (method === "initialize") result = { userAgent: `talktalk/${version}` };
           if (method === "account/read") result = { account: { type: "chatgpt" } };
           if (method === "hooks/list")
             result = { data: [{ cwd: contractPlan.cwd, hooks: [], errors: [], warnings: [] }] };
