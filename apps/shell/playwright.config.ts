@@ -7,6 +7,7 @@ const PORT = 4173;
 export default defineConfig({
   testDir: "./test",
   testMatch: "**/*.spec.ts",
+  snapshotPathTemplate: "{testDir}/baseline/{arg}{ext}",
   fullyParallel: true,
   reporter: "list",
   timeout: 120_000,

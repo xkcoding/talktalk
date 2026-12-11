@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("reduced motion: spinner breathes (opacity only), travel is 0, morph jumps in one write", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/states");
+  await page.goto("/states?motion-preview=1");
   await page.waitForSelector('[data-testid="motion-preview"]');
 
   const tokens = await page.evaluate(() => {
@@ -82,7 +82,7 @@ test("reduced motion: spinner breathes (opacity only), travel is 0, morph jumps 
 
 test("full motion: active spinner rotates via status-spin and travel is 1", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/states");
+  await page.goto("/states?motion-preview=1");
   await page.waitForSelector('[data-testid="motion-preview"]');
 
   const result = await page.evaluate(() => {

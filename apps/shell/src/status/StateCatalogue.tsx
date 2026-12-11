@@ -321,29 +321,31 @@ function TransitionPlayer() {
       </div>
 
       {/* Motion probe controls exercised by apps/shell/test/motion.spec.ts */}
-      <div className="bg-surface flex flex-wrap items-center gap-6 rounded-xl p-4" data-testid="motion-preview">
-        <div data-testid="active-spinner">
-          <StatusIndicator status="task.running" placement="row" since={FIXED_NOW_MS} />
+      {typeof window !== "undefined" && new URLSearchParams(window.location.search).has("motion-preview") && (
+        <div className="bg-surface flex flex-wrap items-center gap-6 rounded-xl p-4" data-testid="motion-preview">
+          <div data-testid="active-spinner">
+            <StatusIndicator status="task.running" placement="row" since={FIXED_NOW_MS} />
+          </div>
+          <div className="flex items-center gap-3" data-testid="transition-sample">
+            <StatusIndicator status={stepDone ? "step.done" : "step.running"} placement="row" since={FIXED_NOW_MS} />
+            <Button size="sm" variant="secondary" onPress={() => setStepDone((v) => !v)} data-testid="toggle-step">
+              切换步骤状态
+            </Button>
+          </div>
+          <div data-testid="icon-morph-sample">
+            <Button
+              size="sm"
+              variant="tertiary"
+              onPress={() => setDarkIcon((v) => !v)}
+              data-testid="toggle-icon"
+              aria-label="切换图标"
+            >
+              <Icon name={darkIcon ? "sun" : "moon"} />
+              切换图标
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-3" data-testid="transition-sample">
-          <StatusIndicator status={stepDone ? "step.done" : "step.running"} placement="row" since={FIXED_NOW_MS} />
-          <Button size="sm" variant="secondary" onPress={() => setStepDone((v) => !v)} data-testid="toggle-step">
-            切换步骤状态
-          </Button>
-        </div>
-        <div data-testid="icon-morph-sample">
-          <Button
-            size="sm"
-            variant="tertiary"
-            onPress={() => setDarkIcon((v) => !v)}
-            data-testid="toggle-icon"
-            aria-label="切换图标"
-          >
-            <Icon name={darkIcon ? "sun" : "moon"} />
-            切换图标
-          </Button>
-        </div>
-      </div>
+      )}
     </CatalogueSection>
   );
 }
