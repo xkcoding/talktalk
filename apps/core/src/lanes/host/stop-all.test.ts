@@ -13,7 +13,7 @@ import { fakeLaneStart, nextEvent, shortRoot, startTestCore } from "../testing/c
 import { hostRig, type HostRig } from "../testing/host.ts";
 import { LANE_A, LANE_B } from "../testing/support.ts";
 import { killCommandTree } from "./stop.ts";
-import { descendants, systemProcessTable } from "./tree.ts";
+import { descendants, systemProcessTable, type ProcessTable } from "./tree.ts";
 
 const leftovers: number[] = [];
 const roots: string[] = [];
@@ -154,6 +154,37 @@ describe("stopAllLaneHosts", () => {
       .after(-1)
       .at(-1);
     expect(last?.dir === "meta" ? last.event : last?.dir).toBe("process.exited");
+  }, 20_000);
+
+  test("stopAll: a member recorded after the membership was first read is reaped too", async () => {
+    const root = shortRoot();
+    roots.push(root);
+    const controlDir = path.join(root, "ctl");
+    writeLaneRecord(controlDir, {
+      laneId: LANE_A,
+      tokenHash: hashToken("t"),
+      hostPid: null,
+      hostStart: null,
+      agentRealPath: null,
+    });
+    const [first, late] = [sleeper(), sleeper()];
+    const file = membersPath(controlDir, LANE_A);
+    fs.writeFileSync(file, JSON.stringify([{ pid: first, start: startOf(first) }]));
+    // The late member is recorded (by a host still writing) once uninstall has read the file.
+    let recorded = false;
+    const processes: ProcessTable = {
+      list: () => systemProcessTable.list(),
+      kill: (pid, signal) => {
+        if (!recorded) {
+          recorded = true;
+          const entries = [first, late].map((each) => ({ pid: each, start: startOf(each) }));
+          fs.writeFileSync(file, JSON.stringify(entries));
+        }
+        return systemProcessTable.kill(pid, signal);
+      },
+    };
+    expect(await stopAllLaneHosts(controlDir, { processes })).toEqual([LANE_A]);
+    expect([first, late].filter(alive)).toEqual([]);
   }, 20_000);
 
   test("stopAll: with nothing running it returns an empty list and changes nothing", async () => {

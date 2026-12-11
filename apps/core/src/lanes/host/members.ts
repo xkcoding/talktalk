@@ -80,6 +80,21 @@ export class LaneMembers {
     return this.#known;
   }
 
+  /**
+   * Merges incarnations recorded elsewhere (a fresh read of `members.json`); a pid recorded with
+   * another start time is the newer incarnation. True when anything was added or replaced.
+   */
+  adopt(known: Known): boolean {
+    let changed = false;
+    for (const [pid, start] of known) {
+      if (this.#never.has(pid) || this.#known.get(pid) === start) continue;
+      this.#known.set(pid, start);
+      changed = true;
+    }
+    if (changed) this.#persist();
+    return changed;
+  }
+
   /** Records a root of the lane (the agent process, or the lane host for uninstall). */
   add(pid: number): void {
     const row = this.#table.list().find((entry) => entry.pid === pid);
