@@ -26,7 +26,7 @@ Ordinary tests inject an in-memory Keychain before any FFI load, use the isolati
 
 - [ ] 4.1 Add a local opt-in native smoke runner and document setup/cleanup under secrets; manual: after explicit owner permission, use only a dedicated throwaway test Keychain and synthetic value to verify create/read/replace/delete plus denied access and signing-identity behaviour, save redacted evidence, and clean the test resources. Never use the login keychain; default tests must not invoke the runner.
 - [x] 4.2 Run the full owned test set and read-only invariant consistency check; verify: `bun test apps/core/src/secrets packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Report native smoke separately as passed/failed/unrun.
-- [ ] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict`, `bun run check`, `bun run check:fast`, `bun run ratchet` and `committed --config committed.toml origin/main..HEAD`. A red repository gate is not done. Per the owner decision below, this lane completes 4.3 with repository-gate evidence; full native acceptance remains with the coordinator under unticked task 4.1.
+- [x] 4.3 Run final repository gates and attach their summaries; verify: `openspec validate --all --strict`, `bun run check`, `bun run check:fast`, `bun run ratchet` and `committed --config committed.toml origin/main..HEAD`. A red repository gate is not done. Per the owner decision below, this lane completes 4.3 with repository-gate evidence; full native acceptance remains with the coordinator under unticked task 4.1.
 
 
 ## Owner clarification (2026-12-10)
@@ -72,3 +72,9 @@ Reopened 2.1, 2.2, 3.3, 4.2 and 4.3 for the camelCase bare-key false positive.
 Routing and benign key fields must survive text, parsed frames, sinks and stream
 splits unchanged; explicit secret-key words and uppercase env names stay masked.
 Restore each tick only after its verification. Task 4.1 remains unchecked.
+
+
+Routing-key follow-up verification is complete: 2.1, 2.2 and 3.3 pass their own
+ten-repeat commands; 4.2 passes 3910 tests. Full check, fast check, ratchet,
+OpenSpec strict and branch commit-message validation all exit 0. Task 4.3 is
+restored; only coordinator-owned native acceptance task 4.1 remains unchecked.

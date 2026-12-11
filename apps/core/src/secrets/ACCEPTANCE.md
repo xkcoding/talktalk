@@ -127,7 +127,11 @@ shared config. The previous preload approval blocker is resolved by that rebase.
 
 ## Final repository gates (task 4.3)
 
-Each command ran as `cmd > log 2>&1; echo $?`, reporting its own exit status.
+Each command was rerun after the routing-key repair as `cmd > log 2>&1; echo $?`,
+reporting its own exit status. Full check reports 17 PASS and design SKIP because
+`design/node_modules` is absent. The fast gate also exits 0. Branch commit-message
+validation is repeated after the evidence commit so it includes the final HEAD.
+Local logs are in `node_modules/.cache/r4-{full,fast,ratchet,openspec,committed}.log`.
 
 | Command                                               | Exit | Result                                                |
 | ----------------------------------------------------- | ---- | ----------------------------------------------------- |
@@ -179,4 +183,4 @@ Fast gate summary required by AGENTS.md:
 Task 4.3 is complete under the owner's lane boundary: **11/12 tasks checked**.
 Only task 4.1 stays unchecked for coordinator native acceptance. No shared config,
 protocol-package source, native smoke, push, merge or PR action was performed in
-this post-rebase follow-up.
+this routing-key follow-up.
