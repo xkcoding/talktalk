@@ -158,14 +158,21 @@ describe("lane proxy", () => {
 /** An upstream proxy that accepts connections and never answers (a stalled CONNECT handshake). */
 function stalledUpstream() {
   const opened: { resolve?: () => void } = {};
+  const shut: { resolve?: () => void } = {};
   const connected = new Promise<void>((resolve) => (opened.resolve = resolve));
+  /** Resolves when the proxy closes its upstream connection (never by this fixture's teardown). */
+  const closed = new Promise<void>((resolve) => (shut.resolve = resolve));
   let received = 0;
   const server = Bun.listen({
     hostname: "127.0.0.1",
     port: 0,
-    socket: { open: () => opened.resolve?.(), data: (_socket, chunk) => void (received += chunk.length) },
+    socket: {
+      open: () => opened.resolve?.(),
+      data: (_socket, chunk) => void (received += chunk.length),
+      close: () => shut.resolve?.(),
+    },
   });
-  return { port: server.port, connected, received: () => received, stop: () => server.stop(true) };
+  return { port: server.port, connected, closed, received: () => received, stop: () => server.stop(true) };
 }
 
 /** Opens a CONNECT and resolves with everything the proxy sent before it closed the connection. */
@@ -221,4 +228,62 @@ describe("lane proxy bounds on the unsandboxed lane host", () => {
     proxy.stop();
     upstream.stop();
   }, 3_000);
+});
+
+describe("lane proxy releases every upstream socket with its client", () => {
+  test("a handshake deadline closes the stalled upstream connection, not only the client", async () => {
+    const upstream = stalledUpstream();
+    const ports = fakePorts();
+    const proxy = startLaneProxy({
+      allow: CODEX_HOSTS,
+      upstream: { host: "127.0.0.1", port: upstream.port },
+      scheduler: ports.scheduler,
+      log: () => undefined,
+    });
+    const client = untilClosed(proxy.port, connect("chatgpt.com"));
+    await upstream.connected;
+    ports.time.advanceToNext();
+    await client;
+    await upstream.closed; // before any teardown: a leaked upstream would hang here
+    proxy.stop();
+    upstream.stop();
+  }, 3_000);
+
+  test("a client that hangs up during the handshake closes the upstream connection", async () => {
+    const upstream = stalledUpstream();
+    const { proxy } = proxyWith(CODEX_HOSTS, { host: "127.0.0.1", port: upstream.port });
+    const socket = await new Promise<{ end(): void }>((resolve) => {
+      void Bun.connect({
+        hostname: "127.0.0.1",
+        port: proxy.port,
+        socket: { open: (opened) => (opened.write(connect("chatgpt.com")), resolve(opened)), data: () => undefined },
+      });
+    });
+    await upstream.connected;
+    socket.end();
+    await upstream.closed;
+    proxy.stop();
+    upstream.stop();
+  }, 3_000);
+
+  test("at most 128 clients are open at once; the next is closed without a reply", async () => {
+    const upstream = stalledUpstream();
+    const { proxy, log } = proxyWith(CODEX_HOSTS, { host: "127.0.0.1", port: upstream.port });
+    const open: { end(): void }[] = [];
+    for (let n = 0; n < 128; n += 1)
+      open.push(
+        await new Promise<{ end(): void }>((resolve) => {
+          void Bun.connect({
+            hostname: "127.0.0.1",
+            port: proxy.port,
+            socket: { open: resolve, data: () => undefined },
+          });
+        }),
+      );
+    expect(await untilClosed(proxy.port, connect("chatgpt.com"))).toBe("");
+    expect(log.at(-1)).toBe(JSON.stringify({ decision: "too_many_connections" }));
+    for (const socket of open) socket.end();
+    proxy.stop();
+    upstream.stop();
+  }, 5_000);
 });
