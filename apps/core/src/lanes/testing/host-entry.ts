@@ -10,6 +10,15 @@ import { runLaneHost } from "../host/run.ts";
 /** Path of this entrypoint, for the test's `startLane({hostArgv})`. */
 export const HOST_ENTRY = import.meta.path;
 
+/** Test lanes may name a tt socket in `launch.tt`. */
+function ttOf(launch: Readonly<Record<string, unknown>>) {
+  const tt = launch["tt"];
+  if (typeof tt !== "object" || tt === null) return {};
+  const socketPath: unknown = Reflect.get(tt, "socketPath");
+  const worktree: unknown = Reflect.get(tt, "worktree");
+  return typeof socketPath === "string" && typeof worktree === "string" ? { tt: { socketPath, worktree } } : {};
+}
+
 async function main(): Promise<void> {
   const envelope = parseEnvelope(await Bun.stdin.text());
   if (envelope === undefined) process.exit(64);
@@ -21,6 +30,7 @@ async function main(): Promise<void> {
     clock: ports.clock,
     scheduler: ports.scheduler,
     hostPid: process.pid,
+    ...ttOf(envelope.launch),
   });
   process.on("SIGTERM", () => void running.stop("shutdown"));
 }

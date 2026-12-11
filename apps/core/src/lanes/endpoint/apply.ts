@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import type { CommandId, LaneId } from "@talktalk/protocol";
 
 import type { Store } from "../../store/store.ts";
-import type { HandlerContext, JsonObject, Writes } from "../../store/types.ts";
+import type { AuditEntry, HandlerContext, JsonObject, Writes } from "../../store/types.ts";
 import type { JournalRecord } from "../journal/record.ts";
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -35,6 +35,27 @@ export type ApplyOutcome =
 
 const TRANSIENT = new Set(["store_unavailable", "store_busy"]);
 
+/** A `tt` call the lane host refused is audited by the core, naming the lane (INV-DISPATCH-009). */
+function refusalAudit(laneId: LaneId, record: JournalRecord): AuditEntry[] {
+  if (record.dir !== "meta" || record.event !== "tt.refused") return [];
+  const { reason, op, generation, callId } = record.detail;
+  return [
+    {
+      entity: "lane",
+      id: laneId,
+      to: "tt_refused",
+      reason: typeof reason === "string" ? reason : "refused",
+      decider: "code:lanes.tt-server",
+      refs: {
+        op: typeof op === "string" ? op : "",
+        generation: typeof generation === "number" ? generation : 0,
+        callId: typeof callId === "string" ? callId : "",
+        offset: record.offset,
+      },
+    },
+  ];
+}
+
 /** Refs only: the record's content enters the receipt digest as a hash, never as text. */
 function recordArgs(laneId: LaneId, record: JournalRecord): JsonObject {
   const content = createHash("sha256")
@@ -60,10 +81,11 @@ export async function applyLaneRecord(
     args: recordArgs(laneId, record),
     actor: `module:lanes`,
   };
-  const outcome = await store.commit(command, (ctx) => ({
-    result: { offset: record.offset },
-    ...sink(ctx, laneId, record),
-  }));
+  const outcome = await store.commit(command, (ctx) => {
+    const writes = sink(ctx, laneId, record);
+    const own = refusalAudit(laneId, record);
+    return { result: { offset: record.offset }, ...writes, audit: [...(writes.audit ?? []), ...own] };
+  });
   if (outcome.duplicate) return { kind: "duplicate", offset: record.offset };
   if (outcome.ok) return { kind: "applied", offset: record.offset };
   if (TRANSIENT.has(outcome.error.code)) return { kind: "unavailable", offset: record.offset };

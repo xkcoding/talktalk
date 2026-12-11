@@ -36,7 +36,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 
 ## 5. tt socket and client
 
-- [ ] 5.1 Implement the `tt.sock` server in `apps/core/src/lanes/tt-server/` (lane-scoped calls, generation fence, client call id dedupe, not-permitted for everything else, close on terminal attempt); verify with `bun test apps/core/src/lanes/tt-server` (INV-DISPATCH-009: stale generation, foreign lane, owner command, artifact outside worktree, socket removed at terminal attempt).
+- [x] 5.1 Implement the `tt.sock` server in `apps/core/src/lanes/tt-server/` (lane-scoped calls, generation fence, client call id dedupe, not-permitted for everything else, close on terminal attempt); verify with `bun test apps/core/src/lanes/tt-server` (INV-DISPATCH-009: stale generation, foreign lane, owner command, artifact outside worktree, socket removed at terminal attempt).
 - [ ] 5.2 Implement the `tt` client in `apps/core/src/tt/` (`report`, `ask` with timeout, `artifact add`; exit codes; reads `TT_SOCKET`, `TT_GENERATION`, `TT_TASK_ID`); verify with `bun test apps/core/src/tt`.
 - [ ] 5.3 Implement `tt ask` answer delivery with delivered / no-waiter results; verify with `bun test apps/core/src/lanes/tt-server --test-name-pattern "ask"` (answer printed to the waiting call; late answer yields no-waiter and is not lost).
 

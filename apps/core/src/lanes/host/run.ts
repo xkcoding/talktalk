@@ -11,6 +11,7 @@ import { DurableJournal } from "../journal/durable.ts";
 import { openJournalFile } from "../journal/file.ts";
 import { Journal } from "../journal/journal.ts";
 import { ackedPath, journalPath } from "../records.ts";
+import { TtServer } from "../tt-server/server.ts";
 import type { AgentLauncher } from "./agent.ts";
 import type { LaneEnvelope } from "./envelope.ts";
 import { Forwarder } from "./forwarder.ts";
@@ -27,6 +28,8 @@ export interface RunLaneHostOptions {
   readonly log?: (event: string, detail?: Readonly<Record<string, unknown>>) => void;
   /** Ends the process after a stop (default: exit 0). */
   readonly exit?: () => void;
+  /** The lane's `tt.sock` (socket path and worktree); identity comes from the envelope. */
+  readonly tt?: { readonly socketPath: string; readonly worktree: string };
 }
 
 const JOURNAL_RETRY_MS = 1_000;
@@ -90,10 +93,17 @@ export async function runLaneHost(options: RunLaneHostOptions): Promise<RunningL
     state.stopped = true;
     (options.exit ?? (() => process.exit(0)))();
   };
-  installControl(host, { scheduler: options.scheduler, exit });
+  const tt =
+    options.tt === undefined
+      ? undefined
+      : await TtServer.start(host, {
+          ...options.tt,
+          taskId: envelope.taskId,
+          attemptId: envelope.attemptId,
+          generation: envelope.generation,
+        });
+  const control = { scheduler: options.scheduler, exit, closeTt: () => void tt?.close() };
+  installControl(host, control);
   connect();
-  return {
-    host,
-    stop: (reason) => stopLane(host, reason, { scheduler: options.scheduler, exit }),
-  };
+  return { host, stop: (reason) => stopLane(host, reason, control) };
 }

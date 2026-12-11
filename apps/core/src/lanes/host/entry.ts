@@ -111,6 +111,7 @@ export async function startSandboxedLaneHost(
     clock: ports.clock,
     scheduler: ports.scheduler,
     hostPid: process.pid,
+    tt: { socketPath: path.join(profile.laneRuntimeDir, "tt.sock"), worktree: profile.worktree },
     ...(exit === undefined ? {} : { exit: () => (proxy.stop(), exit()) }),
   });
 }

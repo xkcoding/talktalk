@@ -5,6 +5,7 @@ import path from "node:path";
 import type { LaneId } from "@talktalk/protocol";
 
 import { fakePorts, type FakePorts } from "../../kernel/fakes.ts";
+import type { Store } from "../../store/store.ts";
 import { LaneEndpoint, type TtHandler } from "../endpoint/endpoint.ts";
 import { Liveness } from "../endpoint/liveness.ts";
 import { framePair } from "../frames.ts";
@@ -41,6 +42,7 @@ export interface HostRig {
   readonly host: LaneHost;
   readonly journal: Journal;
   readonly endpoint: LaneEndpoint;
+  readonly store: Store;
   readonly liveness: Liveness;
   /** Resolves when the stop sequence ends the (simulated) lane host process. */
   readonly stopped: Promise<void>;
@@ -115,6 +117,7 @@ export async function hostRig(
     host,
     journal,
     endpoint,
+    store,
     liveness,
     stopped,
     connect() {

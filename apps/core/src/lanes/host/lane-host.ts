@@ -246,6 +246,14 @@ export class LaneHost {
     this.#sinks.set(link, sink);
     this.options.forwarder.attach(sink, frame.ackedOffset);
     if (!this.options.journal.available) link.port.send(this.status(null));
+    for (const listener of this.#welcomed) listener();
+  }
+
+  readonly #welcomed: (() => void)[] = [];
+
+  /** Called after each welcomed core connection (the tt server resends calls still waiting). */
+  onWelcome(listener: () => void): void {
+    this.#welcomed.push(listener);
   }
 
   #detach(link: Link): void {
