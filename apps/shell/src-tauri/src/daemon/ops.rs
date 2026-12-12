@@ -168,13 +168,20 @@ pub fn uninstall(
     if !running.is_empty() && confirmed != Some(&running) {
         return Ok(Removal::Confirm { lanes: running });
     }
+    // Consent covers exactly the currently live set. Finish every prompt
+    // before the first mutation, including a change since the first read.
+    let remaining = list(&program, root)?;
+    if !remaining.is_empty() && remaining != running {
+        return Ok(Removal::Confirm { lanes: remaining });
+    }
     if loaded {
         bootout(port)?;
     }
-    // A lane appearing between the prompt and bootout requires fresh consent.
-    let remaining = list(&program, root)?;
-    if remaining.iter().any(|lane| !running.contains(lane)) {
-        return Ok(Removal::Confirm { lanes: remaining });
+    if list(&program, root)?
+        .iter()
+        .any(|lane| !remaining.contains(lane))
+    {
+        return Err("lane_set_changed".into());
     }
     // C7 deliberately exits 1 with a structured report when survivors remain.
     let output = lanes(&program, root, "stop-all")?;

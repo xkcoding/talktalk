@@ -189,3 +189,29 @@ exit 1
     fs::remove_dir_all(root)?;
     Ok(())
 }
+
+#[test]
+fn changed_lane_list_requires_consent_before_bootout() -> Result<()> {
+    let (mut p, root) = fake_core(3)?;
+    fs::write(
+        &p.job.program,
+        r#"#!/bin/sh
+dir="$TALKTALK_CONTROL_DIR"
+if [ "$2" = list ]; then
+ /bin/cat "$dir/active"
+ echo '["lane_a","lane_b","lane_c"]' > "$dir/active"
+ exit
+fi
+echo stopped > "$dir/calls"
+exit 1
+"#,
+    )?;
+    let result = uninstall(&mut p, &root, Some(&["lane_a".into(), "lane_b".into()]))?;
+    assert!(matches!(result,Removal::Confirm{lanes} if lanes.len()==3));
+    assert!(p.actions.is_empty(), "bootout before fresh consent");
+    assert!(
+        p.state.is_some_and(|s| s.running) && p.bytes.is_some() && !root.join("calls").exists()
+    );
+    fs::remove_dir_all(root)?;
+    Ok(())
+}
