@@ -20,6 +20,7 @@ export function daemonMessage(value: unknown): string | null {
   }
   const code = value["code"];
   if (typeof code === "string" && /^[a-z_]{1,64}$/.test(code)) {
+    if (code === "protocol_mismatch") return "界面与核心协议主版本不一致，请手动更新到同一版本。";
     if (code === "sibling_installed") return "另一个版本已安装后台服务，请先卸载该服务。";
     return "后台服务操作失败（" + code + "），请检查应用安装并重试。";
   }

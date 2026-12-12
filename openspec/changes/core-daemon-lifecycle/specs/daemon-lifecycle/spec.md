@@ -232,7 +232,7 @@ After connecting, the shell SHALL compare the running core's `coreVersion` and p
 
 #### Scenario: Protocol major differs
 - **WHEN** `hello` fails with the protocol-major typed error from C5
-- **THEN** the shell applies the same comparison, shows a banner, and sends no command to the core
+- **THEN** the shell uses the permanent protocol mismatch disconnect to show a manual-update banner and sends no command to the core. No compatible welcome is available for a version comparison.
 
 ### Requirement: Logs are bounded and redacted
 The core SHALL write structured logs to `~/Library/Logs/<app>/core.log` with size-based rotation and a fixed total cap, and SHALL pass free-text fields through the credential redaction filter. Log lines SHALL NOT contain the owner token or any credential value (INV-CRED-001). Launchd's own stdout/stderr file SHALL be capped at start.

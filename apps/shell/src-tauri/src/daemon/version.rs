@@ -25,6 +25,9 @@ pub struct Build {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Decision {
     Current,
+    ProtocolMismatch {
+        code: &'static str,
+    },
     Restarted {
         forced: bool,
     },

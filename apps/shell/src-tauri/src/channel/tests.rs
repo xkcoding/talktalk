@@ -274,6 +274,8 @@ fn major_version_mismatch_disconnects_without_retry() -> Result<(), Box<dyn std:
                 cause: Some("protocol_mismatch".to_owned()),
             })
         );
+        let notice = ev.as_ref().and_then(super::commands::daemon_event);
+        assert_eq!(notice.and_then(Result::err), Some("protocol_mismatch"));
         tokio::time::sleep(Duration::from_millis(80)).await;
         handle.close();
         assert_eq!(accepts.load(Ordering::Relaxed), 1);

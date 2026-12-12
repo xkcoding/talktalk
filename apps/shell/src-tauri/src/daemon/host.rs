@@ -82,6 +82,18 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
     })
 }
 
+// The channel rejects an incompatible hello before forwarding a welcome.
+// No trusted running version is available, and no automatic action is safe.
+pub fn protocol_mismatch(app: &AppHandle) {
+    let decision = Decision::ProtocolMismatch {
+        code: "protocol_mismatch",
+    };
+    if let Ok(mut last) = LAST.lock() {
+        *last = Some(decision.clone());
+    }
+    let _ = app.emit_to("main", "daemon-banner", decision);
+}
+
 pub fn welcome(app: AppHandle, running: Build) {
     tauri::async_runtime::spawn_blocking(move || {
         let result = operate(|port, root| {

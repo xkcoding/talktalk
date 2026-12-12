@@ -18,3 +18,7 @@ test("a late webview shows first-launch failure and clears it after successful r
   expect(daemonMessage({ code: "launchctl_failed" })).toContain("launchctl_failed");
   expect(daemonMessage(null)).toBeNull();
 });
+
+test("incompatible handshake requires manual update", () => {
+  expect(daemonMessage({ code: "protocol_mismatch" })).toContain("手动更新");
+});
