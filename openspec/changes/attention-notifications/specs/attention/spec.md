@@ -291,7 +291,7 @@ Acceptance SHALL be measured as counts and rates on the U2 and U5 eval inventori
 
 #### Scenario: Targets
 - **WHEN** 27 synthetic fake-agent transcripts derived only from the committed U2 aggregates are replayed (owner direction 2026-12-11; no private historical transcripts)
-- **THEN** 27 of 27 produce an open item in the same commit as `waiting_approval`, `question.pending` (G-18) or `blocked(owner_input)` (events to notice 0, baseline median 2), 0 produce a second item, 0 answers reach a stale origin, and 27 of 27 items name agent, lane and change (baseline: not logged)
+- **THEN** 27 of 27 produce an open item in the same commit as `waiting_approval`, `question.pending` (G-18) or `blocked(owner_input)` (events to notice 0, baseline median 2), 27 candidates and 27 posts are observed with zero duplicate items/candidates/posts, 0 answers reach a stale origin, and 27 of 27 items name agent, lane and change (baseline: not logged)
 
 #### Scenario: Notification completeness and exclusivity
 - **WHEN** every `notify: true` registry state is entered once and every `notify: false` state once

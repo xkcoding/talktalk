@@ -61,7 +61,10 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
       contextual = 0,
       duplicateItems = 0,
       staleDeliveries = 0,
-      delivered = 0;
+      delivered = 0,
+      duplicateCandidates = 0,
+      duplicatePosts = 0;
+    const eventsToNotice: number[] = [];
     const expected = s.object({ generation: s.int({ min: 1 }), requestKey: s.string({ max: 512 }) });
     fixture.registry.registerPrecondition("fake.current", (ctx, ref, wanted) => {
       const parsed = expected.decode(wanted),
@@ -130,8 +133,10 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
             changes,
           }));
         const visibleAtCommit: string[] = [];
+        let coordinatorEvents = 0;
+        let noticedAt: number | undefined;
         const unsubscribe = store.subscribe([`${transcript.entity}s`], (event) => {
-          if (event.kind === "row" && event.row.id === id && event.op === "insert")
+          if (event.kind === "row" && event.row.id === id && event.op === "insert") {
             visibleAtCommit.push(
               ...store
                 .snapshot(["attention"])
@@ -139,6 +144,8 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
                 .filter((item) => item.subject.id === id && item.state === "open")
                 .map((item) => item.id),
             );
+            if (visibleAtCommit.length > 0) noticedAt = coordinatorEvents;
+          }
         });
         let attentionId: AttentionId | undefined;
         let answerId = store.ports.ids.id("cmd");
@@ -172,6 +179,7 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
               expect(store.auditTrail(ITEM_KIND, item.id)).toContainEqual(
                 expect.objectContaining({ commandId, seq: expect.any(Number) }),
               );
+              expect(store.auditTrail(ITEM_KIND, item.id)).toHaveLength(1);
               expect(
                 store.auditTrail(ITEM_KIND, item.id).every((entry) => entry.seq <= (result.receipt?.seq ?? -1)),
               ).toBe(true);
@@ -201,6 +209,7 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
               expect((await move(store, transcript.entity, id, "pending")).ok).toBe(true);
               break;
             case "coordinator_event":
+              coordinatorEvents += 1;
               fixture.ports.time.advance(1);
               expect(
                 store
@@ -242,6 +251,13 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
           .snapshot(["attention"])
           .records.map(readItem)
           .filter((item) => item.subject.id === id);
+        if (noticedAt === undefined) throw new Error("synthetic item was never observed");
+        eventsToNotice.push(noticedAt);
+        duplicateCandidates += Math.max(
+          0,
+          store.snapshot(["notification_candidates"]).records.length - candidatesBefore - 1,
+        );
+        duplicatePosts += Math.max(0, poster.calls.length - postsBefore - 1);
         duplicateItems += Math.max(0, matches.length - 1);
         expect(matches).toHaveLength(1);
         expect(delivered - deliveredBefore).toBe(mode === "current" ? 1 : 0);
@@ -254,9 +270,20 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
         staleDeliveries: 0,
         delivered: mode === "current" ? 27 : 0,
       });
+      const candidates = store.snapshot(["notification_candidates"]).records.length;
+      const posts = poster.calls.length;
+      expect({ candidates, posts, duplicateCandidates, duplicatePosts }).toEqual({
+        candidates: 27,
+        posts: 27,
+        duplicateCandidates: 0,
+        duplicatePosts: 0,
+      });
+      expect(eventsToNotice).toHaveLength(27);
+      expect(eventsToNotice.filter((events) => events === 0)).toHaveLength(27);
+      const maxEventsToNotice = Math.max(...eventsToNotice);
       expect(worker.failures).toEqual([]);
       console.log(
-        `Synthetic U2 (${mode}): ${opened}/27 same-commit items; ${contextual}/27 named contexts; ${duplicateItems} duplicates; ${staleDeliveries} stale deliveries; ${delivered} current deliveries; events to notice 0.`,
+        `Synthetic U2 (${mode}): ${opened}/27 same-commit items; ${contextual}/27 named contexts; ${duplicateItems} duplicates; ${staleDeliveries} stale deliveries; ${delivered} current deliveries; ${candidates} candidates; ${posts} posts; ${duplicateCandidates} duplicate candidates; ${duplicatePosts} duplicate posts; max events to notice ${maxEventsToNotice}.`,
       );
     } finally {
       worker.stop();

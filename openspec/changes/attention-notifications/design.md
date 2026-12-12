@@ -180,7 +180,9 @@ The six action-class weights describe a larger 31-question/grant population, so 
 largest-remainder allocation to 27 cases (5/10/3/4/2/3). No historical U2 category cross-tabulation
 is claimed. Wording, ordering, lane allocation, cross-category correlations and values between
 the reported delay quantiles are invented. Tests verify both these aggregate constraints and the
-unchanged acceptance counts through actual store commits and the outbox send gate, including
+acceptance counts through actual store commits, candidate snapshots, poster calls and the outbox send gate.
+Notice delay is measured at the first item observation relative to coordinator event count; journey
+progress asks are captured from actual owner store commands, with an injected-poll negative control, including
 stale-before-answer and stale-before-send variants. No private baseline data is accessed.
 
 ## Risks / Trade-offs

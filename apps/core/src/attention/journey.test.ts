@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 import type { Change } from "../store/types.ts";
 import { answerAttention } from "./answer.ts";
@@ -22,7 +22,11 @@ test("INV-ATTN-001 INV-ATTN-003: Slice 1 owner learns approval, question, review
     counts.push(counter.value);
     for (const item of items.filter((entry) => entry.state === "open")) noticed.push(item.kind);
   });
-  const commands: string[] = [];
+  const committed = spyOn(store, "commit");
+  const ownerPolls = () =>
+    committed.mock.calls.filter(
+      ([command]) => command.actor === "owner" && ["task.progress", "chat.ask_progress"].includes(command.name),
+    );
   const stop = store.subscribe(["approvals", "questions", "tasks"], (event) => {
     if (event.kind !== "row") return;
     // Notifications/items are already visible when the origin event is delivered.
@@ -38,12 +42,10 @@ test("INV-ATTN-001 INV-ATTN-003: Slice 1 owner learns approval, question, review
   });
   for (const entity of ["approval", "question"] as const) {
     fixture.ports.time.advance(1);
-    commands.push(`${entity}.pending`);
     expect((await enter(store, entity, `${entity}_journey`, "pending")).ok).toBe(true);
     await worker.runOnce();
     const item = needsYouCount(store).items.find((entry) => entry.state === "open");
     if (!item) throw new Error("missing journey item");
-    commands.push("attention.answer");
     expect(
       (
         await answerAttention(
@@ -63,16 +65,13 @@ test("INV-ATTN-001 INV-ATTN-003: Slice 1 owner learns approval, question, review
     ).toBe(true);
   }
   const taskId = store.ports.ids.id("task");
-  commands.push("task.awaiting_review");
   expect((await enter(store, "task", taskId, "awaiting_review")).ok).toBe(true);
   await worker.runOnce();
   fixture.ports.time.advance(1);
-  commands.push("task.accept");
   expect((await move(store, "task", taskId, "finalizing", undefined, {}, "owner")).ok).toBe(true);
-  // CI is already green on entry. First-green field-only delivery is separately pending task 1.3a.
+  // CI is already green on entry; field-observer.test.ts covers first-green delivery.
   expect(await move(store, "task", taskId, "awaiting_merge", undefined, {}, "owner")).toMatchObject({ ok: true });
   await worker.runOnce();
-  commands.push("task.merge");
   expect((await move(store, "task", taskId, "finalizing", undefined, {}, "owner")).ok).toBe(true);
   expect((await move(store, "task", taskId, "done", undefined, {}, "owner")).ok).toBe(true);
   await worker.runOnce();
@@ -80,8 +79,16 @@ test("INV-ATTN-001 INV-ATTN-003: Slice 1 owner learns approval, question, review
   expect(counts.at(-1)).toBe(0);
   expect(poster.calls).toHaveLength(5);
   expect(new Set(poster.calls.map((call) => call.identifier)).size).toBe(5);
-  expect(commands.filter((name) => name === "task.progress" || name === "chat.ask_progress")).toHaveLength(0);
+  expect(ownerPolls()).toHaveLength(0);
+  expect(store.snapshot(["notification_candidates"]).records).toHaveLength(5);
+  expect(needsYouCount(store).items).toHaveLength(4);
   expect(needsYouCount(store).items.every((item) => item.state === "answered")).toBe(true);
+  // Negative control: a real owner progress command must be visible to the metric.
+  await store.commit({ commandId: store.ports.ids.id("cmd"), name: "task.progress", actor: "owner", args: {} }, () => ({
+    result: null,
+  }));
+  expect(ownerPolls()).toHaveLength(1);
+  committed.mockRestore();
   unsubscribe();
   stop();
   store.close();
