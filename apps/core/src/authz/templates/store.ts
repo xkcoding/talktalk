@@ -142,16 +142,31 @@ export function templateVersionInSnapshot(
   return record === undefined ? undefined : decodeTemplate(record);
 }
 
+/** The messages of the store's JSON decoder (store/record.ts `parseJson` / `parseJsonObject`). */
+const STORE_DECODE_MESSAGES = new Set(["stored JSON is not a JSON value", "stored JSON is not an object"]);
+
 /**
- * Stored fields the store's JSON decoder cannot read (legacy or corrupt SQL: `null`, an array, a
- * string, invalid JSON) make it throw a SyntaxError or TypeError while building a row (review r8 #3).
- * At the authz boundary that is a template that cannot be read: a hold, or `template_invalid`.
+ * A failure of the store's decode of stored fields (review r8 #3, r9 #1): `JSON.parse`'s SyntaxError,
+ * or the decoder's TypeError with its exact message. Nothing else qualifies, so a programming error
+ * keeps propagating.
  */
-function readStored<T>(read: () => T, unreadable: () => T): T {
+const storeDecodeFailure = (error: unknown): boolean =>
+  error instanceof SyntaxError || (error instanceof TypeError && STORE_DECODE_MESSAGES.has(error.message));
+
+type StoredRead<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: "stored_template_corrupt" };
+
+/**
+ * The narrow store-decode step (review r9 #1): run only the store read (`snapshot` / `ctx.record`),
+ * which parses the stored SQL fields, and turn its decode failure into `stored_template_corrupt`.
+ * Template decoding and validation run outside it, so their errors are never swallowed.
+ */
+function readStoredRows<T>(read: () => T): StoredRead<T> {
   try {
-    return read();
+    return { ok: true, value: read() };
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof TypeError) return unreadable();
+    if (storeDecodeFailure(error)) return { ok: false, error: "stored_template_corrupt" };
     throw error;
   }
 }
@@ -164,23 +179,21 @@ interface SnapshotSource {
 }
 
 /** The current template for a dispatch, read from the store; an unreadable topic is a hold (review r8 #3). */
-export const templateInStore = (store: SnapshotSource, repoId: RepoId, taskKind: TemplateTaskKind): TemplateLookup =>
-  readStored(
-    () => templateInSnapshot(store.snapshot([TEMPLATES_TOPIC]), repoId, taskKind),
-    () => hold(repoId, taskKind),
-  );
+export function templateInStore(store: SnapshotSource, repoId: RepoId, taskKind: TemplateTaskKind): TemplateLookup {
+  const read = readStoredRows(() => store.snapshot([TEMPLATES_TOPIC]));
+  return read.ok ? templateInSnapshot(read.value, repoId, taskKind) : hold(repoId, taskKind);
+}
 
 /** Version `version` of the template, read from the store; `undefined` when absent or unreadable. */
-export const templateVersionInStore = (
+export function templateVersionInStore(
   store: SnapshotSource,
   repoId: RepoId,
   taskKind: TemplateTaskKind,
   version: number,
-): Template | undefined =>
-  readStored(
-    () => templateVersionInSnapshot(store.snapshot([TEMPLATES_TOPIC]), repoId, taskKind, version),
-    () => undefined,
-  );
+): Template | undefined {
+  const read = readStoredRows(() => store.snapshot([TEMPLATES_TOPIC]));
+  return read.ok ? templateVersionInSnapshot(read.value, repoId, taskKind, version) : undefined;
+}
 
 /** The current template for a dispatch, read from a store snapshot of TEMPLATES_TOPIC. */
 export const templateInSnapshot = (snapshot: Snapshot, repoId: RepoId, taskKind: TemplateTaskKind): TemplateLookup =>
@@ -188,13 +201,9 @@ export const templateInSnapshot = (snapshot: Snapshot, repoId: RepoId, taskKind:
 
 /** The current template, read inside a transaction (the dispatch transaction of C11). */
 export function templateInTransaction(ctx: ReadContext, repoId: RepoId, taskKind: TemplateTaskKind): TemplateLookup {
-  return readStored(
-    () => {
-      const record = ctx.record(TEMPLATE_RECORD_KIND, keyOf(repoId, taskKind));
-      return templateFor(bookOf(record === undefined ? [] : [record]), repoId, taskKind);
-    },
-    () => hold(repoId, taskKind),
-  );
+  const read = readStoredRows(() => ctx.record(TEMPLATE_RECORD_KIND, keyOf(repoId, taskKind)));
+  if (!read.ok) return hold(repoId, taskKind);
+  return templateFor(bookOf(read.value === undefined ? [] : [read.value]), repoId, taskKind);
 }
 
 export interface StoreSaveOptions extends SaveOptions {
@@ -224,17 +233,18 @@ const templateJson = (template: Template): JsonObject => ({
  */
 export function saveTemplateWrites(ctx: ReadContext, draft: TemplateDraft, options: StoreSaveOptions): StoreSaveResult {
   const key = keyOf(draft.repoId, draft.taskKind);
-  const read = readStored<{ readonly record: RecordRow | undefined } | undefined>(
-    () => ({ record: ctx.record(TEMPLATE_RECORD_KIND, key) }),
-    () => undefined,
-  );
-  if (read === undefined) {
+  const read = readStoredRows(() => ctx.record(TEMPLATE_RECORD_KIND, key));
+  if (!read.ok) {
     return {
       ok: false,
-      error: { code: "template_invalid", field: "stored", message: "the stored template cannot be read" },
+      error: {
+        code: "template_invalid",
+        field: "stored",
+        message: `the stored template cannot be read (${read.error})`,
+      },
     };
   }
-  const { record } = read;
+  const record = read.value;
   const stored = record === undefined ? undefined : decodeTemplate(record);
   if (record !== undefined && stored === undefined) {
     return {

@@ -5,7 +5,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
 import type { Store } from "../../store/store.ts";
-import type { JsonObject, JsonValue } from "../../store/types.ts";
+import type { JsonObject, JsonValue, ReadContext, RecordRow } from "../../store/types.ts";
 import { scope, tid } from "../testing/builders.ts";
 import { authzStore, commitAs } from "../testing/store.ts";
 import type { TemplateScopeValue } from "./model.ts";
@@ -114,5 +114,53 @@ describe("review r8 #3: corrupt stored fields are a hold on read and template_in
     await save(store);
     expect(templateInStore(store, REPO, "change")).toMatchObject({ ok: true, template: { version: 1 } });
     expect(templateVersionInStore(store, REPO, "change", 1)).toMatchObject({ version: 1 });
+  });
+});
+
+/** A record that reads fine from the store but whose validation hits a programming error. */
+const faulty = (id: string): RecordRow => ({
+  kind: TEMPLATE_RECORD_KIND,
+  id,
+  version: 1,
+  asOf: "2026-12-11T00:00:00.000Z",
+  get fields(): JsonObject {
+    throw new TypeError("injected programming error");
+  },
+});
+
+describe("review r9 #1: only the store's decode failure is a corrupt template; other errors propagate", () => {
+  test("r9 #1: an injected TypeError during validation propagates from templateInStore and templateVersionInStore", async () => {
+    const { store } = authzStore();
+    const source = {
+      snapshot: (topics: readonly string[]) => ({
+        ...store.snapshot(topics),
+        records: [faulty(KEY), faulty(`${KEY}@v1`)],
+      }),
+    };
+    expect(() => templateInStore(source, REPO, "change")).toThrow("injected programming error");
+    expect(() => templateVersionInStore(source, REPO, "change", 1)).toThrow("injected programming error");
+  });
+
+  test("r9 #1: an injected TypeError during validation propagates from templateInTransaction and saveTemplateWrites", async () => {
+    const { store } = authzStore();
+    const draft = {
+      repoId: REPO,
+      taskKind: "change" as const,
+      scope: scope({ prefixAllowlist: [["ls"]] }),
+      budget: BUDGET,
+    };
+    for (const read of [
+      (ctx: ReadContext) => ({ result: templateInTransaction(ctx, REPO, "change").ok }),
+      (ctx: ReadContext) => {
+        const saved = saveTemplateWrites(ctx, draft, { actor: "owner", newId: () => tid("template", 1), at: ctx.at });
+        return { result: saved.ok };
+      },
+    ]) {
+      const outcome = await commitAs(store, "owner", "probe", (ctx) => read({ ...ctx, record: () => faulty(KEY) }));
+      expect(outcome).toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining("injected programming error") },
+      });
+    }
   });
 });
