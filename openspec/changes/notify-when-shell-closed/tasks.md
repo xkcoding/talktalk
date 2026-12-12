@@ -5,10 +5,47 @@ helper's argument parsing and exit-code mapping are pure Rust tests; macOS behav
 focus, prompts, click) is measured by the acceptance run on a built bundle, because it cannot be
 asserted in an isolated unit test. Option (d) per `spikes/s5-closed-shell-notify/REPORT.md`.
 
-## 1. Close the S5 gaps on the product bundle (blocks everything else)
+## 1. Close the S5 gaps on the product bundle
+
+Owner decision (2026-12-12): proceed with work independent of granted permission while the
+following manual checks remain open. Do not count an accepted request as a displayed banner.
 
 - [ ] 1.1 Build a minimal helper (`status`, `post`) into the product bundle via `bundle.macOS.files`, signed inside-out with ad hoc signatures (`codesign -s -`, owner decision); try `Contents/Helpers/Notifier.app`, then `Contents/Library/…`. Verify: `codesign --verify --strict --deep "<App>.app"` exits 0, `codesign -dv --verbose=2 "<App>.app/Contents/Helpers/Notifier.app" 2>&1 | rg "Identifier=<bundle id>.notifier"` matches, and the nested executable's `status` prints a state word; manual: the owner sees one banner from `post` attributed to the app name and icon, and `design.md` D1 records "Nested placement: passed" (or "failed" with evidence, which stops the apply and goes to the owner for fallback (b)).
 - [ ] 1.2 Banner click relaunch. manual: with the shell closed, the owner clicks a banner posted by the nested helper and confirms the main app opens and no helper process remains (`pgrep -f Notifier.app` prints nothing afterwards); record in `design.md` D6 whether the shell can tell the activation came from a notification. When recognized, confirm the needs-you queue opens with its oldest open item selected and no item is answered or resolved (moved from C10).
+
+### Owner procedure for 1.1 and 1.2
+
+1. Quit any earlier test build. From the repository root, build once and open the onboarding page.
+   Keep the same signed bundle throughout the run. Unlock the screen and turn off Focus.
+
+   ```sh
+   VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh &&
+     /usr/bin/open "$PWD/target/release/bundle/macos/talktalk.app"
+   ```
+
+2. In 躬行, click **开启通知** and choose **Allow (允许)** in the macOS prompt. Quit the shell
+   with Command-Q. In the same repository root run the following. It prints the permission word
+   and submits exactly one banner only if the word is `authorized`.
+
+   ```sh
+   (
+     set -eu
+     helper="$PWD/target/release/bundle/macos/talktalk.app/Contents/Helpers/Notifier.app/Contents/MacOS/notifier"
+     state=$("$helper" status)
+     printf 'status=%s\n' "$state"
+     test "$state" = authorized
+     "$helper" post --id "notify:task:c15:awaiting_review:$(date -u +%FT%T.000Z)" \
+       --title '躬行 · 通知验证' --body '通知测试已完成，等待你确认。'
+     echo 'Request accepted. Verify the banner on screen.'
+   )
+   ```
+
+3. Confirm the title, body and app icon on the banner. Check the 躬行 group header in Notification
+   Center if macOS omits the source name. Capture the result for D1. On a permission or delivery
+   error record the state, exit code and any error domain/code. Stop if a stable identity is required.
+4. For 1.2 click that banner after the posting process exits. Confirm the enclosing app opens,
+   `pgrep -f Notifier.app` has no output and the item state is unchanged. Check the queue and
+   oldest open item in the assembled shell when the activation is recognized. Record this in D6.
 
 ## 2. Helper app (`apps/notifier/**`)
 

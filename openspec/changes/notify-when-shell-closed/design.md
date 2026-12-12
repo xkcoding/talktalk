@@ -22,7 +22,7 @@ Spec: `specs/closed-shell-notifications/spec.md`.
 
 **Goals:** one poster for every notification, attributed to the app, with no focus change, no window
 and no background prompt; a denied or undetermined permission is visible, never silent; the two S5
-gaps (nested placement, click relaunch) are closed before anything else is built.
+gaps (nested placement, click relaunch) are closed before delivery is accepted.
 **Non-Goals:** suppression and candidate logic (C10); actions or replies on notifications; waking a
 sleeping Mac.
 
