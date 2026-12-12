@@ -31,4 +31,21 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 
 - [x] 4.1 Golden check with the Slice 1 fake journey: every approval, question, review and merge state produces an item or candidate and the journey needs 0 owner progress asks. Verify: `bun test apps/core/src/attention/journey.test.ts`. Includes shared-request and atomic re-ask regressions in both write orders; CI is already green at merge entry, with first-green field delivery verified separately in 1.3a.
 - [x] 4.2 Register INV-ATTN-001..004 and INV-NOTIFY-001..006 ids in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
-- [x] 4.3 Final gates. Verify: `bun install --cwd=design --frozen-lockfile`, `openspec validate --all --strict`, `bun run check` (including `design:verify`), `bun run check:fast` and `committed --config committed.toml origin/main..HEAD` all exit 0. Report exit codes in `verification.md`; all gates passed after the local rebase onto PR #18, including design verification; the initial sandbox socket failure and successful permitted rerun are recorded.
+- [ ] 4.3 Final gates. Verify: `bun install --cwd=design --frozen-lockfile`, `openspec validate --all --strict`, `bun run check` (including `design:verify`), `bun run check:fast` and `committed --config committed.toml origin/main..HEAD` all exit 0. Report exit codes in `verification.md`; all gates passed after the local rebase onto PR #18, including design verification; the initial sandbox socket failure and successful permitted rerun are recorded.
+
+## 5. Cross-review corrections (2026-12-11)
+
+- [x] 5.1 One approval request produces one item candidate and post, independent of mirror order. Verify: `bun test apps/core/src/attention/journey.test.ts apps/core/src/attention/u2-replay.test.ts`.
+- [ ] 5.2 Notify each CI outcome change within an episode; dedupe identical repeats. Verify: `bun test apps/core/src/attention/field-observer.test.ts`.
+- [ ] 5.3 Permission observations survive source restart. Verify: `bun test apps/core/src/attention/candidate.test.ts`.
+- [ ] 5.4 Bound presence freshness, retry failed sends, and re-evaluate provisional suppression. Verify: `bun test apps/core/src/attention/suppress.test.ts apps/shell/src/notifications`.
+- [ ] 5.5 Measure U2 and journey candidates, posts, duplicates and events to notice. Verify: `bun test apps/core/src/attention/u2-replay.test.ts apps/core/src/attention/journey.test.ts`.
+- [ ] 5.6 Filter unrelated transitions and bound observer reads without full-table decoding. Verify: `bun test apps/core/src/attention/observer-cost.test.ts`.
+- [ ] 5.7 Recheck notification predicates before posting. Verify: `bun test apps/core/src/attention/field-observer.test.ts`.
+- [ ] 5.8 Distinguish same-millisecond re-entry using a durable monotonic sequence. Verify: `bun test apps/core/src/attention/field-observer.test.ts`.
+- [ ] 5.9 Exponential poster-unavailable backoff and visible exhausted delivery state. Verify: `bun test apps/core/src/attention/candidate.test.ts`.
+- [ ] 5.10 Assign notification activation and oldest-item selection to C15/C16 explicitly, with acceptance tasks. Verify: `bun test apps/core/src/attention/scope.test.ts` and `openspec validate --all --strict`.
+- [ ] 5.11 Exclude agent text from notification titles as well as bodies. Verify: `bun test apps/core/src/attention/content.test.ts`.
+
+The original checks above are historical evidence; cross-review acceptance and final gates remain
+open until the corresponding correction tasks pass. No draft PR or publication is authorized.

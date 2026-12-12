@@ -72,6 +72,7 @@ function observeAttention(
   const wanted = row && spec && needsItem(spec, row, notification.notify);
   const related = ctx.records(ITEM_KIND).filter((record) => sameSubject(readItem(record), t.entity, t.id));
   let retained = false;
+  let notificationItem: Item | undefined;
   for (const record of related) {
     const item = readItem(record);
     let next = item;
@@ -94,6 +95,7 @@ function observeAttention(
               ...(t.reason === null ? {} : { reason: t.reason }),
             });
     }
+    if (retained) notificationItem = next;
     if (next !== item) {
       records.push(itemUpdate(record, next));
       // If a shared request is cleared and re-raised in this round, the old subject owns both
@@ -134,6 +136,7 @@ function observeAttention(
         records: (kind: string) => ctx.records(kind).filter((record) => kind !== ITEM_KIND || !closed.has(record.id)),
       };
       const raised = raiseItem(view, classified.item, redactor);
+      notificationItem = raised.item;
       records.push(...(raised.writes.records ?? []));
       audit.push(...(raised.writes.audit ?? []));
       if (classified.fallback)
@@ -162,8 +165,10 @@ function observeAttention(
         decider: "rule:attention.expire",
       });
   }
-  if (notification.notify && row) {
-    const key = notificationKey(t.entity, t.id, row.state, row.since);
+  if (notification.notify && row && (!wanted || notificationItem)) {
+    const key = notificationItem
+      ? `item:${notificationItem.id}:${row.state}`
+      : notificationKey(t.entity, t.id, row.state, row.since);
     if (!ctx.record(CANDIDATE_KIND, key))
       records.push({
         op: "insert",

@@ -120,6 +120,14 @@ test.each([false, true])(
     expect(store.snapshot(["attention"]).records.map(readItem)).toMatchObject([
       { kind: "approval", subject: { entity: "approval", id: approvalId }, state: "open" },
     ]);
+    expect(store.snapshot(["notification_candidates"]).records).toHaveLength(1);
+    const poster = new FakeNotificationPoster();
+    const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
+    for (let claim = 0; claim < 3; claim += 1) {
+      await worker.runOnce();
+      /* Drain every eligible candidate. */
+    }
+    expect(poster.calls).toHaveLength(1);
     store.close();
   },
 );

@@ -44,7 +44,8 @@ without new code.
   (`apps/core/src/store/apply.ts`). For a shared request, C10 nominates one subject by entity/id,
   preferring the explicit approval over its task mirror. If an old request closes while a successor
   for the same key is present, the old subject's callback closes and re-raises together. This keeps
-  the unique-key constraint and re-ask link independent of callback order.
+  the unique-key constraint and re-ask link independent of callback order. Candidates for item-backed
+  events use that same leader and item identity, so task mirrors cannot produce extra posts.
 - Field-only observations use merged `store-observer-field-updates` (PR #18): callbacks expose
   `fieldsChanged: readonly string[]` and fire even when state/reason are unchanged. C10 handles
   changed `pr` fields; real-store first-green and repeated-green tests run in normal gates.

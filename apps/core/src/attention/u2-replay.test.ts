@@ -6,8 +6,11 @@ import baseline from "../../../../scripts/baseline/out/baseline.json";
 import type { Change, JsonObject } from "../store/types.ts";
 import { OutboxWorker } from "../store/worker.ts";
 import { answerAttention } from "./answer.ts";
+import { NotificationWorker } from "./candidate.ts";
+import { FakeNotificationPoster } from "./poster.ts";
 import { ITEM_KIND, readItem } from "./records.ts";
 import { move, observedFixture, originFields } from "./testing/observed.ts";
+import { fakePermission } from "./testing/permission.ts";
 import { fakeResolver } from "./testing/resolver.ts";
 import { u2Transcripts } from "./testing/u2-corpus.ts";
 
@@ -89,10 +92,14 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
       delivered += 1;
       return { kind: "completed" };
     });
+    const poster = new FakeNotificationPoster();
+    const notifications = new NotificationWorker(store, { poster, permission: fakePermission() });
     const worker = new OutboxWorker(store, { id: "synthetic-u2" });
     try {
       for (const transcript of u2Transcripts) {
         const deliveredBefore = delivered;
+        const candidatesBefore = store.snapshot(["notification_candidates"]).records.length;
+        const postsBefore = poster.calls.length;
         const id = store.ports.ids.id(transcript.entity),
           commandId = store.ports.ids.id("cmd");
         const fields: JsonObject = {
@@ -168,6 +175,12 @@ test.each(["current", "stale_before_answer", "stale_before_send"] as const)(
               expect(
                 store.auditTrail(ITEM_KIND, item.id).every((entry) => entry.seq <= (result.receipt?.seq ?? -1)),
               ).toBe(true);
+              expect(store.snapshot(["notification_candidates"]).records.length - candidatesBefore).toBe(1);
+              for (let claim = 0; claim < 3; claim += 1) {
+                await notifications.runOnce();
+                /* Drain every eligible candidate. */
+              }
+              expect(poster.calls.length - postsBefore).toBe(1);
               opened += 1;
               expect(item.context).toMatchObject({
                 agent: transcript.agent,

@@ -145,11 +145,11 @@ The needs-you count SHALL be the number of open items, computed by one query. Ra
 - **THEN** a notification candidate exists but the count is unchanged, and the task row shows the error state
 
 ### Requirement: Notification candidates follow the registry
-For every committed transition into a state whose registry entry has `notify: true` and whose `notifyWhen` predicate holds, the core SHALL create exactly one notification candidate in the same transaction, keyed `(entity, id, state, since)` (INV-NOTIFY-001). It SHALL create none for a state with `notify: false` (INV-NOTIFY-003). Predicates are code-defined; an unknown predicate SHALL notify and raise an audit warning.
+For every committed transition into a state whose registry entry has `notify: true` and whose `notifyWhen` predicate holds, the core SHALL create exactly one notification candidate in the same transaction, keyed by its attention item when present (shared-request leader), otherwise by the origin event (INV-NOTIFY-001). It SHALL create none for a state with `notify: false` (INV-NOTIFY-003). Predicates are code-defined; an unknown predicate SHALL notify and raise an audit warning.
 
 #### Scenario: Registry-driven completeness
 - **WHEN** a synthetic transition is committed into every registry state with `notify: true`, including `question.pending` and `question.delivery_failed` (G-18), `job.failed`, `job.late`, `job.needs_owner` and `source.auth_expired`
-- **THEN** each produces exactly one candidate and every state with `notify: false` produces none
+- **THEN** each isolated event produces exactly one candidate; a task/approval mirror pair for one request produces one item, one candidate and one post, and every state with `notify: false` produces none
 
 #### Scenario: Conditional notification
 - **WHEN** a task becomes `blocked(dependency)`
@@ -282,7 +282,7 @@ Acceptance SHALL be measured as counts and rates on the U2 and U5 eval inventori
 
 #### Scenario: Notification completeness and exclusivity
 - **WHEN** every `notify: true` registry state is entered once and every `notify: false` state once
-- **THEN** candidates number exactly the count of `notify: true` entries, 0 notifications contain agent text over 100 randomized fixtures, 3 of 3 baseline silent-failure shapes are non-silent, and count equals open items on 100 of 100 randomized event sequences
+- **THEN** candidates number exactly the count of distinct notifying events after shared-request deduplication, 0 notifications contain agent text over 100 randomized fixtures, 3 of 3 baseline silent-failure shapes are non-silent, and count equals open items on 100 of 100 randomized event sequences
 
 #### Scenario: Owner polling replaced
 - **WHEN** the Slice 1 golden journey runs
