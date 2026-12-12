@@ -74,3 +74,9 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 - [x] 9.6 The proxy closes the upstream socket with its client and caps upstreams; verify with `bun test apps/core/src/lanes/proxy --test-name-pattern "upstream|128"`.
 - [x] 9.7 The applier's queue behind an unavailable commit is bounded; verify with `bun test apps/core/src/lanes/endpoint/ack.test.ts`.
 - [x] 9.8 Each attempt's proxy credential is required at its proxy; D9 rewritten; verify with `bun test apps/core/src/lanes/proxy --test-name-pattern "own attempt" && openspec validate lane-host-sandbox --strict`.
+
+## 10. Cross-review rework, rounds 3 and 4 (codex review C7 r3, r4)
+
+- [x] 10.1 tt.sock: at most 64 connections wait on asks, at most 32 have not sent their call (oldest closed first; an overload trade-off), a repeat is judged by the stored call and a different op is refused `conflict`; verify with `bun test apps/core/src/lanes/tt-server/bounds.test.ts`.
+- [x] 10.2 Admission before the artifact snapshot (repeats share one snapshot, refused calls copy nothing); verify with `bun test apps/core/src/lanes/tt-server/artifact.test.ts`.
+- [x] 10.3 Uninstall never writes members.json, re-reads it until stable, and reports lanes with live recorded members as incomplete; verify with `bun test apps/core/src/lanes/host/stop-all.test.ts`.
