@@ -15,6 +15,7 @@ import {
   TEMPLATES_TOPIC,
   templateInSnapshot,
   templateInTransaction,
+  templateVersionInSnapshot,
   type TemplateDraft,
 } from "./template.ts";
 
@@ -67,7 +68,8 @@ describe("task 1.4: templates persist in the store", () => {
       value: { version: 2 },
     });
     expect(lookup(store)).toMatchObject({ ok: true, template: { version: 2, scope: { prefixAllowlist: [["pwd"]] } } });
-    expect(store.snapshot([TEMPLATES_TOPIC]).records).toMatchObject([{ kind: TEMPLATE_RECORD_KIND, version: 2 }]);
+    const current = store.snapshot([TEMPLATES_TOPIC]).records.find((record) => record.id === `${REPO}:change`);
+    expect(current).toMatchObject({ kind: TEMPLATE_RECORD_KIND, version: 2 });
     expect(running).toMatchObject({
       ok: true,
       mandate: { template: { version: 1 }, scope: { prefixAllowlist: [["ls"]] } },
@@ -153,5 +155,30 @@ describe("task 1.4: concurrent saves", () => {
       { version: 1 },
       { error: "stale_template" },
     ]);
+  });
+});
+
+describe("review r8 #2: every saved version stays readable", () => {
+  test("r8 #2: after v2, v1 is read back with its own scope and budget; the current version is v2", async () => {
+    const { store } = authzStore();
+    await save(store, draft());
+    await save(
+      store,
+      { ...draft({ prefixAllowlist: [["pwd"]] }), budget: { ...BUDGET, maxTurns: 7 } },
+      { expectedVersion: 1 },
+    );
+    const snapshot = store.snapshot([TEMPLATES_TOPIC]);
+    expect(templateVersionInSnapshot(snapshot, REPO, "change", 1)).toMatchObject({
+      version: 1,
+      scope: { prefixAllowlist: [["ls"]] },
+      budget: { maxTurns: 40 },
+    });
+    expect(templateVersionInSnapshot(snapshot, REPO, "change", 2)).toMatchObject({
+      version: 2,
+      scope: { prefixAllowlist: [["pwd"]] },
+      budget: { maxTurns: 7 },
+    });
+    expect(templateVersionInSnapshot(snapshot, REPO, "change", 3)).toBeUndefined();
+    expect(lookup(store)).toMatchObject({ ok: true, template: { version: 2 } });
   });
 });

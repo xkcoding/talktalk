@@ -254,33 +254,56 @@ function storedProblem(template: Template): AuthzError | undefined {
 }
 
 /**
+ * Id of the immutable record of one version (review r8 #2): `<repoId>:<taskKind>@v<n>`, inserted once
+ * by the save that creates the version, never updated. The current version is the record `<repoId>:<taskKind>`.
+ */
+const versionId = (key: string, version: number): string => `${key}@v${version}`;
+const isVersionRecord = (record: RecordRow): boolean => record.id.includes("@v");
+const VersionField = s.object({ templateVersion: s.int({ min: 1 }) });
+
+/**
  * The template a record holds, or `undefined` (fail closed) when it does not decode, does not pass the
- * save-time validation (review r8 #1), or its (repo, kind) is not the record id.
+ * save-time validation (review r8 #1), or its id is not the one its (repo, kind) and version give. The
+ * current record's version is the record version; a version record's is its `templateVersion` field.
  */
 function decodeTemplate(record: RecordRow): Template | undefined {
   const decoded = StoredTemplate.decode(record.fields);
   const extras = ScopeExtras.decode(Reflect.get(record.fields, "scope"));
   if (!decoded.ok || !extras.ok) return undefined;
+  let version = record.version;
+  if (isVersionRecord(record)) {
+    const field = VersionField.decode(record.fields);
+    if (!field.ok) return undefined;
+    version = field.value.templateVersion;
+  }
   const { templateId, ...rest } = decoded.value;
-  const template: Template = {
-    ...rest,
-    id: templateId,
-    version: record.version,
-    scope: { ...rest.scope, ...extras.value },
-  };
-  if (keyOf(template.repoId, template.taskKind) !== record.id) return undefined;
+  const template: Template = { ...rest, id: templateId, version, scope: { ...rest.scope, ...extras.value } };
+  const key = keyOf(template.repoId, template.taskKind);
+  if (record.id !== (isVersionRecord(record) ? versionId(key, version) : key)) return undefined;
   return storedProblem(template) === undefined ? template : undefined;
 }
 
-/** The book the stored records hold; a record that does not decode is left out (its key holds). */
+/** The book of current versions the stored records hold; a record that does not decode is left out (its key holds). */
 function bookOf(records: readonly RecordRow[]): TemplateBook {
   const book = new Map<string, Template>();
   for (const record of records) {
-    if (record.kind !== TEMPLATE_RECORD_KIND) continue;
+    if (record.kind !== TEMPLATE_RECORD_KIND || isVersionRecord(record)) continue;
     const template = decodeTemplate(record);
     if (template !== undefined) book.set(record.id, template);
   }
   return book;
+}
+
+/** Version `version` of the template for (repo, kind), from a snapshot of TEMPLATES_TOPIC (review r8 #2). */
+export function templateVersionInSnapshot(
+  snapshot: Snapshot,
+  repoId: RepoId,
+  taskKind: TemplateTaskKind,
+  version: number,
+): Template | undefined {
+  const id = versionId(keyOf(repoId, taskKind), version);
+  const record = snapshot.records.find((row) => row.kind === TEMPLATE_RECORD_KIND && row.id === id);
+  return record === undefined ? undefined : decodeTemplate(record);
 }
 
 /** The current template for a dispatch, read from a store snapshot of TEMPLATES_TOPIC. */
@@ -312,10 +335,11 @@ const templateJson = (template: Template): JsonObject => ({
 });
 
 /**
- * Validate `draft` against the stored version (saveTemplate, unchanged) and return the record write:
- * an insert for the first version, else an update compare-and-set on the stored version, so a save
- * that raced another commits nothing. Refused: everything saveTemplate refuses, a stored record that
- * does not decode (`template_invalid`), and a stored version other than `expectedVersion`.
+ * Validate `draft` against the stored version (saveTemplate, unchanged) and return the record writes:
+ * the current record (an insert for the first version, else an update compare-and-set on the stored
+ * version, so a save that raced another commits nothing) and the immutable record of the new version
+ * (review r8 #2). Refused: everything saveTemplate refuses, a stored record that does not decode or
+ * validate (`template_invalid`), and a stored version other than `expectedVersion`.
  */
 export function saveTemplateWrites(ctx: ReadContext, draft: TemplateDraft, options: StoreSaveOptions): StoreSaveResult {
   const key = keyOf(draft.repoId, draft.taskKind);
@@ -354,5 +378,13 @@ export function saveTemplateWrites(ctx: ReadContext, draft: TemplateDraft, optio
           decider: OWNER,
           refs,
         };
-  return { ok: true, template, writes: { records: [write] } };
+  const history = {
+    op: "insert" as const,
+    kind: TEMPLATE_RECORD_KIND,
+    id: versionId(key, template.version),
+    fields: { ...fields, templateVersion: template.version },
+    decider: OWNER,
+    refs,
+  };
+  return { ok: true, template, writes: { records: [write, history] } };
 }
