@@ -9,7 +9,7 @@ Use ADR 0003 §2.4 isolation: temporary HOME/control roots, fake token and peer 
 - [x] 1.1 Confirm C0/C1 interfaces for immutable committed view, snapshot boundaries/tombstones/change identity, receipt fingerprints and helper registration verifiers; manual: lead checks merged types and INV-TRANSPORT-001/002/003 plus INV-PROTOCOL-004 registration before apply; request follow-up from their owners if absent.
 - [x] 1.2 Implement safe socket binding/path-byte limits/ownership/mode checks and singleton-bind authorization; add collision, symlink and no-TCP-fallback tests and endpoint docs. Verify: `bun test apps/core/src/transport/bind.test.ts --randomize --rerun-each 10`.
 - [ ] 1.3 Implement injected peer UID/PID/sandbox checks and owner/helper token audience, lifetime and revocation rules; add the full negative matrix, secret-safe diagnostics and native adapter fake tests. Verify: `bun test apps/core/src/transport/auth.test.ts --randomize --rerun-each 10`.
-- [ ] 1.4 Implement bounded NDJSON framing, hello/welcome negotiation, principal-bound operation allowlists and command ingress; add pre-auth/version/cross-lane/forged-actor cases. Verify: `bun test apps/core/src/transport/ingress.test.ts --randomize --rerun-each 10`.
+- [x] 1.4 Implement bounded NDJSON framing, hello/welcome negotiation, principal-bound operation allowlists and command ingress; add pre-auth/version/cross-lane/forged-actor cases. Verify: `bun test apps/core/src/transport/ingress.test.ts --randomize --rerun-each 10`.
 
 ## 2. Snapshot stream and durable commands
 
@@ -53,7 +53,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 6.1 N1: Dispatch bounded, callId-keyed tt work without blocking ordered lane observations; fence late results and enforce call deadlines. Verify: `bun test apps/core/src/transport/lane-calls.test.ts`.
 - [x] 6.2 N5: Remove peer inspection overrides from the production API; retain only an internal test factory. Verify: `bun test apps/core/src/transport/native.test.ts` and `bun run typecheck`.
 - [x] 6.3 N2: Identify only the startup probe's own connection; concurrent clients cannot alter its result. Verify: `bun test apps/core/src/transport/native.test.ts`.
-- [ ] 6.4 N3: Limit pre-hello frames to 64 KiB and switch limits only after authentication, including coalesced reads. Verify: `bun test apps/core/src/transport/handshake-limit.test.ts`.
+- [x] 6.4 N3: Limit pre-hello frames to 64 KiB and switch limits only after authentication, including coalesced reads. Verify: `bun test apps/core/src/transport/handshake-limit.test.ts`.
 - [ ] 6.5 N4: Persist redacted rejection audits with bounded rate handling and distinct connection_limit diagnostics. Verify: `bun test apps/core/src/transport/rejections.test.ts apps/core/src/transport/native.test.ts`.
 - [ ] 6.6 F9: Fail oversized projections only within their subscription; retain the connection and other subscriptions. Verify: `bun test apps/core/src/transport/reconnect.test.ts apps/core/src/transport/native.test.ts`.
 - [ ] 6.7 Remove the design-text grep test; verify native slot release and terminal-observer live helper revocation. Verify: `bun test apps/core/src/transport/peer-contract.test.ts apps/core/src/transport/native.test.ts`.

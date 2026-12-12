@@ -95,7 +95,7 @@ The transport SHALL accept `presence` frames only from `shell` clients in `full`
 The transport SHALL bound frame size, handshake duration and subscription queues. Malformed/oversized input SHALL fail safely. Queue overflow SHALL disconnect with a resnapshot-required condition instead of silently dropping lifecycle or approval changes. General wire payloads SHALL be redacted/refs-only. Invariants: INV-CRED-001, INV-TRANSPORT-003.
 
 #### Scenario: Slow consumer and malformed frame
-- **WHEN** a peer exceeds the C0 frame limit (owner 1 MiB, lane-helper 16 MiB, including the encoded envelope), fails hello within 5 seconds of injected monotonic time, or exceeds a 1024-frame/8 MiB change queue
+- **WHEN** a peer exceeds the pre-hello 64 KiB limit or the post-hello C0 frame limit (owner 1 MiB, lane-helper 16 MiB, including the encoded envelope), fails hello within 5 seconds of injected monotonic time, or exceeds a 1024-frame/8 MiB change queue
 - **THEN** that connection closes with the applicable typed error, no raw payload is logged, and other clients continue
 - **AND** the slow client can recover only through a new full snapshot, not an incomplete continuation
 

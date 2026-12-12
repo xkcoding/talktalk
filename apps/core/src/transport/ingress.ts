@@ -67,7 +67,7 @@ export interface IngressOptions {
 export class Ingress {
   readonly #options: IngressOptions;
   readonly #rejections: Pick<RejectionLog, "record">;
-  readonly #decoder: FrameDecoder;
+  #decoder: FrameDecoder;
   readonly #calls: LaneCalls;
   readonly #cancelHello: () => void;
   #draining: Promise<void> | undefined;
@@ -87,7 +87,7 @@ export class Ingress {
       async () => (await this.#session?.valid()) ?? false,
     );
     this.#rejections = options.rejections ?? new RejectionLog();
-    this.#decoder = new FrameDecoder(options.endpoint === "owner" ? FRAME_LIMITS.owner : FRAME_LIMITS.lane);
+    this.#decoder = new FrameDecoder(64 * 1024);
     this.#cancelHello = options.ports.scheduler.after(5000, () => this.fail("timeout", true));
   }
 
@@ -162,8 +162,11 @@ export class Ingress {
     try {
       // Decode one bounded piece at a time; await each handler before decoding more.
       // A read boundary is not a message boundary and must never discard valid frames.
-      for (let offset = 0; offset < chunk.length && !this.#closed; offset += 64 * 1024) {
-        const events = this.#decoder.push(chunk.slice(offset, offset + 64 * 1024));
+      for (let offset = 0; offset < chunk.length && !this.#closed;) {
+        const newline = chunk.indexOf(10, offset);
+        const end = Math.min(offset + 64 * 1024, newline < 0 ? chunk.length : newline + 1);
+        const events = this.#decoder.push(chunk.slice(offset, end));
+        offset = end;
         for (const event of events) {
           if (this.#closed) break;
           if (event.kind === "error") {
@@ -290,6 +293,7 @@ export class Ingress {
       this.#laneEpoch = frame.connEpoch;
       this.send({ type: "lane.welcome", coreVersion, protocolVersion: PROTOCOL_VERSION, ackedOffset });
     }
+    this.#decoder = new FrameDecoder(endpoint === "owner" ? FRAME_LIMITS.owner : FRAME_LIMITS.lane);
     this.#cancelHello();
   }
 
