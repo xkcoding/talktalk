@@ -42,8 +42,9 @@ redacted journal, receipts, membership, ack/profile files under `control/`; it n
 run evidence. Symlink escapes or reused database/journal/edited targets refuse the run.
 
 **Provider inspection.** Accept `model_provider = "custom"` with `name = "OpenAI"`,
-`requires_openai_auth = true`, `wire_api = "responses"`, `supports_websockets` set and no
-`base_url`. Require ChatGPT login. Once per initialized epoch, before thread start or resume,
+`requires_openai_auth = true`, `wire_api = "responses"` and no `base_url`. The owner reports
+`supports_websockets` set. Its presence is recorded by field name only and is optional.
+Require ChatGPT login. Once per initialized epoch, before thread start or resume,
 the pinned app-server supplies effective config for the lane cwd via `config/read` with
 `includeLayers=false`. The full response may contain secrets in host memory. Before C7 writes
 the journal it discards config, origins and error text, keeping only approved field names and
@@ -85,6 +86,22 @@ It stays in the foreground and starts the installed Bun in a new session (`detac
 like C7), with stdin closed to input and stdout/stderr on pipes. Both the plan check and
 the host require `/bin/ps -o tty= -p <child-pid>` to return `??`. A failed lookup or attached
 device stops the run. The host repeats this check before each Codex invocation.
+
+**Shell probes on 0.177.3.** In an [app-server turn](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/message_processor.rs#L1882-L1891),
+the model can use [unified exec with PTY support enabled](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/features/src/lib.rs#L1347-L1358).
+The `exec_command` [tty argument](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/handlers/unified_exec.rs#L67-L75)
+[defaults to false](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/handlers/unified_exec.rs#L122-L124).
+[One-shot execution also forces false](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs#L275-L280).
+The [process manager](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/unified_exec/process_manager.rs#L1587-L1599)
+and [local executor](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/exec-server/src/local_process.rs#L444-L450) pass this flag to
+[spawn, which selects pipes when false](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/sandboxing/src/spawn.rs#L123-L152).
+Both printf probes and the shell redirection need no interactive input. The sleep request
+must remain pending. No feature override or terminal grant is needed for these defaults.
+An explicit interactive `tty=true` can still fail. Stop on missing execution evidence,
+without retrying or widening the profile.
+
+Reviewed launcher SHA-256 `c300b75aa27b925504d4b72ed0a5db7efa6cd1444f9e8a43d6697f998caa3e50`.
+Attestation SHA-256 `e8072f7fe5481fbc3159fba06f4542ec72d4487d73e98612ffb111c1a8823fe5`.
 
 After approval only, from this exact worktree, with the owner's new run id replacing the placeholder:
 

@@ -372,6 +372,14 @@ for all launches and the host checks the terminal again before each invocation. 
 has ownTty=null. A different terminal changes the profile hash and requires fresh approval.
 See C7's design for the limitations on new pseudo-terminals and reuse of an attached device.
 
+For this detached contract, the foreground Bun supervisor spawns the verifier and runner
+in separate new sessions. Both require positive macOS `ps` evidence of no controlling tty.
+An unavailable lookup refuses this contract even though C7 itself safely grants no device.
+The supervisor receives Ctrl-C, forwards one signal and drains the child's output until exit.
+The [approval plan](../../../apps/core/src/adapters/codex/RUN-PLAN.md) links the 0.177.3
+command paths. PTY support is available but defaults to pipes for an omitted tty argument.
+The probes need no interactive input. Explicit interactive PTY requests remain a run risk.
+
 ## Owner environment revision (2026-12-12)
 
 C7 accepts authenticated lane CONNECT on 127.0.0.1:39877 and forwards only chatgpt.com:443
@@ -400,4 +408,4 @@ allowlisted field names and a verdict, including on failures. Retain the selecte
 epoch memory to compare both thread provider fields and settings. Persist comparison flags and
 instruction source counts. Require ChatGPT account evidence because API-key routing uses a
 different host. The provider label alone grants nothing. Refuse endpoint and authentication
-overrides and require OpenAI auth with Responses for custom providers.
+overrides and require the exact name `OpenAI` and OpenAI auth with Responses for custom providers.
