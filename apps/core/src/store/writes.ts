@@ -11,11 +11,14 @@ import { applyRecords } from "./records.ts";
 import type { Transition } from "./registry.ts";
 import { readOutbox, readState, tableOf } from "./rows.ts";
 import { FENCE_DELETED_SQL, NEXT_VERSION_SQL } from "./schema.ts";
+import { changedFields, frozenTransition } from "./transitions.ts";
 import {
   OUTBOX_TOPIC,
   type AuditEntry,
   type Change,
   type ChangeEvent,
+  type FieldPatch,
+  type JsonObject,
   type JsonValue,
   type OutboxStatus,
   type TimerOp,
@@ -87,7 +90,7 @@ function applyDelete(scope: WriteScope, change: Extract<Change, { op: "delete" }
   const { entity, id, decider } = change;
   return {
     event: { kind: "deleted", seq, topic, entity, id, version: current.version },
-    transition: {
+    transition: frozenTransition({
       entity,
       id,
       from: current.state,
@@ -96,15 +99,18 @@ function applyDelete(scope: WriteScope, change: Extract<Change, { op: "delete" }
       reason: null,
       version: current.version,
       decider,
-    },
+      fieldsChanged: [],
+    }),
   };
 }
 
-/** Insert or update a state row (version CAS) and audit it; a state or reason change is a transition. */
+/** Insert or update a state row (version CAS) and audit it; a state, reason or field change is a transition. */
 function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }>, topic: string): Changed {
   const table = tableOf(scope.registry, change.entity);
   let from: string | null = null;
   let fromReason: string | null = null;
+  let before: JsonObject = {};
+  let after: FieldPatch = change.fields ?? {};
   let to: string;
   let reason: string | null;
   if (change.op === "insert") {
@@ -128,8 +134,10 @@ function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }
     if (current === undefined) throw new StoreError("handler_failed", `${change.entity}:${change.id} vanished`);
     from = current.state;
     fromReason = current.reason ?? null;
+    before = current.fields;
     to = change.state ?? current.state;
     reason = change.reason === undefined ? (current.reason ?? null) : change.reason;
+    after = { ...current.fields, ...change.fields };
     const changed = scope.sql.write(
       "state.update",
       `UPDATE ${table} SET version = version + 1, state = ?, since = ?, reason = ?, as_of = ?, fields = ?
@@ -138,7 +146,7 @@ function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }
       to === current.state ? current.since : scope.at,
       reason,
       scope.at,
-      json({ ...current.fields, ...change.fields }),
+      json(after),
       change.id,
       change.expectedVersion,
     );
@@ -155,11 +163,19 @@ function applyUpsert(scope: WriteScope, change: Exclude<Change, { op: "delete" }
   });
   const row = readState(scope.sql, scope.registry, change.entity, change.id);
   if (row === undefined) throw new StoreError("handler_failed", `${change.entity}:${change.id} vanished`);
-  const transitioned = change.op === "insert" || from !== to || fromReason !== reason;
+  const event: ChangeEvent = { kind: "row", seq, topic, op: change.op, row };
+  // No observer registered: no round runs, so the fields are not compared (review finding 4).
+  if (scope.registry.transitionObservers().length === 0) return { event, transition: undefined };
+  // `after` shares unchanged values with `before`, so only the patch's keys are canonicalized.
+  const fieldsChanged = changedFields(before, after);
+  const transitioned = change.op === "insert" || from !== to || fromReason !== reason || fieldsChanged.length > 0;
   const { entity, id, decider } = change;
+  const version = row.version;
   return {
-    event: { kind: "row", seq, topic, op: change.op, row },
-    transition: transitioned ? { entity, id, from, to, fromReason, reason, version: row.version, decider } : undefined,
+    event,
+    transition: transitioned
+      ? frozenTransition({ entity, id, from, to, fromReason, reason, version, decider, fieldsChanged })
+      : undefined,
   };
 }
 

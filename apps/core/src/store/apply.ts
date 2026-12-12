@@ -177,6 +177,19 @@ function assertNoDangling(scope: WriteScope, contributions: readonly Contributio
   );
 }
 
+/**
+ * The observers of the last round whose row changes made the transitions left after the cap (a row
+ * changes at most once per transaction, so `entity:id` identifies its writer); every observer of that
+ * round only when none matches.
+ */
+function producers(observed: readonly Observed[], transitions: readonly Transition[]): string {
+  const rows = new Set(transitions.map((t) => `${t.entity}:${t.id}`));
+  const writers = observed.filter((part) =>
+    (part.writes.changes ?? []).some((change) => rows.has(`${change.entity}:${change.id}`)),
+  );
+  return [...new Set((writers.length > 0 ? writers : observed).map((part) => part.name))].join(",");
+}
+
 /** Apply validated writes and run the transition observers' rounds in the same transaction. */
 export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied {
   const observers = scope.registry.transitionObservers();
@@ -184,11 +197,11 @@ export function applyWrites(scope: WriteScope, writes: InternalWrites): Applied 
   let step = applyWriteSet(scope, writes);
   const parts = [step.applied];
   const contributions: Contribution[] = [{ observer: undefined, writes }];
+  let last: readonly Observed[] = [];
   for (let round = 1; step.transitions.length > 0 && observers.length > 0; round += 1) {
-    if (round > MAX_OBSERVER_ROUNDS) {
-      throw observerFailed(scope, observers.map((observer) => observer.name).join(","), "observer_depth");
-    }
+    if (round > MAX_OBSERVER_ROUNDS) throw observerFailed(scope, producers(last, step.transitions), "observer_depth");
     const observed = observe(scope, observers, step.transitions, seen);
+    last = observed;
     step = observed.length === 0 ? { applied: combine([]), transitions: [] } : applyRound(scope, observed);
     contributions.push(...observed.map(({ name, writes: part }) => ({ observer: name, writes: part })));
     parts.push(step.applied);
