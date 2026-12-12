@@ -1,0 +1,15 @@
+import { expect, test } from "bun:test";
+
+import { daemonMessage } from "../src/transport/daemon-banner.ts";
+
+test("uninstall banner identifies every survivor", () => {
+  const note = daemonMessage({
+    kind: "incomplete",
+    incomplete: [
+      { laneId: "lane_a", survivors: [101, 202] },
+      { laneId: "lane_b", survivors: [303] },
+    ],
+  });
+  expect(note).toContain("lane_a (PID 101, 202)");
+  expect(note).toContain("lane_b (PID 303)");
+});

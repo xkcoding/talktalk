@@ -119,8 +119,13 @@ pub async fn update(staged: bool) -> Result<Updated> {
     blocking(move || operate(|p, _| ops::update(p, staged))).await
 }
 #[tauri::command]
-pub async fn uninstall(confirmed: Option<Vec<String>>) -> Result<Removal> {
-    blocking(move || operate(|p, root| ops::uninstall(p, &root, confirmed.as_deref()))).await
+pub async fn uninstall(app: AppHandle, confirmed: Option<Vec<String>>) -> Result<Removal> {
+    let result =
+        blocking(move || operate(|p, root| ops::uninstall(p, &root, confirmed.as_deref()))).await?;
+    if matches!(result, Removal::Incomplete { .. }) {
+        let _ = app.emit_to("main", "daemon-banner", &result);
+    }
+    Ok(result)
 }
 #[tauri::command]
 pub async fn status() -> Result<Status> {

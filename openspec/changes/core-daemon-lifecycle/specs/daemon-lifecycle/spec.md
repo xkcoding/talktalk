@@ -97,6 +97,10 @@ Uninstall SHALL list running lanes and, if any, require the owner's confirmation
 - **THEN** the owner is asked to confirm ending both lanes; after confirmation the job is booted out, `lanes stop-all` reports both lane ids stopped, no lane host or agent process remains, and the plist is removed
 - **AND** if the owner declines, nothing is booted out, stopped or removed
 
+#### Scenario: Incomplete lane cleanup
+- **WHEN** stop-all exits with a structured incomplete report
+- **THEN** the shell shows each surviving lane ID and its PIDs and keeps the plist for a manual retry
+
 #### Scenario: Uninstall when nothing is installed
 - **WHEN** uninstall runs and neither the plist nor the job exists
 - **THEN** it succeeds without error and changes nothing

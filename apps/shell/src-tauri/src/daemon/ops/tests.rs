@@ -166,3 +166,26 @@ fn replaces_staged_binary_before_restart() -> Result<()> {
     fs::remove_dir_all(root)?;
     Ok(())
 }
+
+#[test]
+fn incomplete_cleanup_returns_lane_ids_and_survivors() -> Result<()> {
+    let (mut p, root) = fake_core(8)?;
+    fs::write(
+        &p.job.program,
+        r#"#!/bin/sh
+if [ "$2" = list ]; then echo '["lane_a","lane_b"]'; exit; fi
+echo '{"stopped":["lane_a"],"incomplete":[{"laneId":"lane_b","survivors":[101,202]}]}'
+exit 1
+"#,
+    )?;
+    let result = uninstall(&mut p, &root, Some(&["lane_a".into(), "lane_b".into()]))?;
+    assert_eq!(
+        serde_json::json!(result),
+        serde_json::json!({
+          "kind":"incomplete","stopped":["lane_a"],"incomplete":[{"laneId":"lane_b","survivors":[101,202]}]
+        })
+    );
+    assert!(p.bytes.is_some());
+    fs::remove_dir_all(root)?;
+    Ok(())
+}

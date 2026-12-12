@@ -14,6 +14,7 @@ import {
   type CoreConnectionState,
 } from "./transport/connection.ts";
 import { createStartActionController, createTauriCoreControl } from "./transport/core-control.ts";
+import { useDaemonBanner } from "./transport/daemon-banner.ts";
 
 const DevStateCatalogue =
   import.meta.env.VITE_CATALOGUE === "1"
@@ -132,6 +133,7 @@ function LiveTauriShell() {
   }, [conn, nowMs]);
 
   const stale = isConnectionStale(conn);
+  const daemonNote = useDaemonBanner();
   const coreBanner = visibleCoreBanner(conn, nowMs);
   const startState = startController.getState();
 
@@ -143,7 +145,7 @@ function LiveTauriShell() {
       since: coreBanner.sinceMs,
       ...(coreBanner.reason !== undefined ? { reason: coreBanner.reason } : {}),
       ...(conn.staleSince !== null ? { asOf: conn.staleSince } : {}),
-      ...(startState.error !== null ? { detailNote: startState.error } : {}),
+      detailNote: daemonNote ?? startState.error,
       ...(coreBanner.canStart
         ? {
             action: {
@@ -168,7 +170,13 @@ function LiveTauriShell() {
       stale={stale}
       asOf={conn.staleSince}
       liveAnnouncement={liveAnnouncement}
-      banner={<BannerHost items={bannerItems} />}
+      banner={
+        coreBanner === null && daemonNote ? (
+          <output className="shell-banner text-ui">{daemonNote}</output>
+        ) : (
+          <BannerHost items={bannerItems} />
+        )
+      }
     />
   );
 }

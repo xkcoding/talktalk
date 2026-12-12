@@ -110,30 +110,42 @@ pub enum Removal {
     Confirm {
         lanes: Vec<String>,
     },
+    Incomplete {
+        stopped: Vec<String>,
+        incomplete: Vec<Survivors>,
+    },
     Removed {
         stopped: Vec<String>,
         note: &'static str,
     },
 }
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Survivors {
+    lane_id: String,
+    survivors: Vec<u32>,
+}
+
 #[derive(Deserialize)]
 struct Report {
     stopped: Vec<String>,
-    incomplete: Vec<serde_json::Value>,
+    incomplete: Vec<Survivors>,
 }
 
-fn lanes(program: &Path, root: &Path, op: &str) -> Result<Vec<u8>> {
+fn lanes(program: &Path, root: &Path, op: &str) -> Result<std::process::Output> {
     let child = Command::new(program)
         .args(["lanes", op])
         .env_clear()
         .env("TALKTALK_CONTROL_DIR", root)
         .output()?;
-    if !child.status.success() {
-        return Err("lane_cleanup_failed".into());
-    }
-    Ok(child.stdout)
+    Ok(child)
 }
 fn list(program: &Path, root: &Path) -> Result<Vec<String>> {
-    serde_json::from_slice(&lanes(program, root, "list")?).map_err(|_| "lane_list_failed".into())
+    let output = lanes(program, root, "list")?;
+    if !output.status.success() {
+        return Err("lane_list_failed".into());
+    }
+    serde_json::from_slice(&output.stdout).map_err(|_| "lane_list_failed".into())
 }
 const NOTE: &str = "macOS 会保留后台项目记录。";
 
@@ -164,9 +176,17 @@ pub fn uninstall(
     if remaining.iter().any(|lane| !running.contains(lane)) {
         return Ok(Removal::Confirm { lanes: remaining });
     }
-    let report: Report = serde_json::from_slice(&lanes(&program, root, "stop-all")?)
-        .map_err(|_| "lane_cleanup_failed")?;
-    if !report.incomplete.is_empty() || !list(&program, root)?.is_empty() {
+    // C7 deliberately exits 1 with a structured report when survivors remain.
+    let output = lanes(&program, root, "stop-all")?;
+    let report: Report =
+        serde_json::from_slice(&output.stdout).map_err(|_| "lane_cleanup_failed")?;
+    if !report.incomplete.is_empty() {
+        return Ok(Removal::Incomplete {
+            stopped: report.stopped,
+            incomplete: report.incomplete,
+        });
+    }
+    if !output.status.success() || !list(&program, root)?.is_empty() {
         return Err("lane_cleanup_failed".into());
     }
     if installed {
