@@ -301,3 +301,8 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 - **WHEN** the pinned start/resume response omits a settings field, including summary, personality or start's collaborationMode
 - **THEN** the field remains explicitly unknown and a notification that cannot be fully verified stops work instead of supplying its own baseline
 - **AND** this owner-approved conservative limitation remains part of task 4.2 native compatibility acceptance, not a claim that the lane will pass it
+
+#### Scenario: Unknown request cannot erase earlier terminal evidence
+- **WHEN** turn/completed is queued behind a held store commit and an unknown request then arrives
+- **THEN** its rejection reply still starts at arrival with the one-second bound, and the host is stopped without waiting for persistence
+- **AND** turn.completed is projected before the later session.error in journal order; transport-close and host-exit callbacks cannot close the lifecycle ahead of those queued frames

@@ -60,6 +60,8 @@ export class CodexSession implements AgentSession {
   readonly #parts: SessionComponents;
   #tail: Promise<void> = Promise.resolve();
   #closed = false;
+  #endQueued = false;
+  #hostStopped = false;
   #ending: Promise<void> = Promise.resolve();
   constructor(parts: SessionComponents) {
     this.#parts = parts;
@@ -74,12 +76,17 @@ export class CodexSession implements AgentSession {
       return;
     }
     // Unsupported requests start their response bound at arrival, independent of projection I/O.
-    const accepted = this.#parts.protocol.observe(frame, origin);
+    const accepted = this.#parts.protocol.observe(frame, origin, true);
     const fenced = this.#parts.lifecycle.fenceIsolation(frame, origin);
     this.#tail = this.#tail
       .then(async () => {
         await fenced;
-        if (!accepted && frame.kind === "request") return undefined;
+        if (!accepted && frame.kind === "request") {
+          this.#parts.lifecycle.protocolError(origin);
+          await this.#parts.protocol.drain();
+          this.#end();
+          return undefined;
+        }
         if (
           frame.kind === "request" &&
           frame.method !== "mcpServer/elicitation/request" &&
@@ -111,18 +118,21 @@ export class CodexSession implements AgentSession {
       .catch(() => {
         this.#end();
       });
-    if (!accepted && frame.kind === "request") void this.#parts.protocol.drain().then(() => this.#end());
+    if (!accepted && frame.kind === "request") void this.#parts.protocol.drain().then(() => this.transportError());
   }
   async receive(line: string, source: SourceRef): Promise<void> {
-    if (this.#closed) {
+    if (this.#closed || this.#endQueued) {
       const frame = decodeEnvelope(line);
       if (frame?.kind === "request" && validJournalSource(source, this.identity))
-        this.#parts.lifecycle.protocolError(source);
+        this.#tail = this.#tail.then(() => this.#parts.lifecycle.protocolError(source));
+      await this.#tail;
+      await this.#ending;
       return;
     }
     this.#parts.rpc.receive(line, source);
     await this.#tail;
-    if (this.#parts.transport.closed || this.#parts.lifecycle.snapshot().state === "closed") this.#end();
+    if (this.#parts.transport.closed || this.#parts.lifecycle.snapshot().state === "closed") this.transportError();
+    await this.#tail;
     await this.#ending;
   }
   async send(input: TurnInput, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
@@ -152,6 +162,7 @@ export class CodexSession implements AgentSession {
     }
   }
   interrupt(ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
+    if (this.#endQueued || this.#closed) return Promise.resolve(refuse("transport_lost", "session_closed"));
     return this.#parts.recovery.interrupt(ctx);
   }
   async resume(instruction: ResumeInstruction, ctx: EffectContext): Promise<OpResult<WriteAccepted>> {
@@ -186,7 +197,7 @@ export class CodexSession implements AgentSession {
     this.#parts.recovery.end();
     this.#parts.lifecycle.close({ kind: "exit", laneId: this.identity.laneId, connEpoch: this.identity.connEpoch });
     this.#parts.transport.close();
-    this.#parts.stop();
+    this.#stopHost();
     this.#ending = this.#tail.then(async () => {
       const ended = await this.#parts.requests.end();
       if (!ended.ok)
@@ -197,14 +208,32 @@ export class CodexSession implements AgentSession {
       return undefined;
     });
   }
+  #stopHost(): void {
+    if (this.#hostStopped) return;
+    this.#hostStopped = true;
+    this.#parts.stop();
+  }
+  /** Stop I/O immediately; closing the projection must follow already received journal frames. */
+  transportError(): void {
+    this.#queueEnd();
+  }
+  #queueEnd(beforeClose?: () => void): void {
+    if (this.#closed || this.#endQueued) return;
+    this.#endQueued = true;
+    this.#tail = this.#tail.then(() => {
+      beforeClose?.();
+      this.#end();
+      return undefined;
+    });
+    this.#parts.transport.close();
+    this.#stopHost();
+  }
   exit(code: number | null, signal: string | null): void {
-    if (this.#closed) return;
-    this.#parts.lifecycle.observeExit(code, signal);
-    this.#end();
+    this.#queueEnd(() => this.#parts.lifecycle.observeExit(code, signal));
   }
   eof(): void {
     this.#parts.transport.eof();
-    this.#end();
+    this.transportError();
   }
   async close(): Promise<LifecycleSnapshot> {
     this.#end();

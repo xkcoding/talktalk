@@ -136,6 +136,7 @@ test("EOF before terminal keeps the active turn unknown and cannot claim cancell
   const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-recovery-eof-0.173.0.ndjson`);
   for (const record of fixture.records) await h.receive(record.frame);
   h.session.eof();
+  await h.session.checkpoint();
   expect(h.events.filter((event) => event.type === "session.error")).toMatchObject(fixture.expected);
   const snapshot = await h.session.close();
   expect(snapshot).toMatchObject({ state: "closed", activeTurnId: "turn", openItems: ["item"] });
@@ -314,6 +315,7 @@ test("process exit publishes loss with the last active turn and never invents it
   const h = await recoveryFixture();
   await activeRecovery(h, true);
   h.session.exit(17, "SIGTERM");
+  await h.session.checkpoint();
   expect(h.events.find((event) => event.type === "process.exited")).toMatchObject({
     type: "process.exited",
     code: 17,

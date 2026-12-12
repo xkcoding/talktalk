@@ -177,7 +177,7 @@ test("INV-ADAPTER-001: unknown reply is bounded at arrival while an earlier jour
   const openedAt = h.events.findIndex((e) => e.type === "request.opened");
   const rejectedAt = h.events.findIndex((e) => e.type === "session.error");
   expect(openedAt).toBeGreaterThanOrEqual(0);
-  expect(rejectedAt).toBeLessThan(openedAt);
+  expect(rejectedAt).toBeGreaterThan(openedAt);
   expect(h.session.snapshot().openRequests).toEqual([]);
 });
 

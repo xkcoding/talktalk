@@ -78,7 +78,10 @@ export async function replayRecovery(fixture: Fixture): Promise<readonly unknown
     expect((await h.session.interrupt(effectContext(h.identity))).ok).toBe(true);
     for (const record of fixture.records) {
       if (record.frame !== undefined) await h.receive(record.frame);
-      else h.session.eof();
+      else {
+        h.session.eof();
+        await h.session.checkpoint();
+      }
     }
     assertFixture(
       {

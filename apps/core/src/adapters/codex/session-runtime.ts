@@ -68,7 +68,7 @@ export async function createCodexRuntime(options: RuntimeOptions) {
     onRequest: () => {},
     onNotification: () => {},
     onError: () => {
-      void session?.close();
+      session?.transportError();
     },
   });
   const rpc = new JournalRpc(transport, identity, (frame, source) => session?.observe(frame, source));

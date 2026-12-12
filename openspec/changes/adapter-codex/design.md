@@ -252,3 +252,11 @@ claim unforgeability against that trusted process or replace outer lane containm
 Task 4.2 must capture actual thread/settings/updated and skills/changed payloads under the
 approved pin, both at first turn and after resume, and explicitly assess the missing-field and
 write-receipt ordering limitations. Offline synthetic payloads do not satisfy that observation.
+
+Fourth-review ordering correction (R4-1): unsupported-request response writing and its
+one-second bound start at arrival, but its lifecycle protocol error is projected in journal
+order after earlier frames. Transport closure and host stop remain immediate; their callbacks
+must enqueue projection shutdown rather than closing the lifecycle ahead of queued work.
+EOF/exit use the same ordering so shutdown callbacks cannot bypass it. A checkpoint/receive
+barrier observes the completed projection and request terminalization. An earlier persisted
+turn/completed is emitted before the later protocol error; no reply waits on that persistence.

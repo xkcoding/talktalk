@@ -38,8 +38,8 @@ Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof o
 
   Lead disposition, 2026-12-11: C7 (`lane-host-sandbox`) is not merged, so the real host bridge is unavailable and the real-Codex acceptance run cannot happen in this change. Owner-approved deviation: defer the run until after C7 merges and obtain explicit owner authorization at that time. Task 4.2 remains unchecked; the required real observations are unchanged. Second-review addition: the real run must verify expected first-turn/resume settings updates and empty versus non-empty cwd-scoped skill rescans (see REAL-CONTRACT.md). Both `--check` and `--record` refuse a missing real host entry before importing a host or starting native work, even when other opt-in/approval inputs are present. Verify this offline boundary with `bun test apps/core/src/adapters/codex/contract.test.ts --randomize --rerun-each 10`.
 
-- [x] 4.3 Run all owned offline tests and read-only invariant checks, and review schema/S4/real-contract evidence separately; verify: `bun test apps/core/src/adapters/codex packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Any required native/generator gate missing stays unrun/red rather than being counted as replay success.
-- [x] 4.4 Run final repository gates and attach actual summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. Scope remains C8-owned paths; no product acceptance with a red gate.
+- [ ] 4.3 Run all owned offline tests and read-only invariant checks, and review schema/S4/real-contract evidence separately; verify: `bun test apps/core/src/adapters/codex packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Any required native/generator gate missing stays unrun/red rather than being counted as replay success.
+- [ ] 4.4 Run final repository gates and attach actual summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. Scope remains C8-owned paths; no product acceptance with a red gate.
 
 ## 5. Owner-requested cross-review corrections (2026-12-11)
 
@@ -96,3 +96,11 @@ Owner-approved R3-2 deviation, 2026-12-11: the pinned ThreadStartResponse lacks
   fully verified fails closed, including after live restore. This may stop a native lane
   on its first complete settings notification; task 4.2 must establish compatibility and
   any future baseline source requires a reviewed follow-up, not guessed defaults.
+
+## 8. Owner-requested fourth cross-review (2026-12-11)
+
+Tasks 1.3 and 4.2 retain their agreed deferrals; no publication is authorized.
+
+- [x] 8.1 R4-1: retain arrival-bounded rejection replies while publishing lifecycle errors after earlier queued frames, including held-store turn completion. Verify: `bun test apps/core/src/adapters/codex/session.test.ts apps/core/src/adapters/codex/driver.test.ts apps/core/src/adapters/codex/protocol-guard.test.ts --rerun-each 10`.
+- [ ] 8.2 Extend task 4.2 with explicit native settings-notification occurrence/fields, write-receipt ordering and empty startup skill evidence under the -c recipe. Verify: `openspec validate --all --strict`; manual: the eventual authorized native run records all three observations separately.
+- [ ] 8.3 Run adapter repeats, strict OpenSpec, fast/full gates including design:verify and committed; record exit codes. Verify: `bun test adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.

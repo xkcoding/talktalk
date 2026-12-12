@@ -7,6 +7,7 @@ import { CodexLifecycle } from "./lifecycle.ts";
 import { CodexPolicy } from "./policy.ts";
 import { recoveryFixture } from "./recovery-fixture.test.ts";
 import { createCodexRuntime } from "./session-runtime.ts";
+import { CodexSession } from "./session.ts";
 
 test("INV-ADAPTER-002: untested readiness fences thread creation and turns", async () => {
   const h = await recoveryFixture(testIdentity(), undefined, true, "untested");
@@ -137,4 +138,39 @@ test("inventory requires the driver's original context-bound proof and follows -
   expect((await prepareLaunch({ ...h.binding.context, cwd: "/changed" }, h.binding.inspect, checked.value)).ok).toBe(
     false,
   );
+});
+
+test("arrival-bounded unknown reply preserves earlier turn completion through production runtime", async () => {
+  const h = driverFixture();
+  const started = await h.driver.start(h.request);
+  if (!started.ok || !(started.value instanceof CodexSession)) throw new Error("fixture_session");
+  const session = started.value;
+  expect((await session.send({ text: "work" }, effectContext(h.request.identity))).ok).toBe(true);
+  await session.checkpoint();
+  const entered = Promise.withResolvers<void>(),
+    release = Promise.withResolvers<void>();
+  const commit = h.binding.store.commit.bind(h.binding.store);
+  h.binding.store.commit = async (...args) => {
+    entered.resolve();
+    await release.promise;
+    return commit(...args);
+  };
+  h.emit({ method: "turn/completed", params: { threadId: "thread", turn: { id: "turn", status: "completed" } } });
+  await entered.promise;
+  h.emit({ id: 91, method: "unsupported", params: {} });
+  try {
+    h.scheduler.advance(1000);
+    expect(h.writes.at(-1)).toEqual({ id: 91, error: { code: -32601, message: "Method not supported" } });
+    expect(h.events.filter((e) => e.type === "session.error")).toEqual([]);
+    expect(h.stops()).toBe(1);
+  } finally {
+    release.resolve();
+    expect((await session.send({ text: "forbidden" }, effectContext(h.request.identity))).ok).toBe(false);
+    await session.close();
+  }
+  const completedAt = h.events.findIndex((e) => e.type === "turn.completed");
+  const errorAt = h.events.findIndex((e) => e.type === "session.error");
+  expect(completedAt).toBeGreaterThanOrEqual(0);
+  expect(errorAt).toBeGreaterThan(completedAt);
+  expect(h.events.filter((e) => e.type === "turn.completed")).toHaveLength(1);
 });

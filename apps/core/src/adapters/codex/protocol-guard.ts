@@ -42,27 +42,27 @@ export class CodexProtocolGuard {
   constructor(ports: GuardPorts) {
     this.#ports = ports;
   }
-  observe(frame: Envelope, source: SourceRef): boolean {
+  observe(frame: Envelope, source: SourceRef, deferError = false): boolean {
     if (frame.kind === "notification" && !NOTIFICATIONS.has(frame.method)) {
       if (this.#diagnostics++ < 64) this.#ports.diagnostic("unknown_notification");
       return false;
     }
     if (frame.kind !== "request" || REQUESTS.has(frame.method)) return true;
-    void this.reject(frame, source);
+    void this.reject(frame, source, deferError);
     return false;
   }
   readonly #pending = new Set<Promise<void>>();
   drain(): Promise<unknown> {
     return Promise.all(this.#pending);
   }
-  reject(frame: Request, source: SourceRef): Promise<void> {
-    const pending = this.#reject(frame, source);
+  reject(frame: Request, source: SourceRef, deferError = false): Promise<void> {
+    const pending = this.#reject(frame, source, deferError);
     this.#pending.add(pending);
     void pending.then(() => this.#pending.delete(pending));
     return pending;
   }
-  async #reject(frame: Request, source: SourceRef): Promise<void> {
-    this.#ports.onError(source);
+  async #reject(frame: Request, source: SourceRef, deferError: boolean): Promise<void> {
+    if (!deferError) this.#ports.onError(source);
     const expired = Promise.withResolvers<void>();
     const timeout = this.#ports.scheduler.after(1000, () => {
       this.#ports.transport.close("unsupported_request_timeout");
