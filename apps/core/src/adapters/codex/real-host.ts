@@ -54,7 +54,7 @@ export async function createContractHost(approvalId: string): Promise<ContractHo
     throw new Error("contract_state_not_fresh");
   const ports = systemPorts();
   const credential = Buffer.from(ports.random.bytes(24)).toString("hex");
-  const redaction = contractRedaction([credential]);
+  const redaction = contractRedaction([credential], layout.plan.cwd);
   const registry = new Registry();
   registerContractStore(registry);
   registry.registerPersistFilter(redaction.contains);

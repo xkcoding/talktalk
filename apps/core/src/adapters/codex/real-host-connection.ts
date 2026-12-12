@@ -179,7 +179,7 @@ export function contractConnection(options: ConnectionOptions): ContractConnecti
       channel.subscribe((record) => {
         if (record.connEpoch !== identity.connEpoch) return;
         if (record.dir === "in")
-          line(record.line, {
+          line(options.redact.delivery(record.line), {
             kind: "journal",
             laneId: identity.laneId,
             connEpoch: identity.connEpoch,

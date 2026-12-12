@@ -7,8 +7,8 @@ preparation does not execute any command below. Task 4.2 stays unchecked until r
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Host                       | `/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/real-host.ts`                                                                                                                                                                                          |
-| Host SHA-256               | `099401025ee9a9faf8b2079a4f6029ae877250dc77d7962ea79be99c0af22ace`                                                                                                                                                                                                                                  |
-| Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 132 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
+| Host SHA-256               | `d0a5ab20cef491ffdbeefdd11f4f4994bf53595fe3b217e2dc8b8663549d5201`                                                                                                                                                                                                                                  |
+| Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 133 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
 | Codex                      | `/opt/homebrew/bin/codex` → `/opt/homebrew/Caskroom/codex/0.177.3/bin/codex`; `codex-cli 0.177.3` (owner/installation evidence; runtime --version and initialize must agree)                                                                                                                        |
 | Executable SHA-256         | `cc8389183181e651fcab5c92413918be51dfaf8fda5b03fb610dd52546fff377`                                                                                                                                                                                                                                  |
 | Outer profile              | [REAL-PROFILE.sb](REAL-PROFILE.sb), SHA-256 `a040e7ab6151c6cf6178da7f821b6bf4ccd01cad241ae0fe6e90f5c512923171`. C7 validates real paths and runs `/usr/bin/sandbox-exec -f <state>/control/profile.sb /usr/bin/true`, then the same profile around every Codex invocation.                          |
@@ -50,7 +50,7 @@ After approval only, from this exact worktree, with the owner's new run id repla
 bun apps/core/src/adapters/codex/run-plan.ts --check
 TT_REAL_AGENTS=1 TT_CODEX_CONTRACT_APPROVAL='<owner-approved-run-id>' \
 TT_CODEX_CONTRACT_HOST='/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/real-host.ts' \
-TT_CODEX_CONTRACT_HOST_SHA256='099401025ee9a9faf8b2079a4f6029ae877250dc77d7962ea79be99c0af22ace' \
+TT_CODEX_CONTRACT_HOST_SHA256='d0a5ab20cef491ffdbeefdd11f4f4994bf53595fe3b217e2dc8b8663549d5201' \
 bun apps/core/src/adapters/codex/contract-runner.ts --check
 ```
 

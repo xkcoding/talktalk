@@ -4,9 +4,11 @@ import { Redactor, REDACTED } from "../../secrets/redaction.ts";
 import { SecretValue } from "../../secrets/secret-value.ts";
 import { StreamRedactor } from "../../secrets/stream-redaction.ts";
 import type { Redact } from "./content-events.ts";
+import { ContractDiscovery } from "./real-host-discovery.ts";
 
 /** Registered before launch. No secret files, environment inheritance, or credential discovery. */
-export function contractRedaction(values: readonly string[]) {
+export function contractRedaction(values: readonly string[], cwd = "") {
+  const discovery = new ContractDiscovery(cwd);
   const scanner = new Redactor();
   for (const value of values) {
     const secret = SecretValue.fromText(value);
@@ -19,6 +21,7 @@ export function contractRedaction(values: readonly string[]) {
   return {
     redact,
     contains: (text: string) => scanner.spans(text).length !== 0,
+    delivery: (text: string) => discovery.deliver(text),
     line(text: string): string {
       let frame: unknown;
       try {
@@ -57,7 +60,10 @@ export function contractRedaction(values: readonly string[]) {
             }
           }
         }
-        frame = object;
+        // C7 writes the original request to the agent; its durable copy needs only cursor presence.
+        if (method === "mcpServerStatus/list" && isPlainObject(params))
+          object = { ...object, params: { ...params, cursor: null, contractCursorPresent: params["cursor"] != null } };
+        frame = discovery.project(object);
       }
       const safe = scanner.data(frame);
       return safe.ok ? JSON.stringify(safe.value) : JSON.stringify({ contractGap: "unsafe_frame", redacted: REDACTED });

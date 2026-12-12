@@ -56,7 +56,7 @@ export async function realBridgeFixture() {
       write: (text) => writes.push(text),
     }),
   };
-  const redact = contractRedaction(["synthetic-contract-canary"]);
+  const redact = contractRedaction(["synthetic-contract-canary"], layout.plan.cwd);
   const lane = await startContractLane(layout, launcher, ports, redact, 1, processTable);
   const connection = contractConnection({
     identity: CONTRACT_IDENTITY,

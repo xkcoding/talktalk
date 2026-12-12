@@ -337,3 +337,22 @@ executable and deterministic profile. The host verifies it before fixture/proxy/
 The plan records exact targets and commands and all Codex-owned state effects. No actual sandbox
 preflight, inventory/version execution, login, agent or external-network request ran during preparation.
 Task 4.2 retains its full settings/skills/order/execution/confinement requirements and stays unchecked.
+
+### Round-5 discovery journal minimization (2026-12-12)
+
+Generated v2/McpServerStatus.ts explicitly permits a full httpUrl with path/query, while
+HooksListEntry and SkillsListEntry carry commands, paths, descriptions and error strings.
+Pattern/registered-secret scanning cannot recognize an unknown secret embedded in a URL path.
+The real C7 bridge now projects all result.data discovery replies to counts and predicate flags
+before journaling; names, endpoints, tool metadata, hook/skill bodies and diagnostic strings are
+discarded. The configured lane cwd is represented only by validity/match flags.
+
+Because C7 delivers persisted records to the adapter, a bounded one-shot in-memory cache supplies
+predicate-equivalent minimal live replies to the unchanged production isolation checks. Only
+the pagination cursor remains opaque in memory; outgoing journal copies also omit its value.
+C7 still writes the original request bytes to the agent. Missing, mismatched, repeated or
+capacity-lost summary delivery returns an RPC error, never guessed empty evidence. Restoring a
+summary without its volatile evidence therefore cannot pass isolation. This contract host does
+not support native replay capture; --record remains refused. Counts preserve actual cardinality
+in the journal, and synthetic placeholder objects preserve emptiness/error/activation predicates
+for live checks without disclosing the original payload.
