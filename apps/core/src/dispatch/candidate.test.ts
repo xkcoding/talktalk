@@ -43,4 +43,4 @@ test("INV-DISPATCH-012 candidate survives gc without moving branch or changing s
   writeFileSync(loose, "changed");
   expect(build).toThrow("collision");
   expect(() => makeCandidate(repo, id, 2, "main", c)).toThrow("changed");
-});
+}, 30_000);

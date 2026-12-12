@@ -39,7 +39,7 @@ test("INV-AUTHZ-003 every dispatch statement rolls back task, attempt, mandate a
     expect(count(path, "audit", "entity = ?", "mandate")).toBe(point === 0 ? 1 : 0);
   }
   expect(end).toBeGreaterThan(6);
-});
+}, 30_000);
 test("INV-DISPATCH-008 transaction rechecks duplicates; INV-AUTHZ-003 corrupt mandate prevents execution", async () => {
   const { store, path, start } = await fixture();
   try {

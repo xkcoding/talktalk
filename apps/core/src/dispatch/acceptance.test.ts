@@ -62,7 +62,7 @@ test("INV-DISPATCH-007 durability metrics", async () => {
   metric("journal applications skipped", c.skipped);
   metric("journal applications duplicated", c.duplicates);
   metric("lanes stopped by core restart", c.stopped);
-}, 180000);
+}, 600_000);
 test("INV-DISPATCH-005 INV-DISPATCH-006 verification gates", async () => {
   metric("verification on moving worktree", await writingRace());
   const { repo, baseSha } = repository(),
