@@ -3,6 +3,8 @@ import { chmodSync, mkdirSync, statSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
+import { isIdOf } from "@talktalk/protocol";
+
 import type { HelperRegistration, HelperRegistry } from "../helper-registry.ts";
 import { createServer } from "../internal-server.ts";
 import { nativeListener } from "../listener-native.ts";
@@ -151,6 +153,54 @@ export async function extraCheck(
       assert.equal(inetListeners(), "");
       return;
     }
+    if (scenario === "tt-progress") {
+      const entered = Promise.withResolvers<void>(),
+        release = Promise.withResolvers<void>(),
+        exited = Promise.withResolvers<void>();
+      const observed: string[] = [];
+      const helper = await serveEndpoint({
+        ...base,
+        endpoint: "helper",
+        lane: async (_actor, frame) => {
+          if (frame.type === "lane.tt") {
+            entered.resolve();
+            await release.promise;
+            return { type: "lane.ttReply", callId: frame.callId, ok: true, value: { answer: "yes" } };
+          }
+          observed.push(frame.type);
+          if (frame.type === "lane.exited") exited.resolve();
+          return frame.type === "lane.journal" ? { type: "lane.ack", offset: frame.offset } : undefined;
+        },
+      });
+      endpoints.push(helper);
+      try {
+        const client = await connect(helper.file, { ...wire.laneHello, hostPid: process.pid });
+        client.send({
+          type: "lane.tt",
+          callId: h.ports.ids.id("call"),
+          taskId: registration.taskId,
+          attemptId: registration.attemptId,
+          generation: registration.generation,
+          op: "ask",
+          args: { question: "continue?", timeoutMs: 86_400_000 },
+        });
+        await entered.promise;
+        for (let offset = 0; offset < 3; offset += 1)
+          client.send({ type: "lane.journal", offset, connEpoch: 1, at: h.ports.clock.now(), line: "{}" });
+        client.send({ type: "lane.writeResult", outboxId: h.ports.ids.id("effect"), claimEpoch: 1, written: true });
+        client.send({ type: "lane.exited", connEpoch: 1, code: 0, signal: null, at: h.ports.clock.now() });
+        await exited.promise;
+        await client.take(4);
+        assert.deepEqual(observed, ["lane.journal", "lane.journal", "lane.journal", "lane.writeResult", "lane.exited"]);
+        assert.partialDeepStrictEqual(
+          client.frames.slice(1),
+          [0, 1, 2].map((offset) => ({ type: "lane.ack", offset })),
+        );
+      } finally {
+        release.resolve();
+      }
+      return;
+    }
     if (scenario === "revocation") {
       const helper = await serveEndpoint({
         ...base,
@@ -164,13 +214,39 @@ export async function extraCheck(
       const current = await connect(helper.file, hello);
       await old.closed;
       const otherLane = h.ports.ids.id("lane");
-      await registry.put({ ...registration, laneId: otherLane });
+      const otherTask = h.ports.ids.id("task");
+      await registry.put({ ...registration, laneId: otherLane, taskId: otherTask });
       const other = await connect(helper.file, { ...hello, laneId: otherLane });
       await registry.revoke(registration.laneId);
       await current.closed;
       other.send({ type: "lane.journal", connEpoch: 1, offset: 0, at: h.ports.clock.now(), line: "{}" });
       await other.take(2);
       assert.partialDeepStrictEqual(other.frames, [{ type: "lane.welcome" }, { type: "lane.ack", offset: 0 }]);
+      assert(isIdOf("task", registration.taskId));
+      await h.commit(h.insert(registration.taskId));
+      await registry.put(registration);
+      const terminal = await connect(helper.file, hello);
+      await h.commit({
+        changes: [
+          {
+            op: "update",
+            entity: "task",
+            id: registration.taskId,
+            expectedVersion: 1,
+            state: "cancelled",
+            decider: "rule:fixture",
+          },
+        ],
+      });
+      assert.equal(
+        (await registry.read(registration.laneId)) === undefined,
+        true,
+        "terminal task observer must remove the helper registration",
+      );
+      await terminal.closed; // No further inbound frame may be required to revoke this live socket.
+      other.send({ type: "lane.journal", connEpoch: 1, offset: 1, at: h.ports.clock.now(), line: "{}" });
+      await other.take(3);
+      assert.partialDeepStrictEqual(other.frames.at(-1), { type: "lane.ack", offset: 1 });
       return;
     }
     const slow = await connect(owner.file, wire.ownerHello);

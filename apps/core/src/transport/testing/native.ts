@@ -149,7 +149,7 @@ async function serverCheck(root: string, scenario = "server") {
       assert.equal(client.frames.length, 0, "uninspectable peers must be rejected at accept without hello output");
       return;
     }
-    if (["inet", "stale", "revocation", "pressure", "oversized"].includes(scenario)) {
+    if (["inet", "stale", "revocation", "pressure", "oversized", "tt-progress"].includes(scenario)) {
       await extraCheck(scenario, base, h, wire, registry, registration);
       return;
     }
@@ -177,6 +177,19 @@ async function serverCheck(root: string, scenario = "server") {
       assert.equal(outcome, "closed", "both endpoints must share the 128-connection cap");
       assert.equal(excess.frames.length, 0);
       assert.equal(helper.rejections.snapshot().at(-1)?.code, "connection_limit");
+      const released = clients[0];
+      assert(released);
+      released.close();
+      await released.closed;
+      const replacement = new UnixClient(owner.file);
+      clients.push(replacement);
+      await replacement.ready;
+      replacement.send(wire.ownerHello);
+      const admitted = await replacement.take(1).then(
+        () => "welcome",
+        () => "closed",
+      );
+      assert.equal(admitted, "welcome", "closing a client must release its global socket slot");
       await helper.rejections.flush();
       assert.equal(h.store.auditTrail("transport.rejected", "helper").at(-1)?.reason, "connection_limit");
       return;
@@ -269,6 +282,7 @@ else if (
     "public-options",
     "startup-race",
     "oversized",
+    "tt-progress",
   ].includes(process.argv[3] ?? "")
 )
   await serverCheck(root, process.argv[3]);

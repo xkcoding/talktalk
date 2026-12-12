@@ -8,7 +8,7 @@ Use ADR 0003 §2.4 isolation: temporary HOME/control roots, fake token and peer 
 
 - [x] 1.1 Confirm C0/C1 interfaces for immutable committed view, snapshot boundaries/tombstones/change identity, receipt fingerprints and helper registration verifiers; manual: lead checks merged types and INV-TRANSPORT-001/002/003 plus INV-PROTOCOL-004 registration before apply; request follow-up from their owners if absent.
 - [x] 1.2 Implement safe socket binding/path-byte limits/ownership/mode checks and singleton-bind authorization; add collision, symlink and no-TCP-fallback tests and endpoint docs. Verify: `bun test apps/core/src/transport/bind.test.ts --randomize --rerun-each 10`.
-- [ ] 1.3 Implement injected peer UID/PID/sandbox checks and owner/helper token audience, lifetime and revocation rules; add the full negative matrix, secret-safe diagnostics and native adapter fake tests. Verify: `bun test apps/core/src/transport/auth.test.ts --randomize --rerun-each 10`.
+- [x] 1.3 Implement injected peer UID/PID/sandbox checks and owner/helper token audience, lifetime and revocation rules; add the full negative matrix, secret-safe diagnostics and native adapter fake tests. Verify: `bun test apps/core/src/transport/auth.test.ts --randomize --rerun-each 10`.
 - [x] 1.4 Implement bounded NDJSON framing, hello/welcome negotiation, principal-bound operation allowlists and command ingress; add pre-auth/version/cross-lane/forged-actor cases. Verify: `bun test apps/core/src/transport/ingress.test.ts --randomize --rerun-each 10`.
 
 ## 2. Snapshot stream and durable commands
@@ -20,7 +20,7 @@ Use ADR 0003 §2.4 isolation: temporary HOME/control roots, fake token and peer 
 
 ## 3. Integration and delivery gates
 
-- [ ] 3.1 Exercise the native owner/helper socket server using a temporary root and real Unix clients; manual: verify actual 0700/0600 modes and macOS kernel peer IDs, and review S4/C7 evidence that a sandboxed peer is rejected even with a known test token and cannot connect through denied paths. If peer classification is indeterminate, keep the release gate red; no UID-only fallback.
+- [x] 3.1 Exercise the native owner/helper socket server using a temporary root and real Unix clients; manual: verify actual 0700/0600 modes and macOS kernel peer IDs, and review S4/C7 evidence that a sandboxed peer is rejected even with a known test token and cannot connect through denied paths. If peer classification is indeterminate, keep the release gate red; no UID-only fallback.
 - [ ] 3.2 Run owned deterministic tests, snapshot/store integration and read-only invariant consistency; verify: `bun test apps/core/src/transport packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`. Attach passed/total rejection, race and receipt counts; distinguish native/S4 evidence from fake results.
 - [ ] 3.3 Run final repository gates and attach actual summaries; verify: `openspec validate --all --strict` and `bun run check:fast`. Do not change another lane's files to mask unrelated failures.
 
@@ -44,7 +44,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 
 - [x] 5.1 Emit redacted, bounded rejection records for token/scope confusion without raw tokens or claimed identity leakage. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [x] 5.2 Enforce server-owned helper connection fencing and retain the hello deadline across slow laneWelcome. Verify: `bun test apps/core/src/transport/fencing.test.ts apps/core/src/transport/ingress.test.ts`.
-- [ ] 5.3 Verify native no-INET listeners, stale takeover, real-registry live revocation, slow-consumer drain/caps and continued service for healthy clients. Verify: `bun test apps/core/src/transport/native.test.ts`.
+- [x] 5.3 Verify native no-INET listeners, stale takeover, real-registry live revocation, slow-consumer drain/caps and continued service for healthy clients. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [ ] 5.4 Re-run all reopened task commands and final gates; report each review finding and exit code. Verify: `bun test apps/core/src/transport --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
 
 
@@ -56,5 +56,5 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 6.4 N3: Limit pre-hello frames to 64 KiB and switch limits only after authentication, including coalesced reads. Verify: `bun test apps/core/src/transport/handshake-limit.test.ts`.
 - [x] 6.5 N4: Persist redacted rejection audits with bounded rate handling and distinct connection_limit diagnostics. Verify: `bun test apps/core/src/transport/rejections.test.ts apps/core/src/transport/native.test.ts`.
 - [x] 6.6 F9: Fail oversized projections only within their subscription; retain the connection and other subscriptions. Verify: `bun test apps/core/src/transport/reconnect.test.ts apps/core/src/transport/native.test.ts`.
-- [ ] 6.7 Remove the design-text grep test; verify native slot release and terminal-observer live helper revocation. Verify: `bun test apps/core/src/transport/peer-contract.test.ts apps/core/src/transport/native.test.ts`.
+- [x] 6.7 Remove the design-text grep test; verify native slot release and terminal-observer live helper revocation. Verify: `bun test apps/core/src/transport/peer-contract.test.ts apps/core/src/transport/native.test.ts`.
 - [ ] 6.8 Run all final gates including installed design dependencies and record exit codes. Verify: `bun test transport --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
