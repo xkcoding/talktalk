@@ -23,6 +23,7 @@ fn main() {
             daemon::host::status,
             daemon::host::detect_path,
             daemon::host::version_check,
+            daemon::host::daemon_banner,
         ]);
 
     let builder = daemon::register(builder);
@@ -53,6 +54,7 @@ mod acl_tests {
             "status",
             "detect_path",
             "version_check",
+            "daemon_banner",
         ];
         for cmd in commands {
             assert!(

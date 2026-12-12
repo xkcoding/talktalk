@@ -54,18 +54,29 @@ fn operate<T>(action: impl FnOnce(&mut Launchctl, PathBuf) -> Result<T>) -> Resu
     action(&mut Launchctl::new(host.job)?, host.root)
 }
 
+mod banner;
+
+#[tauri::command]
+pub fn daemon_banner() -> Result<Option<banner::Notice>> {
+    banner::current()
+}
+
 pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
     builder.setup(|app| {
         // A missing control directory and plist distinguish first launch
         // from an intentional uninstall, which retains the control directory.
-        if let Ok(host) = Host::resolve()
-            && !host.root.try_exists()?
-            && !host.job.plist.try_exists()?
-        {
-            let result = operate(|p, _| install::install_or_repair(p));
-            if let Err(error) = result {
-                let _ = app.emit_to("main", "daemon-banner", &error);
+        let result = (|| -> Result<()> {
+            let host = Host::resolve()?;
+            if !host.root.try_exists()? && !host.job.plist.try_exists()? {
+                install()?;
             }
+            Ok(())
+        })();
+        if let Err(error) = result
+            && error.code != "not_bundled"
+        {
+            banner::record(Some(error.code));
+            let _ = app.emit_to("main", "daemon-banner", &error);
         }
         Ok(())
     })
@@ -102,9 +113,16 @@ async fn blocking<T: Send + 'static>(
         .map_err(|_| "daemon_failed")?
 }
 
+fn install() -> Result<()> {
+    let result = operate(|p, _| install::install_or_repair(p));
+    banner::record(result.as_ref().err().map(|e| e.code));
+    result
+}
 #[tauri::command]
-pub async fn install_or_repair() -> Result<()> {
-    blocking(move || operate(|p, _| install::install_or_repair(p))).await
+pub async fn install_or_repair(app: AppHandle) -> Result<()> {
+    let result = blocking(install).await;
+    let _ = app.emit_to("main", "daemon-banner", result.as_ref().err());
+    result
 }
 #[tauri::command]
 pub async fn core_kickstart() -> Result<()> {

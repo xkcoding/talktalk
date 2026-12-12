@@ -16,6 +16,7 @@
     "allow-uninstall",
     "allow-status",
     "allow-detect-path",
-    "allow-version-check"
+    "allow-version-check",
+    "allow-daemon-banner"
   ]
 }

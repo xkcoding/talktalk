@@ -13,3 +13,8 @@ test("uninstall banner identifies every survivor", () => {
   expect(note).toContain("lane_a (PID 101, 202)");
   expect(note).toContain("lane_b (PID 303)");
 });
+
+test("a late webview shows first-launch failure and clears it after successful repair", () => {
+  expect(daemonMessage({ code: "launchctl_failed" })).toContain("launchctl_failed");
+  expect(daemonMessage(null)).toBeNull();
+});

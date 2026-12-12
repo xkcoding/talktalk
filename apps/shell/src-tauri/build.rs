@@ -12,6 +12,7 @@ fn main() {
         "status",
         "detect_path",
         "version_check",
+        "daemon_banner",
     ]);
     if let Err(err) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
     {

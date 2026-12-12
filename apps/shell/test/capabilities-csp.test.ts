@@ -18,6 +18,7 @@ const ALLOWED_PERMISSIONS = new Set([
   "allow-status",
   "allow-detect-path",
   "allow-version-check",
+  "allow-daemon-banner",
 ]);
 
 function extractRegisteredCommands(mainRs: string): string[] {

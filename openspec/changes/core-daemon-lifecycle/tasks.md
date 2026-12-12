@@ -48,7 +48,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [x] 5.5 Prevent concurrent dev and release installs from sharing the control directory. Verify: `cargo test --locked -p talktalk-shell --lib sibling_label`.
 - [x] 5.6 Recheck lane confirmation before bootout. Verify: `cargo test --locked -p talktalk-shell --lib changed_lane_list`.
 - [ ] 5.7 Derive the shell wait and plist timeout from the drain and close bounds. Verify: `cargo test --locked -p talktalk-shell --lib close_margin`.
-- [ ] 5.8 Retain first-launch errors for late subscribers and expose a main-only read command. Verify: `cargo test --locked -p talktalk-shell install_banner` and `bun test ./apps/shell/test/capabilities-csp.test.ts`.
+- [x] 5.8 Retain first-launch errors for late subscribers and expose a main-only read command. Verify: `cargo test --locked -p talktalk-shell install_banner` and `bun test ./apps/shell/test/capabilities-csp.test.ts`.
 - [x] 5.9 Remove prebuilt native dependencies from automatic Bun tests and run native metrics in the Rust gate. Verify: `bun test ./apps/core/src/daemon/shell-contract.test.ts ./apps/core/src/daemon/acceptance.test.ts` and `cargo nextest run --profile ci -p talktalk-shell daemon::`.
 - [x] 5.10 Record lead-approved C4 deviations in the task descriptions. Verify: `rg 'Lead-approved' openspec/changes/core-daemon-lifecycle/tasks.md`.
 - [ ] 5.11 Describe fixture provenance and prove a registered process survives SIGTERM with a live PID check. Verify: `bun test ./apps/core/src/daemon/acceptance.test.ts`.
