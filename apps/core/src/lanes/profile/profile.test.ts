@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
-import { tempDir } from "../testing/support.ts";
+import { describeOnMacOS, tempDir } from "../testing/support.ts";
 import type { ProfileInput } from "./input.ts";
 import { MACH_ALLOWLIST, renderProfile } from "./render.ts";
 
@@ -173,7 +173,11 @@ describe("INV-LANE-003 invalid inputs fail generation", () => {
       error: { reason: `laneTmp is not a real path (resolves to ${real})`, path: link },
     });
   });
+});
 
+// /tmp is a symlink to /private/tmp only on macOS (on Linux it is a real directory), so this real
+// file-system check runs where the requirement applies; Linux reports it skipped, not passed.
+describeOnMacOS("INV-LANE-003 invalid inputs fail generation on macOS", () => {
   test("/tmp instead of /private/tmp fails on macOS", () => {
     const result = renderProfile({ ...INPUT, laneTmp: "/tmp" }, (p) => (p === "/tmp" ? fs.realpathSync(p) : p));
     expect(result.ok ? "rendered" : result.error.path).toBe("/tmp");
