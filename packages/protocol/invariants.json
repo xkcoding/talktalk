@@ -129,7 +129,7 @@
     },
     {
       "id": "INV-CRED-001",
-      "statement": "Secrets never appear in state rows, audit rows, outbox payloads, journals, logs, wire messages or notifications, only credential refs; injected secret values are redacted by exact match.",
+      "statement": "Secrets never appear in state rows, audit rows, outbox payloads, journals, logs, wire messages or notifications, only credential refs; the single exception is the owner-channel `credential.set` command, which carries the value once to the core and is never persisted, logged or echoed (C0 D11); injected secret values are redacted by exact match.",
       "layer": "property",
       "owner": "credentials-keychain",
       "slice": 1

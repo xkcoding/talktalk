@@ -22,10 +22,9 @@ Reviewed against merged C0 at `a1a7360` during step 06:
   `docs/process/stages.md` step 05 record its acceptance. The accepted credential
   injection section and INV-CRED-004 cover the dedicated transient host handoff.
 - INV-CRED-001/002/003/004 are registered to C3. The registry's INV-CRED-001
-  sentence still says all wire messages carry references. Interpret it with
-  C0's accepted owner-entry exception and INV-CRED-004's nonpersistent handoff;
-  neither exception permits ordinary logs, journals or general-wire envelopes
-  to carry values. C3 leaves shared files unchanged.
+  sentence names C0's owner-entry `credential.set` exception; INV-CRED-004
+  covers the nonpersistent host handoff. Neither exception permits ordinary
+  logs, journals or general-wire envelopes to carry values.
 
 Verification: `bun test packages/protocol/test/secrets.test.ts
 packages/protocol/test/invariant-registry.test.ts --randomize --rerun-each 10`
