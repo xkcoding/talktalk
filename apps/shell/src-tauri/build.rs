@@ -4,6 +4,14 @@ fn main() {
         "channel_subscribe",
         "channel_command",
         "channel_close",
+        "install_or_repair",
+        "core_kickstart",
+        "stop",
+        "update",
+        "uninstall",
+        "status",
+        "detect_path",
+        "version_check",
     ]);
     if let Err(err) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
     {

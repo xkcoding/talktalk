@@ -1,6 +1,7 @@
 //! talktalk desktop shell (Tauri 2).
 
 mod channel;
+use talktalk_shell::daemon;
 
 fn app_context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
@@ -14,8 +15,17 @@ fn main() {
             channel::commands::channel_subscribe,
             channel::commands::channel_command,
             channel::commands::channel_close,
+            daemon::host::install_or_repair,
+            daemon::host::core_kickstart,
+            daemon::host::stop,
+            daemon::host::update,
+            daemon::host::uninstall,
+            daemon::host::status,
+            daemon::host::detect_path,
+            daemon::host::version_check,
         ]);
 
+    let builder = daemon::register(builder);
     if let Err(error) = builder.run(app_context()) {
         eprintln!("talktalk shell failed to start: {error}");
         std::process::exit(1);
@@ -35,6 +45,14 @@ mod acl_tests {
             "channel_subscribe",
             "channel_command",
             "channel_close",
+            "install_or_repair",
+            "core_kickstart",
+            "stop",
+            "update",
+            "uninstall",
+            "status",
+            "detect_path",
+            "version_check",
         ];
         for cmd in commands {
             assert!(

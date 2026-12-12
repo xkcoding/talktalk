@@ -104,11 +104,29 @@ impl ChannelBridgeState {
 
 #[tauri::command]
 pub async fn channel_connect(
+    app: tauri::AppHandle,
     state: State<'_, ChannelBridgeState>,
     on_event: Channel<DownstreamEvent>,
 ) -> Result<(), BridgeError> {
     let paths = ControlPaths::resolve_default().ok_or_else(BridgeError::core_not_installed)?;
     let sink: EventSink = Arc::new(move |event: DownstreamEvent| {
+        if let DownstreamEvent::Frame {
+            frame:
+                super::frames::CoreFrame::Welcome {
+                    core_version,
+                    protocol_version,
+                    ..
+                },
+        } = &event
+        {
+            talktalk_shell::daemon::host::welcome(
+                app.clone(),
+                talktalk_shell::daemon::version::Build {
+                    core_version: core_version.clone(),
+                    protocol_major: protocol_version.major,
+                },
+            );
+        }
         let _ = on_event.send(event);
     });
     state
