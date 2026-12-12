@@ -48,3 +48,32 @@ previous explicit authorization remain available for the full design:verify gate
 | tests --rerun-each 10 | PASS   | 10.4s | 32 new/changed test file(s)                                                      |
 
 check:fast: all green
+
+`bun run check`: exit 0, all 18 steps PASS including design:verify, no SKIP.
+
+| step            | status | time  | note                                                                    |
+| --------------- | ------ | ----- | ----------------------------------------------------------------------- |
+| format          | PASS   | 2.3s  |
+| lint            | PASS   | 8.0s  |
+| css-motion      | PASS   | 0.1s  |
+| typecheck       | PASS   | 3.1s  | 6 project(s)                                                            |
+| tests           | PASS   | 83.4s |
+| knip            | PASS   | 18.9s | ratchet, baseline in scripts/ratchet                                    |
+| ratchets        | PASS   | 5.8s  | suppressions, max file lines                                            |
+| typos           | PASS   | 0.6s  |
+| commit messages | PASS   | 0.1s  | 42ab2d3eda3c58d1f906c6121e233d606edce6aa..HEAD                          |
+| gitleaks        | PASS   | 6.0s  | gitleaks git, gitleaks dir                                              |
+| boundaries      | PASS   | 11.2s |
+| openspec        | PASS   | 1.1s  |
+| shell build     | PASS   | 6.5s  |
+| core compile    | PASS   | 1.1s  |
+| rust            | PASS   | 90.3s | cargo fmt --check, cargo clippy, cargo nextest, cargo deny, cargo shear |
+| actionlint      | PASS   | 0.2s  |
+| zizmor          | PASS   | 0.3s  |
+| design:verify   | PASS   | 1.9s  |
+
+check: all green
+
+`committed --config committed.toml origin/main..HEAD`: exit 0. Rust used worktree-local copies of installed registry/advisory caches, a local target directory, `CARGO_NET_OFFLINE=true` and `RUSTUP_AUTO_INSTALL=0`. No native Codex run or download was needed. Only verification records changed after the final code gates.
+
+Final tracked tasks: 43 checked, 2 deferred (1.3 manual integration and 4.2 native acceptance). The new R4-2/R4-3/R4-4 observations remain explicitly UNRUN.
