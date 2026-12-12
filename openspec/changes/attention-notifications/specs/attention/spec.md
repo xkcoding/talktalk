@@ -235,6 +235,10 @@ The shell SHALL show the permission banner (button to the System Settings notifi
 - **WHEN** `notificationPermission` is `denied`
 - **THEN** the banner appears, candidates stay `pending` (no post, no loss), the count and badge still show the items, and granting permission posts the still-relevant candidates once
 
+#### Scenario: Permission source restarts
+- **WHEN** a new permission source epoch reports authorization with a lower revision
+- **THEN** each still-relevant pending candidate posts once; revisions are compared only within the same source epoch
+
 #### Scenario: Onboarding request
 - **WHEN** the owner reaches the notification step of onboarding and presses its action
 - **THEN** the step calls the `NotifierRequestPort` once, waits for the answer, and the core asks nothing from the background

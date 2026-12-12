@@ -209,3 +209,20 @@ test("worker start observes newly committed candidates and permission grants; st
   expect(worker.failures).toEqual([]);
   store.close();
 });
+
+test("INV-NOTIFY-005: permission source restart with a lower revision can post pending candidates", async () => {
+  const fixture = observedFixture();
+  let store = fixture.open();
+  const poster = new FakeNotificationPoster(),
+    permission = fakePermission("denied");
+  for (let n = 0; n < 10; n += 1) permission.set("denied");
+  await enter(store, "question", "question_permission_restart", "pending");
+  await new NotificationWorker(store, { poster, permission }).runOnce();
+  store.close();
+  store = fixture.open();
+  const restarted = new NotificationWorker(store, { poster, permission: fakePermission("authorized") });
+  await restarted.runOnce();
+  await restarted.runOnce();
+  expect(poster.calls).toHaveLength(1);
+  store.close();
+});

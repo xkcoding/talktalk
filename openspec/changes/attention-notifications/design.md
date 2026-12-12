@@ -88,7 +88,9 @@ without new code.
   no shell-side claimant and no claim command on the wire.
 - Attempts: at most 3 for `failed` / `poster_timeout` / `poster_unavailable`; permission results do not
   consume attempts, the candidate stays `pending` until `notificationPermission` becomes `authorized`
-  or `provisional`, then it is posted once if still relevant.
+  or `provisional`, then it is posted once if still relevant. Permission observations carry a
+  source-lifetime epoch; revisions are ordered only within that epoch, so a restart cannot strand
+  pending candidates. Workers sharing a source share its epoch.
 - Alternative: an outbox effect `notification.deliver`. Rejected: the outbox's `in_flight` semantics
   (unknown after a crash, never resent) are the wrong model when a repeat is harmless; with the
   identifier equal to the key, macOS replaces a re-posted notification (S5: same identifier replaces).

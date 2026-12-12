@@ -18,6 +18,7 @@ const schema = s.object({
   attempts: s.int({ min: 0, max: 3 }),
   epoch: s.int({ min: 0 }),
   leaseUntil: s.int({ min: 0 }),
+  permissionEpoch: s.optional(s.string({ max: 256 })),
   permissionRevision: s.optional(s.int({ min: 0 })),
   nextAt: s.optional(s.int({ min: 0 })),
   result: s.optional(

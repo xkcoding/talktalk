@@ -12,8 +12,9 @@ export interface NotificationPoster {
 }
 export type NotificationPermission = Extract<Row, { entity: "settings" }>["notificationPermission"];
 export interface PermissionSource {
-  /** Revision advances on an authoritative settings observation, even if its value is unchanged. */
-  get(): { readonly value: NotificationPermission; readonly revision: number };
+  /** Epoch uniquely identifies this source lifetime, shared by its workers; restart changes it.
+   * Revision advances on authoritative observations within that epoch, including unchanged values. */
+  get(): { readonly value: NotificationPermission; readonly revision: number; readonly epoch: string };
   subscribe(listener: () => void): () => void;
 }
 export class FakeNotificationPoster implements NotificationPoster {

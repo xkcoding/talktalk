@@ -154,7 +154,14 @@ export class NotificationWorker {
                 records: [
                   update(
                     row,
-                    { ...candidate, status: "pending", leaseUntil: 0, result, permissionRevision: permission.revision },
+                    {
+                      ...candidate,
+                      status: "pending",
+                      leaseUntil: 0,
+                      result,
+                      permissionRevision: permission.revision,
+                      permissionEpoch: permission.epoch,
+                    },
                     "permission_pending",
                   ),
                 ],
@@ -164,7 +171,8 @@ export class NotificationWorker {
         }
         if (
           permissionResult(candidate.result) &&
-          (permission.revision <= (candidate.permissionRevision ?? 0) ||
+          ((candidate.permissionEpoch === permission.epoch &&
+            permission.revision <= (candidate.permissionRevision ?? 0)) ||
             (permission.value !== "authorized" && permission.value !== "provisional"))
         )
           continue;
@@ -206,7 +214,7 @@ export class NotificationWorker {
         result,
         leaseUntil: 0,
         attempts: denied ? current.attempts - 1 : current.attempts,
-        ...(denied ? { permissionRevision: permission.revision } : {}),
+        ...(denied ? { permissionRevision: permission.revision, permissionEpoch: permission.epoch } : {}),
         nextAt: denied ? ctx.nowMs : ctx.nowMs + (this.#options.backoffMs ?? 1000),
       };
       return { value: null, writes: { records: [update(row, next, "result")] } };
