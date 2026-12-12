@@ -21,6 +21,7 @@ import { toWireError } from "../store/errors.ts";
 import type { Store } from "../store/store.ts";
 import type { HandlerContext, Writes, JsonObject } from "../store/types.ts";
 import { ended, move, type Attempt } from "./domain/task-machine.ts";
+import { journalFacts } from "./journal-facts.ts";
 import { trigger } from "./quiescence.ts";
 import { current, update, type Current } from "./rows.ts";
 
@@ -109,7 +110,7 @@ export function journalSink(
     const cursor = {
       kind: "dispatch.offset",
       id: lane,
-      fields: { offset: record.offset },
+      fields: { offset: record.offset, ...journalFacts(ctx, lane, record) },
       decider: "rule:dispatch.journal",
     };
     return {
