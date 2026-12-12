@@ -78,6 +78,26 @@ describe("tt.sock bounds on the unsandboxed lane host", () => {
     expect(report).toMatchObject({ ok: true, value: { applied: true } });
   }, 5_000);
 
+  test("a repeat is judged by the stored call: report-shaped repeats of ask ids are refused, a fresh report succeeds", async () => {
+    const { socketPath, sendEach } = await rigWithTt((call) =>
+      call.op === "ask" ? "deferred" : { ok: true, value: { applied: true } },
+    );
+    await sendEach(range(1, 16).map((n) => ttCall("ask", { question: `q${n}` }, { callId: callId(n) })));
+    const replies: (Record<string, unknown> | "connect_failed")[] = [];
+    for (const n of range(1, 16)) {
+      const repeat = ttCall("report", { kind: "progress", summary: "same id" }, { callId: callId(n) });
+      replies.push(...(await Promise.all(range(1, 7).map(() => send(socketPath, repeat)))));
+    }
+    expect(replies.filter((reply) => reply !== "connect_failed")).toContainEqual(
+      expect.objectContaining({ ok: false, error: expect.objectContaining({ code: "conflict" }) }),
+    );
+    const report = await send(
+      socketPath,
+      ttCall("report", { kind: "progress", summary: "fresh" }, { callId: callId(99) }),
+    );
+    expect(report).toMatchObject({ ok: true, value: { applied: true } });
+  }, 5_000);
+
   test("one call id holds at most 8 waiting connections; further duplicates are answered unavailable", async () => {
     const { rig, socketPath, calls } = await rigWithTt(() => "deferred");
     const replies = Array.from({ length: 20 }, () => send(socketPath, ttCall("ask", { question: "same" })));
