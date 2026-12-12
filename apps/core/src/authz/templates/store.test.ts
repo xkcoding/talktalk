@@ -17,7 +17,7 @@ import {
   templateInTransaction,
   templateVersionInSnapshot,
 } from "./store.ts";
-import type { TemplateDraft } from "./template.ts";
+import type { SaveOptions, TemplateDraft } from "./template.ts";
 
 const REPO = tid("repo", 1);
 const BUDGET = { maxTurns: 40, maxFixRounds: 2, wallClockMs: 3_600_000 };
@@ -29,13 +29,18 @@ const draft = (overrides: Partial<TemplateScopeValue> = {}): TemplateDraft => ({
 });
 
 /** Run `template.save` as `actor`; the result is the saved version or the error code. */
-function save(store: Store, input: TemplateDraft, options: { actor?: string; expectedVersion?: number } = {}) {
+function save(
+  store: Store,
+  input: TemplateDraft,
+  options: { actor?: string; expectedVersion?: number; confirmation?: SaveOptions["confirmation"] } = {},
+) {
   return commitAs(store, options.actor ?? "owner", "template.save", (ctx) => {
     const saved = saveTemplateWrites(ctx, input, {
       actor: ctx.command.actor,
       newId: () => tid("template", 1),
       at: ctx.at,
       ...(options.expectedVersion === undefined ? {} : { expectedVersion: options.expectedVersion }),
+      ...(options.confirmation === undefined ? {} : { confirmation: options.confirmation }),
     });
     const result: JsonValue = saved.ok ? { version: saved.template.version } : { error: saved.error.code };
     return saved.ok ? { ...saved.writes, result } : { result };
@@ -180,5 +185,50 @@ describe("review r8 #2: every saved version stays readable", () => {
     });
     expect(templateVersionInSnapshot(snapshot, REPO, "change", 3)).toBeUndefined();
     expect(lookup(store)).toMatchObject({ ok: true, template: { version: 2 } });
+  });
+});
+
+describe("review r8 #4: successive saves move the version on and are audited in full", () => {
+  test("r8 #4: v1 → v2 → v3 each succeed on the version they read, and the audit rows say what changed", async () => {
+    const { store } = authzStore();
+    const secret = { credentialId: tid("cred", 1), envName: "TOKEN" };
+    const confirmation = { confirmationId: "c3", tier: 3 as const, credentialIds: [tid("cred", 1)] };
+    expect(await save(store, draft())).toMatchObject({ ok: true, value: { version: 1 } });
+    expect(await save(store, draft({ prefixAllowlist: [["pwd"]] }), { expectedVersion: 1 })).toMatchObject({
+      ok: true,
+      value: { version: 2 },
+    });
+    expect(await save(store, draft({ secrets: [secret] }), { expectedVersion: 2, confirmation })).toMatchObject({
+      ok: true,
+      value: { version: 3 },
+    });
+    expect(lookup(store)).toMatchObject({
+      ok: true,
+      template: { version: 3, scope: { secrets: [secret] }, credentialConfirmation: confirmation },
+    });
+    const identity = { templateId: tid("template", 1), repoId: REPO, taskKind: "change" };
+    expect(store.auditTrail(TEMPLATE_RECORD_KIND, `${REPO}:change`)).toMatchObject([
+      { actor: "owner", decider: "owner", refs: { op: "insert", version: 1, refs: identity } },
+      { actor: "owner", decider: "owner", refs: { op: "update", version: 2, refs: identity } },
+      {
+        actor: "owner",
+        decider: "owner",
+        refs: {
+          op: "update",
+          version: 3,
+          refs: {
+            ...identity,
+            credentialConfirmation: { confirmationId: "c3", tier: 3, credentialIds: [tid("cred", 1)] },
+          },
+        },
+      },
+    ]);
+    expect(store.auditTrail(TEMPLATE_RECORD_KIND, `${REPO}:change@v2`)).toMatchObject([
+      { decider: "owner", refs: { op: "insert", version: 1, refs: identity } },
+    ]);
+    expect(templateVersionInSnapshot(store.snapshot([TEMPLATES_TOPIC]), REPO, "change", 2)).toMatchObject({
+      version: 2,
+      scope: { prefixAllowlist: [["pwd"]] },
+    });
   });
 });
