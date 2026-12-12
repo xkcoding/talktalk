@@ -25,6 +25,16 @@
         // Native smoke remains opt-in; generated probe entry code is not visible to knip.
         "src/secrets/native-smoke.ts",
         "src/secrets/native-smoke-probe.ts",
+        // The authorization interface (authz-mandates, C9) has no importer until dispatch (C11),
+        // decision-relay (C13) and core wiring (C16) use it; each removes the entries it imports.
+        "src/authz/errors.ts",
+        "src/authz/register.ts",
+        "src/authz/record.ts",
+        "src/authz/mandate/{model,persist,widen,coverage}.ts",
+        "src/authz/templates/template.ts",
+        "src/authz/normalize/{normalize,fs}.ts",
+        "src/authz/pipeline/decide.ts",
+        "src/authz/grants/append.ts",
       ],
       "project": ["src/**/*.ts"],
     },

@@ -76,20 +76,40 @@ Every agent request SHALL be normalized to an action with kind, argv, cwd, canon
 - **WHEN** a command contains a construct the parser does not support (for example, an unterminated quote or command substitution)
 - **THEN** normalization reports a classification error and the action goes to the owner
 
+#### Scenario: Classification reads no file contents
+- **WHEN** an agent requests `grep x .env`
+- **THEN** normalization inspects only real paths and file types (lstat / stat) and reads no file content; the only content read is the digest of a bound `<runner> <file>` script, bounded in size
+
+#### Scenario: Effective environment and PATH
+- **WHEN** the command's environment holds a variable outside the allowlist (for example `GREP_OPTIONS`, `MAGIC`, `NODE_OPTIONS`) that is not one of the mandate's credential variables, an allowlisted variable outside its strict form (`TZ=:/worktree/.env`, `LC_ALL=../evil`, `TERM=../x`, a relative PATH entry), a HOME that does not resolve to the lane's configured home, or a TMPDIR inside the worktree
+- **THEN** the action goes to the owner with reason `scope`, is never allowed by exact argv, prefix or grant, and offers no Allow for task
+
+#### Scenario: Executable identity
+- **WHEN** a bare program name resolves through PATH to a link in the worktree (a worktree `ls` linked to `/bin/sh`), or to a file whose real path does not carry the requested name in `/bin` or `/usr/bin`
+- **THEN** the program is not vetted; one found or resolving in the worktree or TMPDIR is an interpreter without a digest
+
+#### Scenario: Login and interactive shells
+- **WHEN** an agent requests `bash -lc ls`, `bash --login -c ls`, `bash -i -c ls` or a shell with `--rcfile`
+- **THEN** the shell is not unwrapped (it runs startup files first); it is an interpreter and goes to the owner, while `bash -c ls` is still read as `ls`
+
 #### Scenario: Network approval context
 - **WHEN** a request carries a network approval context for host `registry.npmjs.org`, protocol `https`, port 443
 - **THEN** the action is kind `network` with that destination, not `exec`
 
 ### Requirement: Content digest for interpreter and script actions
-An action that runs code chosen by its arguments SHALL carry a content digest over every worktree file the argv names or the runner resolves (script file, `package.json` script body, `Makefile` target recipe). If the files cannot be resolved, the action SHALL go to the owner and no grant SHALL match it.
+An interpreter action SHALL carry a content digest only in the form `<runner> <file>` (runner `sh`, `bash`, `node`, `bun` or `python3`, one worktree file, no option), covering that file. Every other interpreter action SHALL have no digest: it SHALL go to the owner every time and no grant SHALL match it. (Owner decision 2026-12-11.)
+
+#### Scenario: Runner configuration beside the file
+- **WHEN** an agent requests `bun scripts/x.ts` and a `bunfig.toml` exists, or `python3 x.py` with a `sitecustomize.py` beside the script
+- **THEN** the action has no digest and goes to the owner
 
 #### Scenario: Script digest
-- **WHEN** an agent requests `bun run scripts/x.ts` in the worktree
+- **WHEN** an agent requests `bun scripts/x.ts` in the worktree and no `bunfig.toml` exists
 - **THEN** the action's digest covers the content of `scripts/x.ts`
 
 #### Scenario: npm script body
 - **WHEN** an agent requests `npm run build` and `package.json` defines `build`
-- **THEN** the digest covers the `build` script body and every worktree file that body names as a program
+- **THEN** the action carries reason `interpreter`, has no digest, goes to the owner, and no grant can be created for it
 
 #### Scenario: Unresolvable runner target
 - **WHEN** an agent requests `make deploy` and the Makefile cannot be parsed
@@ -101,6 +121,10 @@ The classifier SHALL attach reasons from {scope, external, irreversible, credent
 #### Scenario: Several reasons
 - **WHEN** an action writes outside the worktree and pushes to a remote
 - **THEN** its reasons include scope and external and its tier is 2
+
+#### Scenario: Credential exports anywhere
+- **WHEN** an agent requests `cat login.keychain-db` or `cat export.p12` inside the worktree, even with that exact argv allowed
+- **THEN** the action carries reason `credential` at tier 3 (keychains, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8`, keystores, `id_*` keys, `kubeconfig`, cloud credential files are credential by name wherever they are, ignoring case and Unicode form: `.ENV`, `ID_RSA`, fullwidth `．env`)
 
 #### Scenario: Credential use
 - **WHEN** an action runs `security find-generic-password`
@@ -144,16 +168,32 @@ An action matching the mandate's exec deny list or a fixed hard-deny rule SHALL 
 An action SHALL be allowed automatically only if it has no reasons and matches the mandate scope or a grant exactly: same argv and cwd for exec, same destination for network, paths inside write paths for file changes. Prefix matching SHALL apply only to the template's allowlist of non-executing commands. (INV-AUTHZ-007)
 
 #### Scenario: Exact match allowed
-- **WHEN** an agent requests `git diff --stat` in the worktree and the template allows that exact argv
+- **WHEN** an agent requests `wc -l README.md` in the worktree and the template allows that exact argv
 - **THEN** the decision is allow with the rule id and no owner item is created
+
+#### Scenario: Exact argv with an option that names a file
+- **WHEN** the template allows the exact argv `grep -f patterns.txt README.md`, or an argv with an option outside its program's grammar
+- **THEN** the decision is owner and no grant can be created: an option that names an input file selects more files or behaviour by that file's content
+
+#### Scenario: Vetted reader input
+- **WHEN** the template allows the exact argv `cat fifo`, `head -c 1 fifo`, `cat -`, `cat` with no operand, `tail -F README.md` or `sort README.md`
+- **THEN** the decision is owner and no grant can be created: a vetted reader must name at least one regular file (lstat: no symlink, FIFO, device or `-`), must not follow or spill to temporary files, and must resolve to `/bin` or `/usr/bin`; a grant stops matching once a named file is no longer a regular file
+
+#### Scenario: Program not on the vetted list
+- **WHEN** the template allows the exact argv `eslint src/a.ts` or `pytest tests/test_a.py`, programs that load repository configuration or plugins
+- **THEN** the decision is owner without Allow for task: only the vetted programs listed in the rule table (`rules/RULES.md`), with every option inside their grammar, can be allowed by exact argv or granted without a content digest
 
 #### Scenario: Different argument asks
 - **WHEN** a grant exists for `ls src` and the agent requests `ls src docs`
 - **THEN** the grant does not match and the decision is owner
 
 #### Scenario: Prefix allowlist
-- **WHEN** the template's prefix allowlist contains `git status` and the agent requests `git status --porcelain`
+- **WHEN** the template's prefix allowlist contains `ls` and the agent requests `ls -la src` in the worktree
 - **THEN** the decision is allow with the prefix rule id
+
+#### Scenario: Only programs that read no file contents are prefix entries
+- **WHEN** the owner tries to save a template whose prefix allowlist contains anything other than `ls` or `pwd` (for example `cat`, `grep` or `git status`)
+- **THEN** the save is rejected with a typed error naming the entry
 
 #### Scenario: File write inside the worktree
 - **WHEN** an agent requests a file change to `worktree/src/a.ts` and write paths are `worktree/**`
@@ -167,27 +207,43 @@ Interpreter and script actions (shells with `-c`, `python`, `node`, `bun`, `deno
 - **THEN** the save is rejected with a typed error naming the entry
 
 #### Scenario: Script changed after a grant
-- **WHEN** a grant exists for `bun run scripts/x.ts` with digest D1 and the agent changes the script so its digest is D2
+- **WHEN** a grant exists for `bun scripts/x.ts` with digest D1 and the agent changes the script so its digest is D2
 - **THEN** the next identical request goes to the owner
 
 #### Scenario: Program inside the worktree
 - **WHEN** an agent requests `./bin/tool --flag` where `bin/tool` is a worktree file
-- **THEN** the action carries reason interpreter and its digest covers `bin/tool`
+- **THEN** the action carries reason interpreter, has no digest, and goes to the owner every time
+
+#### Scenario: git and build tools run repository code
+- **WHEN** an agent requests any `git` command, or a build tool that runs build scripts or macros (`cargo build`, `go test`, `swift build`, `gradle`, `mvn`, `xcodebuild`)
+- **THEN** the action carries reason interpreter, has no digest, and is never allowed by prefix, exact argv or grant
 
 ### Requirement: Grants
-A grant SHALL be created only from an owner "Allow for task" answer on a tier 1 or 2 action, SHALL match exactly the normalized action it was created for (argv, cwd and digest for exec; destination for network), SHALL belong to one mandate and SHALL end with it. The exact grant text SHALL be available before the owner chooses. (INV-AUTHZ-010)
+A grant SHALL be created only from an owner "Allow for task" answer on a tier 1 or 2 action, SHALL match exactly the normalized action it was created for (argv, cwd and digest for exec; destination and method for network), SHALL belong to one mandate and SHALL end with it. The exact grant text SHALL be available before the owner chooses. (INV-AUTHZ-010)
 
 #### Scenario: Grant text shown before choosing
 - **WHEN** the pipeline returns an owner decision for a tier-2 action
 - **THEN** the decision lists the options Allow once, Allow for task and Deny, and the exact matcher the grant would create
 
 #### Scenario: Grant does not cross tasks
-- **WHEN** task T1 holds a grant for `curl -sS https://api.example.com/health` and task T2 requests the same command
+- **WHEN** task T1 holds a grant for `cat /tmp/notes.txt` and task T2 requests the same command
 - **THEN** T2's decision is owner
 
 #### Scenario: Network grant per destination
-- **WHEN** a grant exists for network destination `api.example.com:443/https` and a request targets `api.example.com:8443/https`
-- **THEN** the grant does not match
+- **WHEN** a grant exists for `GET api.example.com:443/https` and a request targets `api.example.com:8443/https`, or the same destination with method `HEAD`
+- **THEN** the grant does not match, and the HEAD request is not in scope because of the GET grant
+
+#### Scenario: Request body with a read method
+- **WHEN** an agent's command or network approval is `curl -X GET -d x=1 https://example.test/send` (or uses `--data*`, `-F`, `--form*`, `-T`, `--upload-file`, `--json`, or wget `--post-*`/`--body-*`)
+- **THEN** the action carries reason `external` whatever `-X` says, and no grant can be created
+
+#### Scenario: Network request with an unknown method
+- **WHEN** a network request's method is unknown (a network approval whose command is not a curl invocation the grammar reads)
+- **THEN** the decision is owner without Allow for task, and no grant can be created for it
+
+#### Scenario: Recursive or directory content read
+- **WHEN** an agent requests a command that may read file contents below a directory (`grep -r x .`, `grep x src` with `src` a directory, `diff -r a b`, `rg x`, `tar cf out.tar src`)
+- **THEN** the decision is owner without Allow for task, no grant can be created, and an exact template argv does not allow it; commands that read only names and metadata (`ls -R`, `find -name`) are not affected
 
 ### Requirement: Unavailable means not allowed
 Any classification error, unknown action kind, exception, missing mandate data or rule-set load failure SHALL produce an owner decision (or deny when no owner path exists), never an allow. (INV-AUTHZ-004)
@@ -231,6 +287,10 @@ The authorization scope of every automatic decision SHALL be the subject's manda
 #### Scenario: Action outside every rule
 - **WHEN** an action has no reasons but matches no scope rule and no grant
 - **THEN** the decision is owner with reason scope at tier 1
+
+#### Scenario: Authorization is defense in depth
+- **WHEN** a file named in an allowed command is replaced between the decision and execution, or credential content sits in the worktree under an innocent name or as a hardlink
+- **THEN** authz does not detect it (decisions are made on a snapshot, and credentials are recognised by name); the executor runs every command inside the C7 lane sandbox, which is the security boundary
 
 ### Requirement: Critical errors
 Each critical error in this requirement's scenarios SHALL never happen, and each SHALL have a test named with its invariant id that fails the run if it occurs.
