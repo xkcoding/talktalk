@@ -81,8 +81,16 @@ Every agent request SHALL be normalized to an action with kind, argv, cwd, canon
 - **THEN** normalization inspects only real paths and file types (lstat / stat) and reads no file content; the only content read is the digest of a bound `<runner> <file>` script, bounded in size
 
 #### Scenario: Effective environment and PATH
-- **WHEN** the command's environment holds a variable outside the allowlist (for example `GREP_OPTIONS`, `MAGIC`, `NODE_OPTIONS`) that is not one of the mandate's credential variables, or HOME / TMPDIR inside the worktree
-- **THEN** the action goes to the owner with reason `scope`, is never allowed by exact argv, prefix or grant, and offers no Allow for task; a bare program name is resolved through the effective PATH, and one that resolves into the worktree is an interpreter without a digest
+- **WHEN** the command's environment holds a variable outside the allowlist (for example `GREP_OPTIONS`, `MAGIC`, `NODE_OPTIONS`) that is not one of the mandate's credential variables, an allowlisted variable outside its strict form (`TZ=:/worktree/.env`, `LC_ALL=../evil`, `TERM=../x`, a relative PATH entry), a HOME that does not resolve to the lane's configured home, or a TMPDIR inside the worktree
+- **THEN** the action goes to the owner with reason `scope`, is never allowed by exact argv, prefix or grant, and offers no Allow for task
+
+#### Scenario: Executable identity
+- **WHEN** a bare program name resolves through PATH to a link in the worktree (a worktree `ls` linked to `/bin/sh`), or to a file whose real path does not carry the requested name in `/bin` or `/usr/bin`
+- **THEN** the program is not vetted; one found or resolving in the worktree or TMPDIR is an interpreter without a digest
+
+#### Scenario: Login and interactive shells
+- **WHEN** an agent requests `bash -lc ls`, `bash --login -c ls`, `bash -i -c ls` or a shell with `--rcfile`
+- **THEN** the shell is not unwrapped (it runs startup files first); it is an interpreter and goes to the owner, while `bash -c ls` is still read as `ls`
 
 #### Scenario: Network approval context
 - **WHEN** a request carries a network approval context for host `registry.npmjs.org`, protocol `https`, port 443
@@ -116,7 +124,7 @@ The classifier SHALL attach reasons from {scope, external, irreversible, credent
 
 #### Scenario: Credential exports anywhere
 - **WHEN** an agent requests `cat login.keychain-db` or `cat export.p12` inside the worktree, even with that exact argv allowed
-- **THEN** the action carries reason `credential` at tier 3 (keychains, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8`, keystores, `id_*` keys, `kubeconfig`, cloud credential files are credential by name wherever they are)
+- **THEN** the action carries reason `credential` at tier 3 (keychains, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8`, keystores, `id_*` keys, `kubeconfig`, cloud credential files are credential by name wherever they are, ignoring case and Unicode form: `.ENV`, `ID_RSA`, fullwidth `．env`)
 
 #### Scenario: Credential use
 - **WHEN** an action runs `security find-generic-password`
@@ -279,6 +287,10 @@ The authorization scope of every automatic decision SHALL be the subject's manda
 #### Scenario: Action outside every rule
 - **WHEN** an action has no reasons but matches no scope rule and no grant
 - **THEN** the decision is owner with reason scope at tier 1
+
+#### Scenario: Authorization is defense in depth
+- **WHEN** a file named in an allowed command is replaced between the decision and execution, or credential content sits in the worktree under an innocent name or as a hardlink
+- **THEN** authz does not detect it (decisions are made on a snapshot, and credentials are recognised by name); the executor runs every command inside the C7 lane sandbox, which is the security boundary
 
 ### Requirement: Critical errors
 Each critical error in this requirement's scenarios SHALL never happen, and each SHALL have a test named with its invariant id that fails the run if it occurs.
