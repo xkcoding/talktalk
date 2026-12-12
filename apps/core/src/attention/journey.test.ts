@@ -168,3 +168,19 @@ test.each([false, true])("INV-ATTN-002: clear and re-ask opens the linked succes
   ]);
   store.close();
 });
+
+test("INV-NOTIFY-001: a later approval mirror reuses the existing item candidate", async () => {
+  const store = observedFixture().open(),
+    poster = new FakeNotificationPoster();
+  const taskId = store.ports.ids.id("task"),
+    fields = { ...originFields(store), taskId };
+  await enter(store, "task", taskId, "waiting_approval", fields);
+  const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
+  await worker.runOnce();
+  await enter(store, "approval", store.ports.ids.id("approval"), "pending", fields);
+  await worker.runOnce();
+  expect(store.snapshot(["attention"]).records).toHaveLength(1);
+  expect(store.snapshot(["notification_candidates"]).records).toHaveLength(1);
+  expect(poster.calls).toHaveLength(1);
+  store.close();
+});

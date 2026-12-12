@@ -51,3 +51,5 @@ The original checks above are historical evidence; cross-review acceptance and f
 open until the corresponding correction tasks pass. No draft PR or publication is authorized.
 
 - [x] 5.6a Filter registry-unrelated transitions before reading attention data. Verify: `bun test apps/core/src/attention/observer-cost.test.ts` asserts zero reads (red: 4 calls / 80 rows; green: 0 / 0). The relevant-state read-volume diagnostic is informational; 5.6 remains unticked.
+
+- [x] 5.1a Reuse the item candidate when an approval mirror arrives in a later commit. Verify: `bun test apps/core/src/attention/journey.test.ts` (red: one item but two candidates).

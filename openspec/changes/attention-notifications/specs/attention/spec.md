@@ -72,6 +72,10 @@ At most one item SHALL be open for a dedupe key (INV-ATTN-002). A repeated signa
 - **WHEN** a task enters `waiting_approval` and its approval enters `pending` in the same write set
 - **THEN** one item points to the explicit approval, independently of the order of the two writes
 
+#### Scenario: Shared request across commits
+- **WHEN** a task creates an approval item before its explicit approval row arrives
+- **THEN** the later mirror reuses that item's request candidate and no second post is made
+
 #### Scenario: Atomic clear and re-ask
 - **WHEN** one question is cleared and a successor for the same key enters `pending` in one write set
 - **THEN** the old item closes and one new open item links to it, independently of write order

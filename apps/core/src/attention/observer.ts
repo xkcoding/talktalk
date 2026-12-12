@@ -169,9 +169,12 @@ function observeAttention(
       });
   }
   if (notification.notify && row && (!wanted || notificationItem)) {
-    const key = notificationItem
-      ? `item:${notificationItem.id}:${row.state}:episode:${currentEpisode.seq}${row.state === "awaiting_merge" ? `:ci:${ci?.event}` : ""}`
-      : `${notificationKey(t.entity, t.id, row.state, row.since)}:episode:${currentEpisode.seq}`;
+    const request = notificationItem?.kind === "approval" && ["pending", "waiting_approval"].includes(row.state);
+    const key = request
+      ? `item:${notificationItem?.id}:request`
+      : notificationItem
+        ? `item:${notificationItem.id}:${row.state}:episode:${currentEpisode.seq}${row.state === "awaiting_merge" ? `:ci:${ci?.event}` : ""}`
+        : `${notificationKey(t.entity, t.id, row.state, row.since)}:episode:${currentEpisode.seq}`;
     if (!ctx.record(CANDIDATE_KIND, key))
       records.push({
         op: "insert",
