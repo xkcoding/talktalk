@@ -1,0 +1,304 @@
+use super::plist::Job;
+use serde::Serialize;
+use std::{
+    fs,
+    io::Write,
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+    process::Command,
+    thread,
+    time::Duration,
+};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Print {
+    pub running: bool,
+    pub pid: Option<u32>,
+    pub runs: u64,
+    pub last_exit_status: Option<i32>,
+    pub program_path: Option<PathBuf>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Error {
+    pub code: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<Print>,
+}
+impl From<&'static str> for Error {
+    fn from(code: &'static str) -> Self {
+        Self {
+            code,
+            excerpt: None,
+        }
+    }
+}
+impl From<std::io::Error> for Error {
+    fn from(_: std::io::Error) -> Self {
+        "daemon_io".into()
+    }
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Bootstrap,
+    Bootout,
+    Terminate,
+    Kickstart,
+    Force,
+}
+
+pub trait LaunchctlPort {
+    fn job(&self) -> &Job;
+    fn print(&self) -> Result<Option<Print>>;
+    fn act(&mut self, action: Action) -> Result<()>;
+    fn wait_tick(&self);
+    fn installed(&self) -> Result<Option<Vec<u8>>>;
+    fn replace(&mut self, bytes: &[u8]) -> Result<()>;
+    fn remove(&mut self) -> Result<()>;
+}
+
+pub struct Launchctl {
+    job: Job,
+    domain: String,
+}
+impl Launchctl {
+    pub fn new(job: Job) -> Result<Self> {
+        let id = Command::new("/usr/bin/id").arg("-u").output()?;
+        let uid = String::from_utf8_lossy(&id.stdout)
+            .trim()
+            .parse::<u32>()
+            .map_err(|_| "invalid_uid")?;
+        Ok(Self {
+            job,
+            domain: format!("gui/{uid}"),
+        })
+    }
+    fn target(&self) -> String {
+        format!("{}/{}", self.domain, self.job.label)
+    }
+}
+
+// The only retained data is the allowlist of top-level status fields of
+// this exact service. Never return the environment, stdout or stderr.
+pub fn parse_print(text: &str, target: &str) -> Result<Print> {
+    let header = format!("{target} = {{");
+    let mut lines = text.lines();
+    if !lines.any(|line| line.trim() == header) {
+        return Err("unexpected_service".into());
+    }
+    let mut status = Print::default();
+    let mut depth = 1;
+    let mut has_state = false;
+    for line in lines {
+        let line = line.trim();
+        if line == "}" {
+            depth -= 1;
+            if depth == 0 && has_state {
+                return Ok(status);
+            }
+            if depth == 0 {
+                break;
+            }
+        } else if line.ends_with(" {") {
+            depth += 1;
+        } else if depth == 1
+            && let Some((key, value)) = line.split_once(" = ")
+        {
+            match key {
+                "state" => {
+                    has_state = true;
+                    status.running = value == "running";
+                }
+                "pid" => status.pid = value.parse().ok(),
+                "program" if Path::new(value).is_absolute() => {
+                    status.program_path = Some(value.into())
+                }
+                "runs" => status.runs = value.parse().map_err(|_| "invalid_runs")?,
+                "last exit code" => status.last_exit_status = value.parse().ok(),
+                "last terminating signal" => {
+                    if let Some(n) = value
+                        .split_whitespace()
+                        .last()
+                        .and_then(|n| n.parse::<i32>().ok())
+                    {
+                        status.last_exit_status = n.checked_neg();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Err("malformed_print".into())
+}
+
+pub fn atomic_write(file: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = file.parent().ok_or("invalid_path")?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(parent)?;
+    let temp = file.with_added_extension(format!("{}.tmp", std::process::id()));
+    let mut f = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(&temp)?;
+    let written = f
+        .write_all(bytes)
+        .and_then(|()| f.sync_all())
+        .and_then(|()| fs::rename(&temp, file));
+    if written.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    Ok(written?)
+}
+
+use std::os::unix::fs::DirBuilderExt;
+impl LaunchctlPort for Launchctl {
+    fn job(&self) -> &Job {
+        &self.job
+    }
+    fn print(&self) -> Result<Option<Print>> {
+        let target = self.target();
+        let raw = Command::new("/bin/launchctl")
+            .args(["print", &target])
+            .output()?;
+        if raw.status.code() == Some(113) {
+            return Ok(None);
+        }
+        if !raw.status.success() {
+            return Err("print_failed".into());
+        }
+        parse_print(&String::from_utf8_lossy(&raw.stdout), &target).map(Some)
+    }
+    fn act(&mut self, action: Action) -> Result<()> {
+        let mut cmd = Command::new("/bin/launchctl");
+        let target = self.target();
+        match action {
+            Action::Bootstrap => cmd.args(["bootstrap", &self.domain]).arg(&self.job.plist),
+            Action::Bootout => cmd.args(["bootout", &target]),
+            Action::Terminate => cmd.args(["kill", "SIGTERM", &target]),
+            Action::Kickstart => cmd.args(["kickstart", &target]),
+            Action::Force => cmd.args(["kickstart", "-k", &target]),
+        };
+        if !cmd.output()?.status.success() {
+            return Err("launchctl_failed".into());
+        }
+        Ok(())
+    }
+    fn wait_tick(&self) {
+        thread::sleep(Duration::from_millis(100));
+    }
+    fn installed(&self) -> Result<Option<Vec<u8>>> {
+        match fs::read(&self.job.plist) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+    fn replace(&mut self, bytes: &[u8]) -> Result<()> {
+        fs::create_dir_all(&self.job.logs)?;
+        atomic_write(&self.job.plist, bytes)
+    }
+    fn remove(&mut self) -> Result<()> {
+        Ok(fs::remove_file(&self.job.plist)?)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod fake {
+    use super::*;
+    pub struct Fake {
+        pub job: Job,
+        pub bytes: Option<Vec<u8>>,
+        pub writes: u32,
+        pub state: Option<Print>,
+        pub actions: Vec<Action>,
+        pub stuck: bool,
+    }
+    impl Fake {
+        pub fn new() -> Self {
+            Self {
+                job: Job::new(
+                    "dev.talktalk",
+                    true,
+                    Path::new("/App.app"),
+                    Path::new("/home"),
+                ),
+                bytes: None,
+                writes: 0,
+                state: None,
+                actions: vec![],
+                stuck: false,
+            }
+        }
+    }
+    impl LaunchctlPort for Fake {
+        fn job(&self) -> &Job {
+            &self.job
+        }
+        fn print(&self) -> Result<Option<Print>> {
+            Ok(self.state.clone())
+        }
+        fn act(&mut self, action: Action) -> Result<()> {
+            self.actions.push(action);
+            match action {
+                Action::Bootout if !self.stuck => self.state = None,
+                Action::Terminate if !self.stuck => {
+                    if let Some(s) = &mut self.state {
+                        s.running = false;
+                        s.pid = None;
+                        s.last_exit_status = Some(0);
+                    }
+                }
+                Action::Bootstrap | Action::Kickstart | Action::Force => {
+                    let runs = self.state.as_ref().map_or(1, |s| s.runs + 1);
+                    self.state = Some(Print {
+                        running: true,
+                        runs,
+                        pid: Some(42),
+                        program_path: Some(self.job.program.clone()),
+                        last_exit_status: None,
+                    });
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+        fn wait_tick(&self) {}
+        fn installed(&self) -> Result<Option<Vec<u8>>> {
+            Ok(self.bytes.clone())
+        }
+        fn replace(&mut self, bytes: &[u8]) -> Result<()> {
+            self.writes += 1;
+            self.bytes = Some(bytes.to_vec());
+            Ok(())
+        }
+        fn remove(&mut self) -> Result<()> {
+            self.bytes = None;
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn print_retains_only_owned_fields() -> Result<()> {
+        let mut port = fake::Fake::new();
+        port.act(Action::Bootstrap)?;
+        let status = parse_print(
+            include_str!("print.fixture"),
+            "gui/501/dev.talktalk.dev.core",
+        )?;
+        assert_eq!(status.pid, Some(51236));
+        assert_eq!(status.program_path.as_ref(), Some(&port.job.program));
+        assert!(parse_print(include_str!("print.fixture"), "gui/501/dev.talktalk.dev").is_err());
+        assert!(!format!("{status:?}").contains("foreign"));
+        Ok(())
+    }
+}

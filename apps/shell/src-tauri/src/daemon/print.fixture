@@ -1,0 +1,21 @@
+gui/501/foreign.example = {
+    state = running
+    pid = 44
+    program = /foreign
+}
+gui/501/dev.talktalk.dev.core = {
+    state = running
+    program = /App.app/Contents/MacOS/talktalk-core
+    environment = {
+        EXAMPLE => ignored
+        program = /foreign
+    }
+    runs = 2
+    pid = 51236
+    last exit code = 0
+    properties = runatload
+}
+gui/501/another.example = {
+    state = waiting
+    program = /foreign
+}
