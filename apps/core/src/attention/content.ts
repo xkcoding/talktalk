@@ -31,8 +31,13 @@ export function notificationContent(
   const label = spec?.label ?? "等你处理";
   const reason = reasonLabel(subject.entity, subject.state, subject.reason);
   const action = spec?.kind === "success" ? "打开躬行查看结果。" : "打开躬行查看详情。";
+  // The boundary accepts a change identifier, never a free-form display title or agent excerpt.
+  const name =
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(subject.displayName) && subject.displayName.length <= 80
+      ? subject.displayName
+      : "躬行";
   return {
-    title: redactor.text(`${spec?.entityLabel ?? "事项"} · ${subject.displayName || subject.id}`),
+    title: redactor.text(`${spec?.entityLabel ?? "事项"} · ${name}`),
     body: redactor.text(`${label}${reason === undefined ? "" : `：${reason}`}。${action}`),
   };
 }

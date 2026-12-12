@@ -115,7 +115,8 @@ without new code.
 - The protocol owns the predicate ids and parity with `status.json` `notifyWhen` (INV-PROTOCOL-001).
 
 ### D6. Bodies carry no agent text
-- Title = entity display name; body = registry label (+ reason copy) from code templates. Agent
+- Title = registry entity label plus a validated OpenSpec change identifier (lowercase letters, digits
+  and hyphens, at most 80 characters); invalid/free-form names use the code-owned 躬行 fallback; body = registry label (+ reason copy) from code templates. Agent
   messages, commands and question text can contain secrets and appear on a locked screen.
 - Alternative: include a redacted excerpt. Rejected for v1: the benefit is small (the owner opens the
   app to act) and redaction is a filter, not a proof (INV-CRED-001 relies on exact-match values the

@@ -209,6 +209,10 @@ A notification SHALL be composed from code-owned templates, the entity's display
 - **WHEN** a candidate for `task.waiting_approval` on change X is composed
 - **THEN** the title names change X and the body is the registry label `等你审批` plus a code-owned phrase, and the agent's command line is absent
 
+#### Scenario: Agent prose in a title input
+- **WHEN** a title input contains free-form agent prose rather than a validated change identifier
+- **THEN** the title uses a code-owned fallback and neither the title nor body includes that prose
+
 #### Scenario: Secret-like change name
 - **WHEN** a display name matches a secret pattern
 - **THEN** the redaction filter alters it and the notification is still produced

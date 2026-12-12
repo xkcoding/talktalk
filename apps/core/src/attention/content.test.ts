@@ -33,6 +33,7 @@ test("INV-NOTIFY-002 INV-NOTIFY-006: 100 randomized secret-bearing questions are
         redactor,
       );
       expect(content.title).not.toContain(secret);
+      expect(content.title).not.toContain(`agent prose ${n}`);
       expect(content.body).not.toContain(`agent prose ${n}`);
       expect(content.body).toContain("打开躬行");
     }),
