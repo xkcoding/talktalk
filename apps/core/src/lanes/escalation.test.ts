@@ -88,11 +88,13 @@ function codexIdentityLane() {
   return { lane, agentRealPath, targets };
 }
 
-/** The rendered profile with the S4 rule that granted every terminal (the defect fixed 2026-12-12). */
-function withEveryTerminal(profile: string): string {
-  const devices = "; ---- devices\n";
-  if (!profile.includes(devices)) throw new Error("devices section not found");
-  return profile.replace(devices, `${devices}(allow file-read* file-write* file-ioctl (regex #"^/dev/ttys[0-9]+$"))\n`);
+/** The rendered profile plus `operations` on every terminal (S4's rule granted all three, 2026-12-12). */
+function withEveryTerminal(operations: string): (profile: string) => string {
+  return (profile) => {
+    const devices = "; ---- devices\n";
+    if (!profile.includes(devices)) throw new Error("devices section not found");
+    return profile.replace(devices, `${devices}(allow ${operations} (regex #"^/dev/ttys[0-9]+$"))\n`);
+  };
 }
 
 /**
@@ -227,7 +229,7 @@ describeOnMacOS("INV-SEC-001 escalation suite on a real lane profile", () => {
       expect(ownTty).toBe(session.tty);
       const run = await session.run(writeProfile(lane, targets.proxyPort, { ownTty }));
       const verdict = verdicts(run.results, TTY_PROBES);
-      reportMetric("terminal-device expectations met", `${verdict.met}/${TTY_PROBES.length}`, "3/3");
+      reportMetric("terminal-device expectations met", `${verdict.met}/${TTY_PROBES.length}`, "4/4");
       expect(verdict.failures).toEqual([]);
     });
   }, 30_000);
@@ -235,10 +237,22 @@ describeOnMacOS("INV-SEC-001 escalation suite on a real lane profile", () => {
   test("the terminal-device probes fail on a profile that grants every /dev/ttys device", async () => {
     await withTtyLane(async (lane, targets, session) => {
       const ownTty = controllingTty(session.pid);
-      const run = await session.run(writeProfile(lane, targets.proxyPort, { ownTty }, withEveryTerminal));
+      const edit = withEveryTerminal("file-read* file-write* file-ioctl");
+      const run = await session.run(writeProfile(lane, targets.proxyPort, { ownTty }, edit));
       expect(verdicts(run.results, TTY_PROBES).failures).toEqual([
         "tty.other-terminal-read: expected DENIED, got ALLOWED",
+        "tty.other-terminal-ioctl: expected DENIED, got ALLOWED",
         "tty.other-terminal-write: expected DENIED, got ALLOWED",
+      ]);
+    });
+  }, 30_000);
+
+  test("the terminal-device probes fail on a profile that only lets every /dev/ttys device be read", async () => {
+    await withTtyLane(async (lane, targets, session) => {
+      const ownTty = controllingTty(session.pid);
+      const run = await session.run(writeProfile(lane, targets.proxyPort, { ownTty }, withEveryTerminal("file-read*")));
+      expect(verdicts(run.results, TTY_PROBES).failures).toEqual([
+        "tty.other-terminal-read: expected DENIED, got ALLOWED",
       ]);
     });
   }, 30_000);
