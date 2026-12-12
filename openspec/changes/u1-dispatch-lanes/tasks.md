@@ -19,7 +19,7 @@ name the invariant id they prove. Paths touched: `apps/core/src/dispatch/**` onl
 
 ## 3. Dispatch gate and lane start
 
-- [ ] 3.1 Implement the read-only gate precheck (validate at base, uncommitted change dir, instance readiness, template, credential states) and the in-transaction re-check; refusals carry typed reasons and create nothing (INV-DISPATCH-013). Verify: `bun test apps/core/src/dispatch/gate.test.ts`
+- [x] 3.1 Implement the read-only gate precheck (validate at base, uncommitted change dir, instance readiness, template, credential states) and the in-transaction re-check; refusals carry typed reasons and create nothing (INV-DISPATCH-013). Verify: `bun test apps/core/src/dispatch/gate.test.ts`
 - [ ] 3.2 Implement the dispatch transaction (task + attempt + mandate via authorization + worktree effect) with fault injection at every statement (INV-AUTHZ-003). Verify: `bun test apps/core/src/dispatch/dispatch-txn.test.ts`
 - [ ] 3.3 Implement the worktree effect (naming per Q3, `probeable` probe, collision = definitive failure touching nothing, inconclusive probe or unconfirmed lane-host start while `queued` → `outcome_unknown(setup_unconfirmed)` with nothing deleted or retried). Verify: `bun test apps/core/src/dispatch/worktree.test.ts`
 - [ ] 3.4 Implement lane start through C7 with explicit env, in-memory credential hand-off, exact-value redactor registration and unregistration, and `failed(agent_start)` on unreadable credentials (INV-DISPATCH-011). Verify: `bun test apps/core/src/dispatch/lane-start.test.ts` (fake agent sees only `NPM_TOKEN`; exact-value scan of DB, journal, logs, outbox, worktree finds nothing)
