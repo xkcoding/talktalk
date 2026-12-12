@@ -1,6 +1,7 @@
 import { errorFrom, type CoreToLaneFrame, type ErrorCode, type LaneHostFrame } from "@talktalk/protocol";
 
 import type { Ports } from "../kernel/ports.ts";
+import type { HelperConnections } from "./helper-fences.ts";
 import type { HelperPrincipal, LaneHooks } from "./lane-port.ts";
 
 type Call = Extract<LaneHostFrame, { type: "lane.tt" }>;
@@ -11,16 +12,19 @@ export class LaneCalls {
   readonly #pending = new Map<string, { active: boolean; cancel: () => void }>();
   #closed = false;
   readonly #ports: Ports;
+  readonly #connections: HelperConnections;
   readonly #hook: LaneHooks["lane"];
   readonly #send: (frame: CoreToLaneFrame) => void;
   readonly #valid: () => Promise<boolean>;
   constructor(
     ports: Ports,
+    connections: HelperConnections,
     hook: LaneHooks["lane"],
     send: (frame: CoreToLaneFrame) => void,
     valid: () => Promise<boolean>,
   ) {
     this.#ports = ports;
+    this.#connections = connections;
     this.#hook = hook;
     this.#send = send;
     this.#valid = valid;
@@ -50,11 +54,14 @@ export class LaneCalls {
       // Keep the slot until the hook settles: timing out must not permit unbounded dangling work.
     });
     const connection = { ...actor.connection, current: () => pending.active && actor.connection.current() };
-    void this.#run({ ...actor, connection }, frame, pending);
+    const run = () => this.#run({ ...actor, connection }, frame, pending);
+    if (frame.op === "ask") void run();
+    else void this.#connections.ordered(actor.registration.laneId, run);
   }
 
   async #run(actor: Actor, frame: Call, pending: { active: boolean; cancel: () => void }): Promise<void> {
     try {
+      if (!actor.connection.current()) return;
       const reply = await this.#hook(actor, frame);
       if (
         reply &&

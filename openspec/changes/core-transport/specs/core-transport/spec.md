@@ -106,6 +106,11 @@ The transport SHALL bound frame size, handshake duration and subscription queues
 - **AND** at most 32 unsettled calls are tracked by callId; duplicate active IDs receive conflict and excess calls receive unavailable with tt_inflight_limit
 - **AND** ask timeoutMs, or a 24-hour default, fences late work and replies; timing out does not free a still-unsettled hook slot
 
+#### Scenario: Reports precede lane completion
+- **WHEN** report(progress), report(ready) or artifact.add, and lane.exited arrive in that order
+- **THEN** non-ask operations complete in arrival order before exited is delivered, even when later work could finish first
+- **AND** an ask runs beside that per-lane serial queue without waiting for non-ask completion
+
 ### Requirement: Critical errors
 
 Acceptance MUST fail for owner impersonation, cross-lane ingress, an insecure fallback listener, leaked tokens/secrets, uncommitted state exposure, a missed snapshot-boundary change, or duplicate effects caused by command reconnect. Invariants: INV-SEC-001, INV-TRANSPORT-001, INV-TRANSPORT-002, INV-TRANSPORT-003, INV-STORE-001, INV-CRED-001.

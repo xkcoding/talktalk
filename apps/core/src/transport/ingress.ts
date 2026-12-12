@@ -81,6 +81,7 @@ export class Ingress {
     this.#options = options;
     this.#calls = new LaneCalls(
       options.ports,
+      options.auth.helperConnections,
       (actor, frame) => options.hooks.lane(actor, frame),
       (frame) => this.send(frame),
       async () => (await this.#session?.valid()) ?? false,
@@ -382,7 +383,10 @@ export class Ingress {
       this.#calls.start(actor, { ...frame, args: decoded.call.args });
       return;
     }
-    const response = await this.#options.hooks.lane(actor, frame);
-    if (response && (await this.#session?.valid())) this.send(response);
+    await this.#options.auth.helperConnections.ordered(actor.registration.laneId, async () => {
+      if (!actor.connection.current()) return;
+      const response = await this.#options.hooks.lane(actor, frame);
+      if (response && (await this.#session?.valid())) this.send(response);
+    });
   }
 }

@@ -177,8 +177,9 @@ connections. The five-second hello deadline includes asynchronous laneWelcome.
 
 ## Round-two correction: independent tt calls
 
-Journal, write-result and exit observations remain ordered. Validated `lane.tt`
-calls run independently, keyed by callId, with at most 32 unsettled hooks per
+Journal, write-result and exit observations share a per-lane serial queue with
+non-ask tt operations (report, artifact.add). Only validated asks run beside that
+queue, keyed by callId, with at most 32 unsettled hooks per
 connection. Duplicates receive conflict; saturation receives unavailable with
 `tt_inflight_limit`. Ask timeoutMs applies; absent a timeout, the cap is 24 hours.
 Timeout fences the call's supplied connection guard and emits timeout, but the
