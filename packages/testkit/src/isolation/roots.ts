@@ -8,9 +8,17 @@
 // Threat model: accidental deletion, not a same-uid adversary. A same-uid unsandboxed process can
 // already delete anything this code could; agent lanes run sandboxed and cannot write the user tmp
 // directory outside their lane tmp. So the reaper guards against accidents: the wrong directory,
-// live roots, evidence (violations), symlinks inside a tree, and concurrent reapers. Residual: a
-// deliberate same-uid swap of a path inside a claimed tree for a symlink is not prevented; the
-// window is now the whole detached delete (minutes for a large root), not an instant.
+// live roots, evidence (violations), symlinks inside a tree, and concurrent reapers. Names are
+// compared case-insensitively (APFS). Residual risks, accepted under this model:
+// - a same-uid swap of a directory inside a claimed tree for a symlink mid-walk is not prevented;
+//   the window is now the whole detached delete (minutes for a large root), not an instant;
+// - an append to a violations.log between its check and its unlink is lost; only a writer that
+//   outlived its dead owner can do that;
+// - a worker suspended (SIGSTOP, hung file system) for more than REAP_LEFTOVER_MS stops refreshing
+//   its reap directory, so a later run may resume the same tree; both then delete only what passed
+//   validation, so the result is the same.
+// The worker exits 1 when a delete stopped part-way; `createRoot().reaped` reports that, or a
+// failed launch, instead of swallowing it.
 //
 // Rules:
 // - Only marked roots (`owner.json`) are reaped: owned by this uid, a real directory, no non-empty
@@ -137,20 +145,30 @@ function checkLeftover(dir: string, name: string, now: number, work: Work): Retu
   return undefined;
 }
 
-/** Starts the detached worker on `candidates`; resolves when it has ended. */
-function startWorker(dir: string, candidates: readonly Candidate[]): Promise<number> {
-  const worker = spawn([process.execPath, WORKER, JSON.stringify({ dir, candidates })], {
-    cwd: "/", // no bunfig.toml: the worker runs without the test preload
-    env: { PATH: "/bin:/usr/bin" },
-    stdio: ["ignore", "ignore", "ignore"],
-    detached: true, // own session: outlives this run and signals sent to its process group
-  });
-  worker.unref();
-  return worker.exited;
+/** What became of a run's reap worker: none needed, failed to launch, or exited (1: a delete stopped part-way). */
+export type Reaped =
+  | { readonly worker: "none" }
+  | { readonly worker: "failed"; readonly error: string }
+  | { readonly worker: "exited"; readonly exitCode: number };
+
+/** Starts the detached worker on `candidates`; resolves with its outcome, never rejects. */
+function startWorker(dir: string, candidates: readonly Candidate[]): Promise<Reaped> {
+  try {
+    const worker = spawn([process.execPath, WORKER, JSON.stringify({ dir, candidates })], {
+      cwd: "/", // no bunfig.toml: the worker runs without the test preload
+      env: { PATH: "/bin:/usr/bin" },
+      stdio: ["ignore", "ignore", "ignore"],
+      detached: true, // own session: outlives this run and signals sent to its process group
+    });
+    worker.unref();
+    return worker.exited.then((exitCode) => ({ worker: "exited", exitCode }));
+  } catch (error) {
+    return Promise.resolve({ worker: "failed", error: String(error) });
+  }
 }
 
 /** Selects stale roots and leftover reap dirs in `dir` within this run's budget; never throws. */
-function reapStaleRoots(dir: string): { starts: Map<number, string>; done: Promise<unknown> } {
+function reapStaleRoots(dir: string): { starts: Map<number, string>; done: Promise<Reaped> } {
   const now = Date.now();
   const work: Work = { deadline: now + WORK_BUDGET_MS, removals: 0 };
   let names = { roots: [] as string[], leftovers: [] as string[] };
@@ -177,12 +195,8 @@ function reapStaleRoots(dir: string): { starts: Map<number, string>; done: Promi
     if (start !== undefined && start !== candidate.owner.start) stale.push(candidate); // pid reused
   }
   const chosen = shuffled(stale).slice(0, Math.max(0, MAX_REMOVED - work.removals));
-  let done: Promise<unknown> = Promise.resolve();
-  if (chosen.length > 0 && timeLeft(work) > 0) {
-    quietly(() => {
-      done = startWorker(dir, chosen);
-    });
-  }
+  const done: Promise<Reaped> =
+    chosen.length > 0 && timeLeft(work) > 0 ? startWorker(dir, chosen) : Promise.resolve({ worker: "none" });
   return { starts, done };
 }
 
@@ -192,16 +206,16 @@ export function staleCandidate(dir: string, name: string): Candidate | undefined
   return found?.dead === true ? found.candidate : undefined;
 }
 
-/** Test seam: reaps one inspected candidate in a worker; resolves when the worker has ended. */
-export async function reapCandidate(dir: string, candidate: Candidate): Promise<void> {
-  await startWorker(dir, [candidate]);
+/** Test seam: reaps one inspected candidate in a worker; resolves with its outcome. */
+export function reapCandidate(dir: string, candidate: Candidate): Promise<Reaped> {
+  return startWorker(dir, [candidate]);
 }
 
 /**
  * Reaps stale roots in `dir`, then creates a fresh root there with an ownership marker. `reaped`
- * settles when the detached worker started for this reap has ended (tests wait on it).
+ * resolves with the outcome of the detached worker started for this reap (tests wait on it).
  */
-export function createRoot(dir: string): { root: string; reaped: Promise<unknown> } {
+export function createRoot(dir: string): { root: string; reaped: Promise<Reaped> } {
   const { starts, done } = reapStaleRoots(dir); // includes this process's start time for the marker
   const root = fs.mkdtempSync(path.join(dir, PREFIX));
   const owner: Owner = { pid: process.pid, start: starts.get(process.pid) ?? null };

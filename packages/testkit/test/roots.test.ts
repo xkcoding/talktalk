@@ -18,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { reapCandidate, staleCandidate } from "../src/isolation/roots.ts";
+import { createRoot, reapCandidate, staleCandidate } from "../src/isolation/roots.ts";
 
 const FIXTURES = path.join(import.meta.dir, "fixtures");
 
@@ -269,12 +269,12 @@ test(
     utimesSync(root, 0, 0);
     const candidate = staleCandidate(base, name);
     if (candidate === undefined) throw new Error("the stale root was not recognised");
-    await reapCandidate(base, candidate);
+    const result = await reapCandidate(base, candidate);
 
-    const left = reapDirs(base); // claimed, then stopped part-way
+    const left = reapDirs(base); // claimed, then stopped part-way, and the worker says so
     const moved = path.join(base, left[0] ?? "-", name);
     const markers = [moved, path.join(moved, nested)].map((dir) => existsSync(path.join(dir, "owner.json")));
-    expect([left.length, ...markers]).toEqual([1, true, true]);
+    expect([result, left.length, ...markers]).toEqual([{ worker: "exited", exitCode: 1 }, 1, true, true]);
 
     chmodSync(path.join(moved, nested, "blocked"), 0o700);
     for (const dir of [moved, path.dirname(moved)]) utimesSync(dir, 0, 0);
@@ -323,4 +323,22 @@ test.each([
 
     expect(existsSync(path.join(root, "owner.json"))).toBe(true);
   })(),
+);
+
+test(
+  "a reap worker that cannot be launched is reported, not swallowed",
+  inBase(async (base) => {
+    staleRoot(base, "talktalk-test-nolaunch");
+    const real = process.execPath;
+    process.execPath = path.join(base, "missing-bun");
+    const started = ((): ReturnType<typeof createRoot> => {
+      try {
+        return createRoot(base);
+      } finally {
+        process.execPath = real;
+      }
+    })();
+
+    expect(await started.reaped).toMatchObject({ worker: "failed" });
+  }),
 );

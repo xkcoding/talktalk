@@ -121,9 +121,16 @@ The preload runs before every test file:
 - Threat model: accidental deletion, not a same-uid adversary. A same-uid unsandboxed process can
   already delete anything the reaper could, and agent lanes run sandboxed without write access to the
   user tmp directory outside their lane tmp. The reaper guards against the wrong directory, live and
-  evidence roots, symlinks inside a tree and concurrent reapers. Residual: a deliberate same-uid swap
-  of a path inside a claimed tree for a symlink is not prevented; that window is now the whole
-  detached delete (minutes for a large root), not an instant.
+  evidence roots, symlinks inside a tree and concurrent reapers; names are compared
+  case-insensitively (APFS). A directory named `owner.json` is not a marker and is deleted like any
+  other; if a directory cannot be removed at the end because an entry appeared meanwhile, its marker
+  is written back so it stays resumable. The worker exits 1 when a delete stopped part-way, and
+  `Isolation.reaped` resolves with that status or with a failed launch. Residual risks, accepted
+  under this model: a same-uid swap of a directory inside a claimed tree for a symlink mid-walk (the
+  window is now the whole detached delete, minutes for a large root); an append to a
+  `violations.log` between its check and its unlink (only a writer that outlived its dead owner can
+  do that); a worker suspended for more than 1 h, after which a later run may resume the same tree
+  (both delete only what passed validation).
 - Roots without `owner.json` (created before markers existed), `talktalk-kept-*` directories and
   non-empty `talktalk-reap-*` directories that cannot be resumed (for example a delete interrupted
   under the old `rm -rf`, which removes markers early) are never removed automatically. To clean

@@ -66,6 +66,17 @@ export function hasViolations(root: string): boolean {
   }
 }
 
+// Names compare case-insensitively: on a case-insensitive APFS volume `Violations.log` and
+// `TalkTalk-Test-x` are what a run wrote as `violations.log` and `talktalk-test-x`.
+const isLog = (name: string): boolean => name.toLowerCase() === LOG;
+const isRootName = (name: string): boolean => name.toLowerCase().startsWith(PREFIX);
+
+/** A non-empty or non-regular violations log is evidence. */
+function violated(file: string): boolean {
+  const stat = fs.lstatSync(file);
+  return !stat.isFile() || stat.size > 0;
+}
+
 export function quietly(action: () => void): void {
   try {
     action();
@@ -90,10 +101,10 @@ function releasable(root: string, quarantined: boolean, beat: () => void): boole
   for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       beat();
-      if (entry.name === LOG && hasViolations(dir)) return false;
-      if (!entry.isDirectory()) continue;
       const child = path.join(dir, entry.name);
-      if (entry.name.startsWith(PREFIX) && mustKeepNested(child, quarantined)) return false;
+      if (isLog(entry.name) && violated(child)) return false;
+      if (!entry.isDirectory()) continue;
+      if (isRootName(entry.name) && mustKeepNested(child, quarantined)) return false;
       pending.push(child);
     }
   }
@@ -101,28 +112,35 @@ function releasable(root: string, quarantined: boolean, beat: () => void): boole
 }
 
 /**
- * Deletes `dir` depth first, never following symlinks. In each directory its violations.log is
- * checked right before it goes and its marker goes last, so an interrupted delete leaves every
- * remaining root marked. Throws on anything unexpected, keeping what is left.
+ * Deletes `dir` depth first, never following symlinks. In each directory its violations logs are
+ * checked right before they go and its marker (a regular file) goes last; if the directory cannot
+ * be removed then (an entry was added meanwhile) the marker is written back. So whatever an
+ * interruption or a failure leaves stays marked. Throws on anything unexpected, keeping the rest.
  */
 export function deleteTree(dir: string, beat: () => void = () => {}): void {
+  const logs: string[] = [];
+  const markers: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === LOG || entry.name === MARKER) continue;
     const file = path.join(dir, entry.name);
-    if (!entry.isDirectory()) fs.unlinkSync(file);
-    else if (entry.name.startsWith(PREFIX) && mustKeepNested(file, true)) throw new Error(`kept: ${file}`);
+    if (isLog(entry.name)) logs.push(file);
+    else if (entry.isFile() && entry.name.toLowerCase() === MARKER) markers.push(file);
+    else if (!entry.isDirectory()) fs.unlinkSync(file);
+    else if (isRootName(entry.name) && mustKeepNested(file, true)) throw new Error(`kept: ${file}`);
     else deleteTree(file, beat);
     beat();
   }
-  if (hasViolations(dir)) throw new Error(`violations: ${dir}`);
-  for (const name of [LOG, MARKER]) {
-    try {
-      fs.unlinkSync(path.join(dir, name));
-    } catch (error) {
-      if (field(error, "code") !== "ENOENT") throw error;
-    }
+  for (const log of logs) {
+    if (violated(log)) throw new Error(`violations: ${log}`);
+    fs.unlinkSync(log);
   }
-  fs.rmdirSync(dir); // fails if anything was added meanwhile: kept
+  const saved = markers.map((marker) => ({ marker, data: fs.readFileSync(marker) }));
+  for (const { marker } of saved) fs.unlinkSync(marker);
+  try {
+    fs.rmdirSync(dir);
+  } catch (error) {
+    for (const { marker, data } of saved) fs.writeFileSync(marker, data, { flag: "wx" }); // stay resumable
+    throw error;
+  }
 }
 
 /** The path is still the inspected directory with the same owner, and the whole tree is releasable. */
@@ -169,9 +187,9 @@ function reapOne(dir: string, candidate: Candidate): void {
   const moved = path.join(quarantine, candidate.name);
   try {
     fs.renameSync(candidate.root, moved); // fresh destination: replaces nothing; moves a symlink itself
-  } catch (error) {
+  } catch {
     fs.rmdirSync(quarantine); // another reaper claimed it first
-    throw error;
+    return;
   }
   if (quarantined) quietly(() => fs.rmdirSync(from));
   let entries = 0;
@@ -203,10 +221,16 @@ if (import.meta.main) {
   const job: unknown = JSON.parse(process.argv[2] ?? "null");
   const dir = field(job, "dir");
   const candidates: unknown = field(job, "candidates");
-  if (typeof dir === "string" && Array.isArray(candidates)) {
-    for (const value of candidates) {
-      const candidate = parseCandidate(value);
-      if (candidate !== undefined) quietly(() => reapOne(dir, candidate));
+  if (typeof dir !== "string" || !Array.isArray(candidates)) throw new Error("talktalk reap worker: bad job");
+  let failed = 0;
+  for (const value of candidates) {
+    const candidate = parseCandidate(value);
+    try {
+      if (candidate === undefined) throw new Error("bad candidate");
+      reapOne(dir, candidate);
+    } catch {
+      failed += 1; // a delete that stopped part-way: kept, resumable, reported by the exit status
     }
   }
+  process.exitCode = failed === 0 ? 0 : 1;
 }
