@@ -42,6 +42,11 @@ sleeping Mac.
   compared byte-for-byte equal. `codesign --verify --strict --deep` exited 0 and the nested
   signature reported `Signature=adhoc`. The first `status` returned `not_determined` (exit 0)
   and `post` exited 4 before authorization. Neither result demonstrates a signing restriction.
+  The refreshed onboarding build includes the 4.1 path check. On the same bundle,
+  `bash apps/notifier/owner-check.sh --status` verified both ad hoc signatures, identifiers,
+  display name, agent flag and icon file. It returned `not_determined` in the command sandbox
+  and `authorized` outside it. Neither observation proves a first-use prompt or a displayed
+  banner. Use the unchanged build and collect the owner's observations before deciding D1.
   S5b used its own identifier and a placeholder icon. For the product run, check the banner icon
   against the shell icon and the name 躬行 in the Notification Center group header if the banner
   omits it (`spikes/s5-closed-shell-notify/s5b/REPORT.md`, owner attribution check).

@@ -15,37 +15,36 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 ### Owner procedure for 1.1 and 1.2
 
-1. Quit any earlier test build. From the repository root, build once and open the onboarding page.
-   Keep the same signed bundle throughout the run. Unlock the screen and turn off Focus.
+1. Quit any earlier talktalk shell with Command-Q. Unlock the screen, turn off Focus and
+   open the already verified onboarding build from this worktree. Keep it unchanged throughout.
 
    ```sh
-   VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh &&
-     /usr/bin/open "$PWD/target/release/bundle/macos/talktalk.app"
+   /usr/bin/open "$PWD/target/release/bundle/macos/talktalk.app"
    ```
 
-2. In 躬行, click **开启通知** and choose **Allow (允许)** in the macOS prompt. Quit the shell
-   with Command-Q. In the same repository root run the following. It prints the permission word
-   and submits exactly one banner only if the word is `authorized`.
+   Only if the build is missing, first run `VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh`.
+   Rebuilding can change the ad hoc identity. To check the current bundle without changing
+   anything, run `bash apps/notifier/owner-check.sh --status`.
+
+2. On the 躬行 onboarding page click **开启通知** once. Capture the system prompt if it
+   appears and choose **Allow (允许)**. If no prompt appears, record that fact. Do not reset
+   permission or change the identity to force it. First-use approval remains unverified in
+   that case. Quit the shell with Command-Q.
+3. In the same repository root run the following. It verifies both signatures and identifiers,
+   prints the state, and submits one test banner only for `status=authorized` with the shell closed.
 
    ```sh
-   (
-     set -eu
-     helper="$PWD/target/release/bundle/macos/talktalk.app/Contents/Helpers/Notifier.app/Contents/MacOS/notifier"
-     state=$("$helper" status)
-     printf 'status=%s\n' "$state"
-     test "$state" = authorized
-     "$helper" post --id "notify:task:c15:awaiting_review:$(date -u +%FT%T.000Z)" \
-       --title '躬行 · 通知验证' --body '通知测试已完成，等待你确认。'
-     echo 'Request accepted. Verify the banner on screen.'
-   )
+   bash apps/notifier/owner-check.sh --banner
    ```
 
-3. Confirm the title, body and app icon on the banner. Check the 躬行 group header in Notification
-   Center if macOS omits the source name. Capture the result for D1. On a permission or delivery
-   error record the state, exit code and any error domain/code. Stop if a stable identity is required.
-4. For 1.2 click that banner after the posting process exits. Confirm the enclosing app opens,
-   `pgrep -f Notifier.app` has no output and the item state is unchanged. Check the queue and
-   oldest open item in the assembled shell when the activation is recognized. Record this in D6.
+   Check the title **躬行 · 通知验证**, body and product icon. Capture a screenshot before
+   clicking. Check the 躬行 group header in Notification Center if the banner omits the source.
+   Record this evidence for D1. On error, stop and report the state, exit code and any error
+   domain/code. Do not switch signing identities.
+4. After the command exits, click the banner. Confirm the enclosing app opens and
+   `pgrep -f Notifier.app` has no output. Record the landing screen for D6. Confirm no item
+   was answered or resolved. The onboarding build has no queue routing signal. In the assembled
+   shell, also check oldest-open-item selection if the activation is recognized.
 
 ## 2. Helper app (`apps/notifier/**`)
 
