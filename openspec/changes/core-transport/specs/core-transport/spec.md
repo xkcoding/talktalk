@@ -138,4 +138,4 @@ Owner and helper listeners SHALL share a process-wide maximum of 128 client sock
 #### Scenario: Permanent subscription and row limits
 - **WHEN** a connection requests a 17th subscription or a projected row exceeds the owner frame limit
 - **THEN** the extra subscription receives non-fatal, non-retryable `invalid_args` with `subscription_limit`, while the existing subscriptions remain active
-- **AND** an oversized row receives non-retryable `frame_too_large`; neither permanent limit advertises resnapshotRequired
+- **AND** an oversized row fails only its subscription with non-fatal, non-retryable `frame_too_large`; the connection and other subscriptions remain active, and neither permanent limit advertises resnapshotRequired

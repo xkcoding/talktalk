@@ -114,7 +114,7 @@ event, so slow readers cannot evade the cap by closing logical sessions.
 
 A 17th subscription returns scoped `invalid_args/subscription_limit` without
 closing the first 16 subscriptions. A single oversized projection returns
-non-retryable `frame_too_large/projection_limit`. Only a transient change-queue
+non-fatal, non-retryable `frame_too_large/projection_limit` scoped to the failed subscription; the connection and other subscriptions remain usable. Only a transient change-queue
 overflow requests a fresh snapshot; permanent limits must not create reconnect
 loops. Server error delivery respects the fatal flag for scoped refusals.
 

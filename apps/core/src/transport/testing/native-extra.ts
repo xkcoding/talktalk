@@ -85,8 +85,57 @@ export async function extraCheck(
           return inspectPeer(api, fd);
         })
       : serveEndpoint;
-    const owner = await serve({ ...base, endpoint: "owner" });
+    let snapshots = 0;
+    const selected =
+      scenario === "oversized"
+        ? {
+            ...base.projection,
+            rows: (snapshot: Parameters<typeof base.projection.rows>[0]) => {
+              snapshots += 1;
+              const rows = base.projection.rows(snapshot);
+              return snapshots === 2
+                ? rows.map((row) => Object.assign({}, row, { title: "x".repeat(1024 * 1024) }))
+                : rows;
+            },
+          }
+        : base.projection;
+    const owner = await serve({ ...base, projection: selected, endpoint: "owner" });
     endpoints.push(owner);
+    if (scenario === "oversized") {
+      const client = await connect(owner.file, wire.ownerHello);
+      const subscribe = () =>
+        client.send({ type: "subscribe", subscriptionId: h.ports.ids.id("sub"), topics: ["tasks"] });
+      subscribe();
+      await client.take(2);
+      subscribe();
+      await client.take(3);
+      assert.partialDeepStrictEqual(client.frames.at(-1), {
+        type: "error",
+        fatal: false,
+        error: { code: "frame_too_large", retryable: false },
+      });
+      client.send({ type: "ping", nonce: 42 });
+      subscribe();
+      await client.take(5);
+      assert.partialDeepStrictEqual(client.frames.slice(3), [{ type: "pong", nonce: 42 }, { type: "snapshot" }]);
+      const row = h.store.snapshot(["tasks"]).rows[0];
+      assert(row);
+      await h.commit({
+        changes: [
+          {
+            op: "update",
+            entity: "task",
+            id: row.id,
+            expectedVersion: row.version,
+            fields: { title: "still-live" },
+            decider: "rule:fixture",
+          },
+        ],
+      });
+      await client.take(7);
+      assert.partialDeepStrictEqual(client.frames.slice(5), [{ type: "changed" }, { type: "changed" }]);
+      return;
+    }
     if (scenario === "inet") {
       const helper = await serveEndpoint({ ...base, endpoint: "helper" });
       endpoints.push(helper);

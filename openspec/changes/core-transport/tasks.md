@@ -13,7 +13,7 @@ Use ADR 0003 §2.4 isolation: temporary HOME/control roots, fake token and peer 
 
 ## 2. Snapshot stream and durable commands
 
-- [ ] 2.1 Implement the atomic committed-view handoff and immutable row/tombstone streaming, with same-seq multirow changes and unsubscribed-seq gaps; add deterministic commit/rollback interleaving tests. Verify: `bun test apps/core/src/transport/snapshot.test.ts --randomize --rerun-each 10`.
+- [x] 2.1 Implement the atomic committed-view handoff and immutable row/tombstone streaming, with same-seq multirow changes and unsubscribed-seq gaps; add deterministic commit/rollback interleaving tests. Verify: `bun test apps/core/src/transport/snapshot.test.ts --randomize --rerun-each 10`.
 - [x] 2.2 Implement fresh-snapshot reconnect, snapshot completion boundaries, old-connection fencing and bounded queues; test deletes while offline, partial snapshot loss and slow consumers across 15 synthetic lane identities. Verify: `bun test apps/core/src/transport/reconnect.test.ts --randomize --rerun-each 10`.
 - [x] 2.2a Accept `presence` frames (shell, full mode only), deliver them and disconnect notices to a registered presence sink, no receipt or audit row. Verify: `bun test apps/core/src/transport/presence.test.ts` with a fake sink covers delivery, disconnect notice and `not_permitted` for other client kinds.
 - [x] 2.3 Integrate durable command receipts through the C1 port, with lost-result reconnect, payload-ID conflict and no once-effect resend; document result/commit ordering. Verify: `bun test apps/core/src/transport/receipts.test.ts --randomize --rerun-each 10`.
@@ -37,7 +37,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 4.6 Self-test native peer inspection at startup and expose a typed owner repair condition when unavailable. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [x] 4.7 Cap all accepted connections and reject failed peer inspections before hello. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [x] 4.8 Contain throwing presence/disconnect callbacks without preventing cleanup or other clients. Verify: `bun test apps/core/src/transport/presence.test.ts`.
-- [ ] 4.9 Distinguish permanent subscription/row limits from retryable resnapshot overflow. Verify: `bun test apps/core/src/transport/reconnect.test.ts`.
+- [x] 4.9 Distinguish permanent subscription/row limits from retryable resnapshot overflow. Verify: `bun test apps/core/src/transport/reconnect.test.ts`.
 - [x] 4.10 Investigate audit-token sandbox classification without variadic FFI; use the owner-authorized documented residual-risk path if unavailable. Verify: `bun test apps/core/src/transport/peer-contract.test.ts`; manual: review the native ABI and design risk statement.
 
 ## 5. Missing acceptance coverage and delivery
@@ -55,6 +55,6 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 6.3 N2: Identify only the startup probe's own connection; concurrent clients cannot alter its result. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [x] 6.4 N3: Limit pre-hello frames to 64 KiB and switch limits only after authentication, including coalesced reads. Verify: `bun test apps/core/src/transport/handshake-limit.test.ts`.
 - [x] 6.5 N4: Persist redacted rejection audits with bounded rate handling and distinct connection_limit diagnostics. Verify: `bun test apps/core/src/transport/rejections.test.ts apps/core/src/transport/native.test.ts`.
-- [ ] 6.6 F9: Fail oversized projections only within their subscription; retain the connection and other subscriptions. Verify: `bun test apps/core/src/transport/reconnect.test.ts apps/core/src/transport/native.test.ts`.
+- [x] 6.6 F9: Fail oversized projections only within their subscription; retain the connection and other subscriptions. Verify: `bun test apps/core/src/transport/reconnect.test.ts apps/core/src/transport/native.test.ts`.
 - [ ] 6.7 Remove the design-text grep test; verify native slot release and terminal-observer live helper revocation. Verify: `bun test apps/core/src/transport/peer-contract.test.ts apps/core/src/transport/native.test.ts`.
 - [ ] 6.8 Run all final gates including installed design dependencies and record exit codes. Verify: `bun test transport --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.

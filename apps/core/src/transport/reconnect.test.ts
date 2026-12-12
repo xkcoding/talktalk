@@ -278,7 +278,11 @@ test("an oversized snapshot row produces a non-retryable frame limit", async () 
       h.projected.rows(snapshot).map((row) => Object.assign({}, row, { title: "x".repeat(FRAME_LIMITS.owner + 1) })),
   });
   stream.start();
-  expect(h.received.at(-1)).toMatchObject({ type: "error", error: { code: "frame_too_large", retryable: false } });
+  expect(h.received.at(-1)).toMatchObject({
+    type: "error",
+    fatal: false,
+    error: { code: "frame_too_large", retryable: false },
+  });
   expect(h.received.at(-1)).not.toHaveProperty("error.details.resnapshotRequired");
   stream.close();
   h.store.close();

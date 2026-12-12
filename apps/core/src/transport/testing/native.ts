@@ -149,7 +149,7 @@ async function serverCheck(root: string, scenario = "server") {
       assert.equal(client.frames.length, 0, "uninspectable peers must be rejected at accept without hello output");
       return;
     }
-    if (["inet", "stale", "revocation", "pressure"].includes(scenario)) {
+    if (["inet", "stale", "revocation", "pressure", "oversized"].includes(scenario)) {
       await extraCheck(scenario, base, h, wire, registry, registration);
       return;
     }
@@ -259,9 +259,17 @@ assert(root && path.dirname(root) === process.cwd() && path.basename(root).start
 if (process.argv[3] === "server") await serverCheck(root);
 else if (process.argv[3] === "unsupported") await serverCheck(root, "unsupported");
 else if (
-  ["admission", "rejected-peer", "inet", "stale", "revocation", "pressure", "public-options", "startup-race"].includes(
-    process.argv[3] ?? "",
-  )
+  [
+    "admission",
+    "rejected-peer",
+    "inet",
+    "stale",
+    "revocation",
+    "pressure",
+    "public-options",
+    "startup-race",
+    "oversized",
+  ].includes(process.argv[3] ?? "")
 )
   await serverCheck(root, process.argv[3]);
 else if (process.argv[3] === "cleanup") await cleanupCheck(root);

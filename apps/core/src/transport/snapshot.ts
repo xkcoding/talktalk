@@ -168,7 +168,7 @@ export class SnapshotStream {
     this.#options.sink.fail({
       type: "error",
       error: errorFrom("frame_too_large", "projection_limit", { details: { limit: FRAME_LIMITS.owner } }),
-      fatal: true,
+      fatal: false,
       ref: { subscriptionId: this.#options.subscriptionId },
     });
   }
