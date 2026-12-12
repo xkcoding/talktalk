@@ -226,19 +226,27 @@ A notification SHALL be composed from code-owned templates, the entity's display
 - **THEN** the identical identifier is used so no second banner appears
 
 ### Requirement: Suppression decided in the core from shell presence
-The worker SHALL provisionally suppress a candidate only while a connected shell reports it focused and visible in a presence frame less than 30 seconds old; otherwise it SHALL post. The shell SHALL refresh presence and retry failed sends. Suppression SHALL be rechecked until the origin resolves or the candidate posts. No shell-side notification or toast is allowed.
+The worker SHALL finally suppress a candidate once a connected shell reports it focused and visible in a presence frame less than 30 seconds old: the owner has seen this event. Later focus changes, stale frames or worker restarts SHALL NOT post that candidate. Stale or unconfirmed visibility SHALL NOT finalize suppression; the candidate remains eligible to post. The shell SHALL refresh presence and retry failed sends. Only real candidate state changes SHALL be persisted; timer ticks SHALL NOT rewrite suppressed candidates. No shell-side notification or toast is allowed.
 
 #### Scenario: Freshness and retry
 - **WHEN** the shell is connected
-- **THEN** it sends presence on focus/visibility changes and every 10 seconds, retries failures after 1 second using the latest state, and the core rechecks suppressed candidates every second; a frame aged 30 seconds cannot suppress
+- **THEN** it sends presence on focus/visibility changes and every 10 seconds, retries failures after 1 second using the latest state, and a frame aged 30 seconds cannot suppress a candidate that the core has not already confirmed as seen
 
 #### Scenario: Window not focused
 - **WHEN** a candidate is claimed and the latest presence is `focused: false`
 - **THEN** one notification is posted through the port and the candidate is `posted`
 
 #### Scenario: Focused and visible
-- **WHEN** the latest presence is `focused: true` and lists the item's entity id
-- **THEN** no notification is posted and the candidate is `suppressed`
+- **WHEN** the latest presence is `focused: true`, less than 30 seconds old, and lists the item's entity id
+- **THEN** no notification is posted and the candidate is finally `suppressed`
+
+#### Scenario: Seen then switch apps
+- **WHEN** a candidate was suppressed from fresh focused visibility and the owner switches apps or the worker restarts
+- **THEN** no banner is posted for that event and timer ticks create no candidate versions or audit rows
+
+#### Scenario: Hung shell before confirmation
+- **WHEN** the shell stops reporting and its presence reaches the 30-second bound before the core confirms the candidate as seen
+- **THEN** that stale presence cannot suppress and the eligible candidate posts
 
 #### Scenario: Focused but item elsewhere
 - **WHEN** the latest presence is `focused: true` and does not list the item's entity id

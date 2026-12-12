@@ -135,8 +135,12 @@ without new code.
 - The worker suppresses a candidate iff some connected shell's latest presence is `focused: true` and
   lists the candidate's entity id (`states.md` §3). No connected shell, or a disconnect, means not
   focused. Presence expires after 30 seconds; the shell refreshes every 10 seconds and retries
-  failed sends after 1 second. Suppression is provisional, re-evaluated every second until resolution
-  or posting, so a hung shell cannot permanently hide a candidate. The rule errs towards posting.
+  failed sends after 1 second. Fresh focused visibility is final evidence the owner has seen the
+  event (`states.md` §3; lead decision N2). The worker persists `suppressed` once, excludes it from
+  future drains and timers, and never posts it after app switches or restarts. There is no periodic
+  durable recheck. Stale or unconfirmed visibility cannot finalize suppression: a still-eligible
+  candidate posts once the freshness bound has elapsed. This supersedes the round-one provisional
+  suppression of already-seen events; no recheck timer is needed for those final decisions.
 - Alternative: keep suppression in the shell. Rejected: the shell no longer posts (S5 recommendation
   2), and a shell-side decision would need a claim command and a second poster race.
 

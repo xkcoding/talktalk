@@ -124,7 +124,7 @@ export class NotificationWorker {
           .records.map(readCandidate)
           .filter(
             (candidate) =>
-              ["claimed", "pending", "suppressed"].includes(candidate.status) &&
+              ["claimed", "pending"].includes(candidate.status) &&
               candidate.attempts < 3 &&
               !permissionResult(candidate.result),
           )
@@ -158,7 +158,7 @@ export class NotificationWorker {
     const claimed = await this.#store.transact<Claim>("notification.claim", "module:attention", (_scope, ctx) => {
       for (const row of ctx.records(CANDIDATE_KIND)) {
         const candidate = readCandidate(row);
-        if (!["pending", "claimed", "suppressed"].includes(candidate.status)) continue;
+        if (!["pending", "claimed"].includes(candidate.status)) continue;
         if (!relevant(ctx, candidate))
           return {
             value: { kind: "changed" as const },
@@ -214,9 +214,7 @@ export class NotificationWorker {
           return {
             value: { kind: "changed" as const },
             writes: {
-              records: [
-                update(row, { ...candidate, status: "suppressed", leaseUntil: 0, nextAt: ctx.nowMs + 1000 }, "visible"),
-              ],
+              records: [update(row, { ...candidate, status: "suppressed", leaseUntil: 0 }, "visible")],
             },
           };
         const next: Candidate = {

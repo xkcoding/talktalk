@@ -31,7 +31,7 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 
 - [x] 4.1 Golden check with the Slice 1 fake journey: every approval, question, review and merge state produces an item or candidate and the journey needs 0 owner progress asks. Verify: `bun test apps/core/src/attention/journey.test.ts`. Includes shared-request and atomic re-ask regressions in both write orders; CI is already green at merge entry, with first-green field delivery verified separately in 1.3a.
 - [x] 4.2 Register INV-ATTN-001..004 and INV-NOTIFY-001..006 ids in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
-- [x] 4.3 Final gates. Verify: `bun install --cwd=design --frozen-lockfile`, `openspec validate --all --strict`, `bun run check` (including `design:verify`), `bun run check:fast`, `bun test apps/core/src/attention --rerun-each 10` and `committed --config committed.toml origin/main..HEAD` all exit 0. Cross-review gate results are recorded in `verification.md`; all final gates passed, including design. Task 5.6 remains deferred and unticked independently of these gates.
+- [ ] 4.3 Final gates. Verify: `bun install --cwd=design --frozen-lockfile`, `openspec validate --all --strict`, `bun run check` (including `design:verify`), `bun run check:fast`, `bun test apps/core/src/attention --rerun-each 10` and `committed --config committed.toml origin/main..HEAD` all exit 0. Cross-review gate results are recorded in `verification.md`; prior-round gates passed; round-two gates pending, including design. Task 5.6 remains deferred and unticked independently of these gates.
 
 ## 5. Cross-review corrections (2026-12-11)
 
@@ -47,7 +47,7 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 - [x] 5.10 Assign notification activation and oldest-item selection to C15/C16 explicitly, with acceptance tasks. Verify: `bun test apps/core/src/attention/scope.test.ts` and `openspec validate --all --strict`.
 - [x] 5.11 Exclude agent text from notification titles as well as bodies. Verify: `bun test apps/core/src/attention/content.test.ts`.
 
-All non-deferred cross-review corrections and final gates are verified. Task 5.6 remains
+Round-one corrections were verified; round-two rework and gates are tracked below. Task 5.6 remains
 unticked under the lead-authorized performance deferral. No draft PR or publication is authorized.
 
 - [x] 5.6a Filter registry-unrelated transitions before reading attention data. Verify: `bun test apps/core/src/attention/observer-cost.test.ts` asserts zero reads (red: 4 calls / 80 rows; green: 0 / 0). The relevant-state read-volume diagnostic is informational; 5.6 remains unticked.
@@ -57,3 +57,10 @@ unticked under the lead-authorized performance deferral. No draft PR or publicat
 - [x] 5.7a Record synchronous poster exceptions after the immediate pre-post check. Verify: `bun test apps/core/src/attention/candidate.test.ts` (red: expected a resolved worker iteration, received a rejected promise).
 
 - [x] 5.2a Track non-notifying CI outcomes so green after pending/unknown creates a fresh event. Verify: `bun test apps/core/src/attention/field-observer.test.ts` (red: expected 2 posts, received 1).
+
+## 6. Round-two rework (2026-12-11)
+
+- [x] 6.1 Final suppression after fresh confirmed visibility; no timer-driven durable rewrites (N1/N2). Supersedes 5.4's provisional rechecking of already-seen items. Verify: `bun test apps/core/src/attention/suppress.test.ts`.
+- [ ] 6.2 Adopt the explicit approval subject across commits; answer/sending/delivery-failed and suppression identity in all three orderings (N3). Verify: `bun test apps/core/src/attention/approval-order.test.ts`.
+- [ ] 6.3 No phantom successor when an approval settles while its task mirror waits. Verify: `bun test apps/core/src/attention/approval-order.test.ts`.
+- [ ] 6.4 Serialize poster availability recovery under the drain guard so idle waits for in-flight posting (N5). Verify: `bun test apps/core/src/attention/candidate.test.ts`.
