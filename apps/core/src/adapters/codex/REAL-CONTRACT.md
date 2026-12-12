@@ -140,3 +140,29 @@ notifications, including after restore. Explicitly report if this stops the firs
 do not accept a first notification as its own baseline or call that run passed. Confirm the
 sandbox reported by the thread and the ordering against the positive turn/start host receipt.
 Confirm startup and post-thread skills/list use the same empty/error-free cwd rule as invalidation.
+
+## Fourth-review mandatory native checklist (task 4.2, UNRUN)
+
+Record these independently for initial execution and post-resume execution. All require the
+real C7 host and fresh explicit owner authorization; this checklist does not approve a run.
+
+- **R4-2 — Notification occurrence and fields:** establish whether thread/settings/updated
+  actually arrives during each phase. Record the count, thread/epoch, journal positions and
+  sanitized field names/presence, including summary, personality and collaborationMode.
+  Report zero observed notifications explicitly rather than assuming the adapter accepted one.
+  With the current pinned start/resume responses, every real full settings notification fails
+  closed by design because some fields lack response attestations. Record that stop as a native
+  compatibility failure, never as successful execution or proof that the settings were safe.
+- **R4-3 — Write-receipt ordering:** compare each settings notification's host journal position
+  with the durable turn/start write evidence and the receipt delivery used by the adapter.
+  Record whether it arrives before or after the positive write receipt, for both the first and
+  resumed turn. A pre-receipt externalSandbox notification is not an authorized transition;
+  record the observed refusal and do not infer ordering from model text or RPC acceptance.
+- **R4-4 — Startup skill evidence:** under the exact approved -c isolation recipe and actual
+  lane cwd, run the production forced skills/list checks before and after thread start/resume.
+  Require exactly one matching cwd entry with empty skills and errors. Record the actual counts
+  and outcome; a non-empty, missing, ambiguous or failed result means startup isolation fails
+  for that lane. Do not replace the result with synthetic empty evidence or bypass the gate.
+
+Any failed observation keeps 4.2 unchecked and requires a separately reviewed compatibility
+change. This extends the checklist without weakening the existing execution/confinement tests.
