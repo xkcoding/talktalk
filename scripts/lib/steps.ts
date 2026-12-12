@@ -18,7 +18,11 @@ export interface Step {
 }
 
 /** A step that passes when the command exits 0. A missing tool fails (fail closed). */
-export function command(name: string, argv: readonly string[], options: { cwd?: string; note?: string } = {}): Step {
+export function command(
+  name: string,
+  argv: readonly string[],
+  options: { cwd?: string; env?: Readonly<Record<string, string>>; note?: string } = {},
+): Step {
   return {
     name,
     async run() {

@@ -20,8 +20,11 @@ export function gateEnv(): Record<string, string | undefined> {
   return { ...process.env, PATH: rustup === null ? pathValue : `${path.dirname(rustup)}${path.delimiter}${pathValue}` };
 }
 
-export async function run(argv: readonly string[], options: { cwd?: string } = {}): Promise<RunResult> {
-  const env = gateEnv();
+export async function run(
+  argv: readonly string[],
+  options: { cwd?: string; env?: Readonly<Record<string, string>> } = {},
+): Promise<RunResult> {
+  const env = { ...gateEnv(), ...options.env };
   const [command = "", ...args] = argv;
   const executable = command.includes("/") ? command : Bun.which(command, { PATH: env["PATH"] ?? "" });
   if (executable === null) {

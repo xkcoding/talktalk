@@ -1,11 +1,12 @@
 // Gate commands (ADR 0003 §2.6):
 //   scripts/gate  (bun run check:fast)  changed files + affected packages
 //   scripts/check (bun run check)       everything; CI runs this
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import { changedFiles } from "./changes.ts";
-import { repoFiles, ROOT, run } from "./proc.ts";
+import { gateEnv, repoFiles, ROOT, run } from "./proc.ts";
+import { probeSccache, sccacheDecision } from "./sccache.ts";
 import { command, runSteps, sequence, skip, type Step } from "./steps.ts";
 import { typecheck } from "./typecheck.ts";
 import { affectedPackages, loadWorkspace, type Pkg } from "./workspace.ts";
@@ -33,15 +34,29 @@ async function testDirs(packages: readonly Pkg[]): Promise<string[]> {
     .filter((dir) => tests.some((file) => file.startsWith(`${dir}/`)));
 }
 
-const rustSteps = (): Step =>
-  sequence("rust", [
-    command("cargo fmt --check", ["cargo", "fmt", "--all", "--check"]),
-    command("cargo clippy", ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"]),
-    // --no-tests=warn: the shell crate has no Rust tests yet; drop it with the first test.
-    command("cargo nextest", ["cargo", "nextest", "run", "--workspace", "--profile", "ci", "--no-tests=warn"]),
-    command("cargo deny", ["cargo", "deny", "check"]),
-    command("cargo shear", ["cargo", "shear"]),
-  ]);
+const cargoSteps = (env: Readonly<Record<string, string>>): Step[] => [
+  command("cargo fmt --check", ["cargo", "fmt", "--all", "--check"]),
+  command("cargo clippy", ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"], {
+    env,
+  }),
+  // --no-tests=warn: the shell crate has no Rust tests yet; drop it with the first test.
+  command("cargo nextest", ["cargo", "nextest", "run", "--workspace", "--profile", "ci", "--no-tests=warn"], { env }),
+  command("cargo deny", ["cargo", "deny", "check"]),
+  command("cargo shear", ["cargo", "shear"]),
+];
+
+/** The Rust gates, with sccache when it is usable here (ADR 0004); decided when the step runs. */
+const rustSteps = (): Step => ({
+  name: "rust",
+  async run() {
+    const sccache = sccacheDecision(gateEnv(), realpathSync(ROOT), {
+      which: (name) => Bun.which(name, { PATH: gateEnv()["PATH"] ?? "" }),
+      probe: probeSccache(ROOT),
+    });
+    const result = await sequence("rust", cargoSteps(sccache.env)).run();
+    return { ...result, note: `${result.note ?? ""}; ${sccache.note}` };
+  },
+});
 
 async function designSteps(scripts: readonly string[]): Promise<Step[]> {
   const manifest = path.join(ROOT, "design/package.json");
