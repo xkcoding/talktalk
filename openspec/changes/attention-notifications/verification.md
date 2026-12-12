@@ -15,7 +15,7 @@ C10 still exposes integration ports; this is not native notifier or assembled-sh
 | #1 shared approvals | FIXED | Expected 1 candidate, received 2. One item/request key now produces one candidate/post in either write order and across separate mirror commits. U2 and journey assert actual counts. |
 | #2 CI outcome events | FIXED | Expected 3 posts, received 1 for both outcome orders. Durable observations distinguish changed outcomes, including pending/unknown between green results; identical repeats retain the key. Superseded unposted events expire. |
 | #3 permission restart | FIXED | Expected 1 post, received 0 after revision reset. Persisted source epochs scope revision comparisons to a source lifetime. |
-| #4 presence | FIXED | Stale visibility expected false, received true; provisional suppression expected 1 post, received 0; failed-send retry retained focused=true. Presence expires after 30 seconds; shell refreshes every 10 seconds and retries at 1 second. Suppressed candidates are rechecked. |
+| #4 presence | FIXED | Stale visibility expected false, received true; provisional suppression expected 1 post, received 0; failed-send retry retained focused=true. Presence expires after 30 seconds; shell refreshes every 10 seconds and retries at 1 second. Round-two N2 supersedes provisional suppression of already-seen candidates; see below. |
 | #5 acceptance metrics | FIXED | Injected actual owner progress command expected count 1, received 0 from the handwritten list. Actual store calls, candidate snapshots, poster calls and first-notice coordinator event indices now drive the metrics. |
 | #6 observer reads | DEFERRED | Unrelated transition expected 0 calls/rows, received 4 calls/80 rows; now 0/0. Relevant reads remain unbounded: 7 rows with one prior question, 202 with forty (8 read calls in both cases). |
 | #7 posting predicate | FIXED | Stale green expected 0 posts, received 1. Registry predicates/outcomes are checked at claim and immediately before posting. Synchronous poster exceptions are recorded as failed attempts. |
@@ -56,7 +56,7 @@ actual owner commands and includes an injected-progress-command negative control
 The wording catalogue retains the owner's **approved as-is, 2026-12-11** decision. The catalogue
 file is unchanged; invalid/free-form display names now use a code-owned fallback.
 
-## Gate results
+## Round-one gate results
 
 The full check exited 0 with all 18 gates passing, including design and all five Rust checks.
 The final attention rerun exited 0: 860 pass, 0 fail, 59190 assertions across 16 files
@@ -113,9 +113,9 @@ were added to the test runner.
 | tests                 | PASS   | 31.4s  | @talktalk/core, @talktalk/shell
 | tests --rerun-each 10 | PASS   | 64.7s  | 17 new/changed test file(s)
 
-## Final scope status
+## Round-one scope status
 
-31 of 32 tasks are ticked; the remaining task 5.6 is explicitly deferred by the lead decision
+At the close of round one, 31 of 32 tasks were ticked; the remaining task 5.6 is explicitly deferred by the lead decision
 for the known performance limitation and follow-up recorded in design.md risks.
 The owner-approved catalogue and synthetic aggregate-only corpus decisions remain in force.
 C15/C16 activation tasks are explicitly pending in their own changes. Local commits only;
@@ -171,3 +171,65 @@ The round-one #10 move touched only the following C15/C16 artifacts; round two a
 
 C10's spec/design move the requirement because C10 owns neither native activation nor the assembled
 shell router. Those C15/C16 implementation tasks remain pending; no draft PR is created here.
+
+## Round-two gate results
+
+After task 6.5's test typing and requirement-length corrections, `bun run check` exited 0:
+all 18 gates passed, including `design:verify`. The earlier strict validation exited 1 for an
+overlong requirement, and the first full check exited 1 for TS7053/TS2339 in new test fixtures;
+these failures were corrected without skips, retries in the runner, or hook bypasses.
+
+The explicit `bun test apps/core/src/attention apps/shell/src/notifications --rerun-each 10`
+exited 0: 1070 pass, 0 fail, 60340 assertions across 19 files (seed 4107944998).
+The final fast gate includes every one of these 19 files in its ten-repeat set, including the
+subsequent test-fixture typing corrections. The frozen production implementation is unchanged.
+
+### Full check summary
+
+| step            | status | time   | note
+| --------------- | ------ | ------ | ----
+| format          | PASS   | 0.7s   |
+| lint            | PASS   | 2.9s   |
+| css-motion      | PASS   | 0.1s   |
+| typecheck       | PASS   | 1.1s   | 6 project(s)
+| tests           | PASS   | 39.1s  |
+| knip            | PASS   | 4.4s   | ratchet, baseline in scripts/ratchet
+| ratchets        | PASS   | 2.7s   | suppressions, max file lines
+| typos           | PASS   | 0.3s   |
+| commit messages | PASS   | 0.2s   | 990ef98f6f0eb03a52f3dfdf2301491c391e2261..HEAD
+| gitleaks        | PASS   | 1.9s   | gitleaks git, gitleaks dir
+| boundaries      | PASS   | 1.3s   |
+| openspec        | PASS   | 0.9s   |
+| shell build     | PASS   | 0.9s   |
+| core compile    | PASS   | 0.8s   |
+| rust            | PASS   | 6.8s   | cargo fmt --check, cargo clippy, cargo nextest, cargo deny, cargo shear
+| actionlint      | PASS   | 0.2s   |
+| zizmor          | PASS   | 0.3s   |
+| design:verify   | PASS   | 0.3s   |
+
+### Final fast check summary (exit 0)
+
+| step                  | status | time   | note
+| --------------------- | ------ | ------ | ----
+| format                | PASS   | 0.6s   | 57 changed file(s)
+| lint                  | PASS   | 2.4s   | 46 file(s)
+| css-motion            | SKIP   | 0.0s   | no changed CSS
+| typecheck             | PASS   | 1.7s   | 3 project(s)
+| tests                 | PASS   | 38.9s  | @talktalk/core, @talktalk/shell
+| tests --rerun-each 10 | PASS   | 70.9s  | 19 new/changed test file(s)
+
+### Round-two final command exit codes
+
+| Command | Exit | Evidence |
+| --- | --- | --- |
+| `bun install --cwd=design --frozen-lockfile` | 0 | 5 installs checked, no changes |
+| `openspec validate --all --strict` | 0 | 18 passed, 0 failed |
+| `bun run check` | 0 | All 18 gates pass, including design and Rust |
+| `bun test apps/core/src/attention apps/shell/src/notifications --rerun-each 10` | 0 | 1070 pass, 0 fail; all 19 files also repeated by the final fast gate |
+| `bun run check:fast` | 0 | Affected package tests and all 19 changed test files ×10 pass |
+| `committed --config committed.toml origin/main..HEAD` | 0 | Conventional Commit history validated |
+
+37 of 38 tasks are now ticked. Only task 5.6 remains unticked, explicitly deferred by the lead
+with its measured cost and separate store follow-up in design risks. N1/N2/N3/N5 and the phantom
+successor regressions are complete; N4's cross-change file list is above. Store/protocol source
+files remain unchanged. No push, merge, PR, archive, amend or additional rebase was performed.

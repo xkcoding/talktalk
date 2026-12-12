@@ -31,7 +31,7 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 
 - [x] 4.1 Golden check with the Slice 1 fake journey: every approval, question, review and merge state produces an item or candidate and the journey needs 0 owner progress asks. Verify: `bun test apps/core/src/attention/journey.test.ts`. Includes shared-request and atomic re-ask regressions in both write orders; CI is already green at merge entry, with first-green field delivery verified separately in 1.3a.
 - [x] 4.2 Register INV-ATTN-001..004 and INV-NOTIFY-001..006 ids in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
-- [ ] 4.3 Final gates. Verify: `bun install --cwd=design --frozen-lockfile`, `openspec validate --all --strict`, `bun run check` (including `design:verify`), `bun run check:fast`, `bun test apps/core/src/attention --rerun-each 10` and `committed --config committed.toml origin/main..HEAD` all exit 0. Cross-review gate results are recorded in `verification.md`; prior-round gates passed; round-two gates pending, including design. Task 5.6 remains deferred and unticked independently of these gates.
+- [x] 4.3 Final gates. Verify: `bun install --cwd=design --frozen-lockfile`, `openspec validate --all --strict`, `bun run check` (including `design:verify`), `bun run check:fast`, `bun test apps/core/src/attention apps/shell/src/notifications --rerun-each 10` and `committed --config committed.toml origin/main..HEAD` all exit 0. Cross-review gate results are recorded in `verification.md`; round-two gates passed, including design and ten repeats of all 19 attention/shell notification test files. Task 5.6 remains deferred and unticked independently of these gates.
 
 ## 5. Cross-review corrections (2026-12-11)
 
@@ -47,7 +47,7 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 - [x] 5.10 Assign notification activation and oldest-item selection to C15/C16 explicitly, with acceptance tasks. Verify: `bun test apps/core/src/attention/scope.test.ts` and `openspec validate --all --strict`.
 - [x] 5.11 Exclude agent text from notification titles as well as bodies. Verify: `bun test apps/core/src/attention/content.test.ts`.
 
-Round-one corrections were verified; round-two rework and gates are tracked below. Task 5.6 remains
+Round-one and round-two corrections and final gates are verified. Task 5.6 remains
 unticked under the lead-authorized performance deferral. No draft PR or publication is authorized.
 
 - [x] 5.6a Filter registry-unrelated transitions before reading attention data. Verify: `bun test apps/core/src/attention/observer-cost.test.ts` asserts zero reads (red: 4 calls / 80 rows; green: 0 / 0). The relevant-state read-volume diagnostic is informational; 5.6 remains unticked.
