@@ -14,6 +14,10 @@ pub struct Status {
 }
 pub fn status(port: &impl LaunchctlPort) -> Result<Status> {
     owned(port)?;
+    read_status(port)
+}
+
+fn read_status(port: &impl LaunchctlPort) -> Result<Status> {
     let bytes = port.installed()?;
     let state = port.print()?;
     Ok(Status {
@@ -73,7 +77,12 @@ pub struct Updated {
 /// A staged sibling belongs to an explicit owner update. An automatic
 /// restart uses only the binary already installed inside the new bundle.
 pub fn update(port: &mut impl LaunchctlPort, staged: bool) -> Result<Updated> {
-    let state = status(port)?;
+    owned(port)?;
+    update_owned(port, staged)
+}
+
+fn update_owned(port: &mut impl LaunchctlPort, staged: bool) -> Result<Updated> {
+    let state = read_status(port)?;
     let program = &port.job().program;
     if !state.plist_in_sync || state.process.program_path.as_ref() != Some(program) {
         return Err("repair_required".into());

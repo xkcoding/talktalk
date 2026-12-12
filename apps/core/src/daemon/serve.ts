@@ -20,7 +20,7 @@ import { openLog } from "./log.ts";
 import type { CoreModule } from "./module.ts";
 import { childEnv, readSettings } from "./settings.ts";
 
-export async function serve(root: string, modules: readonly CoreModule[], coreVersion: string) {
+export async function serve(root: string, modules: readonly CoreModule[], coreVersion: string, home = os.homedir()) {
   const ports = systemPorts();
   const registry = new Registry();
   const redactor = new Redactor();
@@ -38,7 +38,7 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
     },
     lock: () => acquire(root),
     settings() {
-      log = openLog(path.join(os.homedir(), "Library", "Logs", "talktalk"), ports.clock, redactor);
+      log = openLog(path.join(home, "Library", "Logs", "talktalk"), ports.clock, redactor);
       readSettings(root);
     },
     open() {

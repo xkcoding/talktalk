@@ -9,6 +9,53 @@ fn installed() -> Result<Fake> {
     p.actions.clear();
     Ok(p)
 }
+
+#[test]
+fn update_refuses_contract_labels() -> Result<()> {
+    let mut p = installed()?;
+    p.job.label = "dev.talktalk.contract.example.core".into();
+    assert_eq!(
+        update(&mut p, true).expect_err("foreign").code,
+        "label_not_owned"
+    );
+    assert!(p.actions.is_empty());
+    Ok(())
+}
+
+// Only the owner contract uses a temporary label. Keep that authority
+// private to this test, never in the shell's production label allowlist.
+#[test]
+fn launchd_contract() -> Result<()> {
+    use crate::daemon::{plist::Job, port::Launchctl};
+    use std::env;
+
+    let root = PathBuf::from(env::var_os("TT_PROBE_ROOT").unwrap_or_else(|| "/fixture".into()));
+    let id = env::var("TT_PROBE_ID").unwrap_or_else(|_| "0".repeat(26));
+    assert!(
+        id.len() == 26
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    );
+    let mut job = Job::new(&format!("dev.talktalk.contract.{id}"), false, &root, &root);
+    job.plist = root.join(format!("{}.plist", job.label));
+    if env::var("TT_PROBE_ACTION").as_deref() == Ok("update") {
+        assert_eq!(env::var("TT_REAL_LAUNCHD").as_deref(), Ok("1"));
+        let target = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target")
+            .canonicalize()?;
+        assert_eq!(root.canonicalize()?, root);
+        assert_eq!(root.parent(), Some(target.as_path()));
+        assert_eq!(fs::read_to_string(root.join("contract.marker"))?, job.label);
+        let result = update_owned(&mut Launchctl::new(job)?, true)?;
+        println!("forced={}", result.forced);
+    } else {
+        let xml = String::from_utf8(job.render()?).map_err(|_| "invalid_xml")?;
+        assert!(!xml.contains("EnvironmentVariables"));
+        println!("{xml}");
+    }
+    Ok(())
+}
 #[test]
 fn inv_daemon_001_inv_daemon_004_stop_start_and_update() -> Result<()> {
     let mut p = installed()?;

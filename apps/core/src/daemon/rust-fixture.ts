@@ -4,7 +4,7 @@ import path from "node:path";
 // Bun's isolated HOME has no Rust toolchain. Reuse the native test harness
 // built by the shell nextest tasks. Refuse missing, stale or zero-test runs.
 const repo = path.resolve(import.meta.dir, "../../../..");
-function nativeTests() {
+export function nativeTests() {
   const target = path.join(repo, "target/debug");
   const sources = new Bun.Glob("apps/shell/src-tauri/src/daemon/**/*.rs");
   const latest = Math.max(
