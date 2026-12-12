@@ -6,6 +6,9 @@ import { PROTOCOL_VERSION } from "@talktalk/protocol";
 import type { CoreModule } from "./daemon/module.ts";
 import { serve } from "./daemon/serve.ts";
 import { laneHostMain } from "./lanes/host/entry.ts";
+import { LaneMembers } from "./lanes/host/members.ts";
+import { systemProcessTable } from "./lanes/host/tree.ts";
+import { hostAlive, listLaneRecords, membersPath } from "./lanes/records.ts";
 import { stopAllLaneHosts } from "./lanes/stop-all.ts";
 import { modules } from "./modules.ts";
 import { ttCommand } from "./tt/main.ts";
@@ -22,6 +25,17 @@ type Serve = (dir: string, modules: readonly CoreModule[]) => Promise<number>;
 export async function dispatch(argv: readonly string[], runServe: Serve): Promise<number> {
   const [op, ...args] = argv;
   if (op === "tt") return ttCommand(args);
+  if (op === "lanes" && args.length === 1 && args[0] === "list") {
+    const root = controlDir();
+    const live = listLaneRecords(root).filter(
+      (record) =>
+        hostAlive(record) ||
+        new LaneMembers(systemProcessTable, { file: membersPath(root, record.laneId), readOnly: true }).sweep().length >
+          0,
+    );
+    console.log(JSON.stringify(live.map((record) => record.laneId)));
+    return 0;
+  }
   if (op === "lanes" && args.length === 1 && args[0] === "stop-all") {
     const result = await stopAllLaneHosts(controlDir());
     console.log(JSON.stringify(result));
@@ -39,7 +53,7 @@ export async function dispatch(argv: readonly string[], runServe: Serve): Promis
         return 0;
     }
   }
-  console.error("usage: talktalk-core serve | --version | lane-host | tt … | lanes stop-all");
+  console.error("usage: talktalk-core serve | --version | lane-host | tt … | lanes list | lanes stop-all");
   return 64;
 }
 

@@ -1,0 +1,173 @@
+use super::install::{bootout, owned};
+use super::port::{Action, LaunchctlPort, Print, Result};
+use serde::{Deserialize, Serialize};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub installed: bool,
+    pub loaded: bool,
+    pub plist_in_sync: bool,
+    #[serde(flatten)]
+    pub process: Print,
+}
+pub fn status(port: &impl LaunchctlPort) -> Result<Status> {
+    owned(port)?;
+    let bytes = port.installed()?;
+    let state = port.print()?;
+    Ok(Status {
+        installed: bytes.is_some(),
+        loaded: state.is_some(),
+        plist_in_sync: bytes == Some(port.job().render()?),
+        process: state.unwrap_or_default(),
+    })
+}
+
+pub fn start(port: &mut impl LaunchctlPort) -> Result<()> {
+    let s = status(port)?;
+    if !s.plist_in_sync || s.loaded && s.process.program_path.as_ref() != Some(&port.job().program)
+    {
+        return Err("repair_required".into());
+    }
+    if !s.loaded {
+        return port.act(Action::Bootstrap);
+    }
+    if s.process.running {
+        return Ok(());
+    }
+    port.act(Action::Kickstart)
+}
+
+fn graceful(port: &mut impl LaunchctlPort) -> Result<bool> {
+    if !port.print()?.is_some_and(|s| s.running) {
+        return Ok(true);
+    }
+    port.act(Action::Terminate)?;
+    for _ in 0..80 {
+        port.wait_tick();
+        let p = port.print()?.ok_or("job_unloaded")?;
+        if !p.running && p.pid.is_none() {
+            return if p.last_exit_status == Some(0) {
+                Ok(true)
+            } else {
+                Err("unclean_exit".into())
+            };
+        }
+    }
+    Ok(false)
+}
+pub fn stop(port: &mut impl LaunchctlPort) -> Result<()> {
+    owned(port)?;
+    if !graceful(port)? {
+        return Err("stop_timeout".into());
+    }
+    Ok(())
+}
+
+#[derive(Debug, Serialize)]
+pub struct Updated {
+    pub forced: bool,
+}
+
+/// A staged sibling belongs to an explicit owner update. An automatic
+/// restart uses only the binary already installed inside the new bundle.
+pub fn update(port: &mut impl LaunchctlPort, staged: bool) -> Result<Updated> {
+    let state = status(port)?;
+    let program = &port.job().program;
+    if !state.plist_in_sync || state.process.program_path.as_ref() != Some(program) {
+        return Err("repair_required".into());
+    }
+    if staged {
+        let next = program.with_extension("next");
+        let meta = next.symlink_metadata()?;
+        if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+            return Err("invalid_binary".into());
+        }
+        fs::rename(next, program)?;
+    }
+    let forced = !graceful(port)?;
+    port.act(if forced {
+        Action::Force
+    } else {
+        Action::Kickstart
+    })?;
+    Ok(Updated { forced })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Removal {
+    Confirm {
+        lanes: Vec<String>,
+    },
+    Removed {
+        stopped: Vec<String>,
+        note: &'static str,
+    },
+}
+#[derive(Deserialize)]
+struct Report {
+    stopped: Vec<String>,
+    incomplete: Vec<serde_json::Value>,
+}
+
+fn lanes(program: &Path, root: &Path, op: &str) -> Result<Vec<u8>> {
+    let child = Command::new(program)
+        .args(["lanes", op])
+        .env_clear()
+        .env("TALKTALK_CONTROL_DIR", root)
+        .output()?;
+    if !child.status.success() {
+        return Err("lane_cleanup_failed".into());
+    }
+    Ok(child.stdout)
+}
+fn list(program: &Path, root: &Path) -> Result<Vec<String>> {
+    serde_json::from_slice(&lanes(program, root, "list")?).map_err(|_| "lane_list_failed".into())
+}
+const NOTE: &str = "macOS 会保留后台项目记录。";
+
+pub fn uninstall(
+    port: &mut impl LaunchctlPort,
+    root: &Path,
+    confirmed: Option<&[String]>,
+) -> Result<Removal> {
+    owned(port)?;
+    let installed = port.installed()?.is_some();
+    let loaded = port.print()?.is_some();
+    let program = port.job().program.clone();
+    if !installed && !loaded {
+        return Ok(Removal::Removed {
+            stopped: vec![],
+            note: NOTE,
+        });
+    }
+    let running = list(&program, root)?;
+    if !running.is_empty() && confirmed != Some(&running) {
+        return Ok(Removal::Confirm { lanes: running });
+    }
+    if loaded {
+        bootout(port)?;
+    }
+    // A lane appearing between the prompt and bootout requires fresh consent.
+    let remaining = list(&program, root)?;
+    if remaining.iter().any(|lane| !running.contains(lane)) {
+        return Ok(Removal::Confirm { lanes: remaining });
+    }
+    let report: Report = serde_json::from_slice(&lanes(&program, root, "stop-all")?)
+        .map_err(|_| "lane_cleanup_failed")?;
+    if !report.incomplete.is_empty() || !list(&program, root)?.is_empty() {
+        return Err("lane_cleanup_failed".into());
+    }
+    if installed {
+        port.remove()?;
+    }
+    Ok(Removal::Removed {
+        stopped: report.stopped,
+        note: NOTE,
+    })
+}
+
+#[cfg(test)]
+mod tests;

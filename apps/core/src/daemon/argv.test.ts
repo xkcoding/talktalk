@@ -23,6 +23,7 @@ test("unknown or malformed subcommands exit non-zero", () => {
 test("routes C7 commands and returns their exit codes", () => {
   expect(run("lane-host").exitCode).toBe(64);
   expect(run("tt").exitCode).toBe(2);
+  expect(run("lanes", "list").stdout.toString().trim()).toBe("[]");
   const child = run("lanes", "stop-all");
   expect(child.exitCode).toBe(0);
   expect(JSON.parse(child.stdout.toString())).toEqual({ stopped: [], incomplete: [] });
