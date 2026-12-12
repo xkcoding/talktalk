@@ -1,6 +1,6 @@
 // Guard self-tests: each isolation guard must fail a run whose code swallows the error.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os, { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -8,14 +8,21 @@ import { isolation, isProtectedPath, protectedRoots } from "../src/index.ts";
 
 const FIXTURES = path.join(import.meta.dir, "fixtures");
 
+// Each case runs with its own TMPDIR, removed afterwards: a case that records violations on
+// purpose keeps its root, which would otherwise keep this run's root too (isolation/roots.ts).
 function runCase(name: string, env: Record<string, string> = {}) {
-  const result = Bun.spawnSync([process.execPath, "test", "./guard-cases.fixture.ts"], {
-    cwd: FIXTURES,
-    env: { ...process.env, ...env, TT_FIXTURE_CASE: name },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return { exitCode: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
+  const scratch = mkdtempSync(path.join(tmpdir(), "case-"));
+  try {
+    const result = Bun.spawnSync([process.execPath, "test", "./guard-cases.fixture.ts"], {
+      cwd: FIXTURES,
+      env: { ...process.env, ...env, TMPDIR: scratch, TT_FIXTURE_CASE: name },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return { exitCode: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 describe("isolation guards fail the run even when the error is swallowed", () => {

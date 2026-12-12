@@ -1,7 +1,8 @@
 // Negative controls: every critical error is caught, and swallowing an isolation error cannot make
 // a run green (task 2.4).
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { encodeRequestKey } from "@talktalk/protocol";
@@ -20,14 +21,21 @@ import { FAKE_CAPABILITIES, FAKE_CAPABILITY_METHODS } from "./session.ts";
 const FIXTURES = path.join(import.meta.dir, "fixtures");
 const lifecycle = SCENARIOS.find((scenario) => scenario.family === "lifecycle");
 
+// Own TMPDIR per child, removed afterwards: the child records violations on purpose, and its
+// kept root would otherwise keep this run's root too (isolation/roots.ts).
 function runChild(name: string): { exitCode: number; output: string } {
-  const result = Bun.spawnSync([process.execPath, "test", "./real-cli.fixture.test.ts"], {
-    cwd: FIXTURES,
-    env: { ...process.env, TT_FIXTURE_CASE: name },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return { exitCode: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
+  const scratch = mkdtempSync(path.join(tmpdir(), "child-"));
+  try {
+    const result = Bun.spawnSync([process.execPath, "test", "./real-cli.fixture.test.ts"], {
+      cwd: FIXTURES,
+      env: { ...process.env, TMPDIR: scratch, TT_FIXTURE_CASE: name },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return { exitCode: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 const auditOf = (run: Run, overrides: Partial<AuditInput> = {}): AuditInput => ({

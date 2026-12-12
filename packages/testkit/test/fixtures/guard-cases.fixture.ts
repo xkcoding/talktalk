@@ -8,6 +8,8 @@ import { connect } from "node:net";
 import os, { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
+import { isolation } from "../../src/index.ts";
+
 const swallow = async (action: () => unknown): Promise<void> => {
   try {
     await action();
@@ -21,6 +23,47 @@ const fakeHome = (): string => {
   if (home === undefined) throw new Error("TT_GUARD_EXTRA_HOMES is not set");
   return home;
 };
+
+// test/roots.test.ts reads `key=<JSON>` lines (JSON keeps paths with spaces intact).
+const report = (key: string, value: unknown): void => {
+  process.stdout.write(`${key}=${JSON.stringify(value)}\n`);
+};
+
+async function readReport(stream: ReadableStream<Uint8Array>, key: string): Promise<unknown> {
+  let text = "";
+  for await (const chunk of stream) {
+    text += new TextDecoder().decode(chunk);
+    const line = new RegExp(`^${key}=(.*)\n`, "m").exec(text)?.[1];
+    if (line !== undefined) return JSON.parse(line);
+  }
+  throw new Error(`no ${key} report in: ${text}`);
+}
+
+// Prints the isolation root, then waits until the parent kills this process.
+const holdRoot = (): Promise<never> => {
+  report("root", isolation().root);
+  return new Promise(() => {});
+};
+
+// Runs TT_NESTED_CASE as a nested run, whose root lands inside ours. A nested holder is left
+// running; then this run reports its root and either exits or, with TT_NEST_HOLD=1, holds.
+async function nest(): Promise<void> {
+  const nested = process.env["TT_NESTED_CASE"] ?? "";
+  const child = Bun.spawn([process.execPath, "test", "./guard-cases.fixture.ts"], {
+    cwd: import.meta.dir,
+    env: { ...process.env, TT_FIXTURE_CASE: nested },
+    stdout: nested.startsWith("hold-") ? "pipe" : "ignore",
+    stderr: "ignore",
+  });
+  if (child.stdout instanceof ReadableStream) {
+    report("nested", { root: await readReport(child.stdout, "root"), pid: child.pid });
+    child.unref();
+  } else {
+    await child.exited;
+  }
+  if (process.env["TT_NEST_HOLD"] === "1") await holdRoot();
+  report("root", isolation().root);
+}
 
 // Documentation-only address (RFC 5737): never routable even if a guard were missing.
 const UNROUTABLE = "203.0.113.7";
@@ -63,12 +106,23 @@ const CASES: Record<string, () => unknown> = {
     const response = await fetch(`http://127.0.0.1:${server.port}/`);
     expect(await response.text()).toBe("ok");
   },
+  "hold-root": holdRoot,
+  "hold-root-violation": async () => {
+    await swallow(() => Bun.spawnSync(["claude", "--version"]));
+    return holdRoot();
+  },
+  "report-root": () => report("root", isolation().root),
+  nest,
 };
 
 const name = process.env["TT_FIXTURE_CASE"] ?? "";
 
-test(`guard case ${name}`, async () => {
-  const run = CASES[name];
-  if (run === undefined) throw new Error(`unknown guard case: ${name}`);
-  await run();
-});
+test(
+  `guard case ${name}`,
+  async () => {
+    const run = CASES[name];
+    if (run === undefined) throw new Error(`unknown guard case: ${name}`);
+    await run();
+  },
+  120_000,
+);
