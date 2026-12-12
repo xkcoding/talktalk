@@ -4,7 +4,7 @@ import { runRecovery } from "../store/recovery.ts";
 import { Store } from "../store/store.ts";
 import { active } from "./active-fixture.ts";
 import { move } from "./domain/task-machine.ts";
-import { registerRecovery } from "./recovery.ts";
+import { registerRecovery, waitForReplay } from "./recovery.ts";
 import { current, update } from "./rows.ts";
 
 test.each(["live", "lost", "exited", "waiting", "waiting-live", "verifying"] as const)(
@@ -81,3 +81,32 @@ test.each(["live", "lost", "exited", "waiting", "waiting-live", "verifying"] as 
     }
   },
 );
+
+test("INV-DISPATCH-007 stalled replay expires and removes its listener", async () => {
+  const { store, a, ports } = await active();
+  let listeners = 0;
+  try {
+    const baseline = ports.time.pending();
+    const pending = waitForReplay(
+      store,
+      {
+        acked: () => 0,
+        onEvent: () => {
+          listeners++;
+          return () => {
+            listeners--;
+          };
+        },
+      },
+      a.laneId,
+      5,
+    );
+    const caught = pending.catch((e: unknown) => e);
+    ports.time.advance(30000);
+    expect(listeners).toBe(0);
+    expect(await caught).toMatchObject({ code: "replay_timeout", laneId: a.laneId, head: 5 });
+    expect(ports.time.pending()).toBe(baseline);
+  } finally {
+    store.close();
+  }
+});

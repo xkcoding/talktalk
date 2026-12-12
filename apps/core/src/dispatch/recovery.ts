@@ -52,24 +52,48 @@ export function lossHandler(store: Store, clear?: Relay) {
     return classify(t, hostLost, uncertain, clear);
   };
 }
-export function waitForReplay(store: Store, endpoint: LaneEndpoint, lane: LaneId, head: number) {
+class ReplayTimeout extends Error {
+  readonly code = "replay_timeout";
+  readonly laneId: LaneId;
+  readonly head: number;
+  constructor(laneId: LaneId, head: number) {
+    super("Lane journal replay deadline exceeded");
+    this.laneId = laneId;
+    this.head = head;
+  }
+}
+
+function boundedReplay(store: Store, lane: LaneId, head: number, replay: Promise<void>, cleanup?: () => void) {
+  const timeout = Promise.withResolvers<void>();
+  const cancel = store.ports.scheduler.after(30000, () => {
+    cleanup?.();
+    timeout.reject(new ReplayTimeout(lane, head));
+  });
+  return Promise.race([replay, timeout.promise]).finally(cancel);
+}
+
+export function waitForReplay(
+  store: Store,
+  endpoint: Pick<LaneEndpoint, "acked" | "onEvent">,
+  lane: LaneId,
+  head: number,
+) {
   const applied = store.snapshot(["dispatch"]).records.find((r) => r.kind === "dispatch.offset" && r.id === lane)
     ?.fields["offset"];
   if (typeof applied === "number" && applied >= head) return Promise.resolve();
   if (endpoint.acked(lane) >= head) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const off = endpoint.onEvent((e) => {
-      if (e.laneId !== lane) return;
-      if (e.kind === "closed") {
-        off();
-        reject(new Error("Lane disconnected during catch-up"));
-      }
-      if (e.kind === "applied" && e.record.offset >= head) {
-        off();
-        resolve();
-      }
-    });
+  const pending = Promise.withResolvers<void>();
+  const off = endpoint.onEvent((e) => {
+    if (e.laneId !== lane) return;
+    if (e.kind === "closed") {
+      off();
+      pending.reject(new Error("Lane disconnected during catch-up"));
+    } else if (e.kind === "applied" && e.record.offset >= head) {
+      off();
+      pending.resolve();
+    }
   });
+  return boundedReplay(store, lane, head, pending.promise, off);
 }
 
 type Ports = {
@@ -107,7 +131,7 @@ export function registerRecovery(store: Store, ports: Ports) {
       const status = probe.state === "live" && probe.status.laneId === lane ? probe.status : undefined;
       if (status) {
         epochs.set(lane, status.connEpoch);
-        await ports.replay(lane, status.journalHead);
+        await boundedReplay(store, lane, status.journalHead, ports.replay(lane, status.journalHead));
         if (status.agentRunning && a.state !== "queued") await ports.attach(task);
       }
       await resolveSends(store);
