@@ -1,6 +1,6 @@
 # Authorization rule table
 
-Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.15`). Do not edit by hand:
+Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.16`). Do not edit by hand:
 `bun test apps/core/src/authz/rules` fails when this file and the table differ; regenerate with
 `TT_WRITE_RULES=1 bun test apps/core/src/authz/rules`, then format it with `bunx oxfmt`.
 
@@ -79,8 +79,10 @@ A vetted program must resolve, through the command's effective PATH, to an execu
 ## Environment allowlist (`normalize/env.ts`)
 
 Round 5 F5: a command whose environment holds any other variable (other than the mandate's own
-credential variables), or whose HOME or TMPDIR is inside the worktree, asks the owner every time:
-never allowed by exact argv, prefix or grant. Only variable names are recorded.
+credential variables), asks the owner every time: never allowed by exact argv, prefix or grant. Only
+variable names are recorded. Round 6 N2: HOME must resolve (real path) to the lane's configured home
+and TMPDIR must resolve outside the worktree. A shell is unwrapped only for a plain `-c`; a login
+(`-l`, `-lc`, `--login`), interactive or rcfile shell runs startup files and stays an interpreter.
 
 `HOME`, `USER`, `LOGNAME`, `PATH`, `TMPDIR`, `SHELL`, `PWD`, `OLDPWD`, `SHLVL`, `_`, `TERM`, `COLORTERM`, `NO_COLOR`, `TZ`, `LANG`, `LC_ALL`, `LC_CTYPE`, `LC_COLLATE`, `LC_MESSAGES`, `LC_NUMERIC`, `LC_TIME`, `LC_MONETARY`, `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`, `TT_SOCKET`, `TT_TASK_ID`, `TT_ATTEMPT_ID`, `TT_GENERATION`
 

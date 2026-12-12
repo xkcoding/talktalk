@@ -19,10 +19,12 @@ describe("review #1 shell unwrapping", () => {
     expect(wt.decide(["./bash", "-lc", "git status"], { prefixAllowlist: [["git", "status"]] }).outcome).toBe("owner");
   });
 
-  test("review #1: a bare `bash -lc` and a system `/bin/bash -lc` still unwrap a simple script", () => {
+  test("review #1: a bare `bash -c` and a system `/bin/bash -c` still unwrap a simple script", () => {
     const wt = realWorktree();
-    expect(wt.action(["bash", "-lc", "git status"]).argv).toEqual(["git", "status"]);
-    expect(wt.action(["/bin/bash", "-lc", "git status"]).argv).toEqual(["git", "status"]);
+    expect(wt.action(["bash", "-c", "git status"]).argv).toEqual(["git", "status"]);
+    expect(wt.action(["/bin/bash", "-c", "git status"]).argv).toEqual(["git", "status"]);
+    // Round 6 N2: a login shell runs startup files first, so `-lc` is never unwrapped.
+    expect(wt.action(["bash", "-lc", "git status"]).argv).toEqual(["bash", "-lc", "git status"]);
   });
 });
 

@@ -17,7 +17,7 @@ function tree() {
   writeFileSync(path.join(worktree, "src/a.ts"), "export {};\n");
   writeFileSync(path.join(worktree, "bin/tool"), "#!/bin/sh\necho hi\n");
   symlinkSync(outside, path.join(worktree, "link"));
-  return { worktree, outside, ctx: { worktree, fs: nodeFs, env: laneEnv(root) } };
+  return { worktree, outside, ctx: { worktree, fs: nodeFs, env: laneEnv(root), home: path.join(root, "home") } };
 }
 
 describe("command strings and argv", () => {
@@ -26,7 +26,8 @@ describe("command strings and argv", () => {
     { command: `git commit -m "fix: a \\"b\\""`, argv: ["git", "commit", "-m", 'fix: a "b"'] },
     { command: String.raw`echo 'a b' c\ d ""`, argv: ["echo", "a b", "c d", ""] },
     { command: ["git", "diff", "--stat"], argv: ["git", "diff", "--stat"] },
-    { command: ["bash", "-lc", "git status"], argv: ["git", "status"] },
+    { command: ["bash", "-c", "git status"], argv: ["git", "status"] },
+    { command: ["bash", "-lc", "git status"], argv: ["bash", "-lc", "git status"] },
     { command: "ls src | wc -l", argv: ["sh", "-c", "ls src | wc -l"] },
     { command: "FOO=1 make", argv: ["sh", "-c", "FOO=1 make"] },
     { command: ["bash", "-lc", "cd x && make"], argv: ["bash", "-lc", "cd x && make"] },

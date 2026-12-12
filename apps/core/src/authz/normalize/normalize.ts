@@ -95,7 +95,9 @@ function agentProgram(argv0: string, cwd: string, ctx: NormalizeContext): boolea
 function unwrapShell(argv: readonly string[], cwd: string, ctx: NormalizeContext): readonly string[] {
   const [shell, flag, script] = argv;
   if (argv.length !== 3 || shell === undefined || script === undefined) return argv;
-  if (!SHELLS.some((name) => name === programName(shell)) || (flag !== "-c" && flag !== "-lc")) return argv;
+  // Round 6 N2: only a plain `-c`. A login (`-l`, `-lc`, `--login`), interactive or rcfile shell runs
+  // startup files first, so it stays an interpreter.
+  if (!SHELLS.some((name) => name === programName(shell)) || flag !== "-c") return argv;
   const real = resolveProgram(shell, cwd, ctx)?.real;
   const system =
     real !== undefined && SYSTEM_BIN.has(real.slice(0, real.lastIndexOf("/"))) && !agentProgram(shell, cwd, ctx);
@@ -150,7 +152,7 @@ function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext)
     contentDigest: digest,
     readOnly: !interpreter && readOnly(argv, cwd, ctx),
     recursiveRead: !interpreter && recursiveRead(argv, cwd, ctx),
-    unvettedEnv: unvettedEnv(ctx.env, ctx.worktree),
+    unvettedEnv: unvettedEnv(ctx),
   };
 }
 
@@ -182,7 +184,7 @@ function build(request: AgentRequest, ctx: NormalizeContext): Normalized {
             argv: parsed.argv,
             paths,
             network: method === undefined ? network : { ...network, method },
-            unvettedEnv: unvettedEnv(ctx.env, ctx.worktree),
+            unvettedEnv: unvettedEnv(ctx),
           },
         };
       }

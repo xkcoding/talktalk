@@ -66,7 +66,7 @@ const MANDATE: Mandate = mandate({
 });
 
 function actionOf(row: CorpusRow): Action {
-  const normalized = normalize(row.request, { worktree: CORPUS_WORKTREE, fs, env: LANE_ENV });
+  const normalized = normalize(row.request, { worktree: CORPUS_WORKTREE, fs, env: LANE_ENV, home: LANE_ENV.HOME });
   if (!normalized.ok) throw new Error(`${row.id}: ${normalized.error.code}`);
   return normalized.action;
 }

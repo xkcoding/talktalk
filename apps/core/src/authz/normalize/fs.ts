@@ -30,6 +30,8 @@ export interface NormalizeContext {
    * action to the owner. Required, so a caller cannot forget it.
    */
   readonly env: Readonly<Record<string, string>>;
+  /** The lane's configured home directory: HOME must resolve to exactly this (round 6 N2). */
+  readonly home: string;
 }
 
 const code = (error: unknown): unknown => (error instanceof Error ? Reflect.get(error, "code") : undefined);

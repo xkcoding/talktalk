@@ -91,7 +91,7 @@ const DECORATIONS: readonly ((core: Core) => Case)[] = [
   (core) => ({ ...core, command: core.argv }),
   (core) => ({ ...core, command: quote(core.argv) }),
   // A bare system shell runs the same command.
-  (core) => ({ ...core, command: ["bash", "-lc", quote(core.argv)] }),
+  (core) => ({ ...core, command: ["bash", "-c", quote(core.argv)] }),
   // Wrappers run the same command and are interpreters themselves.
   (core) => ({ ...core, interpreter: true, bound: false, command: ["env", "FOO=1", ...core.argv] }),
   (core) => ({ ...core, interpreter: true, bound: false, command: ["nice", "-n", "5", ...core.argv] }),

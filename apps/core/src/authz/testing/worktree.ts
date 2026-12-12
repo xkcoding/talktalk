@@ -46,7 +46,7 @@ export function realWorktree(
     writeFileSync(path.join(base, "bin", runner), "#!/bin/sh\n");
     chmodSync(path.join(base, "bin", runner), 0o755);
   }
-  const ctx: NormalizeContext = { worktree: root, fs: nodeFs, env: laneEnv(base, env) };
+  const ctx: NormalizeContext = { worktree: root, fs: nodeFs, env: laneEnv(base, env), home: path.join(base, "home") };
   const write = (name: string, content: string, executable = false) => {
     const file = path.join(root, name);
     mkdirSync(path.dirname(file), { recursive: true });

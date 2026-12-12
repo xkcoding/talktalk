@@ -21,7 +21,7 @@ function worktree(files: Record<string, string>) {
   const digest = (command: string) => {
     const result = normalize(
       { type: "command", command, cwd: root },
-      { worktree: root, fs: nodeFs, env: laneEnv(base) },
+      { worktree: root, fs: nodeFs, env: laneEnv(base), home: path.join(base, "home") },
     );
     if (!result.ok) throw new Error(result.error.detail);
     expect(result.action.interpreter).toBe(true);

@@ -40,3 +40,42 @@ describe("round 6 N1: a vetted program is identified by its real path", () => {
     expect(wt.decide(["ls", "-l"], exact(["ls", "-l"])).outcome).toBe("allow");
   });
 });
+
+/** The directory holding the worktree, its runner bin, home and tmp. */
+const base = (wt: RealWorktree) => wt.root.slice(0, wt.root.lastIndexOf("/"));
+
+describe("round 6 N2: HOME is the lane's home, and login or interactive shells are never unwrapped", () => {
+  test.each([
+    { name: "HOME=.", home: () => "." },
+    { name: "HOME=<base>/home/../wt (the worktree)", home: (wt: RealWorktree) => `${base(wt)}/home/../wt` },
+    { name: "HOME=the lane tmp", home: (wt: RealWorktree) => `${base(wt)}/tmp` },
+  ])("round 6 N2: with $name, `bash -lc ls` and `ls -l` are owner", ({ home }) => {
+    const wt = realWorktree(FILES);
+    for (const argv of [
+      ["bash", "-lc", "ls"],
+      ["ls", "-l"],
+    ]) {
+      expect(decideWith(wt, argv, { HOME: home(wt) }).decision.outcome).toBe("owner");
+    }
+  });
+
+  test.each(
+    [
+      ["bash", "-lc", "ls"],
+      ["bash", "--login", "-c", "ls"],
+      ["bash", "-i", "-c", "ls"],
+      ["bash", "--rcfile", "x", "-c", "ls"],
+      ["sh", "-l", "-c", "ls"],
+    ].map((argv) => ({ argv, text: argv.join(" ") })),
+  )("round 6 N2: `$text` is not unwrapped and goes to the owner", ({ argv }) => {
+    const wt = realWorktree(FILES);
+    expect(wt.action(argv).interpreter).toBe(true);
+    expect(wt.decide(argv, exact(argv)).outcome).toBe("owner");
+  });
+
+  test("round 6 N2 (control): `bash -c ls` with the lane's own HOME is unwrapped and allowed by the ls prefix", () => {
+    const wt = realWorktree(FILES);
+    expect(wt.action(["bash", "-c", "ls"]).argv).toEqual(["ls"]);
+    expect(wt.decide(["bash", "-c", "ls"], exact(["ls"])).outcome).toBe("allow");
+  });
+});

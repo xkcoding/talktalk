@@ -4,6 +4,7 @@
 // no grant (rule scope.environment; the mandate's own credential variables are exempt there). Only
 // names are recorded, never values. Reviewed by the owner in rules/RULES.md (task 3.2).
 import { inside } from "../paths.ts";
+import { canonical, type NormalizeContext } from "./fs.ts";
 
 /**
  * Variables the lane host sets (overview §2.12 lane environment) or that change only presentation:
@@ -51,15 +52,25 @@ export const ENV_ALLOWLIST: readonly string[] = [
   "TT_GENERATION",
 ];
 
-/** Allowlisted variables whose value is a directory programs read files from: never the worktree. */
-const DIRECTORY_VARIABLES = ["HOME", "TMPDIR"];
+/** A directory variable's real path, or `undefined` when it is not absolute. */
+const realDir = (value: string, ctx: NormalizeContext): string | undefined =>
+  value.startsWith("/") ? canonical(value, "/", ctx.fs) : undefined;
 
-/** Names in `env` outside the allowlist, plus HOME / TMPDIR when they point into the worktree; sorted. */
-export function unvettedEnv(env: Readonly<Record<string, string>>, worktree: string): string[] {
+/**
+ * Names in the environment outside the allowlist, plus allowlisted variables whose value is not in its
+ * strict form; sorted. Round 6 N2: HOME (login profiles, terminfo, `~/.magic`) must resolve to the
+ * lane's configured home, and TMPDIR must resolve outside the worktree — both by real path, so `.`
+ * or `other/../worktree` spellings do not pass.
+ */
+export function unvettedEnv(ctx: NormalizeContext): string[] {
+  const { env } = ctx;
   const names = Object.keys(env).filter((name) => !ENV_ALLOWLIST.includes(name));
-  for (const name of DIRECTORY_VARIABLES) {
-    const value = env[name];
-    if (value !== undefined && value.startsWith("/") && inside(value, worktree)) names.push(name);
+  const home = env["HOME"];
+  if (home !== undefined && realDir(home, ctx) !== canonical(ctx.home, "/", ctx.fs)) names.push("HOME");
+  const tmp = env["TMPDIR"];
+  if (tmp !== undefined) {
+    const real = realDir(tmp, ctx);
+    if (real === undefined || inside(real, canonical(ctx.worktree, "/", ctx.fs))) names.push("TMPDIR");
   }
   return [...new Set(names)].toSorted();
 }
