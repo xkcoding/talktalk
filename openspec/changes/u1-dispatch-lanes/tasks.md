@@ -37,7 +37,7 @@ name the invariant id they prove. Paths touched: `apps/core/src/dispatch/**` onl
 
 - [x] 5.1 Implement trigger dedupe, quiescence on durable timers with the digest of design D6, and "agent still writing" sampling. Verify: `bun test apps/core/src/dispatch/quiescence.test.ts` (race test: a fake agent process writing during the settle interval never yields a candidate)
 - [x] 5.2 Implement candidate creation with a temporary index, `commit-tree`, the `refs/talktalk/candidates/` pin, and fetched `targetSha` (INV-DISPATCH-012). Verify: `bun test apps/core/src/dispatch/candidate.test.ts` (branch ref, index file and worktree bytes unchanged; candidate survives `git gc --prune=now`)
-- [ ] 5.3 Implement the verification port: hand-off, same-candidate no-op, stale cancellation, outcome handling (pass, code fail, infra, unclear, stale result), and `candidate.recheck` (INV-DISPATCH-005). Verify: `bun test apps/core/src/dispatch/verification-port.test.ts` (uses a fake verifier)
+- [x] 5.3 Implement the verification port: hand-off, same-candidate no-op, stale cancellation, outcome handling (pass, code fail, infra, unclear, stale result), and `candidate.recheck` (INV-DISPATCH-005). Verify: `bun test apps/core/src/dispatch/verification-port.test.ts` (uses a fake verifier)
 - [ ] 5.4 Implement owner review actions (accept → `finalizing`, send-back with `session_ended`, discard → `cancelled`) and accept the finalize commands of design.md "Interfaces provided". Verify: `bun test apps/core/src/dispatch/review-actions.test.ts`
 - [ ] 5.5 Implement budgets (`maxTurns`, `wallClock`) → interrupt + `failed(timeout)` (INV-DISPATCH-014). Verify: `bun test apps/core/src/dispatch/budget.test.ts`
 

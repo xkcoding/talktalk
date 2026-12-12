@@ -1,0 +1,233 @@
+import { fields, s, errorFrom, type AttemptId } from "@talktalk/protocol";
+
+import type { Redactor } from "../secrets/redaction.ts";
+import type { Registry } from "../store/registry.ts";
+import type { Handler, JsonObject, Writes, EffectSpec, FieldPatch } from "../store/types.ts";
+import { makeCandidate } from "./candidate.ts";
+import { digest } from "./digest.ts";
+import { sameCandidate, type Candidate, type Evidence } from "./domain/done-guard.ts";
+import { repair } from "./domain/fix-rounds.ts";
+import { move, matches, fence } from "./domain/task-machine.ts";
+import { enqueueAgentSend } from "./outbound.ts";
+import { available, registerSampling, trigger } from "./quiescence.ts";
+import { current, update, type Current } from "./rows.ts";
+import { fenceSchema } from "./worktree.ts";
+
+const rule = "rule:dispatch.verification";
+export function candidateOf(t: Current) {
+  const c = fields.candidate.decode(t.row.fields["candidate"]);
+  return c.ok ? c.value : undefined;
+}
+const contact = s.object({ attempt: fenceSchema, candidate: fields.candidate });
+type Contact = { attempt: ReturnType<typeof fence>; candidate: Candidate };
+export type Verifier = (
+  type: "verification.requested" | "verification.cancel",
+  message: Contact,
+  id: string,
+) => Promise<void>;
+function request(t: Current, candidate: Candidate, cancel = false): EffectSpec {
+  const type = cancel ? "verification.cancel" : "verification.requested";
+  const { a } = t;
+  return {
+    type,
+    subject: a.taskId,
+    serialKey: "verify:" + a.attemptId,
+    dedupeKey: [type, a.attemptId, t.row.version].join(":"),
+    payload: { attempt: fence(a), candidate },
+    preconditions: cancel
+      ? []
+      : [
+          { kind: "attempt.current", ref: a.taskId, expected: fence(a) },
+          { kind: "dispatch.candidate", ref: a.taskId, expected: candidate },
+        ],
+  };
+}
+export function handoff(t: Current, candidate: Candidate): Writes {
+  const old = candidateOf(t);
+  if (old?.candidateSha === candidate.candidateSha || !available(t)) return {};
+  const a = t.a.state === "running" ? move(t.a, "verifying") : t.a;
+  const changed = update(t, a, rule, { candidate, evidence: undefined, acceptance: undefined, sample: undefined });
+  return {
+    ...changed,
+    records: [
+      ...(changed.records ?? []),
+      {
+        op: "insert",
+        id: a.attemptId + ":" + t.row.version,
+        kind: "dispatch.candidate",
+        fields: { ...candidate, attemptId: a.attemptId },
+        decider: rule,
+      },
+    ],
+    effects: [...(old && t.a.state === "verifying" ? [request(t, old, true)] : []), request({ ...t, a }, candidate)],
+  };
+}
+
+export function registerVerification(registry: Registry, verify: Verifier, interval = 1000) {
+  registry.registerPrecondition("dispatch.candidate", (ctx, id, expected) => {
+    const t = current(ctx, id),
+      old = t && candidateOf(t),
+      c = fields.candidate.decode(expected);
+    return old && c.ok && sameCandidate(old, c.value) ? { ok: true } : { ok: false, detail: "stale candidate" };
+  });
+  for (const type of ["verification.requested", "verification.cancel"] as const) {
+    registry.registerEffect({ type, class: "idempotent", deadlineMs: 30000 });
+    registry.registerExecutor(type, async (e) => {
+      const parsed = contact.decode(e.payload);
+      if (!parsed.ok) throw new Error("Invalid verification request");
+      await verify(type, parsed.value, e.id);
+      return { kind: "completed" };
+    });
+  }
+  const type = "dispatch.candidate";
+  registerSampling(
+    registry,
+    (_ctx, t, sample) => ({
+      effects: [
+        {
+          type,
+          subject: t.a.taskId,
+          dedupeKey: type + ":" + t.a.attemptId + ":" + t.row.version,
+          payload: {
+            ...fence(t.a),
+            ...sample,
+            path: t.place.worktreePath,
+            targetBranch: t.place.targetBranch,
+            n: t.row.version,
+          },
+          preconditions: [{ kind: "attempt.current", ref: t.a.taskId, expected: fence(t.a) }],
+        },
+      ],
+    }),
+    interval,
+  );
+  registry.registerEffect({
+    type,
+    class: "idempotent",
+    deadlineMs: 120000,
+    onResult(ctx, row, result) {
+      const t = row.subject && current(ctx, row.subject),
+        proof = fenceSchema.decode(row.payload);
+      if (!t || !proof.ok || !matches(t.a, proof.value) || !available(t)) return {};
+      const c = fields.candidate.decode(result.kind === "completed" ? result.value : null);
+      return c.ok
+        ? handoff(t, c.value)
+        : {
+            ...update(t, t.a, rule, { sample: undefined, trace: "candidate unavailable" }),
+            ...trigger(t, "", ctx.nowMs + interval),
+          };
+    },
+  });
+  registry.registerExecutor(type, async (e) => {
+    const x = s
+      .object({
+        path: fields.absPath,
+        n: s.int({ min: 1 }),
+        attemptId: s.id("attempt"),
+        targetBranch: s.string({ min: 1, max: 255 }),
+        headSha: fields.sha,
+        dirtyDigest: fields.digest,
+      })
+      .decode(e.payload);
+    if (!x.ok) throw new Error("Invalid candidate request");
+    const { path, n, attemptId, targetBranch, headSha, dirtyDigest } = x.value;
+    try {
+      return { kind: "completed", value: makeCandidate(path, attemptId, n, targetBranch, { headSha, dirtyDigest }) };
+    } catch {
+      return { kind: "failed", error: "candidate unavailable" };
+    }
+  });
+}
+export function repairTurn(
+  t: Current,
+  decision: ReturnType<typeof repair>,
+  text: string,
+  extra: FieldPatch = {},
+): Writes {
+  const { attempt: a, turn, decider } = decision;
+  if (!turn) return update(t, a, decider, extra);
+  const patch = {
+    ...extra,
+    turnPending: true,
+    turnComplete: false,
+    ready: false,
+    sample: undefined,
+    candidate: undefined,
+    acceptance: undefined,
+  };
+  return {
+    ...update(t, a, decider, patch),
+    effects: [enqueueAgentSend({ ...t, a }, "turn", { key: turn + ":" + t.row.version, text })],
+  };
+}
+
+type Report = Evidence & { failureClass?: string; summary?: string };
+export function verificationResult(
+  id: string,
+  attempt: AttemptId,
+  report: Report,
+  redactor: Redactor,
+): Handler<JsonObject> {
+  return (ctx) => {
+    if (ctx.command.actor !== "module:verification") return { reject: errorFrom("not_permitted", "Verifier required") };
+    const t = current(ctx, id),
+      c = t && candidateOf(t);
+    if (
+      !t ||
+      t.a.attemptId !== attempt ||
+      !c ||
+      !sameCandidate(c, report.candidate) ||
+      !["verifying", "outcome_unknown"].includes(t.a.state)
+    )
+      return { result: { ignored: true }, audit: [{ entity: "task", id, decider: rule, reason: "stale_candidate" }] };
+    const { candidate, evidenceRef, outcome } = report;
+    const evidence = { candidate, evidenceRef, outcome };
+    if (t.a.state === "outcome_unknown")
+      return { result: {}, ...update(t, t.a, rule, { evidence, collectEvidence: false }) };
+    if (
+      outcome === "code_fail" &&
+      (!report.failureClass || ["tests", "lint", "typecheck", "code"].includes(report.failureClass))
+    ) {
+      const d = repair(t.a, "code_fail", t.mandate.budget.maxFixRounds, !t.row.fields["sessionEnded"]);
+      return {
+        result: {},
+        ...repairTurn(t, d, "Fix the failing checks. " + evidenceRef + " " + redactor.text(report.summary ?? ""), {
+          evidence,
+        }),
+      };
+    }
+    const next =
+      outcome === "pass"
+        ? move(t.a, "awaiting_review")
+        : outcome === "infra_fail"
+          ? t.a
+          : move(t.a, "outcome_unknown", "verify_unclear");
+    return { result: {}, ...update(t, next, rule, { evidence }) };
+  };
+}
+
+// Run outside the writer, then compare against the persisted tuple again inside the command.
+export function recheckCandidate(id: string, attempt: AttemptId, c: Candidate, path: string): Handler<JsonObject> {
+  const actual = digest(path);
+  return (ctx) => {
+    const t = current(ctx, id),
+      old = t && candidateOf(t);
+    if (
+      !t ||
+      t.a.attemptId !== attempt ||
+      t.place.worktreePath !== path ||
+      !old ||
+      !sameCandidate(old, c) ||
+      !["verifying", "awaiting_review", "finalizing"].includes(t.a.state)
+    )
+      return { result: { valid: false } };
+    if (actual.headSha === c.headSha && actual.dirtyDigest === c.dirtyDigest) return { result: { valid: true } };
+    const a = t.a.state === "verifying" ? t.a : move(t.a, "verifying");
+    return {
+      result: { valid: false },
+      ...update(t, a, rule, { candidate: undefined, evidence: undefined, acceptance: undefined, sample: undefined }),
+      ...trigger(t, ""),
+      effects: t.a.state === "verifying" ? [request(t, c, true)] : [],
+    };
+  };
+}
