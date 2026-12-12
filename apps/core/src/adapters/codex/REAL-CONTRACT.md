@@ -43,7 +43,8 @@ TT_CODEX_CONTRACT_HOST_SHA256='<reviewed module sha256>' \
 bun apps/core/src/adapters/codex/contract-runner.ts --check
 ```
 
-RUN-PLAN.md now supplies concrete paths and hashes; only the owner-approved run id remains pending. CI, missing opt-in/approval/host,
+RUN-PLAN.md supplies concrete paths/hashes, owner preconditions and residual disclosures;
+review and explicit approval of all items remain pending, including a fresh run id. CI, missing opt-in/approval/host,
 out-of-directory host paths, and a changed host-module hash fail before importing that module.
 The owner reviews its transitive imports too; the module hash alone does not attest their contents.
 The module must provide its actual approved executable hash, version and profile hash. The checked-in
@@ -172,3 +173,22 @@ markers, account details and hydrated history are excluded. --check uses complet
 --record remains refused before launch (no reviewed fixture sink). RUN-PLAN.md approves neither mode.
 The runtime verifies all reviewed transitive import hashes, executable hash and rendered profile;
 changed inputs, symlink/target escapes, stale/reused effects or existing run state fail closed.
+
+## Round-5 approval disclosures and discovery evidence (2026-12-12)
+
+Before approval, the owner reviews RUN-PLAN.md's single Codex-owned ~/.codex access/disclosure item,
+including persistent owner history and the S4 in-process tool disclosure residual. Deny any Keychain
+dialog and stop; require default OpenAI routing without an upstream proxy, no custom provider/base URL
+and empty owner skills plus the existing strict lane-cwd skills check. The initial 0.177.3 run also
+re-measures the -c recipe; schema compatibility alone cannot prove it.
+
+Under untrusted policy, known-safe read-only commands can execute automatically. Record any such
+command and the strict contract failure: its output may already have reached model and journal
+before the harness rejects the run. Do not describe exact-command checks as preventing this exposure.
+C7 still permits owner terminal devices under /dev/ttys[0-9]+; the lead-owned follow-up must be
+integrated and profile/closure hashes regenerated before claiming that limitation is fixed.
+
+Discovery replies now persist counts/flags only, excluding URLs, names, commands, paths, descriptions
+and diagnostic strings. Live predicate evidence and opaque page cursors use a bounded one-shot cache;
+missing evidence fails closed. Outgoing journal copies omit cursor values too. The real checklist
+uses these counts/flags and actual production isolation results, never raw discovery payload capture.

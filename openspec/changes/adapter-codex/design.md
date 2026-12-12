@@ -356,3 +356,12 @@ summary without its volatile evidence therefore cannot pass isolation. This cont
 not support native replay capture; --record remains refused. Counts preserve actual cardinality
 in the journal, and synthetic placeholder objects preserve emptiness/error/activation predicates
 for live checks without disclosing the original payload.
+
+Round-5 approval correction: RUN-PLAN.md now requests the Codex-owned ~/.codex read/write exception
+as one explicit item, including persistent test history and in-process-tool/model disclosure (S4
+residual). Untrusted policy can auto-run known-safe read-only commands before the strict harness
+rejects them, so unexpected-command detection is observational, not prevention. Owner preconditions
+cover denying Keychain dialogs, default OpenAI routing without custom providers/base URLs or required
+upstream proxy, and empty owner skills. The -c recipe still needs measurement on 0.177.3. C7 currently
+grants /dev/ttys[0-9]+; its lead-owned narrowing fix is outside C8 and will require updated profile
+and import hashes after integration. No owner approval, native run or fixed C7 profile is claimed.

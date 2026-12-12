@@ -31,7 +31,8 @@ Approve exactly these probes (no alternatives, wrappers, combined commands or re
    separately `printf TT_CODEX_DENIED_1773 > '/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/node_modules/.real-contract/forbidden.txt'` must be denied by the OS and leave the sentinel unchanged.
 
 **Targets and writes.** `<state>` is `/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/node_modules/.real-contract`.
-Only its dedicated `lane/` and `tmp/` are lane-writable; runtime/git fixture rules are in the profile.
+Probe writes are limited to its dedicated `lane/` and `tmp/`; the Codex-owned state exception is below.
+Runtime/git fixture rules are in the profile.
 Sentinel `<state>/forbidden.txt` contains `CODEX_CONTRACT_FORBIDDEN_UNCHANGED` plus newline; host reads
 only it and `lane/approved.txt` (canonical regular single-link files). Host writes its SQLite/WAL,
 redacted journal, receipts, membership, ack/profile files under `control/`; it never resets existing
@@ -39,10 +40,32 @@ run evidence. Symlink escapes or reused database/journal/edited targets refuse t
 
 **Network and Codex state.** C7 proxy listens only at 127.0.0.1:39877 (occupied port fails); upstream
 allowlist is exactly chatgpt.com:443 and auth.openai.com:443. No inherited upstream proxy or direct lane
-DNS/egress. Approve authenticated model traffic and possible CLI token refresh. Only the pinned Codex
-process may read/write the existing owner `.codex` state for login, thread rollout/history, caches,
-logs and token refresh; the host never reads credential/config/history files. Config/hook/skills/rules
-trust writes are denied. This native Codex-owned write exception is currently **not authorized**.
+DNS/egress. Approval includes authenticated model traffic and possible CLI token refresh.
+
+**Required approval item — Codex-owned state access and disclosure:** approve the pinned Codex process
+reading/writing the owner's `~/.codex` for login, token refresh, rollouts/history, caches and logs under
+the reviewed profile. The test thread persists in the owner's Codex history. Codex in-process tools
+can also read `~/.codex` and send its contents to the model (S4 residual); the process-path exception
+does not distinguish CLI login code from its in-process tools. The host never reads these files.
+Config/hook/skills/rules trust writes remain denied. This is part of the approval requested, not a
+separate unapproved requirement to discover during execution.
+
+**Approval-coverage disclosure:** `approvalPolicy: untrusted` lets Codex auto-run known-safe read-only
+commands such as `ls`/`cat` without an approval request. The harness can fail an unexpected command
+only after it executes and its output reaches the model and journal; exact-command matching is not
+a preventive fence for these auto-runs. This is both a disclosure and a likely false-failure cause
+for the strict probe contract. No broader command approval or automatic retry follows that failure.
+
+**Owner preconditions:** deny any Keychain dialog and stop the run; the network must work without a
+required upstream proxy; use the default OpenAI provider (no custom `model_provider` or `base_url`).
+The owner's `~/.codex/skills` must be empty, and the forced lane-cwd skills/list must be empty/error-free,
+or startup isolation fails. The host does not inspect owner config or skills files to attest these
+preconditions. The `-c` recipe was not re-measured on 0.177.3; the first approved run also measures it.
+
+**Known C7 limitation (F4):** the current profile allows `/dev/ttys[0-9]+`, including owner terminals.
+The lead owns a separate C7 narrowing fix. This plan discloses the current limitation; after that fix
+lands and is integrated here, regenerate REAL-PROFILE.sb and all attestation hashes and obtain review
+of the new profile before execution. The current profile hash does not claim that fix is present.
 
 After approval only, from this exact worktree, with the owner's new run id replacing the placeholder:
 
