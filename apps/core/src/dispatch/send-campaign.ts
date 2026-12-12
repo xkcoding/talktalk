@@ -1,16 +1,18 @@
-import { RecordingWritePort } from "../../../../packages/testkit/src/agents/ports.ts";
+import type { EffectContext, WritePort } from "../adapters/contract.ts";
 import { Interleaver, forEachSeed, seeds } from "../kernel/interleave.ts";
 import { repair } from "./domain/fix-rounds.ts";
 import { cancelAttempt, nextGeneration } from "./domain/owner-commands.ts";
 import { initial, move, fence, matches, type Attempt } from "./domain/task-machine.ts";
 
-export async function interleave() {
+type RecordingPort = WritePort & { readonly writes: readonly { readonly ctx: EffectContext }[] };
+
+export async function interleave(createAgent: () => RecordingPort) {
   let violations = 0,
     writes = 0,
     retries = 0;
   const runs = await forEachSeed(seeds(5000), async (seed) => {
     const scheduler = new Interleaver(seed),
-      agent = new RecordingWritePort();
+      agent = createAgent();
     let a = move(initial("task_a", "attempt_a", "lane_a"), "running"),
       open = true;
     const revoked = new Set<string>(),

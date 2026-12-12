@@ -2,6 +2,9 @@ import { test, expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { RecordingWritePort } from "../../../../packages/testkit/src/agents/ports.ts";
+import { startRun } from "../../../../packages/testkit/src/agents/scenarios.ts";
+import { script, emit, expectTurnStart } from "../../../../packages/testkit/src/agents/script.ts";
 import { tid } from "../authz/testing/builders.ts";
 import { seededRandom } from "../kernel/fakes.ts";
 import { digest } from "./digest.ts";
@@ -40,12 +43,20 @@ test("INV-DISPATCH-002 INV-DISPATCH-003 fencing metrics", async () => {
   }
   metric("fuzzed stale events", checked, 10000);
   metric("stale events admitted", stale);
-  const c = await interleave();
+  const c = await interleave(() => new RecordingWritePort());
   metric("interleaving seeds", c.runs, 5000);
   metric("deliveries after cancel or retry", c.violations);
 });
 test("INV-DISPATCH-007 durability metrics", async () => {
-  const c = await durability();
+  const c = await durability(async (identity, prompt) => {
+    const run = await startRun(
+      "in-process",
+      script("restart", [emit("session/started", { sessionId: "s" }), expectTurnStart(1, prompt)]),
+      { identity },
+    );
+    await run.log.until("session.started");
+    return { session: run.session, writes: run.writes.writes };
+  });
   metric("crash and restart runs", c.runs, 1000);
   metric("once sends repeated", c.repeated);
   metric("journal applications skipped", c.skipped);

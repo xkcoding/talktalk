@@ -1,5 +1,4 @@
-import { startRun } from "../../../../packages/testkit/src/agents/scenarios.ts";
-import { script, emit, expectTurnStart } from "../../../../packages/testkit/src/agents/script.ts";
+import type { AgentSession, SessionIdentity } from "../adapters/contract.ts";
 import { AT, tid } from "../authz/testing/builders.ts";
 import { seededRandom } from "../kernel/fakes.ts";
 import { forEachSeed, seeds } from "../kernel/interleave.ts";
@@ -19,7 +18,12 @@ import { sampleCandidate } from "./verification-fixture.ts";
 import { handoff, verificationResult } from "./verification-port.ts";
 import { registerFence } from "./worktree.ts";
 
-export async function durability() {
+type StartAgent = (
+  origin: SessionIdentity,
+  prompt: string,
+) => Promise<{ session: AgentSession; writes: readonly { readonly line: string }[] }>;
+
+export async function durability(startAgent: StartAgent) {
   const counts = { repeated: 0, skipped: 0, duplicates: 0, stopped: 0 };
   const runs = await forEachSeed(seeds(1000), async (seed) => {
     const random = seededRandom(seed);
@@ -40,12 +44,7 @@ export async function durability() {
         connEpoch: 1,
         instanceId: place.instanceId,
       };
-      const run = await startRun(
-        "in-process",
-        script("restart", [emit("session/started", { sessionId: "s" }), expectTurnStart(1, firstTurn(place))]),
-        { identity: origin },
-      );
-      await run.log.until("session.started");
+      const run = await startAgent(origin, firstTurn(place));
       const redactor = new Redactor();
       registerStop(registry, async () => {
         counts.stopped++;
@@ -73,7 +72,7 @@ export async function durability() {
       if (!executor) throw new Error("Missing start executor");
       const result = await executor({ ...row, claimEpoch: epoch, attempt: 1 });
       if (result.kind !== "completed") throw new Error("Fake write failed");
-      const line = run.writes.writes[0]?.line;
+      const line = run.writes[0]?.line;
       if (!line) throw new Error("Send lost");
       const length = 4 + Math.floor(random.next() * 5);
       const journal = Array.from({ length }, (_, offset): JournalRecord => {
@@ -111,7 +110,7 @@ export async function durability() {
       await worker.drain();
       await worker.idle();
       worker.stop();
-      counts.repeated += Math.max(0, run.writes.writes.length - 1);
+      counts.repeated += Math.max(0, run.writes.length - 1);
       const applications = db.auditTrail("dispatch.offset", a.laneId).length;
       counts.skipped += Math.max(0, length - applications);
       counts.duplicates += Math.max(0, applications - length);
