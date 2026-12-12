@@ -24,12 +24,21 @@ export interface StopAllOptions {
 
 const POLL_MS = 100;
 
+/** What uninstall did: lanes fully stopped, and lanes where recorded members are still alive. */
+export interface StopAllResult {
+  /** Lanes whose host was stopped or whose recorded members were killed, with none left alive. */
+  readonly stopped: readonly LaneId[];
+  /** Cleanup did not finish (members kept being recorded, or would not die): shown to the owner. */
+  readonly incomplete: readonly { readonly laneId: LaneId; readonly survivors: readonly number[] }[];
+}
+
 /**
  * Stops every live lane host recorded under `controlDir` and reaps the recorded members of every
  * lane, including lanes whose host already died (their survivors are found through
- * `members.json`, incarnation-checked); returns the lane ids where it stopped or killed anything.
+ * `members.json`, incarnation-checked). A lane is reported stopped only when no recorded member
+ * is left alive; otherwise it is reported incomplete with its surviving pids.
  */
-export async function stopAllLaneHosts(controlDir: string, options: StopAllOptions = {}): Promise<LaneId[]> {
+export async function stopAllLaneHosts(controlDir: string, options: StopAllOptions = {}): Promise<StopAllResult> {
   const ports = systemPorts();
   const scheduler = options.scheduler ?? ports.scheduler;
   const processes = options.processes ?? systemProcessTable;
@@ -48,13 +57,15 @@ export async function stopAllLaneHosts(controlDir: string, options: StopAllOptio
   for (let waited = 0; waited < bound && targets.some(({ record }) => hostAlive(record)); waited += POLL_MS)
     await sleep();
   const stopped: LaneId[] = [];
+  const incomplete: { laneId: LaneId; survivors: number[] }[] = [];
   for (const { record, members, live } of targets) {
     const forced = live && hostAlive(record);
-    const killed = await reapUntilStable(controlDir, record, members, { processes, scheduler });
+    const { killed, survivors } = await reapUntilStable(controlDir, record, members, { processes, scheduler });
     if (forced || killed > 0) journalForcedExit(controlDir, record, options.clock ?? ports.clock);
-    if (live || killed > 0) stopped.push(record.laneId);
+    if (survivors.length > 0) incomplete.push({ laneId: record.laneId, survivors });
+    else if (live || killed > 0) stopped.push(record.laneId);
   }
-  return stopped;
+  return { stopped, incomplete };
 }
 
 /** Rounds of reap + re-read of `members.json` before uninstall gives up on a lane. */
@@ -64,20 +75,22 @@ const REREAD_ROUNDS = 8;
  * Reaps the lane's members, then re-reads `members.json` (a host that was still recording when
  * uninstall first read it, or is recording until it exits, may have added members) and reaps
  * again, until a read adds nothing; the lane host is stopped or dead by now, so the file settles.
+ * If it does not settle within REREAD_ROUNDS, or a member will not die, the live members are
+ * returned as survivors (never silently dropped).
  */
 async function reapUntilStable(
   controlDir: string,
   record: LaneRecord,
   members: LaneMembers,
   ports: { readonly processes: ProcessTable; readonly scheduler: Scheduler },
-): Promise<number> {
+): Promise<{ readonly killed: number; readonly survivors: number[] }> {
   let killed = 0;
   for (let round = 0; round < REREAD_ROUNDS; round += 1) {
     killed += (await reap({ members, ...ports, boundMs: STOP_BOUND_MS })).length;
     const fresh = new LaneMembers(ports.processes, { file: membersPath(controlDir, record.laneId), readOnly: true });
     if (!members.adopt(fresh.known)) break;
   }
-  return killed;
+  return { killed, survivors: members.sweep() };
 }
 
 /** The lane host is gone, so this is the only writer: end its journal with the forced exit. */

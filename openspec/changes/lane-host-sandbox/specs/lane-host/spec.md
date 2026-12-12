@@ -30,14 +30,18 @@ Restarting or killing the core SHALL NOT terminate any lane host or agent proces
 - **THEN** the lane host and agent process ids are unchanged after the restart, the restarted core reconnects, and a turn on the same thread completes after the restart
 
 ### Requirement: All lane hosts stop on uninstall
-Because `setsid` lane hosts survive `launchctl bootout` of the core (S4), the capability SHALL provide `stopAllLaneHosts(controlDir)`, usable without a serving core: it stops every live lane host recorded under the control directory with the lane stop sequence, kills the lane host and every lane process recorded for the lane (design D9) still alive after the stop bound, and returns the lane ids stopped. `daemon-lifecycle` calls it during uninstall after the owner confirms ending running lanes.
+Because `setsid` lane hosts survive `launchctl bootout` of the core (S4), the capability SHALL provide `stopAllLaneHosts(controlDir)`, usable without a serving core: it stops every live lane host recorded under the control directory with the lane stop sequence, kills the lane host and every lane process recorded for the lane (design D9) still alive after the stop bound, and returns the lane ids stopped plus, for every lane where a recorded member is still alive, the lane id and its surviving pids (incomplete cleanup, shown to the owner; such a lane is never reported stopped). `daemon-lifecycle` calls it during uninstall after the owner confirms ending running lanes.
 #### Scenario: Uninstall with running lanes
 - **WHEN** two lanes are running and `stopAllLaneHosts` is called after the core job was booted out
-- **THEN** no lane host or agent process of either lane remains, each journal ends with a process-exited record, and the result lists both lane ids
+- **THEN** no lane host or agent process of either lane remains, each journal ends with a process-exited record, and the result lists both lane ids as stopped and none as incomplete
 
 #### Scenario: Nothing running
 - **WHEN** `stopAllLaneHosts` runs and no lane host is alive
-- **THEN** it returns an empty list and changes nothing
+- **THEN** it reports no stopped and no incomplete lane and changes nothing
+
+#### Scenario: Cleanup does not settle
+- **WHEN** new members of a lane keep being recorded while uninstall reaps, beyond its re-read rounds
+- **THEN** the lane is reported incomplete with its surviving pids, not stopped
 
 ### Requirement: Lane host authenticates to the core
 The lane host SHALL connect to the core's lane-host socket with the per-lane host token it received at spawn and SHALL identify its lane id; the core SHALL accept a lane host only for a lane it started and with that lane's token.

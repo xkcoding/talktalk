@@ -119,7 +119,9 @@ describe("stopAllLaneHosts", () => {
     const agents = hosts.flatMap((pid) => descendants(systemProcessTable.list(), pid)).filter(isAgent);
     leftovers.push(...agents);
     expect(agents).toHaveLength(2);
-    expect((await stopAllLaneHosts(controlDir)).toSorted()).toEqual([LANE_A, LANE_B].toSorted());
+    const result = await stopAllLaneHosts(controlDir);
+    expect(result.stopped.toSorted()).toEqual([LANE_A, LANE_B].toSorted());
+    expect(result.incomplete).toEqual([]);
     expect([...hosts, ...agents].filter(alive)).toEqual([]);
     for (const laneId of [LANE_A, LANE_B]) {
       const last = Journal.open(openJournalFile(journalPath(controlDir, laneId)))
@@ -147,7 +149,7 @@ describe("stopAllLaneHosts", () => {
       { pid: bystander, start: "Thu Jan  1 00:00:00 1970" },
     ];
     fs.writeFileSync(membersPath(controlDir, LANE_A), JSON.stringify(recorded));
-    expect(await stopAllLaneHosts(controlDir)).toEqual([LANE_A]);
+    expect(await stopAllLaneHosts(controlDir)).toEqual({ stopped: [LANE_A], incomplete: [] });
     expect(alive(survivor)).toBe(false);
     expect(alive(bystander)).toBe(true);
     const last = Journal.open(openJournalFile(journalPath(controlDir, LANE_A)))
@@ -195,7 +197,7 @@ describe("stopAllLaneHosts", () => {
       },
       kill: (pid, signal) => systemProcessTable.kill(pid, signal),
     };
-    expect(await stopAllLaneHosts(controlDir, { processes })).toEqual([LANE_A]);
+    expect(await stopAllLaneHosts(controlDir, { processes })).toEqual({ stopped: [LANE_A], incomplete: [] });
     expect([first, child, late].filter(alive)).toEqual([]);
   }, 20_000);
 
@@ -226,9 +228,43 @@ describe("stopAllLaneHosts", () => {
         return systemProcessTable.kill(pid, signal);
       },
     };
-    expect(await stopAllLaneHosts(controlDir, { processes })).toEqual([LANE_A]);
+    expect(await stopAllLaneHosts(controlDir, { processes })).toEqual({ stopped: [LANE_A], incomplete: [] });
     expect([first, late].filter(alive)).toEqual([]);
   }, 20_000);
+
+  test("stopAll: when members keep being recorded past the re-read rounds, cleanup is reported incomplete", async () => {
+    const root = shortRoot();
+    roots.push(root);
+    const controlDir = path.join(root, "ctl");
+    writeLaneRecord(controlDir, {
+      laneId: LANE_A,
+      tokenHash: hashToken("t"),
+      hostPid: null,
+      hostStart: null,
+      agentRealPath: null,
+    });
+    const file = membersPath(controlDir, LANE_A);
+    const chain = [sleeper()];
+    const record = () => fs.writeFileSync(file, JSON.stringify(chain.map((pid) => ({ pid, start: startOf(pid) }))));
+    record();
+    // A writer that records a new live member each time uninstall signals the last one.
+    const signalled = new Set<number>();
+    const processes: ProcessTable = {
+      list: () => systemProcessTable.list(),
+      kill: (pid, signal) => {
+        if ((signal === "SIGTERM" || signal === "SIGKILL") && pid === chain.at(-1) && !signalled.has(pid)) {
+          signalled.add(pid);
+          chain.push(sleeper());
+          record();
+        }
+        return systemProcessTable.kill(pid, signal);
+      },
+    };
+    const result = await stopAllLaneHosts(controlDir, { processes });
+    const last = chain.at(-1) ?? 0;
+    expect(result).toEqual({ stopped: [], incomplete: [{ laneId: LANE_A, survivors: [last] }] });
+    expect(alive(last)).toBe(true);
+  }, 30_000);
 
   test("stopAll: with nothing running it returns an empty list and changes nothing", async () => {
     const root = shortRoot();
@@ -236,7 +272,7 @@ describe("stopAllLaneHosts", () => {
     const controlDir = path.join(root, "ctl");
     fs.mkdirSync(controlDir, { recursive: true });
     const before = fs.readdirSync(root, { recursive: true });
-    expect(await stopAllLaneHosts(controlDir)).toEqual([]);
+    expect(await stopAllLaneHosts(controlDir)).toEqual({ stopped: [], incomplete: [] });
     expect(fs.readdirSync(root, { recursive: true })).toEqual(before);
   });
 });
