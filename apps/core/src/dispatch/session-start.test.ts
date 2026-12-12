@@ -105,7 +105,7 @@ test("INV-DISPATCH-010 start refusal keeps the worktree and never retries", asyn
       reason: "agent_start",
       fields: { failure: "login required", worktreePath: task.place.worktreePath },
     });
-    expect(store.outbox.claimable()).toEqual([]);
+    expect(store.outbox.claimable().map((r) => r.type)).toEqual(["dispatch.stop"]);
   } finally {
     store.close();
   }

@@ -2,15 +2,12 @@ import type { Registry } from "../store/registry.ts";
 import type { FieldPatch, Writes } from "../store/types.ts";
 import { interrupt } from "./cancel.ts";
 import { move, ended } from "./domain/task-machine.ts";
-import { current, update, type Current } from "./rows.ts";
+import { current, type Current } from "./rows.ts";
 
 export function timeout(t: Current, limit: "maxTurns" | "wallClock", patch: FieldPatch = {}): Writes {
   const a = move(t.a, "failed", "timeout"),
     rule = "rule:dispatch." + limit;
-  return {
-    ...interrupt(t, a, limit, rule),
-    ...update(t, a, rule, { ...patch, requests: [], reviewItemsOpen: 0, endedBy: limit }),
-  };
+  return interrupt(t, a, limit, rule, patch);
 }
 export function registerBudget(registry: Registry) {
   registry.registerTimerHandler("dispatch.budget", (ctx, timer) => {

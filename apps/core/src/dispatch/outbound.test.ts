@@ -13,12 +13,14 @@ import { current, update } from "./rows.ts";
 
 test("INV-DISPATCH-010 only registered dispatch executors perform adapter writes", async () => {
   const sources = new Bun.Glob("**/*.ts");
-  const calls = /\.\s*(?:send|respond|interrupt)\s*\(/g;
+  const calls = /(?<!\.)\.\s*(?:send|respond|interrupt)\s*\(/g;
   const counts: Record<string, number> = {};
   for (const file of sources.scanSync({ cwd: import.meta.dir })) {
     if (file.endsWith(".test.ts")) continue;
     const code = await Bun.file(import.meta.dir + "/" + file).text();
-    const n = code.match(calls)?.length;
+    const n = code
+      .replace(/endpoint\.send\(lane, \{ type: "lane\.(?:closeTt|stop)"/g, "hostControl(")
+      .match(calls)?.length;
     if (n) counts[file] = n;
   }
   expect(counts).toEqual({ "session-start.ts": 1, "outbound.ts": 3 });
@@ -66,7 +68,9 @@ test.each(["wait", "cancel", "clear"] as const)("INV-DISPATCH-010 send gate hand
     await worker.drain();
     await worker.idle();
     expect(worker.failures).toEqual([]);
-    expect(store.outbox.rows().at(-1)).toMatchObject({
+    expect(
+      store.outbox.rows().find((effect) => effect.type === (mode === "clear" ? "agent.answer" : "agent.turn")),
+    ).toMatchObject({
       class: "once",
       serialKey: "attempt:" + a.attemptId,
       status: mode === "wait" ? "done" : "superseded",

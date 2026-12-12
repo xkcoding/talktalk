@@ -13,6 +13,7 @@ import { denied, nextGeneration } from "./domain/owner-commands.ts";
 import { initial, fence } from "./domain/task-machine.ts";
 import { type Base, type Request, gateTopics, validateBase, recheck, checkSnapshot } from "./gate.ts";
 import { current, controlFields } from "./rows.ts";
+import { stopEffect } from "./stop.ts";
 
 type Replacement = { taskId: TaskId; action: "retry" | "redispatch" };
 type Config = { repo: string; root?: string; capabilities: Capabilities };
@@ -126,6 +127,7 @@ export function createTask(req: Request, base: Base, config: Config, replace?: R
         },
       ],
       effects: [
+        ...(old ? [{ ...stopEffect(old.a), dedupeKey: "retire:" + old.a.attemptId }] : []),
         {
           type: "dispatch.worktree",
           subject: taskId,

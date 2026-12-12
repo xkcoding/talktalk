@@ -5,6 +5,7 @@ import type { Registry } from "../store/registry.ts";
 import { entityTableSql, recordTableSql } from "../store/schema.ts";
 import type { FieldPatch, ReadContext, StateRow, Writes } from "../store/types.ts";
 import type { Attempt } from "./domain/task-machine.ts";
+import { stopEffect } from "./stop.ts";
 
 export function registerRows(registry: Registry) {
   const names = ["attempt", "binding", "candidate", "offset"];
@@ -83,6 +84,9 @@ export function update(t: Current, next: Attempt, decider: string, patch: FieldP
   if (t.a.attemptId !== next.attemptId) throw new RangeError("Attempt changed");
   const refs = { attemptId: next.attemptId, generation: next.generation };
   return {
+    ...(t.a.state !== next.state && ["failed", "cancelled", "outcome_unknown", "done"].includes(next.state)
+      ? { effects: [stopEffect(next)] }
+      : {}),
     changes: [
       {
         op: "update",
