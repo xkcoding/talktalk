@@ -25,18 +25,22 @@ jobs:
     name: Changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # paths-filter lists a pull request's changed files through the API.
+    # paths-filter lists a pull request's changed files through the API. On push and manual runs it
+    # would have to git-fetch a base without credentials (persist-credentials: false) and fails, so
+    # those events skip the filter and run every job.
     permissions:
       contents: read
       pull-requests: read
     outputs:
-      ts: ${{ steps.filter.outputs.ts }}
-      mac: ${{ steps.filter.outputs.mac }}
+      ts: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ts == 'true' }}
+      mac: ${{ github.event_name != 'pull_request' || steps.filter.outputs.mac == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
         with:
           persist-credentials: false
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
         id: filter
         with:
           filters: |
