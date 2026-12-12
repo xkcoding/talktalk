@@ -22,12 +22,18 @@ export interface NotificationState {
   readonly error: string | undefined;
 }
 
+type Schedule = (ms: number, run: () => void) => () => void;
+const scheduleTimer: Schedule = (ms, run) => {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+};
 type Client = Pick<ShellChannelClient, "isStale" | "onConnection" | "subscribeTopics">;
 export function createNotifications(
   client: Client,
   visible: VisibleSubjectsRegistry,
   bridge: NotificationBridge,
   notifier: NotifierRequestPort,
+  schedule: Schedule = scheduleTimer,
 ) {
   let state: NotificationState = {
     permission: "unknown",
@@ -41,6 +47,7 @@ export function createNotifications(
     epoch = 0,
     focusVersion = 0,
     request: Promise<void> | undefined;
+  let cancelPresence: (() => void) | undefined;
   let traffic = Promise.resolve(),
     unlistenFocus: (() => void) | undefined;
   const publish = (patch: Partial<NotificationState>) => {
@@ -57,13 +64,21 @@ export function createNotifications(
       .catch(() => publish({ error: "通知状态未能同步，请重试。" }));
   };
   const presence = () => {
-    if (client.isStale()) return;
+    if (disposed || client.isStale()) return;
     const current = visible.getSnapshot(),
       connectionEpoch = epoch;
     // The wire permits 64 subjects. Overflow errs toward posting for the unreported subjects.
     const frame = { type: "presence" as const, focused: current.focused, visible: current.visible.slice(0, 64) };
     enqueue(async () => {
-      if (connectionEpoch === epoch && !client.isStale()) await bridge.sendPresence(frame);
+      if (connectionEpoch !== epoch || client.isStale()) return;
+      cancelPresence?.();
+      try {
+        await bridge.sendPresence(frame);
+        if (!disposed) cancelPresence = schedule(10_000, presence);
+      } catch {
+        if (!disposed) cancelPresence = schedule(1000, presence);
+        publish({ error: "通知状态未能同步，请重试。" });
+      }
     });
   };
   visible.setFocused(false);
@@ -142,6 +157,7 @@ export function createNotifications(
     },
     dispose() {
       disposed = true;
+      cancelPresence?.();
       epoch += 1;
       unsubscribe();
       subscription.unsubscribe();

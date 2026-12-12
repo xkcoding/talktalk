@@ -123,7 +123,9 @@ without new code.
   `registerVisibleItems(ids)`, the visible subjects registry of C4's frame (batch 1.1), which C14's screens call; nobody registered means "not visible".
 - The worker suppresses a candidate iff some connected shell's latest presence is `focused: true` and
   lists the candidate's entity id (`states.md` §3). No connected shell, or a disconnect, means not
-  focused. The rule errs towards posting.
+  focused. Presence expires after 30 seconds; the shell refreshes every 10 seconds and retries
+  failed sends after 1 second. Suppression is provisional, re-evaluated every second until resolution
+  or posting, so a hung shell cannot permanently hide a candidate. The rule errs towards posting.
 - Alternative: keep suppression in the shell. Rejected: the shell no longer posts (S5 recommendation
   2), and a shell-side decision would need a claim command and a second poster race.
 

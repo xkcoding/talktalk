@@ -16,7 +16,7 @@ test.each([
   { connected: true, focused: true, visible: false, posted: true },
 ])("core suppresses only a focused visible item: %j", async (state) => {
   const store = observedFixture().open(),
-    presence = new ShellPresence(),
+    presence = new ShellPresence(() => 0),
     poster = new FakeNotificationPoster();
   if (state.connected) presence.connected("shell");
   presence.presence("shell", {
@@ -35,7 +35,7 @@ test.each([
 });
 
 test("disconnected shells and delayed frames cannot suppress; another connected focused shell can", () => {
-  const presence = new ShellPresence(),
+  const presence = new ShellPresence(() => 0),
     sink: PresenceSink = presence;
   const frame = { type: "presence" as const, focused: true, visible: [{ entity: "task" as const, id: "task_x" }] };
   sink.connected("first");
@@ -59,7 +59,7 @@ test.each([301, 302, 303, 304])(
     await fc.assert(
       fc.asyncProperty(fc.array(operation, { minLength: 1, maxLength: 8 }), async (steps) => {
         const store = observedFixture({ volatileForTests: true }).open(),
-          presence = new ShellPresence(),
+          presence = new ShellPresence(() => 0),
           poster = new FakeNotificationPoster();
         const worker = new NotificationWorker(store, {
           poster,
@@ -94,3 +94,44 @@ test.each([301, 302, 303, 304])(
     );
   },
 );
+
+test("INV-NOTIFY-005: stale presence cannot suppress a pending notification forever", async () => {
+  const fixture = observedFixture(),
+    store = fixture.open();
+  const presence = new ShellPresence(() => fixture.ports.clock.wallMs());
+  presence.connected("hung");
+  presence.presence("hung", {
+    type: "presence",
+    focused: true,
+    visible: [{ entity: "question", id: "question_hung" }],
+  });
+  const poster = new FakeNotificationPoster();
+  const worker = new NotificationWorker(store, {
+    poster,
+    permission: fakePermission(),
+    suppress: (c) => presence.isVisible(c),
+  });
+  await enter(store, "question", "question_hung", "pending");
+  await worker.runOnce();
+  expect(poster.calls).toHaveLength(0);
+  fixture.ports.time.advance(30_001);
+  expect(presence.isVisible({ entity: "question", id: "question_hung" })).toBe(false);
+  await worker.runOnce();
+  expect(poster.calls).toHaveLength(1);
+  store.close();
+});
+
+test("INV-NOTIFY-005: provisional suppression rechecks visibility before discarding", async () => {
+  const fixture = observedFixture(),
+    store = fixture.open(),
+    poster = new FakeNotificationPoster();
+  let visible = true;
+  const worker = new NotificationWorker(store, { poster, permission: fakePermission(), suppress: () => visible });
+  await enter(store, "question", "question_provisional", "pending");
+  await worker.runOnce();
+  visible = false;
+  fixture.ports.time.advance(1000);
+  await worker.runOnce();
+  expect(poster.calls).toHaveLength(1);
+  store.close();
+});

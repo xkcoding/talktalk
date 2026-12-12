@@ -156,7 +156,7 @@ function observeAttention(
       candidate.entity === t.entity &&
       candidate.id === t.id &&
       candidate.state !== t.to &&
-      ["pending", "claimed"].includes(candidate.status)
+      ["pending", "claimed", "suppressed"].includes(candidate.status)
     )
       records.push({
         op: "update",

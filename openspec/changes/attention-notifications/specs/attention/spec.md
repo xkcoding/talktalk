@@ -210,7 +210,7 @@ A notification SHALL be composed from code-owned templates, the entity's display
 - **THEN** the identical identifier is used so no second banner appears
 
 ### Requirement: Suppression decided in the core from shell presence
-The worker SHALL suppress a candidate (`suppressed`, nothing posted) if and only if a connected shell's latest `presence` frame reports `focused: true` and lists the candidate's entity id as visible (`design/system/states.md` §3); otherwise it SHALL post. No connected shell means not focused. The shell SHALL send `presence{focused, visible}` on every change of focus or on-screen items, and SHALL post nothing and show no toast.
+The worker SHALL suppress a candidate (`suppressed`, nothing posted) if and only if a connected shell's latest `presence` frame, received less than 30 seconds ago, reports `focused: true` and lists the candidate's entity id as visible (`design/system/states.md` §3); otherwise it SHALL post. No connected shell means not focused. The shell SHALL send `presence{focused, visible}` on every change of focus or on-screen items, and refresh it every 10 seconds, retry a failed send after 1 second with the latest state, and SHALL post nothing and show no toast. Suppression SHALL remain provisional and be rechecked every second until the origin resolves; stale presence SHALL cause posting.
 
 #### Scenario: Window not focused
 - **WHEN** a candidate is claimed and the latest presence is `focused: false`

@@ -13,6 +13,14 @@ import { NotificationOnboarding, NotificationPermissionBanner } from "./Notifica
 
 const noop = () => {};
 function fixture() {
+  let rejectPresence = false;
+  const scheduled = new Map<number, () => void>();
+  const schedule = (ms: number, run: () => void) => {
+    scheduled.set(ms, run);
+    return () => {
+      scheduled.delete(ms);
+    };
+  };
   let stale = false,
     topic = initialTopicState(),
     notify = noop,
@@ -30,6 +38,10 @@ function fixture() {
       return () => {};
     },
     sendPresence: async (frame) => {
+      if (rejectPresence) {
+        rejectPresence = false;
+        throw new Error("offline");
+      }
       frames.push(frame);
     },
     setBadgeLabel: async (badge) => {
@@ -70,9 +82,18 @@ function fixture() {
     visible,
     bridge,
     notifier,
+    schedule,
   );
   return {
     controller,
+    failPresence: () => {
+      rejectPresence = true;
+    },
+    tick: (ms: number) => {
+      const run = scheduled.get(ms);
+      scheduled.delete(ms);
+      run?.();
+    },
     visible,
     frames,
     badges,
@@ -193,4 +214,23 @@ test("Tauri bridge routes presence through existing channel_command and uses nat
     "99+",
     "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
   ]);
+});
+
+test("failed presence send retries latest state and successful presence refreshes before expiry", async () => {
+  const f = fixture();
+  await f.controller.idle();
+  f.failPresence();
+  f.focus(false);
+  await f.controller.idle();
+  f.tick(1000);
+  await f.controller.idle();
+  expect(f.frames.at(-1)).toMatchObject({ focused: false });
+  const sent = f.frames.length;
+  f.tick(10_000);
+  await f.controller.idle();
+  expect(f.frames.length).toBe(sent + 1);
+  f.controller.dispose();
+  f.tick(10_000);
+  await f.controller.idle();
+  expect(f.frames.length).toBe(sent + 1);
 });

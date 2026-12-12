@@ -38,7 +38,7 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 - [x] 5.1 One approval request produces one item candidate and post, independent of mirror order. Verify: `bun test apps/core/src/attention/journey.test.ts apps/core/src/attention/u2-replay.test.ts`.
 - [x] 5.2 Notify each CI outcome change within an episode; dedupe identical repeats. Verify: `bun test apps/core/src/attention/field-observer.test.ts`.
 - [x] 5.3 Permission observations survive source restart. Verify: `bun test apps/core/src/attention/candidate.test.ts`.
-- [ ] 5.4 Bound presence freshness, retry failed sends, and re-evaluate provisional suppression. Verify: `bun test apps/core/src/attention/suppress.test.ts apps/shell/src/notifications`.
+- [x] 5.4 Bound presence freshness, retry failed sends, and re-evaluate provisional suppression. Verify: `bun test apps/core/src/attention/suppress.test.ts apps/shell/src/notifications`.
 - [ ] 5.5 Measure U2 and journey candidates, posts, duplicates and events to notice. Verify: `bun test apps/core/src/attention/u2-replay.test.ts apps/core/src/attention/journey.test.ts`.
 - [ ] 5.6 Filter unrelated transitions and bound observer reads without full-table decoding. Verify: `bun test apps/core/src/attention/observer-cost.test.ts`.
 - [ ] 5.7 Recheck notification predicates before posting. Verify: `bun test apps/core/src/attention/field-observer.test.ts`.

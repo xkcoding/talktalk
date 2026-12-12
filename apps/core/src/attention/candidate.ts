@@ -104,7 +104,7 @@ export class NotificationWorker {
           .records.map(readCandidate)
           .filter(
             (candidate) =>
-              (candidate.status === "claimed" || candidate.status === "pending") &&
+              ["claimed", "pending", "suppressed"].includes(candidate.status) &&
               candidate.attempts < 3 &&
               !permissionResult(candidate.result),
           )
@@ -124,7 +124,7 @@ export class NotificationWorker {
     const claimed = await this.#store.transact<Claim>("notification.claim", "module:attention", (_scope, ctx) => {
       for (const row of ctx.records(CANDIDATE_KIND)) {
         const candidate = readCandidate(row);
-        if (candidate.status !== "pending" && candidate.status !== "claimed") continue;
+        if (!["pending", "claimed", "suppressed"].includes(candidate.status)) continue;
         if (!relevant(ctx, candidate))
           return {
             value: { kind: "changed" as const },
@@ -179,7 +179,11 @@ export class NotificationWorker {
         if (this.#options.suppress?.(candidate))
           return {
             value: { kind: "changed" as const },
-            writes: { records: [update(row, { ...candidate, status: "suppressed", leaseUntil: 0 }, "visible")] },
+            writes: {
+              records: [
+                update(row, { ...candidate, status: "suppressed", leaseUntil: 0, nextAt: ctx.nowMs + 1000 }, "visible"),
+              ],
+            },
           };
         const next: Candidate = {
           ...candidate,
