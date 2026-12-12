@@ -156,5 +156,5 @@ Lead correction to 11.6: the merge was replaced by eight cherry-picks to meet th
 ## 12. Approval plan review
 
 - [x] 12.1 Require the exact custom provider name in the approved shape. Verify with `bun test apps/core/src/adapters/codex/contract-provider.test.ts` (15 passed).
-- [ ] 12.2 Supervise detached plan verification and contract execution. Test with `bun test apps/core/src/adapters/codex/contract-launcher.test.ts` using local fixtures only.
+- [x] 12.2 Supervise detached plan verification and contract execution. Test with `bun test apps/core/src/adapters/codex/contract-launcher.test.ts` using local fixtures only.
 - [ ] 12.3 Document the pinned command transport, refresh the approval inventory and verify with `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Manual: compare the linked source with the probe requirements.

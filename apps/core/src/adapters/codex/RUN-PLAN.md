@@ -7,7 +7,7 @@ exception alone grants no permission to launch. Task 4.2 remains open until real
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Host                       | `/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/real-host.ts`                                                                                                                                                                                          |
-| Host SHA-256               | `718441b5f446190bb4fc014606662932280eeb95b8b458de4c8c12745ea1b414`                                                                                                                                                                                                                                  |
+| Host SHA-256               | `ae40f7c5077bf7fbffd43340fa15468e8fa11f5eede1c6b67dd7027e5951912d`                                                                                                                                                                                                                                  |
 | Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 135 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
 | Codex                      | `/opt/homebrew/bin/codex` → `/opt/homebrew/Caskroom/codex/0.177.3/bin/codex`; `codex-cli 0.177.3` (owner/installation evidence; runtime --version and initialize must agree)                                                                                                                        |
 | Executable SHA-256         | `cc8389183181e651fcab5c92413918be51dfaf8fda5b03fb610dd52546fff377`                                                                                                                                                                                                                                  |
@@ -80,19 +80,36 @@ error or missing proof stops work. The first approved run also measures this 0.1
 
 **Terminal isolation (F4 retired).** C7 at `26aae17` grants at most the host's own controlling
 terminal. This attestation has `ownTty: null`, so the profile grants no numbered `/dev/ttys<N>`
-device. Run both commands below without a controlling terminal. A different resolved device
-fails verification and requires regeneration and fresh approval. The host rechecks the device
-before launch. Commands that request a new pseudo-terminal can fail under this rule.
+device. Run the local [supervisor](contract-launcher.ts) from a normal macOS terminal.
+It stays in the foreground and starts the installed Bun in a new session (`detached: true`,
+like C7), with stdin closed to input and stdout/stderr on pipes. Both the plan check and
+the host require `/bin/ps -o tty= -p <child-pid>` to return `??`. A failed lookup or attached
+device stops the run. The host repeats this check before each Codex invocation.
 
 After approval only, from this exact worktree, with the owner's new run id replacing the placeholder:
 
 ```sh
-bun apps/core/src/adapters/codex/run-plan.ts --check
+bun apps/core/src/adapters/codex/contract-launcher.ts --check && \
 TT_REAL_AGENTS=1 TT_CODEX_CONTRACT_APPROVAL='<owner-approved-run-id>' \
 TT_CODEX_CONTRACT_HOST='/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/real-host.ts' \
-TT_CODEX_CONTRACT_HOST_SHA256='718441b5f446190bb4fc014606662932280eeb95b8b458de4c8c12745ea1b414' \
-bun apps/core/src/adapters/codex/contract-runner.ts --check
+TT_CODEX_CONTRACT_HOST_SHA256='ae40f7c5077bf7fbffd43340fa15468e8fa11f5eede1c6b67dd7027e5951912d' \
+bun apps/core/src/adapters/codex/contract-launcher.ts --run
 ```
+
+`--check` runs only `run-plan.ts --check`. `--run` runs only `contract-runner.ts --check`.
+Watch the forwarded output in the foreground. To follow journal activity from a second
+terminal in this worktree after the journal appears, count new records without displaying
+their contents. Stop this observer separately with Ctrl-C.
+
+```sh
+tail -n 0 -f apps/core/src/adapters/codex/node_modules/.real-contract/control/journal.ndjson | awk '{ print "new records", NR; fflush() }'
+```
+
+To stop the run, press Ctrl-C once in the supervisor terminal or send SIGTERM to the
+supervisor. It forwards the first signal to the detached child and waits for exit and
+pipe drainage. Wait for the prompt, including any bounded inventory cleanup. Interrupt
+and termination return 130 and 143 respectively. Neither counts as acceptance. Do not
+force-kill the supervisor or close its window.
 
 No --record approval is requested. C7 kills contained members, closes the proxy and store on exit,
 failure or SIGINT/SIGTERM; evidence remains for review, with no automatic retry/cleanup deletion.

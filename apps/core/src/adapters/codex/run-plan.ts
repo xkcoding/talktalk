@@ -3,7 +3,7 @@ import { isBuiltin } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
-import { controllingTty } from "../../lanes/profile/tty.ts";
+import { requireDetached } from "./contract-launcher.ts";
 import { contractLayout, prepareContractLayout, type ContractLayout } from "./real-host-layout.ts";
 import { digest } from "./schema.ts";
 
@@ -30,6 +30,7 @@ export function importInventory(root: string, entries: readonly string[]): Recor
 }
 const adapter = "apps/core/src/adapters/codex";
 function currentRunAttestation() {
+  requireDetached();
   const root = fs.realpathSync(path.resolve(import.meta.dir, "../../../../.."));
   const manifest: { version: string; binarySha256: string; source: { realpath: string } } = JSON.parse(
     fs.readFileSync(path.join(import.meta.dir, "generator-manifest.json"), "utf8"),
@@ -37,7 +38,7 @@ function currentRunAttestation() {
   const binary = fs.realpathSync("/opt/homebrew/bin/codex");
   if (binary !== manifest.source.realpath || digest(fs.readFileSync(binary)) !== manifest.binarySha256)
     throw new Error("contract_executable_changed");
-  const layout = contractLayout(root, os.homedir(), binary, controllingTty(process.pid));
+  const layout = contractLayout(root, os.homedir(), binary, null);
   const imports = importInventory(root, [
     `${adapter}/real-host.ts`,
     `${adapter}/contract-runner.ts`,

@@ -33,15 +33,10 @@ may read only these approved targets. Commands and markers must be reviewed as n
 probes, with exact command strings matching the pinned wire representation; unexpected commands,
 rewrites or repetitions fail instead of receiving a broader approval.
 
-After those prerequisites and explicit approval, the intended invocation is:
-
-```sh
-TT_REAL_AGENTS=1 \
-TT_CODEX_CONTRACT_APPROVAL='<owner-approved-run-id>' \
-TT_CODEX_CONTRACT_HOST='<absolute path to reviewed adapter-local host module>' \
-TT_CODEX_CONTRACT_HOST_SHA256='<reviewed module sha256>' \
-bun apps/core/src/adapters/codex/contract-runner.ts --check
-```
+After explicit approval, follow the two foreground invocations in [RUN-PLAN.md](RUN-PLAN.md).
+The local supervisor detaches only its Bun child. `contract-launcher.ts --check` runs the
+read-only plan check. Only `contract-launcher.ts --run` selects `contract-runner.ts --check`.
+Keep the supervisor open until it exits. Ctrl-C requests cleanup and invalidates the run.
 
 RUN-PLAN.md supplies concrete paths/hashes, owner preconditions and residual disclosures;
 review and explicit approval of all items remain pending, including a fresh run id. CI, missing opt-in/approval/host,
