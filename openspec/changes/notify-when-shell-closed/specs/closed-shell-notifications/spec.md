@@ -129,11 +129,15 @@ The helper SHALL hold no owner token, SHALL open no socket to the core and SHALL
 - **THEN** it imports no protocol client and references no owner socket path
 
 ### Requirement: Click behavior
-Clicking a notification SHALL relaunch the helper (macOS delivers the click to the posting app), which SHALL open the main app by the absolute path of its enclosing bundle and exit. The app SHALL come forward showing the needs-you queue when it can learn that the activation came from a notification; it SHALL NOT answer or resolve anything.
+Clicking a notification SHALL relaunch the helper (macOS delivers the click to the posting app), which SHALL open the main app by the absolute path of its enclosing bundle and exit. The app SHALL come forward showing the needs-you queue with the oldest open item selected when it can learn that the activation came from a notification; it SHALL NOT answer or resolve anything.
 
 #### Scenario: Click with no shell running
 - **WHEN** the owner clicks a notification while the shell is closed
 - **THEN** the main app launches, no item changes state, and the helper exits
+
+#### Scenario: Recognized notification activation
+- **WHEN** the shell recognizes notification activation and multiple open items remain
+- **THEN** it shows the needs-you queue with the oldest open item selected and no item changes state
 
 #### Scenario: Item already handled
 - **WHEN** the owner clicks after the item was resolved elsewhere

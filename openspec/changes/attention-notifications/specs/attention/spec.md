@@ -68,6 +68,22 @@ At most one item SHALL be open for a dedupe key (INV-ATTN-002). A repeated signa
 - **WHEN** two commands for the same dedupe key race
 - **THEN** exactly one item is created (CAS on the key) and the loser gets the winner's id
 
+#### Scenario: Shared request in one observer round
+- **WHEN** a task enters `waiting_approval` and its approval enters `pending` in the same write set
+- **THEN** one item points to the explicit approval, independently of the order of the two writes
+
+#### Scenario: Shared request across commits
+- **WHEN** a task creates an approval item before its explicit approval row arrives
+- **THEN** the explicit approval takes over the existing item's subject, origin, options and display state by request key, while preserving the item id and request candidate key; answers, sending and delivery failure follow the approval and no second post is made. An unposted candidate follows the approval origin too, so settling it expires the candidate even while its task mirror waits
+
+#### Scenario: Approval settles before its task mirror
+- **WHEN** an approval is decided through its domain owner or expires while the task remains `waiting_approval` for the same request key
+- **THEN** its item closes without a successor from the task mirror; a genuinely new request key can create another item
+
+#### Scenario: Atomic clear and re-ask
+- **WHEN** one question is cleared and a successor for the same key enters `pending` in one write set
+- **THEN** the old item closes and one new open item links to it, independently of write order
+
 #### Scenario: Re-ask after an answer
 - **WHEN** an agent asks the same question text again after the first item was answered
 - **THEN** a new item is created and it references the earlier item so the shell can show that it was asked before
@@ -137,11 +153,11 @@ The needs-you count SHALL be the number of open items, computed by one query. Ra
 - **THEN** a notification candidate exists but the count is unchanged, and the task row shows the error state
 
 ### Requirement: Notification candidates follow the registry
-For every committed transition into a state whose registry entry has `notify: true` and whose `notifyWhen` predicate holds, the core SHALL create exactly one notification candidate in the same transaction, keyed `(entity, id, state, since)` (INV-NOTIFY-001). It SHALL create none for a state with `notify: false` (INV-NOTIFY-003). Predicates are code-defined; an unknown predicate SHALL notify and raise an audit warning.
+For every committed transition into a state whose registry entry has `notify: true` and whose `notifyWhen` predicate holds, the core SHALL create exactly one notification candidate in the same transaction, keyed by its attention item when present (shared-request leader), otherwise by the origin event (INV-NOTIFY-001). It SHALL create none for a state with `notify: false` (INV-NOTIFY-003). Predicates are code-defined; an unknown predicate SHALL notify and raise an audit warning.
 
 #### Scenario: Registry-driven completeness
 - **WHEN** a synthetic transition is committed into every registry state with `notify: true`, including `question.pending` and `question.delivery_failed` (G-18), `job.failed`, `job.late`, `job.needs_owner` and `source.auth_expired`
-- **THEN** each produces exactly one candidate and every state with `notify: false` produces none
+- **THEN** each isolated event produces exactly one candidate; a task/approval mirror pair for one request produces one item, one candidate and one post, and every state with `notify: false` produces none
 
 #### Scenario: Conditional notification
 - **WHEN** a task becomes `blocked(dependency)`
@@ -149,7 +165,11 @@ For every committed transition into a state whose registry entry has `notify: tr
 
 #### Scenario: Merge waiting notifies once when CI is green or failed
 - **WHEN** a task is in `awaiting_merge` and the PR observation first reports checks green, or the task takes reason `ci_failed` (G-15)
-- **THEN** one candidate is created for that event and no candidate is created on entering `awaiting_merge` with CI pending or on later identical observations
+- **THEN** one candidate is created per changed green/failed outcome in the episode (including green → failed → green and green → pending/unknown → green), keyed with its monotonic observation version, and no candidate is created on entering `awaiting_merge` with CI pending or on later identical observations
+
+#### Scenario: Same-millisecond re-entry
+- **WHEN** an origin leaves and re-enters a notifying state without advancing the wall clock
+- **THEN** its durable per-origin episode sequence advances and a new candidate can post; the sequence survives deletion and restart
 
 #### Scenario: Replay creates no second candidate
 - **WHEN** the transition's command is delivered twice
@@ -172,11 +192,15 @@ A candidate SHALL be `pending`, then `claimed` by the core's notification worker
 
 #### Scenario: Posting failures are bounded and recorded
 - **WHEN** the port returns `failed`, `poster_timeout` or `poster_unavailable` three times for one candidate
-- **THEN** no fourth attempt is made automatically, the candidate keeps its last reason, and the item stays in the needs-you count
+- **THEN** retries use exponential backoff (1 second then 2 seconds), no fourth attempt is made automatically, and the candidate becomes `exhausted` with its last reason. The needs-you committed view exposes a delivery issue and annotates the item with code-owned failure wording. `poster_unavailable` candidates wait durably until C15 signals poster availability, which resets the attempt budget
 
 #### Scenario: Handled before posting
 - **WHEN** the owner accepts a task through another surface before the candidate is claimed
 - **THEN** the candidate becomes `expired` and no notification is posted
+
+#### Scenario: Predicate changes before posting
+- **WHEN** a green CI candidate waits and CI is pending or failed before posting
+- **THEN** the old green candidate expires without a post; both the predicate and outcome are rechecked
 
 #### Scenario: Posted candidate is not re-posted
 - **WHEN** the core restarts after a candidate was recorded `posted`
@@ -193,6 +217,10 @@ A notification SHALL be composed from code-owned templates, the entity's display
 - **WHEN** a candidate for `task.waiting_approval` on change X is composed
 - **THEN** the title names change X and the body is the registry label `等你审批` plus a code-owned phrase, and the agent's command line is absent
 
+#### Scenario: Agent prose in a title input
+- **WHEN** a title input contains free-form agent prose rather than a validated change identifier
+- **THEN** the title uses a code-owned fallback and neither the title nor body includes that prose
+
 #### Scenario: Secret-like change name
 - **WHEN** a display name matches a secret pattern
 - **THEN** the redaction filter alters it and the notification is still produced
@@ -202,15 +230,31 @@ A notification SHALL be composed from code-owned templates, the entity's display
 - **THEN** the identical identifier is used so no second banner appears
 
 ### Requirement: Suppression decided in the core from shell presence
-The worker SHALL suppress a candidate (`suppressed`, nothing posted) if and only if a connected shell's latest `presence` frame reports `focused: true` and lists the candidate's entity id as visible (`design/system/states.md` §3); otherwise it SHALL post. No connected shell means not focused. The shell SHALL send `presence{focused, visible}` on every change of focus or on-screen items, and SHALL post nothing and show no toast.
+The worker SHALL finally suppress an event once a connected shell confirms focused visibility with presence less than 30 seconds old. Stale or unconfirmed visibility SHALL NOT finalize suppression. Only real candidate state changes SHALL be persisted. The shell SHALL refresh presence and retry failed sends. No shell-side notification or toast is allowed.
+
+#### Scenario: Freshness and retry
+- **WHEN** the shell is connected
+- **THEN** it sends presence on focus/visibility changes and every 10 seconds, retries failures after 1 second using the latest state, and a frame aged 30 seconds cannot suppress a candidate that the core has not already confirmed as seen
 
 #### Scenario: Window not focused
 - **WHEN** a candidate is claimed and the latest presence is `focused: false`
 - **THEN** one notification is posted through the port and the candidate is `posted`
 
 #### Scenario: Focused and visible
-- **WHEN** the latest presence is `focused: true` and lists the item's entity id
-- **THEN** no notification is posted and the candidate is `suppressed`
+- **WHEN** the latest presence is `focused: true`, less than 30 seconds old, and lists the item's entity id
+- **THEN** no notification is posted and the candidate is finally `suppressed`
+
+#### Scenario: Seen then switch apps
+- **WHEN** a candidate was suppressed from fresh focused visibility and the owner switches apps or the worker restarts
+- **THEN** no banner is posted for that event and timer ticks create no candidate versions or audit rows
+
+#### Scenario: Hung shell before confirmation
+- **WHEN** the shell stops reporting and its presence reaches the 30-second bound before the core confirms the candidate as seen
+- **THEN** that stale presence cannot suppress and the eligible candidate posts
+
+#### Scenario: Shared approval visibility identity
+- **WHEN** a shell renders a shared approval card
+- **THEN** it registers both the task subject (`origin.taskId`) and the explicit approval subject once known; before approval arrival it registers the task alone. Same-commit, task-first and approval-first arrivals all suppress one candidate for the same request. Attention-item ids are not state-entity presence ids
 
 #### Scenario: Focused but item elsewhere
 - **WHEN** the latest presence is `focused: true` and does not list the item's entity id
@@ -227,16 +271,13 @@ The shell SHALL show the permission banner (button to the System Settings notifi
 - **WHEN** `notificationPermission` is `denied`
 - **THEN** the banner appears, candidates stay `pending` (no post, no loss), the count and badge still show the items, and granting permission posts the still-relevant candidates once
 
+#### Scenario: Permission source restarts
+- **WHEN** a new permission source epoch reports authorization with a lower revision
+- **THEN** each still-relevant pending candidate posts once; revisions are compared only within the same source epoch
+
 #### Scenario: Onboarding request
 - **WHEN** the owner reaches the notification step of onboarding and presses its action
 - **THEN** the step calls the `NotifierRequestPort` once, waits for the answer, and the core asks nothing from the background
-
-### Requirement: Notification click
-Clicking a notification SHALL bring the app forward (C15: the helper relaunches and opens the app) and SHALL NOT answer or resolve anything; when the shell can tell the activation came from a notification it SHALL show the needs-you queue with the oldest open item selected.
-
-#### Scenario: Click
-- **WHEN** the owner clicks a posted notification
-- **THEN** the app comes forward and no item changes state
 
 ### Requirement: Critical errors
 The listed failures SHALL never happen and SHALL be caught by tests. Each is a scenario below.
@@ -259,7 +300,7 @@ The listed failures SHALL never happen and SHALL be caught by tests. Each is a s
 
 #### Scenario: Notification leaks or repeats
 - **WHEN** candidates are produced for any event
-- **THEN** no notification contains agent text or a secret, none exists for a `notify: false` state, and none repeats for one `(entity, id, state, since)` (INV-NOTIFY-001..003, INV-NOTIFY-006)
+- **THEN** no notification contains agent text or a secret, none exists for a `notify: false` state, and none repeats for one item/origin episode and CI outcome event (INV-NOTIFY-001..003, INV-NOTIFY-006)
 
 #### Scenario: Registry test
 - **WHEN** the suite runs
@@ -269,12 +310,12 @@ The listed failures SHALL never happen and SHALL be caught by tests. Each is a s
 Acceptance SHALL be measured as counts and rates on the U2 and U5 eval inventories (`B:evalInventory`) and on synthetic registry transitions, never as human time. Baseline: median 2 and p90 6 coordinator events before a lane question was noticed, 42 relays, 25 repeat asks across lanes, 7 within a lane, 3 silent digest failures, 55 manual polls.
 
 #### Scenario: Targets
-- **WHEN** the 27 historical answered lane questions are replayed through fake-agent transcripts
-- **THEN** 27 of 27 produce an open item in the same commit as `waiting_approval`, `question.pending` (G-18) or `blocked(owner_input)` (events to notice 0, baseline median 2), 0 produce a second item, 0 answers reach a stale origin, and 27 of 27 items name agent, lane and change (baseline: not logged)
+- **WHEN** 27 synthetic fake-agent transcripts derived only from the committed U2 aggregates are replayed (owner direction 2026-12-11; no private historical transcripts)
+- **THEN** 27 of 27 produce an open item in the same commit as `waiting_approval`, `question.pending` (G-18) or `blocked(owner_input)` (events to notice 0, baseline median 2), 27 candidates and 27 posts are observed with zero duplicate items/candidates/posts, 0 answers reach a stale origin, and 27 of 27 items name agent, lane and change (baseline: not logged)
 
 #### Scenario: Notification completeness and exclusivity
 - **WHEN** every `notify: true` registry state is entered once and every `notify: false` state once
-- **THEN** candidates number exactly the count of `notify: true` entries, 0 notifications contain agent text over 100 randomized fixtures, 3 of 3 baseline silent-failure shapes are non-silent, and count equals open items on 100 of 100 randomized event sequences
+- **THEN** candidates number exactly the count of distinct notifying events after shared-request deduplication, 0 notifications contain agent text over 100 randomized fixtures, 3 of 3 baseline silent-failure shapes are non-silent, and count equals open items on 100 of 100 randomized event sequences
 
 #### Scenario: Owner polling replaced
 - **WHEN** the Slice 1 golden journey runs

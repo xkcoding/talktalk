@@ -46,3 +46,7 @@ Owned paths: `apps/core/src/modules.ts`, `e2e/slice1/**` (including `core-entry.
 - [ ] 7.1 Three consecutive CI runs. Verify: the CI workflow runs `bun run e2e:slice1` three times in sequence; paste the three summaries in the PR.
 - [ ] 7.2 `manual:` the owner records in the PR: notification with the window closed, packaged-app smoke with 启动, frame gallery matches designs, metrics table accepted; then signs Slice 1 in `docs/process/stages.md` (the owner edits that file).
 - [ ] 7.3 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast`; paste both outputs in the PR (AGENTS R6).
+
+## 8. Notification activation acceptance (moved from C10)
+
+- [ ] 8.1 Verify notification activation from C15 opens the needs-you queue with the oldest open item selected, leaves all items unchanged, and shows the empty state after all items are resolved. Verify: `bun run e2e:slice1 --grep notification-activation` through the assembled shell and fake helper activation port.

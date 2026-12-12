@@ -93,3 +93,10 @@ e2e/slice1/out/                 (gitignored)
 
 - Where the Slice 2 exit change appends to `modules.ts` is that change's decision.
 - Whether the demo mode should also offer a scripted slow-motion pace is a convenience, not specified.
+
+## Notification activation acceptance
+
+C15 owns helper activation. C16 task 8.1 composes that signal with shell navigation and verifies
+that a recognized notification activation shows the needs-you queue with the oldest open item
+selected, or its empty state, without issuing answer/resolution commands. This acceptance moved
+from C10 because C10 has neither native activation nor the assembled router.
