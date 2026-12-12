@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { readCandidate } from "./candidate-records.ts";
 import { NotificationWorker } from "./candidate.ts";
 import { FakeNotificationPoster } from "./poster.ts";
 import { verifyFirstGreen } from "./testing/ci-first-green.ts";
@@ -71,5 +72,17 @@ test.each([
   await move(store, "task", "task_outcomes", "awaiting_merge", first === "failed" ? "ci_failed" : undefined);
   await worker.runOnce();
   expect(poster.calls).toHaveLength(4);
+  store.close();
+});
+
+test("INV-NOTIFY-005: a green candidate is not posted after CI becomes pending", async () => {
+  const store = observedFixture().open(),
+    poster = new FakeNotificationPoster();
+  await enter(store, "task", "task_stale_green", "awaiting_merge");
+  await move(store, "task", "task_stale_green", "awaiting_merge", undefined, { pr: { number: 1, ci: "pending" } });
+  const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
+  await worker.runOnce();
+  expect(poster.calls).toHaveLength(0);
+  expect(store.snapshot(["notification_candidates"]).records.map(readCandidate)[0]?.status).toBe("expired");
   store.close();
 });

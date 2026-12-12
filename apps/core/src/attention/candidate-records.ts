@@ -12,6 +12,7 @@ const schema = s.object({
   id: s.string({ max: 256 }),
   state: s.string({ max: 128 }),
   since: s.timestamp(),
+  outcome: s.optional(s.string({ max: 32 })),
   reason: s.optional(s.string({ max: 128 })),
   displayName: s.string({ max: 4000 }),
   status: s.enum(["pending", "claimed", "posted", "suppressed", "expired"]),

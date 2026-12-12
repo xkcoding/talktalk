@@ -84,6 +84,8 @@ without new code.
   `suppressed` or post (D8), calls `NotificationPoster.post({identifier: key, title, body})`, and
   records the result: `posted`, or a reason (`permission_denied`, `permission_not_determined`,
   `poster_unavailable`, `poster_timeout`, `failed`).
+- The worker rechecks state, episode and the named predicate/outcome at claim and immediately before
+  calling the poster. An obsolete green CI candidate cannot post while checks are pending or failed.
 - One poster: S5 makes the notifier helper the only poster, also while the shell is open, so there is
   no shell-side claimant and no claim command on the wire.
 - Attempts: at most 3 for `failed` / `poster_timeout` / `poster_unavailable`; permission results do not

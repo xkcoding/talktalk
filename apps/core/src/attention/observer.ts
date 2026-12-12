@@ -1,29 +1,17 @@
-import { notificationKey, s, type EntityId } from "@talktalk/protocol";
+import { notificationKey, type EntityId } from "@talktalk/protocol";
 
 import { Redactor } from "../secrets/redaction.ts";
 import type { Registry, Transition } from "../store/registry.ts";
 import type { ReadContext, RecordOp, StateRow, Writes } from "../store/types.ts";
 import { CANDIDATE_KIND, readCandidate } from "./candidate-records.ts";
 import { attentionStates, type AttentionState } from "./catalogue.ts";
-import { observeCi } from "./ci-observation.ts";
+import { ciOutcome, observeCi } from "./ci-observation.ts";
 import { classifyItem, sameSubject } from "./classify.ts";
 import { itemUpdate, raiseItem } from "./dedupe.ts";
 import { reduceItem, type Item } from "./item.ts";
+import { shouldNotify } from "./notify-rule.ts";
 import { ITEM_KIND, jsonFields, readItem } from "./records.ts";
 
-const prSchema = s.object({ ci: s.string({ max: 32 }) });
-function shouldNotify(spec: AttentionState, row: StateRow): { notify: boolean; unknown: readonly string[] } {
-  if (typeof spec.notify === "string") return { notify: spec.notify === "always", unknown: [] };
-  const unknown = (spec.notify.onlyWhen ?? []).filter((predicate) => predicate !== "ci_green");
-  const pr = prSchema.decode(row.fields["pr"]);
-  return {
-    notify:
-      unknown.length > 0 ||
-      (spec.notify.onlyReasons ?? []).includes(row.reason ?? "") ||
-      ((spec.notify.onlyWhen ?? []).includes("ci_green") && pr.ok && pr.value.ci === "green"),
-    unknown,
-  };
-}
 function needsItem(spec: AttentionState, row: StateRow, notify: boolean): boolean {
   return (
     spec.kind === "needs_owner" ||
@@ -183,6 +171,7 @@ function observeAttention(
             id: t.id,
             state: row.state,
             since: row.since,
+            ...(row.state === "awaiting_merge" ? { outcome: ciOutcome(row) } : {}),
             ...(row.reason === undefined ? {} : { reason: row.reason }),
             displayName: redactor.text(typeof row.fields["changeId"] === "string" ? row.fields["changeId"] : t.id),
             status: "pending",

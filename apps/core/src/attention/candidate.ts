@@ -2,9 +2,12 @@ import type { Cancel } from "@talktalk/protocol";
 
 import { Redactor } from "../secrets/redaction.ts";
 import type { Store } from "../store/store.ts";
-import type { ReadContext, RecordOp, RecordRow } from "../store/types.ts";
+import type { ReadContext, RecordOp, RecordRow, StateRow } from "../store/types.ts";
 import { CANDIDATE_KIND, readCandidate, type Candidate } from "./candidate-records.ts";
+import { attentionStates } from "./catalogue.ts";
+import { ciOutcome } from "./ci-observation.ts";
 import { notificationContent } from "./content.ts";
+import { shouldNotify } from "./notify-rule.ts";
 import type { NotificationPoster, PermissionSource, PostResult } from "./poster.ts";
 import { jsonFields } from "./records.ts";
 
@@ -21,8 +24,15 @@ function update(row: RecordRow, candidate: Candidate, rule: string): RecordOp {
   };
 }
 function relevant(ctx: ReadContext, candidate: Candidate): boolean {
-  const origin = ctx.get(candidate.entity, candidate.id);
-  return origin?.state === candidate.state && origin.since === candidate.since;
+  return relevantOrigin(ctx.get(candidate.entity, candidate.id), candidate);
+}
+function relevantOrigin(origin: StateRow | undefined, candidate: Candidate): boolean {
+  if (!origin || origin.state !== candidate.state || origin.since !== candidate.since) return false;
+  const spec = attentionStates.find((entry) => entry.entity === origin.entity && entry.state === origin.state);
+  return (
+    (!spec || shouldNotify(spec, origin).notify) &&
+    (candidate.outcome === undefined || candidate.outcome === ciOutcome(origin))
+  );
 }
 type Claim = { readonly kind: "none" | "changed" } | { readonly kind: "claimed"; readonly candidate: Candidate };
 
@@ -204,6 +214,20 @@ export class NotificationWorker {
     // Owner activity may commit while the async claim returns. Recheck the durable claim before posting.
     const live = this.#store.snapshot(["notification_candidates"]).records.find((row) => row.id === candidate.key);
     if (!live || readCandidate(live).status !== "claimed" || readCandidate(live).epoch !== candidate.epoch) return true;
+    const origin = this.#store
+      .snapshot([this.#store.registry.entity(candidate.entity)?.topic ?? candidate.entity])
+      .rows.find((row) => row.entity === candidate.entity && row.id === candidate.id);
+    if (!relevantOrigin(origin, candidate)) {
+      await this.#store.transact("notification.stale", "module:attention", (_scope, ctx) => {
+        const row = ctx.record(CANDIDATE_KIND, candidate.key);
+        if (!row || readCandidate(row).epoch !== candidate.epoch) return { value: null };
+        return {
+          value: null,
+          writes: { records: [update(row, { ...readCandidate(row), status: "expired", leaseUntil: 0 }, "expire")] },
+        };
+      });
+      return true;
+    }
     const result = await this.#post(candidate);
     await this.#store.transact("notification.result", "module:attention", (_scope, ctx) => {
       const row = ctx.record(CANDIDATE_KIND, candidate.key);
@@ -233,9 +257,7 @@ export class NotificationWorker {
     });
     try {
       return await Promise.race([
-        Promise.resolve()
-          .then(() => this.#options.poster.post({ identifier: candidate.key, ...content }))
-          .catch(() => "failed" as const),
+        this.#options.poster.post({ identifier: candidate.key, ...content }).catch(() => "failed" as const),
         timeout,
       ]);
     } finally {

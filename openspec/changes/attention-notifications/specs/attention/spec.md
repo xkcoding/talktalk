@@ -186,6 +186,10 @@ A candidate SHALL be `pending`, then `claimed` by the core's notification worker
 - **WHEN** the owner accepts a task through another surface before the candidate is claimed
 - **THEN** the candidate becomes `expired` and no notification is posted
 
+#### Scenario: Predicate changes before posting
+- **WHEN** a green CI candidate waits and CI is pending or failed before posting
+- **THEN** the old green candidate expires without a post; both the predicate and outcome are rechecked
+
 #### Scenario: Posted candidate is not re-posted
 - **WHEN** the core restarts after a candidate was recorded `posted`
 - **THEN** nothing is posted again for that candidate
