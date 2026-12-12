@@ -1,107 +1,118 @@
-# Verification evidence
+# Cross-review verification evidence
 
-Verified locally on 2026-12-11. C10 exposes integration ports for C15/C16; this is not native notifier
-or assembled application acceptance. Store and protocol source files were not modified.
+Local verification on 2026-12-11, after the authorized local rebase onto PR #18 (`990ef98`).
+Store and protocol source files remain unchanged. No push, merge, PR or archive was performed.
 
-## Post-rebase command results
+**Not ready for a draft PR:** review #6 / task 5.6 remains open. Other review corrections have
+regressions and separate commits. Passing gates do not establish the missing bounded-read property.
+C10 still exposes integration ports; this is not native notifier or assembled-shell acceptance.
 
-| Command | Exit code | Evidence |
+## Findings and regressions
+
+| Finding | Status | Red evidence quoted in commits / verified behavior |
 | --- | --- | --- |
-| `git rebase origin/main` | 0 | Local-only rebase onto PR #18, `990ef98`; no conflicts |
-| `bun install --cwd=design --frozen-lockfile` | 0 | Design dependencies installed; lockfile unchanged |
-| `openspec validate --all --strict` | 0 | 18 passed, 0 failed |
-| `bun run check` (initial sandboxed attempt) | 1 | Local socket permission failures in loopback and Rust IPC tests |
-| `bun run check` (local socket access permitted) | 0 | All 18 gates passed, including `design:verify` and Rust |
-| `committed --config committed.toml origin/main..HEAD` | 0 | Conventional commit history validated |
-| `bun run check:fast` | 0 | All affected checks and ten reruns of changed tests passed |
+| #1 shared approvals | FIXED | Expected 1 candidate, received 2. One item/request key now produces one candidate/post in either write order and across separate mirror commits. U2 and journey assert actual counts. |
+| #2 CI outcome events | FIXED | Expected 3 posts, received 1 for both outcome orders. Durable observations distinguish changed outcomes, including pending/unknown between green results; identical repeats retain the key. Superseded unposted events expire. |
+| #3 permission restart | FIXED | Expected 1 post, received 0 after revision reset. Persisted source epochs scope revision comparisons to a source lifetime. |
+| #4 presence | FIXED | Stale visibility expected false, received true; provisional suppression expected 1 post, received 0; failed-send retry retained focused=true. Presence expires after 30 seconds; shell refreshes every 10 seconds and retries at 1 second. Suppressed candidates are rechecked. |
+| #5 acceptance metrics | FIXED | Injected actual owner progress command expected count 1, received 0 from the handwritten list. Actual store calls, candidate snapshots, poster calls and first-notice coordinator event indices now drive the metrics. |
+| #6 observer reads | PARTIAL | Unrelated transition expected 0 calls/rows, received 4 calls/80 rows; now 0/0. Relevant reads remain unbounded: 7 rows with one prior question, 202 with forty (8 read calls in both cases). |
+| #7 posting predicate | FIXED | Stale green expected 0 posts, received 1. Registry predicates/outcomes are checked at claim and immediately before posting. Synchronous poster exceptions are recorded as failed attempts. |
+| #8 equal timestamps | FIXED | Valid same-millisecond failed → queued → failed expected 2 posts, received 1 without the sequence. A durable per-origin record version distinguishes episodes and survives deletion. |
+| #9 unavailable poster | FIXED | At two seconds expected 2 attempts, received 3. Exponential retry, exhausted state, needs-you delivery issues and explicit C15 availability recovery pass. |
+| #10 notification activation | MOVED AS AUTHORIZED | C10 unexpectedly contained the click requirement. C15 owns native activation; C16 task 8.1 verifies oldest-item selection and no resolution. Their implementation tasks remain unchecked. |
+| Title content | FIXED | Title contained agent prose 1000 after secret redaction. Both title/body are asserted over 100 fixtures; free-form title input uses a code-owned fallback. |
 
-The first full run had 1609 passing JS tests and one loopback-test failure; eight Rust IPC tests
-failed with `PermissionDenied / Operation not permitted`. The same full command passed after
-allowing its local test sockets. No tests, code or assertions were changed between those runs.
+The initial same-millisecond fixture wrongly attempted the forbidden done → running transition.
+Commit `87961eb` claimed green before its test completion was collected. Follow-up `88da928`
+corrects that evidence: both valid transitions are asserted, sequence removal fails with 1 post
+instead of 2, and restoring it passes. Earlier commits were not amended.
+
+## Exact remaining interface gap
+
+`ReadContext.get/record` support primary-key lookup; `list/records` return entire tables, with no
+predicate, index or limit. The merged observer round must find shared-request peers in the current
+transaction, including rows whose observer writes have not yet been applied. A committed-view cache
+cannot supply them. C1 needs a bounded transactional lookup for those peers and indexed item/candidate
+lookups (or equivalent round context plus indexed records). No store/protocol edits or private SQL
+connections were introduced to bypass the public contract. The read diagnostic is explicitly not a
+bounded-read acceptance test. Task 5.6 remains unticked.
+
+Episode sequence deviation: observers cannot read the receipt/audit sequence before commit, so
+C10 uses its own durable monotonic record version rather than the wall-clock `since` value.
+
+## Acceptance measurements
+
+The corpus is **27 synthetic fake-agent transcripts derived only from committed baseline aggregates**;
+no private or historical transcript data was accessed. Each current/stale-before-answer/stale-before-send
+schedule observes 27 same-commit contextual items, 27 candidates, 27 posts, zero duplicate
+items/candidates/posts, zero stale answer deliveries and maximum measured events-to-notice 0.
+Current answers deliver 27 times; both stale schedules deliver zero times. The journey captures
+actual owner commands and includes an injected-progress-command negative control.
+
+The wording catalogue retains the owner's **approved as-is, 2026-12-11** decision. The catalogue
+file is unchanged; invalid/free-form display names now use a code-owned fallback.
+
+## Gate results
+
+The full check exited 0 with all 18 gates passing, including design and all five Rust checks.
+The final attention rerun exited 0: 860 pass, 0 fail, 59190 assertions across 16 files
+(seed 2311763301). The fast gate exited 0, including ten reruns of 17 changed test files. The earlier repeated runs
+exited 1 while additional regressions were being introduced (later approval mirror, then intervening
+pending CI); final acceptance is taken only from runs after those fixes.
 
 ### Full check summary
 
-| Step | Status | Time |
-| --- | --- | --- |
-| format | PASS | 3.6s |
-| lint | PASS | 6.8s |
-| css-motion | PASS | 0.4s |
-| typecheck | PASS | 4.5s |
-| tests | PASS | 102.8s |
-| knip | PASS | 13.9s |
-| ratchets | PASS | 4.8s |
-| typos | PASS | 1.2s |
-| commit messages | PASS | 0.3s |
-| gitleaks | PASS | 2.4s |
-| boundaries | PASS | 5.7s |
-| openspec | PASS | 1.0s |
-| shell build | PASS | 5.0s |
-| core compile | PASS | 1.2s |
-| rust | PASS | 48.7s |
-| actionlint | PASS | 0.4s |
-| zizmor | PASS | 0.6s |
-| design:verify | PASS | 1.6s |
+| step            | status | time   | note
+| --------------- | ------ | ------ | ----
+| format          | PASS   | 1.8s   |
+| lint            | PASS   | 4.2s   |
+| css-motion      | PASS   | 0.1s   |
+| typecheck       | PASS   | 1.5s   | 6 project(s)
+| tests           | PASS   | 43.5s  |
+| knip            | PASS   | 7.8s   | ratchet, baseline in scripts/ratchet
+| ratchets        | PASS   | 2.9s   | suppressions, max file lines
+| typos           | PASS   | 0.6s   |
+| commit messages | PASS   | 0.2s   | 990ef98f6f0eb03a52f3dfdf2301491c391e2261..HEAD
+| gitleaks        | PASS   | 2.2s   | gitleaks git, gitleaks dir
+| boundaries      | PASS   | 4.5s   |
+| openspec        | PASS   | 0.9s   |
+| shell build     | PASS   | 1.8s   |
+| core compile    | PASS   | 0.6s   |
+| rust            | PASS   | 13.2s  | cargo fmt --check, cargo clippy, cargo nextest, cargo deny, cargo shear
+| actionlint      | PASS   | 0.2s   |
+| zizmor          | PASS   | 0.2s   |
+| design:verify   | PASS   | 0.4s   |
 
-Rust includes fmt, clippy, nextest, deny and shear. Design verification was executed, not skipped.
+### Final command exit codes
+
+| Command | Exit | Evidence |
+| --- | --- | --- |
+| `bun install --cwd=design --frozen-lockfile` | 0 | 5 installs checked; no lockfile changes |
+| `openspec validate --all --strict` | 0 | 18 passed, 0 failed |
+| `bun run check` | 0 | All 18 gates pass; local test sockets permitted; design runs |
+| `bun test apps/core/src/attention --rerun-each 10` | 0 | 860 pass, 0 fail, 59190 assertions |
+| `bun run check:fast` | 0 | Affected package tests and changed tests ×10 pass |
+| `committed --config committed.toml origin/main..HEAD` | 0 | Conventional Commit history validated |
+
+Earlier development attention reruns exited 1 for the newly introduced mirror and pending-CI
+regressions. They are superseded by the final frozen-code run above; no retries or quarantines
+were added to the test runner.
+
 ### Fast check summary
 
-| Step | Status | Time | Note |
-| --- | --- | --- | --- |
-| format | PASS | 1.4s | 44 changed files |
-| lint | PASS | 2.9s | 38 files |
-| css-motion | SKIP | 0.0s | no changed CSS |
-| typecheck | PASS | 2.0s | 3 projects |
-| tests | PASS | 71.6s | core and shell |
-| tests --rerun-each 10 | PASS | 100.3s | 15 new/changed test files |
+| step                  | status | time   | note
+| --------------------- | ------ | ------ | ----
+| format                | PASS   | 0.3s   | 54 changed file(s)
+| lint                  | PASS   | 1.3s   | 43 file(s)
+| css-motion            | SKIP   | 0.0s   | no changed CSS
+| typecheck             | PASS   | 1.0s   | 3 project(s)
+| tests                 | PASS   | 31.4s  | @talktalk/core, @talktalk/shell
+| tests --rerun-each 10 | PASS   | 64.7s  | 17 new/changed test file(s)
 
-Earlier local WebKit preview: Chinese permission banner and onboarding rendered; buttons were
-“打开通知设置” and “开启通知”; zero page errors. Temporary preview files and server were removed.
+## Final scope status
 
-## Regressions found during integration
-
-The golden journey follows real protocol transitions through `finalizing`. Shared task/approval
-creation initially failed with `observer_failed / SQLITE_CONSTRAINT_UNIQUE`; atomic clear-and-reask
-initially left zero open items. The observer now nominates one shared-request subject and groups the
-old item's closure with its successor creation. Both write orders pass for both regressions.
-
-Follow-up verification found one unused corpus type export and a pre-existing boundary violation
-from the standalone CI acceptance script importing testkit. The type is now private, and that
-command invokes the isolated Bun test runner. Following PR #18, the opt-in switch and simulated
-callback test are removed: normal gates execute the real-store first-green regression. No store
-implementation was changed in this branch.
-
-One full repeated-test run hit the existing suppression property's 5-second test deadline
-(`100 randomized presence/candidate sequences`, 5111.93ms; gate seed 2496790853). The suppression
-property now runs four deterministic batches of 25 sequences (seeds 301–304), retaining 100 total
-sequences and all assertions without changing deadlines or adding retries. The focused suppression
-suite passes 9 tests. A later package run hit the same limit in the 50-schedule interleaving test
-(5275.49ms; gate seed 2082654362); its identical 50 seeds now run in batches of ten. The analogous
-100-sequence count property is also split into four batches of 25 (seeds 203–206). The final gate
-result above includes these changes; no assertions or total sequence counts were removed.
-
-## Acceptance status
-
-Task **1.3a**: completed after the owner-authorized local rebase onto `origin/main` at PR #18,
-`990ef98`. Before rebase, the existing real-store acceptance command exited **1**:
-`CI first green must create one candidate in its commit`, actual **0**, expected **1**. After rebase,
-it exited **0**, using the previously prepared field handling. The observer now consumes mandatory
-`Transition.fieldsChanged` directly; update fixtures accept `FieldPatch` (`undefined` removes a key).
-
-`bun test apps/core/src/attention/field-observer.test.ts` and the standalone command both exit **0**.
-The normal suite verifies same-commit candidate visibility and receipt sequence, exactly one post,
-a second genuinely changed green PR, a JSON-equivalent no-op, unrelated fields, and PR removal and
-re-addition. Dedupe uses `ctx.record` with `(entity,id,state,since)`; no old field value is needed.
-
-Task **2.5**: owner authorized an aggregate-only synthetic corpus on 2026-12-11.
-`bun test apps/core/src/attention/u2-replay.test.ts` passes 4 tests and 1320 assertions. Each of
-three schedules (current, stale-before-answer, stale-before-send) reports 27/27 same-commit items,
-27/27 named contexts, 0 duplicates and 0 stale deliveries. Each approval creates its
-`task.waiting_approval` mirror in the same write set, with the audit command ID checked. Current origins deliver exactly one
-answer each; stale origins deliver none. The final strengthened replay also passes a separate
-`--rerun-each 10` check (40 tests, 13200 assertions), plus lint and types. No historical/private
-transcripts are used.
-
-Task **3.3**: owner approved 2026-12-11, as-is, for all 19 states in
-`apps/core/src/attention/wording-catalogue.md`. The completeness test passes.
-
-All 17 tasks are verified and ticked, including task 4.3 with full post-rebase gates. No push, merge, PR or archive was performed.
+31 of 32 tasks are ticked. Task 5.6 remains open for the exact transactional lookup gap above.
+The owner-approved catalogue and synthetic aggregate-only corpus decisions remain in force.
+C15/C16 activation tasks are explicitly pending in their own changes. Local commits only;
+no push, merge, draft PR, archive or store/protocol source edits.
