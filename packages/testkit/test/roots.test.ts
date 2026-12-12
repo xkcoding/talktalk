@@ -3,6 +3,7 @@
 // runs, of runs with violations, and roots holding such nested roots stay.
 import { expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,7 +13,6 @@ import {
   rmSync,
   symlinkSync,
   utimesSync,
-  watch,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -56,9 +56,9 @@ async function kill(child: Bun.Subprocess): Promise<void> {
 
 const newBase = (prefix = "roots-"): string => realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
 
-/** Runs a fresh fixture in `base`; its startup reaps stale roots there. */
+/** Runs a fresh fixture in `base`: its startup reaps stale roots there; it exits once that reap has ended. */
 function reapIn(base: string): void {
-  const run = fixtureRun(base, "home-is-temp");
+  const run = fixtureRun(base, "await-reap");
   expect(Bun.spawnSync(run.cmd, { cwd: run.cwd, env: run.env }).exitCode).toBe(0);
 }
 
@@ -79,38 +79,13 @@ function touchMany(dir: string, prefix: string, count: number): void {
 
 const reapDirs = (base: string): string[] => readdirSync(base).filter((name) => name.startsWith("talktalk-reap-"));
 
-/** Deletes run detached: while one runs for `base` (one ps snapshot), waits until no reap dir is left. */
-async function deletesSettled(base: string): Promise<void> {
-  const ps = Bun.spawnSync(["ps", "-A", "-ww", "-o", "args="]).stdout.toString();
-  if (!ps.includes(path.join(base, "talktalk-reap-"))) return;
-  await new Promise<void>((resolve) => {
-    const check = (): void => {
-      if (reapDirs(base).length > 0) return;
-      watcher.close();
-      resolve();
-    };
-    const watcher = watch(base, check); // the delete ends with an rmdir in `base`
-    check();
-  });
-}
-
-/** Marks `dirs` as past every grace period; a directory a running delete already removed is skipped. */
-function age(...dirs: string[]): void {
-  for (const dir of dirs) {
-    try {
-      utimesSync(dir, 0, 0);
-    } catch {
-      // already deleted
-    }
-  }
-}
-
 function inBase(body: (base: string) => Promise<void> | void, prefix?: string): () => Promise<void> {
   return async () => {
     const base = newBase(prefix);
     try {
       await body(base);
     } finally {
+      Bun.spawnSync(["chmod", "-R", "u+rwx", base]);
       rmSync(base, { recursive: true, force: true });
     }
   };
@@ -279,41 +254,34 @@ test(
 );
 
 test(
-  "a dead root whose delete outlives its reaping run is fully gone after the next run",
+  "an interrupted delete keeps every marker and a later run resumes it to the end",
   inBase(async (base) => {
-    const name = "talktalk-test-big001";
+    const name = "talktalk-test-int001";
     const root = staleRoot(base, name);
-    touchMany(path.join(root, "home"), "f", 1000);
-    age(root);
-    // The first run ends while it deletes (as rm did when the 3 s budget ran out): its process
-    // group is killed as soon as the root has been moved into a reap directory.
-    const run = fixtureRun(base, "home-is-temp");
-    let group = 0;
-    const watcher = watch(base, () => {
-      if (group === 0 || existsSync(root)) return;
-      try {
-        process.kill(-group, "SIGKILL");
-      } catch {
-        // the run already exited
-      }
-    });
-    const first = Bun.spawn(run.cmd, {
-      cwd: run.cwd,
-      env: run.env,
-      detached: true,
-      stdio: ["ignore", "ignore", "ignore"],
-    });
-    group = first.pid;
-    await first.exited;
-    watcher.close();
-    age(...reapDirs(base).flatMap((dir) => [path.join(base, dir), path.join(base, dir, name)]));
+    const nested = path.join("tmp", "talktalk-test-nest01"); // a child run's root
+    mkdirSync(path.join(root, nested, "blocked"), { recursive: true });
+    writeFileSync(
+      path.join(root, nested, "owner.json"),
+      JSON.stringify({ pid: Bun.spawnSync(["true"]).pid, start: null }),
+    );
+    writeFileSync(path.join(root, nested, "blocked", "file"), "");
+    chmodSync(path.join(root, nested, "blocked"), 0o500); // the delete stops here, as a killed one would
+    utimesSync(root, 0, 0);
+    const candidate = staleCandidate(base, name);
+    if (candidate === undefined) throw new Error("the stale root was not recognised");
+    await reapCandidate(base, candidate);
 
+    const left = reapDirs(base); // claimed, then stopped part-way
+    const moved = path.join(base, left[0] ?? "-", name);
+    const markers = [moved, path.join(moved, nested)].map((dir) => existsSync(path.join(dir, "owner.json")));
+    expect([left.length, ...markers]).toEqual([1, true, true]);
+
+    chmodSync(path.join(moved, nested, "blocked"), 0o700);
+    for (const dir of [moved, path.dirname(moved)]) utimesSync(dir, 0, 0);
     reapIn(base);
-    await deletesSettled(base);
 
-    expect([...reapDirs(base), ...readdirSync(base).filter((entry) => entry === name)]).toEqual([]);
+    expect(reapDirs(base)).toEqual([]);
   }),
-  180_000,
 );
 
 test(
@@ -322,10 +290,9 @@ test(
     const leftover = path.join(base, "talktalk-reap-left01");
     mkdirSync(leftover);
     staleRoot(leftover, "talktalk-test-half01");
-    age(leftover);
+    utimesSync(leftover, 0, 0);
 
     reapIn(base);
-    await deletesSettled(base);
 
     expect(reapDirs(base)).toEqual([]);
   }),
@@ -350,10 +317,9 @@ test.each([
     mkdirSync(leftover);
     const root = staleRoot(leftover, "talktalk-test-keep01");
     change(root);
-    age(root, leftover);
+    for (const dir of [root, leftover]) utimesSync(dir, 0, 0);
 
     reapIn(base);
-    await deletesSettled(base);
 
     expect(existsSync(path.join(root, "owner.json"))).toBe(true);
   })(),
