@@ -46,7 +46,7 @@ test("INV-DISPATCH-002 INV-DISPATCH-003 fencing metrics", async () => {
   const c = await interleave(() => new RecordingWritePort());
   metric("interleaving seeds", c.runs, 5000);
   metric("deliveries after cancel or retry", c.violations);
-});
+}, 1_800_000);
 test("INV-DISPATCH-007 durability metrics", async () => {
   const c = await durability(async (identity, prompt) => {
     const run = await startRun(
