@@ -72,6 +72,10 @@ const CASES: Record<string, () => unknown> = {
     expect(await response.text()).toBe("ok");
   },
   "hold-root": holdRoot,
+  "hold-root-violation": async () => {
+    await swallow(() => Bun.spawnSync(["claude", "--version"]));
+    return holdRoot();
+  },
 };
 
 const name = process.env["TT_FIXTURE_CASE"] ?? "";

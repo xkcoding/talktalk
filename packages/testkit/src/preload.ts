@@ -25,10 +25,20 @@ afterAll(() => {
   }
 });
 
-process.on("exit", () => {
+const release = (): void => {
   if (isolation.log.read().length > 0) {
     process.exitCode = 1;
     return; // Keep the temp root for inspection.
   }
   rmSync(isolation.root, { recursive: true, force: true });
-});
+};
+
+process.on("exit", release);
+// Exit handlers do not run on a fatal signal: clean up, then die of the same signal. SIGKILL
+// cannot be caught; the next run reaps that root (isolation/roots.ts).
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.once(signal, () => {
+    release();
+    process.kill(process.pid, signal);
+  });
+}

@@ -55,7 +55,13 @@ The preload runs before every test file:
 
 - `HOME`, `TMPDIR`, `XDG_*` point into a fresh temp directory; `os.homedir()`/`os.tmpdir()` return it.
   The root `talktalk-test-XXXXXX` is created under the caller's `TMPDIR` (a nested run lives inside
-  its parent's root) and removed on exit, unless the run had violations (kept for inspection).
+  its parent's root) and removed on exit and on SIGINT/SIGTERM/SIGHUP, unless the run had
+  violations (kept for inspection). SIGKILL skips that, so each new run first reaps stale sibling
+  roots (`packages/testkit/src/isolation/roots.ts`): only roots owned by this uid, not symlinks,
+  without a non-empty `violations.log`, unchanged for 60 s, whose `owner.json` names a pid that is
+  gone or was reused (different `ps` start time). Roots without `owner.json` (older format) are
+  removed only when older than 24 h and holding exactly `bin/`, `home/`, `tmp/`. At most 4 roots
+  are removed per run.
 - Writes under the real `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`, `~/.omp`, `~/.agents`
   and `~/Library/Application Support` throw (the real home comes from `os.userInfo()`, not `$HOME`).
 - `claude`, `codex`, `agy`, `omp`, `security` are blocked: spawning them throws, and failing

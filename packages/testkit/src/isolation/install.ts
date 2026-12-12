@@ -8,6 +8,7 @@ import { installFsGuard } from "./fs-guard.ts";
 import { isolateHome } from "./home.ts";
 import { installNetworkGuard } from "./network-guard.ts";
 import { protectedRoots } from "./paths.ts";
+import { createRoot } from "./roots.ts";
 import { installSpawnGuard, installStandIns } from "./spawn-guard.ts";
 import { createViolationLog, type ViolationLog } from "./violations.ts";
 
@@ -34,7 +35,8 @@ export function installIsolation(): Isolation {
 
   scrubEnv(process.env);
 
-  const root = fs.mkdtempSync(path.join(tmpBase, "talktalk-test-"));
+  // Reaps roots of killed runs first (SIGKILL skips the preload's cleanup), then marks the new one.
+  const root = createRoot(tmpBase);
   const log = createViolationLog(path.join(root, "violations.log"));
   const { home, tmp } = isolateHome(root);
   const binDir = path.join(root, "bin");
