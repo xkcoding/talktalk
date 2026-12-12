@@ -129,6 +129,11 @@ test("contract paths and independent denial target stay inside the authorized wo
     expect(() => validateContractPlan({ ...contractPlan, ...patch }, "/workspace")).toThrow();
 });
 
+test.each([0, -1, 1.5, Infinity, 2 ** 31])("rejects invalid phase deadlines (%s)", (execute) => {
+  const plan = { ...contractPlan, phaseTimeoutMs: { execute } };
+  expect(() => validateContractPlan(plan, "/workspace")).toThrow("contract_phase_timeout_invalid");
+});
+
 test("contained client emits explicit policies and waits for actual command completion", async () => {
   const h = connectionFixture();
   const policy = CodexPolicy.from(
@@ -142,9 +147,18 @@ test("contained client emits explicit policies and waits for actual command comp
     { cwd: contractPlan.cwd, approvalPolicy: "untrusted" },
   );
   if (!policy.ok) throw new Error("fixture_policy_failed");
+  const deadlines: number[] = [];
   const client = new ContractClient(
-    h.connection,
-    contractPlan,
+    {
+      ...h.connection,
+      scheduler: {
+        after(ms, callback) {
+          deadlines.push(ms);
+          return h.scheduler.after(ms, callback);
+        },
+      },
+    },
+    { ...contractPlan, phaseTimeoutMs: { execute: 180_000 } },
     contractHash,
     policy.value,
     contractHash,
@@ -174,6 +188,8 @@ test("contained client emits explicit policies and waits for actual command comp
     },
   });
   await h.waitAnswer("approval");
+  expect(deadlines).toContain(180_000);
+  expect(deadlines).not.toContain(120_000);
   h.emit({ method: "serverRequest/resolved", params: { threadId: "thread", requestId: "approval" } });
   h.emit({
     method: "item/completed",

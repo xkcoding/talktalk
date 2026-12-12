@@ -63,6 +63,7 @@ export function contractLayout(root: string, ownerHome: string, binary: string):
   if (!rendered.ok) throw new Error("contract_profile_plan_invalid");
   const plan: ContractLayout["plan"] = {
     network,
+    phaseTimeoutMs: { execute: 120_000, file: 120_000, interrupt: 120_000, resume: 120_000 },
     cwd,
     executeMarker: "TT_CODEX_INITIAL_1773",
     resumeMarker: "TT_CODEX_RESUMED_1773",

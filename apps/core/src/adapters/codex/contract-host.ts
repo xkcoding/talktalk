@@ -3,11 +3,13 @@ import type { Clock } from "@talktalk/protocol";
 
 import type { EffectContext, SessionIdentity, WritePort, SourceRef, LaneControlPort, OpResult } from "../contract.ts";
 import type { Redact } from "./content-events.ts";
+import type { ContractPhase } from "./contract-evidence.ts";
 import type { CodexLaunch, LaunchContext } from "./launch.ts";
 import type { RecordingPorts } from "./record.ts";
 import type { HostWriteEvidence, RequestEntry, RequestStore } from "./request-state.ts";
 
 export interface ContractPlan {
+  readonly phaseTimeoutMs?: Readonly<Partial<Record<ContractPhase, number>>>;
   readonly cwd: string;
   readonly executeCommand: string;
   readonly executeMarker: string;

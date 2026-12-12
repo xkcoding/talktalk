@@ -141,3 +141,5 @@ approval. No native run or push is authorized.
 The owner superseded the temporary F4 exception. Run 4.2 only after the C7 merge, fresh attestation and owner approval. No owner home edits. Task 10.3 remains open under the targeted-only instruction.
 
 - [x] 11.1 Chain the C7 CONNECT proxy to the explicit upstream and verify the pinned WebSocket host. Verify: `bun test apps/core/src/adapters/codex/contract-network.test.ts apps/core/src/lanes/proxy/proxy.test.ts apps/core/src/lanes/host/env.test.ts`.
+
+- [x] 11.2 Configure reviewed phase deadlines independently with a 120 s default and reject invalid timers. Verify: `bun test apps/core/src/adapters/codex/contract.test.ts`.

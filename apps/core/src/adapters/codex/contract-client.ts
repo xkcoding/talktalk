@@ -275,7 +275,8 @@ export class ContractClient {
       requested = Promise.withResolvers<void>();
     void done.promise.catch(() => {});
     void requested.promise.catch(() => {});
-    const cancel = this.#connection.scheduler.after(120_000, () => this.#fail());
+    const limit = this.#plan.phaseTimeoutMs?.[phase] ?? 120_000;
+    const cancel = this.#connection.scheduler.after(limit, () => this.#fail());
     this.#waiter = { done, requested, cancel, terminal: false };
     try {
       if (!(await runtime.session.send({ text: prompt }, this.#connection.effect())).ok)

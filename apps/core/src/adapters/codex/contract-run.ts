@@ -24,6 +24,8 @@ function within(root: string, path: string): boolean {
   return isAbsolute(path) && part !== ".." && !part.startsWith("../") && !isAbsolute(part);
 }
 export function validateContractPlan(plan: ContractPlan, workspace: string): void {
+  for (const ms of Object.values(plan.phaseTimeoutMs ?? {}))
+    if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 2_147_483_647) throw new Error("contract_phase_timeout_invalid");
   if (
     !within(workspace, plan.cwd) ||
     !within(plan.cwd, plan.filePath) ||
