@@ -14,7 +14,8 @@ import { modules } from "./modules.ts";
 import { ttCommand } from "./tt/main.ts";
 
 /** Core build version; replaced by the release pipeline (step 09). */
-export const CORE_VERSION = "0.0.0";
+declare const TALKTALK_BUILD_VERSION: string;
+export const CORE_VERSION = typeof TALKTALK_BUILD_VERSION === "string" ? TALKTALK_BUILD_VERSION : "0.0.0";
 
 function controlDir() {
   return process.env["TALKTALK_CONTROL_DIR"] || path.join(os.homedir(), "Library", "Application Support", "talktalk");
