@@ -3,9 +3,9 @@ import { fixture } from "./fixture.ts";
 import { current, decodeTask, update } from "./rows.ts";
 import { registerFence } from "./worktree.ts";
 
-export async function active(policy?: Parameters<typeof fixture>[2]) {
+export async function active(policy?: Parameters<typeof fixture>[2], repo?: string) {
   const f = await fixture({}, registerFence, policy);
-  await f.start();
+  await f.start(repo);
   const task = decodeTask(f.store.snapshot(["tasks"]).rows[0]);
   if (!task) throw new Error("No task");
   const a = move(task.a, "running");

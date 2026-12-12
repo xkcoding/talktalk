@@ -21,6 +21,7 @@ import { toWireError } from "../store/errors.ts";
 import type { Store } from "../store/store.ts";
 import type { HandlerContext, Writes, JsonObject } from "../store/types.ts";
 import { ended, move, type Attempt } from "./domain/task-machine.ts";
+import { trigger } from "./quiescence.ts";
 import { current, update, type Current } from "./rows.ts";
 
 export function checkInbound(a: Attempt, lane: LaneId, ref: AttemptRef) {
@@ -56,7 +57,9 @@ function eventWrites(t: Current, event: AgentEvent): Writes {
     case "turn.started":
       return patch({ turnId: event.turnId, turnPending: false, turnComplete: false, ready: false });
     case "turn.completed":
-      return row.fields["turnId"] === event.turnId ? patch({ turnComplete: true, ready: true }) : {};
+      return row.fields["turnId"] === event.turnId
+        ? { ...patch({ turnComplete: true, ready: true }), ...trigger(t, event.turnId) }
+        : {};
     case "item.started":
     case "item.completed": {
       const items = row.fields["openItems"];
