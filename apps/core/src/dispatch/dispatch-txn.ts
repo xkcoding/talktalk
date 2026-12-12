@@ -116,6 +116,15 @@ export function createTask(req: Request, base: Base, config: Config, replace?: R
         { entity: "task", id: taskId, decider: "rule:dispatch.gate", refs: { ...base, attemptId } },
       ],
       supersede: old ? [{ serialKey: "attempt:" + old.a.attemptId, reason: "new_generation", decider }] : [],
+      timers: [
+        {
+          op: "arm",
+          kind: "dispatch.budget",
+          id: "budget:" + attemptId,
+          subject: taskId,
+          dueAt: ctx.nowMs + mandate.budget.wallClockMs,
+        },
+      ],
       effects: [
         {
           type: "dispatch.worktree",

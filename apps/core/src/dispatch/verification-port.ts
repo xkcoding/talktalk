@@ -3,6 +3,7 @@ import { fields, s, errorFrom, type AttemptId } from "@talktalk/protocol";
 import type { Redactor } from "../secrets/redaction.ts";
 import type { Registry } from "../store/registry.ts";
 import type { Handler, JsonObject, Writes, EffectSpec, FieldPatch } from "../store/types.ts";
+import { timeout } from "./budget.ts";
 import { makeCandidate } from "./candidate.ts";
 import { digest } from "./digest.ts";
 import { sameCandidate, type Candidate, type Evidence } from "./domain/done-guard.ts";
@@ -146,7 +147,10 @@ export function repairTurn(
 ): Writes {
   const { attempt: a, turn, decider } = decision;
   if (!turn) return update(t, a, decider, extra);
+  const turns = t.row.fields["turns"] ?? 1;
+  if (typeof turns !== "number" || turns >= t.mandate.budget.maxTurns) return timeout(t, "maxTurns", extra);
   const patch = {
+    turns: turns + 1,
     ...extra,
     turnPending: true,
     turnComplete: false,

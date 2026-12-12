@@ -19,7 +19,15 @@ export function registerFence(registry: Registry) {
   registry.registerPrecondition("attempt.current", (ctx, ref, expected) => {
     const check = fenceSchema.decode(expected),
       t = current(ctx, ref);
-    return t && check.ok && matches(t.a, check.value) ? { ok: true } : { ok: false, detail: "stale attempt" };
+    const started = t?.row.fields["startedMs"];
+    const expired =
+      t &&
+      typeof started === "number" &&
+      ctx.nowMs >= started + t.mandate.budget.wallClockMs &&
+      ["queued", "running", "blocked", "waiting_approval", "verifying"].includes(t.a.state);
+    return t && !expired && check.ok && matches(t.a, check.value)
+      ? { ok: true }
+      : { ok: false, detail: "stale attempt" };
   });
 }
 
