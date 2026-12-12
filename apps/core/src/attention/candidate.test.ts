@@ -275,3 +275,48 @@ test("INV-NOTIFY-005: synchronous poster failure is recorded rather than abandon
   });
   store.close();
 });
+
+test("INV-NOTIFY-004: availability recovery cannot hide an in-flight drain from idle", async () => {
+  const fixture = observedFixture(),
+    store = fixture.open();
+  await enter(store, "question", "question_available_race", "pending");
+  const posting = Promise.withResolvers<PostResult>(),
+    entered = Promise.withResolvers<void>();
+  let available: (() => void) | undefined;
+  const worker = new NotificationWorker(store, {
+    permission: fakePermission(),
+    poster: {
+      subscribeAvailable(listener) {
+        available = listener;
+        return () => {};
+      },
+      post() {
+        entered.resolve();
+        return posting.promise;
+      },
+    },
+  });
+  worker.start();
+  fixture.ports.time.advance(0);
+  await entered.promise;
+  available?.();
+  let idleResolved = false;
+  const waiting = worker.idle().then(() => {
+    idleResolved = true;
+    return undefined;
+  });
+  // A serialized transaction is the barrier for any recovery started by availability.
+  await store.transact("test.barrier", "code:test", () => ({ value: null }));
+  const resolvedBeforePost = idleResolved;
+  posting.resolve("posted");
+  await waiting;
+  // Flush a queued wake as well, then clean up even if the regression assertion fails.
+  fixture.ports.time.advance(0);
+  await worker.idle();
+  const status = store.snapshot(["notification_candidates"]).records.map(readCandidate)[0]?.status;
+  worker.stop();
+  store.close();
+  expect(resolvedBeforePost).toBe(false);
+  expect(status).toBe("posted");
+  expect(worker.failures).toEqual([]);
+});

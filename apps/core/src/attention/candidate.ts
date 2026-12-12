@@ -59,6 +59,7 @@ export class NotificationWorker {
   #running = false;
   #pending: Promise<void> = Promise.resolve();
   #wakeRequested = false;
+  #resumeRequested = false;
   readonly failures: unknown[] = [];
   constructor(store: Store, options: WorkerOptions) {
     if ((options.leaseMs ?? 15000) <= (options.timeoutMs ?? 5000))
@@ -71,9 +72,8 @@ export class NotificationWorker {
     const changed = this.#store.subscribe(["notification_candidates"], () => this.wake());
     const permission = this.#options.permission.subscribe(() => this.wake());
     const available = this.#options.poster.subscribeAvailable?.(() => {
-      this.#pending = this.#resumeUnavailable().catch((error) => {
-        this.failures.push(error);
-      });
+      this.#resumeRequested = true;
+      this.wake();
     });
     this.#stop = () => {
       available?.();
@@ -106,8 +106,12 @@ export class NotificationWorker {
   async #drain(): Promise<void> {
     this.#running = true;
     try {
-      while (this.#stop && (await this.runOnce())) {
-        /* Claim the next ready candidate. */
+      while (this.#stop) {
+        if (this.#resumeRequested) {
+          this.#resumeRequested = false;
+          await this.#resumeUnavailable();
+        }
+        if (!(await this.runOnce()) && !this.#resumeRequested) break;
       }
     } catch (error) {
       this.failures.push(error);
@@ -151,7 +155,6 @@ export class NotificationWorker {
         }),
       },
     }));
-    this.wake();
   }
   async runOnce(): Promise<boolean> {
     const permission = this.#options.permission.get();
