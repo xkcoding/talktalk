@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Store } from "../../store/store.ts";
-import type { JsonValue } from "../../store/types.ts";
+import type { JsonObject, JsonValue } from "../../store/types.ts";
 import { instantiateMandate } from "../mandate/model.ts";
 import { instantiateInput, scope, tid } from "../testing/builders.ts";
 import { authzStore, commitAs } from "../testing/store.ts";
@@ -188,6 +188,16 @@ describe("review r8 #2: every saved version stays readable", () => {
   });
 });
 
+/** One expected audit row of a template record (review r9 #2). */
+const row = (op: "insert" | "update", version: number, refs: JsonObject) => ({
+  actor: "owner",
+  decider: "owner",
+  from: null,
+  to: null,
+  reason: null,
+  refs: { op, version, refs },
+});
+
 describe("review r8 #4: successive saves move the version on and are audited in full", () => {
   test("r8 #4: v1 → v2 → v3 each succeed on the version they read, and the audit rows say what changed", async () => {
     const { store } = authzStore();
@@ -207,25 +217,25 @@ describe("review r8 #4: successive saves move the version on and are audited in 
       template: { version: 3, scope: { secrets: [secret] }, credentialConfirmation: confirmation },
     });
     const identity = { templateId: tid("template", 1), repoId: REPO, taskKind: "change" };
-    expect(store.auditTrail(TEMPLATE_RECORD_KIND, `${REPO}:change`)).toMatchObject([
-      { actor: "owner", decider: "owner", refs: { op: "insert", version: 1, refs: identity } },
-      { actor: "owner", decider: "owner", refs: { op: "update", version: 2, refs: identity } },
-      {
-        actor: "owner",
-        decider: "owner",
-        refs: {
-          op: "update",
-          version: 3,
-          refs: {
-            ...identity,
-            credentialConfirmation: { confirmationId: "c3", tier: 3, credentialIds: [tid("cred", 1)] },
-          },
-        },
-      },
+    // Review r9 #2: the exact projection, so an unexpected key (a confirmation on v1) fails.
+    const projection = (id: string) =>
+      store.auditTrail(TEMPLATE_RECORD_KIND, id).map(({ actor, decider, from, to, reason, refs }) => ({
+        actor,
+        decider,
+        from,
+        to,
+        reason,
+        refs,
+      }));
+    expect(projection(`${REPO}:change`)).toStrictEqual([
+      row("insert", 1, identity),
+      row("update", 2, identity),
+      row("update", 3, {
+        ...identity,
+        credentialConfirmation: { confirmationId: "c3", tier: 3, credentialIds: [tid("cred", 1)] },
+      }),
     ]);
-    expect(store.auditTrail(TEMPLATE_RECORD_KIND, `${REPO}:change@v2`)).toMatchObject([
-      { decider: "owner", refs: { op: "insert", version: 1, refs: identity } },
-    ]);
+    expect(projection(`${REPO}:change@v2`)).toStrictEqual([row("insert", 1, identity)]);
     expect(templateVersionInSnapshot(store.snapshot([TEMPLATES_TOPIC]), REPO, "change", 2)).toMatchObject({
       version: 2,
       scope: { prefixAllowlist: [["pwd"]] },
