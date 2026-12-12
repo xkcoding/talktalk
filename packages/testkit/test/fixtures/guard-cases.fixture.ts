@@ -111,14 +111,7 @@ const CASES: Record<string, () => unknown> = {
     await swallow(() => Bun.spawnSync(["claude", "--version"]));
     return holdRoot();
   },
-  "report-root": () => {
-    writeFileSync(path.join(homedir(), "probe"), "x"); // HOME still exists on every --rerun-each run
-    report("root", isolation().root);
-  },
-  "hold-root-competing": () => {
-    process.on("SIGTERM", () => {}); // a library's handler that would keep the process alive
-    return holdRoot();
-  },
+  "report-root": () => report("root", isolation().root),
   nest,
 };
 

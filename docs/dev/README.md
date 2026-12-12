@@ -55,20 +55,29 @@ The preload runs before every test file:
 
 - `HOME`, `TMPDIR`, `XDG_*` point into a fresh temp directory; `os.homedir()`/`os.tmpdir()` return it.
   The root `talktalk-test-XXXXXX` is created under the caller's `TMPDIR` (a nested run lives inside
-  its parent's root). It is removed after the last `--rerun-each` run (global `afterAll`; Bun 1.4's
-  test runner never emits `process` `exit`) and on SIGINT/SIGTERM/SIGHUP, unless the run had
-  violations or holds a nested root that must be kept (violations, a live owner, no marker): those
-  stay for inspection. Tests that provoke violations on purpose run their child in a scratch
-  `TMPDIR` and delete it themselves.
-- SIGKILL skips all of that, so each run first reaps stale sibling roots
-  (`packages/testkit/src/isolation/roots.ts`): only roots with an `owner.json` marker, owned by this
-  uid, not symlinks, without violations or protected nested roots, unchanged for 60 s, whose owner
-  pid is gone or was reused (different `ps` start time). A root is renamed to a quarantine name and
-  checked again (same dev/ino, still no violations) before `/bin/rm -rf` deletes it; the marker goes
-  last. Work per run is bounded (4096 entries listed, 64 roots inspected, 4 removed, 50 000 entries
-  scanned, 2 s for `ps` and 2 s for deletion); the rest waits for later runs.
-- Roots without `owner.json` (created before markers existed) are never removed automatically. To
-  clean them up once, make sure no test run is active, list them, review, then delete them by hand:
+  its parent's root) with an `owner.json` marker (pid, `ps` start time).
+- A run never removes its own root: Bun 1.4's test runner emits no `process` `exit`, runs a global
+  `afterAll` per file under `--parallel`, and SIGKILL skips every handler. Instead each run first
+  reaps stale sibling roots (`packages/testkit/src/isolation/roots.ts`): only marked roots, owned by
+  this uid, real directories, without a non-empty `violations.log`, unchanged for 60 s, whose owner
+  pid is gone or was reused (different start time). A root is kept whole while a nested root below
+  it has violations, a live owner or no marker. Roots with violations stay for inspection; tests
+  that provoke violations on purpose run their child in a scratch `TMPDIR` and delete it themselves.
+- Deletion: the root is renamed into a fresh private `talktalk-reap-XXXXXX` directory (nothing can
+  be replaced), checked again (dev/ino, violations, owner pid and start, nested roots), marked
+  validated, then removed with one `/bin/rm -rf` (never follows symlinks). A root that fails the
+  re-check goes back to its name, or into a `talktalk-kept-XXXXXX` directory that is never removed
+  automatically. `talktalk-reap-*` leftovers of interrupted deletes are removed after 1 h when empty
+  or validated. Work per run is bounded (250 ms listing, a uniform sample of 64 roots, 16 removals,
+  50 000 entries scanned, 2 s for `ps`, 3 s for all reaping); the rest waits for later runs.
+- Threat model: accidental deletion, not a same-uid adversary. A same-uid unsandboxed process can
+  already delete anything the reaper could, and agent lanes run sandboxed without write access to the
+  user tmp directory outside their lane tmp. The reaper guards against the wrong directory, live and
+  evidence roots, symlinks inside a tree and concurrent reapers. Residual: a deliberate same-uid swap
+  of a quarantined path for a symlink between the final re-check and `rm` is not prevented.
+- Roots without `owner.json` (created before markers existed) and `talktalk-kept-*` directories are
+  never removed automatically. To clean them up once, make sure no test run is active, list them,
+  review, then delete them by hand:
   `find "${TMPDIR:-/tmp}" /private/tmp -maxdepth 1 -name 'talktalk-test-*' -type d -user "$(id -u)" ! -exec test -e '{}/owner.json' ';' -print`.
 - Writes under the real `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`, `~/.omp`, `~/.agents`
   and `~/Library/Application Support` throw (the real home comes from `os.userInfo()`, not `$HOME`).
