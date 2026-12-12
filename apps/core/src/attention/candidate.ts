@@ -7,6 +7,7 @@ import { CANDIDATE_KIND, readCandidate, type Candidate } from "./candidate-recor
 import { attentionStates } from "./catalogue.ts";
 import { ciOutcome } from "./ci-observation.ts";
 import { notificationContent } from "./content.ts";
+import { episode } from "./episode.ts";
 import { shouldNotify } from "./notify-rule.ts";
 import type { NotificationPoster, PermissionSource, PostResult } from "./poster.ts";
 import { jsonFields } from "./records.ts";
@@ -24,7 +25,10 @@ function update(row: RecordRow, candidate: Candidate, rule: string): RecordOp {
   };
 }
 function relevant(ctx: ReadContext, candidate: Candidate): boolean {
-  return relevantOrigin(ctx.get(candidate.entity, candidate.id), candidate);
+  return (
+    (candidate.episode === undefined || episode(ctx, candidate.entity, candidate.id) === candidate.episode) &&
+    relevantOrigin(ctx.get(candidate.entity, candidate.id), candidate)
+  );
 }
 function relevantOrigin(origin: StateRow | undefined, candidate: Candidate): boolean {
   if (!origin || origin.state !== candidate.state || origin.since !== candidate.since) return false;

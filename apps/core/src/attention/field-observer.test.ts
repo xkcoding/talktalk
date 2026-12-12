@@ -86,3 +86,19 @@ test("INV-NOTIFY-005: a green candidate is not posted after CI becomes pending",
   expect(store.snapshot(["notification_candidates"]).records.map(readCandidate)[0]?.status).toBe("expired");
   store.close();
 });
+
+test("INV-NOTIFY-001: same-millisecond state re-entry creates a fresh candidate", async () => {
+  const store = observedFixture().open(),
+    poster = new FakeNotificationPoster();
+  const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
+  await enter(store, "task", "task_same_ms", "done");
+  await worker.runOnce();
+  const since = store.snapshot(["tasks"]).rows[0]?.since;
+  await move(store, "task", "task_same_ms", "running");
+  await move(store, "task", "task_same_ms", "done");
+  expect(store.snapshot(["tasks"]).rows[0]?.since).toBe(since);
+  await worker.runOnce();
+  expect(poster.calls).toHaveLength(2);
+  expect(new Set(poster.calls.map((c) => c.identifier)).size).toBe(2);
+  store.close();
+});

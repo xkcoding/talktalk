@@ -4,6 +4,7 @@ import type { Registry } from "../store/registry.ts";
 import { recordTableSql } from "../store/schema.ts";
 import type { RecordRow } from "../store/types.ts";
 import { registerCiObservations } from "./ci-observation.ts";
+import { registerEpisodes } from "./episode.ts";
 
 export const CANDIDATE_KIND = "notification.candidate";
 const schema = s.object({
@@ -12,6 +13,7 @@ const schema = s.object({
   id: s.string({ max: 256 }),
   state: s.string({ max: 128 }),
   since: s.timestamp(),
+  episode: s.optional(s.int({ min: 1 })),
   outcome: s.optional(s.string({ max: 32 })),
   reason: s.optional(s.string({ max: 128 })),
   displayName: s.string({ max: 4000 }),
@@ -37,6 +39,7 @@ export type Candidate = Infer<typeof schema>;
 
 export function registerCandidates(registry: Registry): void {
   registerCiObservations(registry);
+  registerEpisodes(registry);
   registry.registerMigrations("notification", [{ version: 1, sql: recordTableSql("notification_candidates") }]);
   registry.registerRecordKind({
     kind: CANDIDATE_KIND,

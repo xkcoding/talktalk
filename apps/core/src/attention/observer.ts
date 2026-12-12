@@ -8,6 +8,7 @@ import { attentionStates, type AttentionState } from "./catalogue.ts";
 import { ciOutcome, observeCi } from "./ci-observation.ts";
 import { classifyItem, sameSubject } from "./classify.ts";
 import { itemUpdate, raiseItem } from "./dedupe.ts";
+import { observeEpisode } from "./episode.ts";
 import { reduceItem, type Item } from "./item.ts";
 import { shouldNotify } from "./notify-rule.ts";
 import { ITEM_KIND, jsonFields, readItem } from "./records.ts";
@@ -57,7 +58,8 @@ function observeAttention(
   const spec = states.find((entry) => entry.entity === t.entity && entry.state === t.to);
   const notification = row && spec ? shouldNotify(spec, row) : { notify: false, unknown: [] };
   const ci = row?.entity === "task" ? observeCi(ctx, row) : undefined;
-  const records: RecordOp[] = [...(ci?.writes ?? [])];
+  const currentEpisode = observeEpisode(ctx, t);
+  const records: RecordOp[] = [...currentEpisode.writes, ...(ci?.writes ?? [])];
   const audit: NonNullable<Writes["audit"]>[number][] = [];
   const wanted = row && spec && needsItem(spec, row, notification.notify);
   const related = ctx.records(ITEM_KIND).filter((record) => sameSubject(readItem(record), t.entity, t.id));
@@ -157,8 +159,8 @@ function observeAttention(
   }
   if (notification.notify && row && (!wanted || notificationItem)) {
     const key = notificationItem
-      ? `item:${notificationItem.id}:${row.state}${row.state === "awaiting_merge" ? `:ci:${ci?.event}` : ""}`
-      : notificationKey(t.entity, t.id, row.state, row.since);
+      ? `item:${notificationItem.id}:${row.state}:episode:${currentEpisode.seq}${row.state === "awaiting_merge" ? `:ci:${ci?.event}` : ""}`
+      : `${notificationKey(t.entity, t.id, row.state, row.since)}:episode:${currentEpisode.seq}`;
     if (!ctx.record(CANDIDATE_KIND, key))
       records.push({
         op: "insert",
@@ -171,6 +173,7 @@ function observeAttention(
             id: t.id,
             state: row.state,
             since: row.since,
+            episode: currentEpisode.seq,
             ...(row.state === "awaiting_merge" ? { outcome: ciOutcome(row) } : {}),
             ...(row.reason === undefined ? {} : { reason: row.reason }),
             displayName: redactor.text(typeof row.fields["changeId"] === "string" ? row.fields["changeId"] : t.id),

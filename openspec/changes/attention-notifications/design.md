@@ -86,6 +86,9 @@ without new code.
   `poster_unavailable`, `poster_timeout`, `failed`).
 - The worker rechecks state, episode and the named predicate/outcome at claim and immediately before
   calling the poster. An obsolete green CI candidate cannot post while checks are pending or failed.
+- Episode identity uses a module-owned durable per-origin sequence, advanced atomically on state
+  entry/exit. C1 does not expose audit sequence inside observers; this monotonic record version
+  avoids relying on wall time and survives delete/re-insert. Candidate keys include the episode.
 - One poster: S5 makes the notifier helper the only poster, also while the shell is open, so there is
   no shell-side claimant and no claim command on the wire.
 - Attempts: at most 3 for `failed` / `poster_timeout` / `poster_unavailable`; permission results do not

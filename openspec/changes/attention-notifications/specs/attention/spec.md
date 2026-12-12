@@ -159,6 +159,10 @@ For every committed transition into a state whose registry entry has `notify: tr
 - **WHEN** a task is in `awaiting_merge` and the PR observation first reports checks green, or the task takes reason `ci_failed` (G-15)
 - **THEN** one candidate is created per changed green/failed outcome in the episode (including green → failed → green), keyed with its monotonic observation version, and no candidate is created on entering `awaiting_merge` with CI pending or on later identical observations
 
+#### Scenario: Same-millisecond re-entry
+- **WHEN** an origin leaves and re-enters a notifying state without advancing the wall clock
+- **THEN** its durable per-origin episode sequence advances and a new candidate can post; the sequence survives deletion and restart
+
 #### Scenario: Replay creates no second candidate
 - **WHEN** the transition's command is delivered twice
 - **THEN** one candidate exists
@@ -275,7 +279,7 @@ The listed failures SHALL never happen and SHALL be caught by tests. Each is a s
 
 #### Scenario: Notification leaks or repeats
 - **WHEN** candidates are produced for any event
-- **THEN** no notification contains agent text or a secret, none exists for a `notify: false` state, and none repeats for one `(entity, id, state, since)` (INV-NOTIFY-001..003, INV-NOTIFY-006)
+- **THEN** no notification contains agent text or a secret, none exists for a `notify: false` state, and none repeats for one item/origin episode and CI outcome event (INV-NOTIFY-001..003, INV-NOTIFY-006)
 
 #### Scenario: Registry test
 - **WHEN** the suite runs
