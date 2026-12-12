@@ -48,3 +48,32 @@ run or downloaded in this round. No push, merge or pull request was performed.
 | tests --rerun-each 10 | PASS   | 4.3s  | 32 new/changed test file(s)                                                      |
 
 check:fast: all green
+
+`bun run check`: exit 0; all 18 steps PASS, including design:verify, with no skipped steps.
+
+| step            | status | time   | note                                                                    |
+| --------------- | ------ | ------ | ----------------------------------------------------------------------- |
+| format          | PASS   | 3.0s   |
+| lint            | PASS   | 14.3s  |
+| css-motion      | PASS   | 0.1s   |
+| typecheck       | PASS   | 3.2s   | 6 project(s)                                                            |
+| tests           | PASS   | 123.1s |
+| knip            | PASS   | 30.4s  | ratchet, baseline in scripts/ratchet                                    |
+| ratchets        | PASS   | 16.9s  | suppressions, max file lines                                            |
+| typos           | PASS   | 2.3s   |
+| commit messages | PASS   | 2.0s   | 42ab2d3eda3c58d1f906c6121e233d606edce6aa..HEAD                          |
+| gitleaks        | PASS   | 7.8s   | gitleaks git, gitleaks dir                                              |
+| boundaries      | PASS   | 16.3s  |
+| openspec        | PASS   | 1.7s   |
+| shell build     | PASS   | 10.2s  |
+| core compile    | PASS   | 1.2s   |
+| rust            | PASS   | 112.8s | cargo fmt --check, cargo clippy, cargo nextest, cargo deny, cargo shear |
+| actionlint      | PASS   | 0.3s   |
+| zizmor          | PASS   | 0.1s   |
+| design:verify   | PASS   | 1.5s   |
+
+check: all green
+
+Rust ran with worktree-local copies of the installed Cargo registry/advisory cache, `CARGO_NET_OFFLINE=true`, `RUSTUP_AUTO_INSTALL=0` and a worktree-local target directory. `committed --config committed.toml origin/main..HEAD` exited 0.
+
+Final tracked tasks: 40 checked, 2 deferred (1.3 manual CI/pin integration; 4.2 native acceptance). The full code gates were followed only by verification-record edits. The downloaded Codex executable remains absent.
