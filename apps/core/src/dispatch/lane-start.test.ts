@@ -10,7 +10,9 @@ test("INV-DISPATCH-011 npm configuration variables remain forbidden", () => {
 test.each([true, false])(
   "INV-DISPATCH-011 in-memory handoff and persistence scan, readable=%j",
   async (readable) => {
-    expect(await injectionScan(readable)).toBe(0);
+    const observed = new Set<string>();
+    expect(await injectionScan(readable, observed)).toBe(0);
+    if (readable) expect([...observed].toSorted()).toEqual(["core log", "evidence", "gh absent", "verification env"]);
   },
   30000,
 );
