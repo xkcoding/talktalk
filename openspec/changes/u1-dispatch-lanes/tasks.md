@@ -47,7 +47,7 @@ name the invariant id they prove. Paths touched: `apps/core/src/dispatch/**` onl
 - [x] 6.2 Implement the dispatch recovery hook (reconnect live lane hosts, journal catch-up, resolvers, lost-lane classification, timer re-arm) and the lane-host-death path while the core runs. Verify: `bun test apps/core/src/dispatch/recovery.test.ts`
 - [x] 6.3 Write the crash and interleaving matrix of the spec (dispatch commit, lane host spawned, first turn in flight, quiescence sampling, candidate created, cancel committed, lane host death, answer vs. clear) using the real C7 lane host with a fake stdio agent and SIGKILL of child processes (INV-DISPATCH-007 referenced). Verify: `bun test apps/core/src/dispatch/crash-matrix.test.ts`
 - [x] 6.4 Implement lane termination (stop lane host, close `tt.sock`, unregister secrets, keep worktree), `task.discard` (review → `cancelled`; on `failed`, `cancelled` or `outcome_unknown` removes worktree and local branch; `not_terminal` otherwise), and `task.openLane` running the configured terminal outside any sandbox. Verify: `bun test apps/core/src/dispatch/termination.test.ts`
-- [ ] 6.5 Implement the published lane projection (state, since, reason, generation, fix rounds, last progress, open owner items, candidate) and assert no agent message other than agent-bound sends is ever sent. Verify: `bun test apps/core/src/dispatch/projection.test.ts`
+- [x] 6.5 Implement the published lane projection (state, since, reason, generation, fix rounds, last progress, open owner items, candidate) and assert no agent message other than agent-bound sends is ever sent. Verify: `bun test apps/core/src/dispatch/projection.test.ts`
 
 ## 7. Acceptance and review
 
