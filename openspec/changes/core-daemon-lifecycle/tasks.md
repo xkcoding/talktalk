@@ -24,8 +24,14 @@ real `launchctl`, and only with `TT_REAL_LAUNCHD=1`.
 
 ## 3. Real launchd and login behaviour (opt-in)
 
-- [ ] 3.1 Real-launchd contract test using a unique test label and a temp plist: crash relaunch after SIGKILL, requested stop stays stopped, `kill SIGTERM` reaches the core, minimal inherited environment versus settings-built child environment, detached child survives stop, update and SIGKILL, zero plist writes across 20 update cycles, and a detached `setsid` child that survives `bootout` is stopped by `lanes stop-all`. manual: the owner runs `TT_REAL_LAUNCHD=1 bun test apps/core/src/daemon/real-launchd.test.ts` once (it registers a background item and leaves an orphaned record, S3b §10.6) and checks that every test passes and the report lists which stop path ran.
-- [ ] 3.2 Login-time start. manual: log out and in once with the app installed; the owner checks that `launchctl print gui/$UID/<label>` shows `state = running` before the app is opened, and records the number of background-item notifications seen.
+- [ ] 3.1 Real-launchd contract test using a unique test label and a temp plist: crash relaunch after SIGKILL, requested stop stays stopped, `kill SIGTERM` reaches the core, minimal inherited environment versus settings-built child environment, detached child survives stop, update and SIGKILL, zero plist writes across 20 update cycles, and a detached `setsid` child that survives `bootout` is stopped by `lanes stop-all`. manual: the owner runs the following once from the repository root in a macOS GUI session. Registering the test job leaves a macOS background-item record even after cleanup (S3b §10.6).
+  1. Build the native test harness with `cargo test --locked -p talktalk-shell --lib --no-run`.
+  2. Run `TT_REAL_LAUNCHD=1 bun test apps/core/src/daemon/real-launchd.test.ts`. Keep the opt-in scoped to this command.
+  3. Require exit 0 and the real contract test to pass. Record the reported graceful and forced update counts (sum 20). Confirm SIGKILL recovery, requested SIGTERM exit 0, zero plist writes and the setsid lane stopped after bootout. The default opt-in refusal test does not count.
+- [ ] 3.2 Login-time start. manual: the owner checks one fresh login with the bundled app installed.
+  1. Launch the installed app once to install its LaunchAgent. Quit the shell without stopping or uninstalling the core. Log out with automatic reopening of windows disabled, then log back in.
+  2. Before opening talktalk, set `label=dev.talktalk.shell.core` for release or `label=dev.talktalk.shell.dev.core` for debug. Run `launchctl print "gui/$UID/$label" | grep -E '^[[:space:]]*state = running$'` in Terminal.
+  3. Require a matching `state = running` line. Record the build, label, observed state and number of talktalk background-item notifications during login (including zero). Keep the task open on failure. Do not share unfiltered launchctl output.
 
 ## 4. Integration
 
