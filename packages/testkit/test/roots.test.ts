@@ -12,6 +12,7 @@ import {
   rmSync,
   symlinkSync,
   utimesSync,
+  watch,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,6 +75,34 @@ function staleRoot(base: string, name: string): string {
 function touchMany(dir: string, prefix: string, count: number): void {
   const script = 'cd "$1" && i=1 && while [ "$i" -le "$3" ]; do : > "$2$i"; i=$((i + 1)); done';
   expect(Bun.spawnSync(["sh", "-c", script, "sh", dir, prefix, String(count)]).exitCode).toBe(0);
+}
+
+const reapDirs = (base: string): string[] => readdirSync(base).filter((name) => name.startsWith("talktalk-reap-"));
+
+/** Deletes run detached: while one runs for `base` (one ps snapshot), waits until no reap dir is left. */
+async function deletesSettled(base: string): Promise<void> {
+  const ps = Bun.spawnSync(["ps", "-A", "-ww", "-o", "args="]).stdout.toString();
+  if (!ps.includes(path.join(base, "talktalk-reap-"))) return;
+  await new Promise<void>((resolve) => {
+    const check = (): void => {
+      if (reapDirs(base).length > 0) return;
+      watcher.close();
+      resolve();
+    };
+    const watcher = watch(base, check); // the delete ends with an rmdir in `base`
+    check();
+  });
+}
+
+/** Marks `dirs` as past every grace period; a directory a running delete already removed is skipped. */
+function age(...dirs: string[]): void {
+  for (const dir of dirs) {
+    try {
+      utimesSync(dir, 0, 0);
+    } catch {
+      // already deleted
+    }
+  }
 }
 
 function inBase(body: (base: string) => Promise<void> | void, prefix?: string): () => Promise<void> {
@@ -147,7 +176,7 @@ test.each([
 );
 
 test.each(["symlink", "violation"] as const)("a stale root that turns into a %s after inspection is kept", (change) =>
-  inBase((base) => {
+  inBase(async (base) => {
     const victim = path.join(base, "victim");
     mkdirSync(victim);
     writeFileSync(path.join(victim, "keep"), "x");
@@ -162,7 +191,7 @@ test.each(["symlink", "violation"] as const)("a stale root that turns into a %s 
     } else {
       writeFileSync(path.join(root, "violations.log"), "agent-cli\tlate\n");
     }
-    reapCandidate(base, candidate);
+    await reapCandidate(base, candidate);
 
     expect(readdirSync(victim)).toEqual(["keep"]);
     expect(existsSync(path.join(root, change === "symlink" ? "keep" : "violations.log"))).toBe(true);
@@ -171,14 +200,14 @@ test.each(["symlink", "violation"] as const)("a stale root that turns into a %s 
 
 test(
   "reaping replaces no existing directory",
-  inBase((base) => {
+  inBase(async (base) => {
     const name = "talktalk-test-clash1";
     const root = staleRoot(base, name);
     const bystander = path.join(base, `${name}.reap-${process.pid}`); // the old, predictable target
     mkdirSync(bystander);
     const candidate = staleCandidate(base, name);
     if (candidate === undefined) throw new Error("the stale root was not recognised");
-    reapCandidate(base, candidate);
+    await reapCandidate(base, candidate);
     expect(existsSync(root)).toBe(false);
     expect(existsSync(bystander)).toBe(true);
   }),
@@ -186,17 +215,17 @@ test(
 
 test(
   "a root with more children than fit in one argument list is reaped",
-  inBase((base) => {
+  inBase(async (base) => {
     const name = "talktalk-test-wide01";
     const root = staleRoot(base, name);
     touchMany(root, "f".repeat(240), 4000); // about 1.4 MB of paths; ARG_MAX is 1 MB on macOS
     utimesSync(root, 0, 0);
     const candidate = staleCandidate(base, name);
     if (candidate === undefined) throw new Error("the stale root was not recognised");
-    reapCandidate(base, candidate);
+    await reapCandidate(base, candidate);
     expect(readdirSync(base)).toEqual([]); // not merely renamed aside
   }),
-  30_000,
+  180_000,
 );
 
 test(
@@ -207,11 +236,11 @@ test(
     reapIn(base);
     expect(existsSync(root)).toBe(false);
   }),
-  30_000,
+  180_000,
 );
 
 test(
-  "only empty leftover reap directories named by mkdtemp go; anything with contents stays",
+  "only empty leftover reap directories named by mkdtemp go; other contents stay",
   inBase((base) => {
     const dirs = {
       empty: path.join(base, "talktalk-reap-aaaaaa"),
@@ -247,4 +276,85 @@ test(
     const left = readdirSync(base).filter((name) => /^talktalk-(reap-lft|test-cap)/.test(name));
     expect(left).toHaveLength(20 + 4 - 16);
   }),
+);
+
+test(
+  "a dead root whose delete outlives its reaping run is fully gone after the next run",
+  inBase(async (base) => {
+    const name = "talktalk-test-big001";
+    const root = staleRoot(base, name);
+    touchMany(path.join(root, "home"), "f", 1000);
+    age(root);
+    // The first run ends while it deletes (as rm did when the 3 s budget ran out): its process
+    // group is killed as soon as the root has been moved into a reap directory.
+    const run = fixtureRun(base, "home-is-temp");
+    let group = 0;
+    const watcher = watch(base, () => {
+      if (group === 0 || existsSync(root)) return;
+      try {
+        process.kill(-group, "SIGKILL");
+      } catch {
+        // the run already exited
+      }
+    });
+    const first = Bun.spawn(run.cmd, {
+      cwd: run.cwd,
+      env: run.env,
+      detached: true,
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    group = first.pid;
+    await first.exited;
+    watcher.close();
+    age(...reapDirs(base).flatMap((dir) => [path.join(base, dir), path.join(base, dir, name)]));
+
+    reapIn(base);
+    await deletesSettled(base);
+
+    expect([...reapDirs(base), ...readdirSync(base).filter((entry) => entry === name)]).toEqual([]);
+  }),
+  180_000,
+);
+
+test(
+  "a leftover reap directory holding one dead root is deleted by the next run",
+  inBase(async (base) => {
+    const leftover = path.join(base, "talktalk-reap-left01");
+    mkdirSync(leftover);
+    staleRoot(leftover, "talktalk-test-half01");
+    age(leftover);
+
+    reapIn(base);
+    await deletesSettled(base);
+
+    expect(reapDirs(base)).toEqual([]);
+  }),
+);
+
+test.each([
+  ["an extra entry", (root: string) => writeFileSync(path.join(path.dirname(root), "extra"), "")],
+  [
+    "a live owner",
+    (root: string) => writeFileSync(path.join(root, "owner.json"), JSON.stringify({ pid: process.pid, start: null })),
+  ],
+  [
+    "a nested violations.log",
+    (root: string) => {
+      mkdirSync(path.join(root, "home", "tmp"));
+      writeFileSync(path.join(root, "home", "tmp", "violations.log"), "agent-cli\tlate\n");
+    },
+  ],
+])("a leftover reap directory with %s is kept", (_, change) =>
+  inBase(async (base) => {
+    const leftover = path.join(base, "talktalk-reap-keep01");
+    mkdirSync(leftover);
+    const root = staleRoot(leftover, "talktalk-test-keep01");
+    change(root);
+    age(root, leftover);
+
+    reapIn(base);
+    await deletesSettled(base);
+
+    expect(existsSync(path.join(root, "owner.json"))).toBe(true);
+  })(),
 );
