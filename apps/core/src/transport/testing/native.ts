@@ -9,6 +9,7 @@ import { Authenticator } from "../auth.ts";
 import { nativeBindIO } from "../bind-native.ts";
 import { bindEndpoint } from "../bind.ts";
 import { HelperRegistry } from "../helper-registry.ts";
+import { createServer } from "../internal-server.ts";
 import { nativeListener } from "../listener-native.ts";
 import { CommandReceipts } from "../receipts.ts";
 import { serveEndpoint, type ServerOptions } from "../server.ts";
@@ -85,10 +86,32 @@ async function serverCheck(root: string, scenario = "server") {
     },
   };
   let owner: Awaited<ReturnType<typeof serveEndpoint>> | undefined, helper: typeof owner;
+  if (scenario === "public-options") {
+    let called = false;
+    const options = Object.assign({}, base, {
+      endpoint: "owner" as const,
+      peerInspection: () => {
+        called = true;
+        return undefined;
+      },
+    });
+    try {
+      owner = await serveEndpoint(options);
+    } catch {
+      /* Assertion below diagnoses override use. */
+    } finally {
+      owner?.close();
+      wire.connection.close();
+      h.store.close();
+    }
+    assert.equal(called, false, "production options must not override kernel peer inspection");
+    assert(owner);
+    return;
+  }
   if (scenario === "unsupported") {
     let code: unknown;
     try {
-      owner = await serveEndpoint({ ...base, endpoint: "owner", peerInspection: () => undefined });
+      owner = await createServer(() => undefined)({ ...base, endpoint: "owner" });
     } catch (error) {
       code = error && typeof error === "object" && "code" in error ? error.code : undefined;
     } finally {
@@ -104,14 +127,10 @@ async function serverCheck(root: string, scenario = "server") {
   try {
     if (scenario === "rejected-peer") {
       let calls = 0;
-      owner = await serveEndpoint({
-        ...base,
-        endpoint: "owner",
-        peerInspection: () => {
-          calls += 1;
-          return calls === 1 ? { uid, pid: process.pid, sandbox: "clear" as const } : undefined;
-        },
-      });
+      owner = await createServer(() => {
+        calls += 1;
+        return calls === 1 ? { uid, pid: process.pid, sandbox: "clear" as const } : undefined;
+      })({ ...base, endpoint: "owner" });
       const client = new UnixClient(owner.file);
       clients.push(client);
       await client.ready;
@@ -222,7 +241,11 @@ const root = process.argv[2];
 assert(root && path.dirname(root) === process.cwd() && path.basename(root).startsWith(".transport-"));
 if (process.argv[3] === "server") await serverCheck(root);
 else if (process.argv[3] === "unsupported") await serverCheck(root, "unsupported");
-else if (["admission", "rejected-peer", "inet", "stale", "revocation", "pressure"].includes(process.argv[3] ?? ""))
+else if (
+  ["admission", "rejected-peer", "inet", "stale", "revocation", "pressure", "public-options"].includes(
+    process.argv[3] ?? "",
+  )
+)
   await serverCheck(root, process.argv[3]);
 else if (process.argv[3] === "cleanup") await cleanupCheck(root);
 else throw new Error("unknown_native_check");

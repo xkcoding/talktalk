@@ -10,6 +10,7 @@ import { macPeerAPI } from "./peer-native.ts";
 const probe = new URL("./testing/native.ts", import.meta.url).pathname;
 
 test.each([
+  "public-options",
   "server",
   "cleanup",
   "unsupported",

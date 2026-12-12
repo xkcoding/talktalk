@@ -51,7 +51,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 ## 6. Cross-review round two
 
 - [x] 6.1 N1: Dispatch bounded, callId-keyed tt work without blocking ordered lane observations; fence late results and enforce call deadlines. Verify: `bun test apps/core/src/transport/lane-calls.test.ts`.
-- [ ] 6.2 N5: Remove peer inspection overrides from the production API; retain only an internal test factory. Verify: `bun test apps/core/src/transport/native.test.ts` and `bun run typecheck`.
+- [x] 6.2 N5: Remove peer inspection overrides from the production API; retain only an internal test factory. Verify: `bun test apps/core/src/transport/native.test.ts` and `bun run typecheck`.
 - [ ] 6.3 N2: Identify only the startup probe's own connection; concurrent clients cannot alter its result. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [ ] 6.4 N3: Limit pre-hello frames to 64 KiB and switch limits only after authentication, including coalesced reads. Verify: `bun test apps/core/src/transport/handshake-limit.test.ts`.
 - [ ] 6.5 N4: Persist redacted rejection audits with bounded rate handling and distinct connection_limit diagnostics. Verify: `bun test apps/core/src/transport/rejections.test.ts apps/core/src/transport/native.test.ts`.

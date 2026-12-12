@@ -4,6 +4,7 @@ import net from "node:net";
 import path from "node:path";
 
 import type { HelperRegistration, HelperRegistry } from "../helper-registry.ts";
+import { createServer } from "../internal-server.ts";
 import { nativeListener } from "../listener-native.ts";
 import { macPeerAPI } from "../peer-native.ts";
 import { inspectPeer } from "../peer.ts";
@@ -72,24 +73,19 @@ export async function extraCheck(
       assert.partialDeepStrictEqual(client.frames, [{ type: "welcome" }]);
       return;
     }
-    const owner = await serveEndpoint({
-      ...base,
-      endpoint: "owner",
-      ...(api
-        ? {
-            peerInspection: (socket: net.Socket) => {
-              socket.on("drain", () => {
-                drains += 1;
-              });
-              const handle: unknown = Reflect.get(socket, "_handle");
-              assert(handle && typeof handle === "object");
-              const fd: unknown = Reflect.get(handle, "fd");
-              assert(typeof fd === "number");
-              return inspectPeer(api, fd);
-            },
-          }
-        : {}),
-    });
+    const serve = api
+      ? createServer((socket) => {
+          socket.on("drain", () => {
+            drains += 1;
+          });
+          const handle: unknown = Reflect.get(socket, "_handle");
+          assert(handle && typeof handle === "object");
+          const fd: unknown = Reflect.get(handle, "fd");
+          assert(typeof fd === "number");
+          return inspectPeer(api, fd);
+        })
+      : serveEndpoint;
+    const owner = await serve({ ...base, endpoint: "owner" });
     endpoints.push(owner);
     if (scenario === "inet") {
       const helper = await serveEndpoint({ ...base, endpoint: "helper" });
