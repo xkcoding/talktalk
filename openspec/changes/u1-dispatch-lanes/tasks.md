@@ -27,7 +27,7 @@ name the invariant id they prove. Paths touched: `apps/core/src/dispatch/**` onl
 
 ## 4. Fencing and serialization
 
-- [ ] 4.1 Implement inbound fencing for adapter events and `tt` calls, once-per-offset application, `tt report` handling, and artifact path containment (INV-DISPATCH-002). Verify: `bun test apps/core/src/dispatch/inbound.test.ts` (includes the ≥ 10,000 fuzzed-tuple property)
+- [x] 4.1 Implement inbound fencing for adapter events and `tt` calls, once-per-offset application, `tt report` handling, and artifact path containment (INV-DISPATCH-002). Verify: `bun test apps/core/src/dispatch/inbound.test.ts` (includes the ≥ 10,000 fuzzed-tuple property)
 - [ ] 4.2 Implement `enqueueAgentSend` with the `attempt.current` precondition kind, mandate version precondition, classes (`once` for start/turn/answer, `idempotent` for interrupt), and a lint-style test that only dispatch executors call adapter send/respond/interrupt (INV-DISPATCH-010). Verify: `bun test apps/core/src/dispatch/outbound.test.ts`
 - [ ] 4.3 Implement agent-request routing through authorization (allow/deny answered; owner path to the registered relay; decline with `approval_relay_unavailable` when none) and the waiting-state transitions with published origin data. Verify: `bun test apps/core/src/dispatch/requests.test.ts`
 - [ ] 4.4 Implement cancel (supersede + interrupt on the same key, lane host stop, worktree kept, `not_cancellable`) (INV-DISPATCH-003). Verify: `bun test apps/core/src/dispatch/cancel.test.ts`
