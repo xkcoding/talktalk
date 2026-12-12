@@ -60,7 +60,7 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 
 ## 8. Gates
 
-- [ ] 8.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check:fast` (paste the summary table)
+- [x] 8.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check:fast` (paste the summary table)
 
 ## 9. Cross-review
 
