@@ -45,6 +45,30 @@ absent). Options:
 Individual tools: `bun run fmt`, `fmt:check`, `lint`, `typecheck`, `test`, `knip`, `typos`,
 `deps:check`, `ratchet`.
 
+## Optional: sccache for Rust builds
+
+Every worktree (each agent lane) has its own `target/` and compiles every Rust dependency from
+scratch. sccache shares compiled crates between worktrees. It is optional; the decision, scope
+and risks are in ADR 0004 (`docs/architecture/adr/0004-optional-sccache.md`).
+
+- **Install:** `brew install sccache` (not pinned in `mise.toml`, because nothing requires it).
+- **How it is picked up:** the Rust gates of `bun run check` and `bun run check:fast`
+  (`cargo clippy`, `cargo nextest`) set `RUSTC_WRAPPER=sccache` only when `sccache` is on `PATH`,
+  you have not set `RUSTC_WRAPPER` yourself, `TT_NO_SCCACHE` is not `1`, the run is not CI or a
+  Codex sandbox, and `sccache rustc -vV` succeeds. Otherwise cargo runs plain rustc. The `rust`
+  row of the gate table says `sccache on (…)` or `sccache off: <reason>`. The gate also sets
+  `SCCACHE_CLIENT_SIDE=1`, `SCCACHE_CACHE_SIZE=10G` and `SCCACHE_BASEDIRS=<worktree>` unless you
+  set them. Your own `cargo` or `bun --cwd=apps/shell run tauri dev` calls are not wrapped; export
+  `RUSTC_WRAPPER=sccache` in your shell if you want them to be.
+- **Disable:** `TT_NO_SCCACHE=1 bun run check`, or set `RUSTC_WRAPPER` to something else (an empty
+  value means no wrapper).
+- **Stats and cleanup:** `sccache --show-stats` (hit rate, cache location and size),
+  `sccache --zero-stats`, `sccache --stop-server`. The cache lives in
+  `~/Library/Caches/Mozilla.sccache` and is safe to delete when the server is stopped. If a build
+  looks wrong, rule the cache out with `cargo clean` and `TT_NO_SCCACHE=1 bun run check`.
+- **Sandboxed lanes** (Codex workspace-write, the talktalk lane profile) cannot reach the sccache
+  server, so the gate falls back to plain rustc there; the build never fails because of sccache.
+
 ## Tests
 
 Runners: `bun test` for `apps/core`, `packages/*` and `scripts/`; Playwright WebKit for UI/e2e
