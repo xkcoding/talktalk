@@ -33,3 +33,18 @@ Tasks 1.3 (integration-owned manual CI/pin check) and 4.2 (native acceptance aft
 owner authorization) stay unchecked. No Codex executable was downloaded or executed this round.
 No push, merge or pull request was performed. The design dependencies installed under the owner's
 previous explicit authorization remain available for the full design:verify gate.
+
+## Repository gates
+
+`bun run check:fast`: exit 0.
+
+| step                  | status | time  | note                                                                             |
+| --------------------- | ------ | ----- | -------------------------------------------------------------------------------- |
+| format                | PASS   | 0.4s  | 1242 changed file(s)                                                             |
+| lint                  | PASS   | 4.5s  | lint config changed: whole repo                                                  |
+| css-motion            | SKIP   | 0.0s  | no changed CSS                                                                   |
+| typecheck             | PASS   | 2.0s  | 6 project(s)                                                                     |
+| tests                 | PASS   | 60.1s | talktalk, @talktalk/core, @talktalk/shell, @talktalk/protocol, @talktalk/testkit |
+| tests --rerun-each 10 | PASS   | 10.4s | 32 new/changed test file(s)                                                      |
+
+check:fast: all green
