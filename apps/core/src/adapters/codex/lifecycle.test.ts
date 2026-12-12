@@ -33,6 +33,7 @@ async function harness() {
   const events: AgentEvent[] = [];
   const errors: string[] = [];
   const isolationCalls: string[] = [];
+  const turnExpectations: string[] = [];
   const isolation = {
     ready: false,
     beforeThread: () => {
@@ -45,6 +46,9 @@ async function harness() {
       return Promise.resolve({ ok: true as const, value: true as const });
     },
     observe: () => Promise.resolve(false),
+    expectTurn: (id: string) => {
+      turnExpectations.push(id);
+    },
   };
   const transport = new CodexTransport({
     identity,
@@ -116,6 +120,7 @@ async function harness() {
     profile,
     isolation,
     isolationCalls,
+    turnExpectations,
     policy: policy.value,
   };
 }
@@ -364,4 +369,20 @@ test("thread read-only policy does not invent a wire-level network override", as
     type: "externalSandbox",
     networkAccess: "restricted",
   });
+});
+
+test("turn sandbox expectation changes only after a positive write receipt", async () => {
+  const h = await harness();
+  await start(h);
+  const receipt = Promise.withResolvers<Awaited<ReturnType<RecordingWritePort["write"]>>>();
+  const write = h.write.write.bind(h.write);
+  h.write.write = () => receipt.promise;
+  const sending = h.lifecycle.send({ text: "held" }, effectContext(h.identity));
+  expect(h.turnExpectations).not.toContain("thread-1");
+  receipt.resolve({ written: false, reason: "stale_claim" });
+  expect((await sending).ok).toBe(false);
+  expect(h.turnExpectations).not.toContain("thread-1");
+  h.write.write = write;
+  expect((await h.lifecycle.send({ text: "written" }, effectContext(h.identity))).ok).toBe(true);
+  expect(h.turnExpectations).toContain("thread-1");
 });

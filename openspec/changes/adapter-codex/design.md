@@ -217,3 +217,9 @@ launch context before mcp list; clones and caller-authored readiness records fai
 discovery expose plain snapshots, not transferable proof authority. The real contract obtains the
 same proof for both epochs instead of constructing readiness. Tests mint through fake inspection
 ports on the production driver; no fixture literal grants readiness anymore.
+
+Third-review sandbox correction (R3-3): the pre-turn expectation is the exact sandbox
+returned by thread/start or thread/resume, including its reported networkAccess. The
+externalSandbox/restricted expectation becomes effective only after the positive host write
+receipt for turn/start. A refused or pending write cannot authorize that settings transition;
+a notification ahead of write evidence remains unverified and fails closed.

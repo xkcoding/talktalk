@@ -206,7 +206,6 @@ export class CodexLifecycle {
     this.#state.usedEffects.add(ctx.outboxId);
     this.#state.effects.set(ctx.outboxId, { outboxId: ctx.outboxId, op: "send", outcome: "unknown" });
     try {
-      this.#options.isolation.expectTurn?.(this.#state.threadId);
       const call = this.#options.rpc.submit(
         "turn/start",
         this.#options.policy.turn(this.#state.threadId, input.text),
@@ -246,6 +245,7 @@ export class CodexLifecycle {
         });
       const written = await call.written;
       if (written.ok) {
+        this.#options.isolation.expectTurn?.(this.#state.threadId);
         if (this.#state.effects.has(ctx.outboxId))
           this.#state.effects.set(ctx.outboxId, { outboxId: ctx.outboxId, op: "send", outcome: "written" });
       } else if (written.refusal.code === "transport_lost") this.#state.closed = true;

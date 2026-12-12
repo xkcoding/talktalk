@@ -286,3 +286,8 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 - **WHEN** the adapter checks isolation before and after thread start/resume
 - **THEN** it forces skills/list for the lane cwd and requires exactly one matching entry with empty skills and errors, using the same rule as skills/changed
 - **AND** non-empty, missing, duplicate or failed evidence refuses readiness before a turn
+
+#### Scenario: Sandbox expectation follows reported and written evidence
+- **WHEN** a thread response reports its sandbox and a later turn/start is pending or refused
+- **THEN** settings must still match the reported thread sandbox, including networkAccess
+- **AND** only a positively written turn/start permits the requested externalSandbox transition

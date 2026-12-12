@@ -16,6 +16,7 @@ export class SettingsFence {
   bind(thread: string, response?: Record<string, unknown>): void {
     this.#thread = thread;
     if (response) {
+      this.#sandbox = structuredClone(response["sandbox"]);
       for (const key of [
         "model",
         "modelProvider",
