@@ -1,0 +1,48 @@
+import { registerAuthz } from "../authz/register.ts";
+import { saveTemplateWrites } from "../authz/templates/store.ts";
+import { capabilities, template, tid } from "../authz/testing/builders.ts";
+import { fakePorts } from "../kernel/fakes.ts";
+import { Registry } from "../store/registry.ts";
+import { entityTableSql } from "../store/schema.ts";
+import type { StoreHooks } from "../store/sql.ts";
+import { Store } from "../store/store.ts";
+import { tempDb } from "../store/testing/fixture.ts";
+import { createTask } from "./dispatch-txn.ts";
+import { registerRows } from "./rows.ts";
+
+export const request = { repoId: tid("repo", 1), instanceId: tid("agent", 1), changeId: "example" };
+export const base = { targetBranch: "main", baseSha: "a".repeat(40), validateDigest: "sha256:" + "b".repeat(64) };
+export async function fixture(hooks: StoreHooks = {}, setup?: (registry: Registry) => void) {
+  const ports = fakePorts(345);
+  const registry = new Registry();
+  registerRows(registry);
+  registerAuthz(registry);
+  for (const entity of ["agent", "credential"] as const) {
+    registry.registerMigrations(entity, [{ version: 1, sql: entityTableSql("fixture_" + entity) }]);
+    registry.registerEntity({ entity, table: "fixture_" + entity, topic: entity + "s" });
+  }
+  setup?.(registry);
+  const path = tempDb();
+  const store = Store.open({ path, registry, ports, hooks });
+  const command = (name: string, actor = "owner") => ({ commandId: ports.ids.id("cmd"), name, actor, args: {} });
+  const seed = await store.commit(command("seed"), (ctx) => {
+    const saved = saveTemplateWrites(ctx, template(), {
+      actor: "owner",
+      at: ctx.at,
+      newId: () => ctx.newId("template"),
+    });
+    if (!saved.ok) throw new Error(saved.error.message);
+    return {
+      ...saved.writes,
+      result: {},
+      changes: [{ op: "insert", entity: "agent", state: "ready", id: request.instanceId, decider: "fixture" }],
+    };
+  });
+  if (!seed.ok) throw new Error(seed.error.message);
+  const start = (repo = "/fixture/repo", sha = base.baseSha) =>
+    store.commit(
+      command("task.dispatch"),
+      createTask(request, { ...base, baseSha: sha }, { repo, capabilities: capabilities() }),
+    );
+  return { store, path, ports, command, start, registry };
+}

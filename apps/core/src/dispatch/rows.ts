@@ -1,0 +1,110 @@
+import { s, stateIds, reasonIds, fields, type Infer } from "@talktalk/protocol";
+
+import { mandateOf } from "../authz/mandate/persist.ts";
+import type { Registry } from "../store/registry.ts";
+import { entityTableSql, recordTableSql } from "../store/schema.ts";
+import type { FieldPatch, ReadContext, StateRow, Writes } from "../store/types.ts";
+import type { Attempt } from "./domain/task-machine.ts";
+
+export function registerRows(registry: Registry) {
+  const names = ["attempt", "binding", "candidate", "offset"];
+  registry.registerMigrations("dispatch", [
+    {
+      version: 1,
+      sql: [entityTableSql("dispatch_tasks"), ...names.map((name) => recordTableSql("dispatch_" + name))].join("\n"),
+    },
+  ]);
+  registry.registerEntity({ entity: "task", table: "dispatch_tasks", topic: "tasks" });
+  for (const name of names)
+    registry.registerRecordKind({ kind: "dispatch." + name, table: "dispatch_" + name, topic: "dispatch" });
+}
+
+const attemptSchema = s.object({
+  taskId: s.id("task"),
+  attemptId: s.id("attempt"),
+  generation: fields.generation,
+  laneId: s.id("lane"),
+  controlVersion: s.int({ min: 1 }),
+  state: s.enum(stateIds("task")),
+  reason: s.nullable(s.enum(reasonIds("task"))),
+  fixRounds: s.int({ min: 0, max: 2 }),
+});
+const location = s.object({
+  repo: fields.absPath,
+  worktreePath: fields.absPath,
+  baseSha: fields.sha,
+  branch: s.string({ min: 1, max: 255 }),
+  targetBranch: s.string({ min: 1, max: 255 }),
+  changeId: fields.changeId,
+  instanceId: s.id("agent"),
+});
+export type Location = Infer<typeof location>;
+export function decodeTask(row: StateRow | undefined) {
+  if (!row || row.entity !== "task") return undefined;
+  const mandate = mandateOf(row);
+  const decoded = attemptSchema.decode({
+    ...row.fields,
+    taskId: row.id,
+    state: row.state,
+    reason: row.reason ?? null,
+    fixRounds: row.fields["used"],
+  });
+  const place = location.decode(row.fields);
+  if (
+    !decoded.ok ||
+    !place.ok ||
+    !mandate ||
+    mandate.subject.id !== row.id ||
+    mandate.scope.worktree !== place.value.worktreePath
+  )
+    return undefined;
+  return { row, a: decoded.value, place: place.value, mandate };
+}
+export function current(ctx: ReadContext, id: string) {
+  const task = decodeTask(ctx.get("task", id));
+  if (!task) return undefined;
+  const record = ctx.record("dispatch.attempt", task.a.attemptId);
+  if (!record || record.fields["taskId"] !== id) return undefined;
+  return { ...task, record };
+}
+export type Current = NonNullable<ReturnType<typeof current>>;
+
+export function controlFields(a: Attempt, max: number) {
+  return {
+    attemptId: a.attemptId,
+    generation: a.generation,
+    laneId: a.laneId,
+    controlVersion: a.controlVersion,
+    used: a.fixRounds,
+    fixRounds: { used: a.fixRounds, max },
+  };
+}
+export function update(t: Current, next: Attempt, decider: string, patch: FieldPatch = {}): Writes {
+  if (t.a.attemptId !== next.attemptId) throw new RangeError("Attempt changed");
+  const refs = { attemptId: next.attemptId, generation: next.generation };
+  return {
+    changes: [
+      {
+        op: "update",
+        entity: "task",
+        id: next.taskId,
+        expectedVersion: t.row.version,
+        state: next.state,
+        reason: next.reason,
+        decider,
+        refs,
+        fields: { ...patch, ...controlFields(next, t.mandate.budget.maxFixRounds) },
+      },
+    ],
+    records: [
+      {
+        op: "update",
+        kind: "dispatch.attempt",
+        id: next.attemptId,
+        expectedVersion: t.record.version,
+        fields: { ...next },
+        decider,
+      },
+    ],
+  };
+}
