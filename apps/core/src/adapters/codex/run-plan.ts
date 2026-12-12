@@ -56,7 +56,7 @@ export function currentRunAttestation() {
       binarySha256: manifest.binarySha256,
       version: manifest.version,
       profileSha256: layout.profileSha256,
-      imports,
+      imports: Object.entries(imports).map(([file, sha256]) => ({ file, sha256 })),
       plan: layout.plan,
     },
   };
