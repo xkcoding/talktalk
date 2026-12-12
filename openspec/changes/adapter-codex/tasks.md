@@ -83,12 +83,12 @@ not authorize a native Codex run. Tasks 1.3 and 4.2 retain their agreed deferral
 - [x] 7.2 R3-2: preserve response-attested settings across live restore and reject unrequested changes from the first notification. Verify: `bun test apps/core/src/adapters/codex/settings-fence.test.ts apps/core/src/adapters/codex/isolation-updates.test.ts apps/core/src/adapters/codex/recovery.test.ts --rerun-each 10`.
 - [x] 7.3 R3-3: derive initial sandbox expectation from the thread response and transition only after written turn/start evidence. Verify: `bun test apps/core/src/adapters/codex/settings-fence.test.ts apps/core/src/adapters/codex/lifecycle.test.ts --rerun-each 10`.
 - [x] 7.4 R3-4: require the same empty scoped skills evidence at startup, after thread creation and on invalidation. Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts apps/core/src/adapters/codex/isolation-updates.test.ts --rerun-each 10`.
-- [ ] 7.5 Document the accepted trusted-host readiness boundary and actual settings/skills payload checks for deferred task 4.2. Verify: `openspec validate --all --strict`.
+- [x] 7.5 Document the accepted trusted-host readiness boundary and actual settings/skills payload checks for deferred task 4.2. Verify: `openspec validate --all --strict`.
 - [ ] 7.6 Run repeated adapter tests, strict OpenSpec, fast/full gates with design verification enabled and committed; report exit codes. Verify: `bun install --cwd=design --frozen-lockfile`, `bun test adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
 
 - [x] 7.7 Correct the R3-1 fixture envelope narrowing found by full type verification. Verify: `bun run typecheck` and `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
 
-  Owner-approved R3-2 deviation, 2026-12-11: the pinned ThreadStartResponse lacks
+Owner-approved R3-2 deviation, 2026-12-11: the pinned ThreadStartResponse lacks
   summary, personality and collaborationMode; ThreadResumeResponse lacks the first two.
   Persist fingerprints of every response-attested settings field (reasoningEffort maps to
   effort; thread.environments maps to environments), with explicit unknowns for missing

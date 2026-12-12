@@ -65,7 +65,7 @@ Results with this recipe (S4 criteria 2–3): login kept (`account/read` → cha
 
 The owner/home context remains the CLI's existing login context; no alternate CODEX_HOME, auth-file copy or config/value/write. talktalk never reads `~/.codex` itself (the lane profile allows `CODEX_HOME` only to the codex binary, `lane-host`). The host builds an explicit environment (lane-host design D5b) plus C3-authorized secret values; no spreading process.env. `account/read {refreshToken:false}` supplies readiness facts; token refresh/login itself remains CLI-owned.
 
-Isolation check (replaces "`mcpServerStatus/list` empty", S4 finding 4): after initialize/initialized and before work, `hooks/list` must attest the queried cwd (empty data or only other cwds is failure), with no hooks or unresolved errors; after `thread/start` or `thread/resume`, `hooks/list` with threadId is empty again and every entry of every page of `mcpServerStatus/list` has no tools and `serverInfo == null`; only then `turn/start`. MCP entries must also have no plugin binding, resources or resource templates and no starting/connected runtime. Runtime hook events or hookPrompt items, MCP startup/tool activity or elicitation, autoApprovalReview events, thread/settings/updated and skills/changed raise isolation_broken, blocks further work and requests host stop; an elicitation is answered `decline`. `config/read` is never called (its response is the full effective config and would land in any wire log; S4 LESSONS candidate).
+Isolation check (replaces "`mcpServerStatus/list` empty", S4 finding 4): after initialize/initialized and before work, `hooks/list` must attest the queried cwd (empty data or only other cwds is failure), with no hooks or unresolved errors; after `thread/start` or `thread/resume`, `hooks/list` with threadId is empty again and every entry of every page of `mcpServerStatus/list` has no tools and `serverInfo == null`; only then `turn/start`. MCP entries must also have no plugin binding, resources or resource templates and no starting/connected runtime. Runtime hook events or hookPrompt items, MCP startup/tool activity or elicitation, autoApprovalReview events raise isolation_broken, block further work and request host stop. Settings updates require the complete response-attested baseline; skill invalidations require a fresh empty cwd-scoped scan, as detailed below; an elicitation is answered `decline`. `config/read` is never called (its response is the full effective config and would land in any wire log; S4 LESSONS candidate).
 
 Alternative: change CODEX_HOME. Rejected because it loses the owner's login (OD7). Alternative: disable tools only after app-server starts. Rejected because a startup hook/MCP side effect may already have occurred. Alternative: `-c mcp_servers={}` — `-c` merges, it does not replace, so inherited tables would survive.
 
@@ -241,3 +241,14 @@ Fingerprints use canonical JSON key order and retain no instruction plaintext. C
 persist the complete field map and current written sandbox expectation. Live restore installs
 that checkpoint before journal catch-up; post-restore isolation checks cannot erase/relearn it.
 Old checkpoints without settings evidence fail closed in the production isolation gate.
+
+Third-review accepted trust boundary (N7, 2026-12-11): the opaque readiness proof prevents
+accidental caller-shaped or serialized readiness from bypassing checks; it is not a security
+boundary against hostile code in the same process. The protected certification path can be
+subclassed or invoked by in-process code, and the lane host supplies version inspection results.
+The owner accepts that the lane host and adapter composition are trusted. This change does not
+claim unforgeability against that trusted process or replace outer lane containment with a brand.
+
+Task 4.2 must capture actual thread/settings/updated and skills/changed payloads under the
+approved pin, both at first turn and after resume, and explicitly assess the missing-field and
+write-receipt ordering limitations. Offline synthetic payloads do not satisfy that observation.
