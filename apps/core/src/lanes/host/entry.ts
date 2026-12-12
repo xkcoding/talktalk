@@ -74,6 +74,8 @@ export async function startSandboxedLaneHost(
   launch: LaneLaunch,
   /** Ends the process after a stop (default: exit 0). */
   exit?: () => void,
+  /** Resolves a process's controlling terminal (a port for tests; production: `controllingTty`). */
+  terminalOf: (pid: number) => string | null = controllingTty,
 ): Promise<RunningLaneHost> {
   const ports = systemPorts();
   // Per attempt: a process that outlives this lane cannot use a later lane's proxy (design D9).
@@ -86,7 +88,7 @@ export async function startSandboxedLaneHost(
   });
   // The agent shares this process's controlling terminal; the profile grants that device only, and
   // none when the lane host is detached by `setsid` (production), whatever the envelope says.
-  const profile: ProfileInput = { ...launch.profile, proxyPort: proxy.port, ownTty: controllingTty(process.pid) };
+  const profile: ProfileInput = { ...launch.profile, proxyPort: proxy.port, ownTty: terminalOf(process.pid) };
   const env = laneEnv({
     home: profile.ownerHome,
     user: launch.user,
