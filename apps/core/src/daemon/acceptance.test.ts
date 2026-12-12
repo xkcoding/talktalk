@@ -3,7 +3,6 @@ import fs from "node:fs";
 
 import { fakePorts } from "../kernel/fakes.ts";
 import { hashToken, processStart, writeLaneRecord } from "../lanes/records.ts";
-import { automaticUpdates, plistWrites } from "./rust-fixture.ts";
 import { compileCore, connect, launch, Service, shortRoot } from "./service-fixture.ts";
 import { childEnv, readSettings } from "./settings.ts";
 
@@ -49,8 +48,6 @@ function lane(root: string, index: number) {
 if (process.platform === "darwin")
   test("daemon acceptance counts with fake supervisor and real cores", async () => {
     const program = compileCore();
-    const writes = plistWrites(),
-      updates = automaticUpdates();
     let single = 0;
     for (let n = 0; n < 20; n++) if ((await competingStarts(program)) === 1) single++;
     const service = new Service();
@@ -84,15 +81,13 @@ if (process.platform === "darwin")
       }
       await service.stop();
       console.log(
-        `plist writes ${writes}/40 | single serving process ${single}/20 | 3/3 lanes alive ${alive}/4 | SIGKILL repairs ${repaired}/5 | foreign keys ${foreign} | automatic updates per pair ${updates} (10 trials)`,
+        `single serving process ${single}/20 | 3/3 lanes alive ${alive}/4 | SIGKILL repairs ${repaired}/5 | foreign keys ${foreign}`,
       );
-      expect({ writes, single, alive, repaired, foreign, updates }).toEqual({
-        writes: 0,
+      expect({ single, alive, repaired, foreign }).toEqual({
         single: 20,
         alive: 4,
         repaired: 5,
         foreign: 0,
-        updates: 1,
       });
     } finally {
       for (const l of lanes) {

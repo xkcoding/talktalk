@@ -2,12 +2,12 @@
 
 The compiled core and owner Unix socket ran on macOS arm64. A local supervisor
 substituted for launchd. The plist and version cases used the native in-memory
-LaunchctlPort. Rebuild the Rust tests before running the Bun suite in a fresh checkout.
+LaunchctlPort. The Bun suite runs independently. The Rust gate exercises the two native counters. Use the last command to see their output.
 
 ```sh
-cargo test --locked -p talktalk-shell --lib --no-run
 bun test apps/core/src/daemon/e2e-lifecycle.test.ts
 bun test apps/core/src/daemon/acceptance.test.ts
+cargo test --locked -p talktalk-shell --lib inv_daemon_ -- --nocapture
 ```
 
 | Measure                              | Observed                   |

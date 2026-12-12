@@ -38,7 +38,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 ## 4. Integration
 
 - [x] 4.1 End-to-end of the owner-visible loop with the compiled core and fake ports: install, kill core, shell sees disconnect and reconnect with a fresh snapshot, update with a new `coreVersion`. Verify: `bun test apps/core/src/daemon/e2e-lifecycle.test.ts` (compiled binary built by `bun run --cwd=apps/core build`).
-- [x] 4.2 Acceptance test that prints the six metrics of the spec (plist writes over 40 cycles, serving processes over 20 starts, lane stand-ins alive, repaired exits, foreign environment keys, automatic updates per pair) using the fake port. Verify: `bun test apps/core/src/daemon/acceptance.test.ts` passes and its output lists the six numbers; the PR description quotes them.
+- [x] 4.2 Acceptance tests covering the six metrics of the spec (plist writes over 40 cycles, serving processes over 20 starts, lane stand-ins alive, repaired exits, foreign environment keys, automatic updates per pair) using fake supervision and the Rust fake port. Verify: `bun test apps/core/src/daemon/acceptance.test.ts` reports four process metrics and `cargo test --locked -p talktalk-shell --lib inv_daemon_ -- --nocapture` reports the two native metrics. Record both in ACCEPTANCE.md.
 ## 5. Cross-review corrections
 
 - [x] 5.1 Keep the settings command available after a PATH directory disappears and preserve owner repairs. Verify: `bun test ./apps/core/src/daemon/settings.test.ts ./apps/core/src/daemon/lifecycle.test.ts`.
@@ -49,7 +49,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [ ] 5.6 Recheck lane confirmation before bootout. Verify: `cargo test --locked -p talktalk-shell --lib changed_lane_list`.
 - [ ] 5.7 Derive the shell wait and plist timeout from the drain and close bounds. Verify: `cargo test --locked -p talktalk-shell --lib close_margin`.
 - [ ] 5.8 Retain first-launch errors for late subscribers and expose a main-only read command. Verify: `cargo test --locked -p talktalk-shell install_banner` and `bun test ./apps/shell/test/capabilities-csp.test.ts`.
-- [ ] 5.9 Remove prebuilt native dependencies from automatic Bun tests and run native metrics in the Rust gate. Verify: `bun test ./apps/core/src/daemon/shell-contract.test.ts ./apps/core/src/daemon/acceptance.test.ts` and `cargo nextest run --profile ci -p talktalk-shell daemon::`.
+- [x] 5.9 Remove prebuilt native dependencies from automatic Bun tests and run native metrics in the Rust gate. Verify: `bun test ./apps/core/src/daemon/shell-contract.test.ts ./apps/core/src/daemon/acceptance.test.ts` and `cargo nextest run --profile ci -p talktalk-shell daemon::`.
 - [x] 5.10 Record lead-approved C4 deviations in the task descriptions. Verify: `rg 'Lead-approved' openspec/changes/core-daemon-lifecycle/tasks.md`.
 - [ ] 5.11 Describe fixture provenance and prove a registered process survives SIGTERM with a live PID check. Verify: `bun test ./apps/core/src/daemon/acceptance.test.ts`.
 
