@@ -56,7 +56,7 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 - [x] 3.1 `NotificationPoster` implementation: path from `process.execPath`, explicit env, identity check once per process, bound and kill, exit-code → result mapping, no retry. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts` with a fake runner (missing helper, wrong identifier, hung helper, codes 0–4 and an unknown code; INV-CLOSED-003).
 - [x] 3.2 Permission state: write `notificationPermission` from post results and `notifier status` (core start, new shell connection, `presence` focused, rate-limited). Verify: `bun test apps/core/src/attention/closed-shell/permission.test.ts` with fake clock and runner (denied → authorized re-posts pending candidates once through C10's worker fake; rate limit holds).
-- [ ] 3.3 Identifier contract: the request identifier equals C10's notification key. Verify: `bun test apps/core/src/attention/closed-shell/identifier.test.ts` (INV-NOTIFY-001 interplay: two posts of one candidate pass the same `--id`).
+- [x] 3.3 Identifier contract: the request identifier equals C10's notification key. Verify: `bun test apps/core/src/attention/closed-shell/identifier.test.ts` (INV-NOTIFY-001 interplay: two posts of one candidate pass the same `--id`).
 
 ## 4. Shell permission request (`apps/shell/src-tauri/src/notifier/**`)
 

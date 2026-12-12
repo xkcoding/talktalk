@@ -74,7 +74,7 @@ The poster SHALL map exit 0 to `posted`, the denied code to `permission_denied`,
 - **THEN** the result is `failed`, the code is logged, and `notificationPermission` is unchanged
 
 ### Requirement: One identifier per event
-The poster SHALL pass C10's notification key (`notify:<entity>:<id>:<state>:<since>`) as the request identifier, so posting the same event again replaces the delivered notification instead of adding one (S5: same identifier replaces, a new one adds).
+The poster SHALL pass C10's notification key unchanged (including item, episode and CI event keys) as the request identifier, so posting the same event again replaces the delivered notification instead of adding one (S5: same identifier replaces, a new one adds).
 
 #### Scenario: Re-post after a lost result
 - **WHEN** the core restarts after the helper posted but before the result was recorded, and the candidate is posted again

@@ -63,6 +63,8 @@ sleeping Mac.
   delivers.
 
 ### D3. Core poster: direct exec, identity check, bound
+- C10 builds item, shared-request and origin keys in `apps/core/src/attention/observer.ts`.
+  Pass that opaque key unchanged, including any episode and CI suffixes.
 - `apps/core/src/attention/closed-shell/` implements C10's `NotificationPoster`:
   `post({identifier, title, body}) -> posted | permission_denied | permission_not_determined |
   poster_unavailable | poster_timeout | failed`, and `status() -> NotificationPermission`.
