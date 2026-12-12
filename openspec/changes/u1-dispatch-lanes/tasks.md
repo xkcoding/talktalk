@@ -58,4 +58,4 @@ name the invariant id they prove. Paths touched: `apps/core/src/dispatch/**` onl
 
 ## 8. Gates
 
-- [ ] 8.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check:fast` (paste the summary table)
+- [x] 8.1 Run the repository gates. Verify: `openspec validate --all --strict && bun run check:fast` (paste the summary table)

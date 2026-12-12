@@ -1,7 +1,7 @@
 import { MAX_FIX_ROUNDS } from "../../authz/mandate/model.ts";
 import { move, type Attempt } from "./task-machine.ts";
 
-export function fixLimit(max: number): number {
+function fixLimit(max: number): number {
   return Number.isSafeInteger(max) && max > 0 ? Math.min(max, MAX_FIX_ROUNDS) : 0;
 }
 

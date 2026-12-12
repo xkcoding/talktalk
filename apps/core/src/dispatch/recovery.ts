@@ -14,7 +14,7 @@ import { followSetup } from "./worktree.ts";
 type Task = NonNullable<ReturnType<typeof decodeTask>>;
 type Relay = (t: Current) => Writes;
 const rule = "rule:dispatch.recovery";
-export function classify(t: Current, hostLost: boolean, uncertain: boolean, clear?: Relay): Writes {
+function classify(t: Current, hostLost: boolean, uncertain: boolean, clear?: Relay): Writes {
   const { a, row } = t;
   if (ended(a.state)) return {};
   if (a.state === "queued")

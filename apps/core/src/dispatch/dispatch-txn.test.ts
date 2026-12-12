@@ -1,9 +1,13 @@
 import { expect, test } from "bun:test";
 
+import { capabilities } from "../authz/testing/builders.ts";
+import { Redactor } from "../secrets/redaction.ts";
 import { InjectedCrash } from "../store/testing/faults.ts";
 import { count, exec } from "../store/testing/fixture.ts";
-import { fixture } from "./fixture.ts";
+import { dispatch } from "./dispatch-txn.ts";
+import { fixture, request } from "./fixture.ts";
 import { decodeTask } from "./rows.ts";
+import { repository } from "./testing.ts";
 
 test("INV-AUTHZ-003 every dispatch statement rolls back task, attempt, mandate and outbox together", async () => {
   let end = 0;
@@ -53,6 +57,22 @@ test("INV-DISPATCH-008 transaction rechecks duplicates; INV-AUTHZ-003 corrupt ma
       reason: "superseded",
     });
     expect(store.outbox.row(effect.id)?.reason).toBe("precondition_failed");
+  } finally {
+    store.close();
+  }
+});
+test("INV-DISPATCH-013 public dispatch validates the committed checkout before writing", async () => {
+  const { store, command } = await fixture();
+  try {
+    const { repo, baseSha } = repository();
+    const config = { repo, capabilities: capabilities(), redactor: new Redactor(), targetBranch: "main" };
+    expect((await dispatch(store, command("task.dispatch"), request, config)).ok).toBe(true);
+    expect(store.snapshot(["tasks"]).rows[0]?.fields["baseSha"]).toBe(baseSha);
+    expect(await dispatch(store, command("task.dispatch"), request, config)).toMatchObject({
+      ok: false,
+      error: { details: { reason: "active_lane_exists" } },
+    });
+    expect(store.outbox.rows()).toHaveLength(1);
   } finally {
     store.close();
   }

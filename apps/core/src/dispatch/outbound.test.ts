@@ -19,7 +19,7 @@ test("INV-DISPATCH-010 only registered dispatch executors perform adapter writes
     if (file.endsWith(".test.ts")) continue;
     const code = await Bun.file(import.meta.dir + "/" + file).text();
     const n = code
-      .replace(/endpoint\.send\(lane, \{ type: "lane\.(?:closeTt|stop)"/g, "hostControl(")
+      .replace(/\bendpoint\.send\([\w.]+, \{ type: "lane\.(?:closeTt|stop)"/g, "hostControl(")
       .match(calls)?.length;
     if (n) counts[file] = n;
   }

@@ -38,7 +38,7 @@ const open = s.array(
   }),
   { max: 4096 },
 );
-export function requests(t: Current) {
+function requests(t: Current) {
   const value = open.decode(t.row.fields["requests"] ?? []);
   if (!value.ok) throw new Error("Invalid request list");
   return value.value;
@@ -68,13 +68,23 @@ function waiting(t: Current, list: ReturnType<typeof requests>): Writes {
     ? writes
     : {
         ...writes,
-        timers: [{ op: "arm", kind: "dispatch.wait", id: "wait:" + a.attemptId, subject: a.taskId, dueAt: 0 }],
+        timers: [
+          {
+            op: "arm",
+            kind: "dispatch.wait",
+            id: "wait:" + a.attemptId + ":" + t.row.version,
+            subject: a.taskId,
+            dueAt: 0,
+          },
+        ],
       };
 }
 export function registerWaiting(registry: Registry) {
   registry.registerTimerHandler("dispatch.wait", (ctx, timer) => {
     const t = current(ctx, timer.subject);
-    return t && timer.id === "wait:" + t.a.attemptId && t.a.state === "running" ? waiting(t, requests(t)) : {};
+    return t && timer.id.startsWith("wait:" + t.a.attemptId + ":") && t.a.state === "running"
+      ? waiting(t, requests(t))
+      : {};
   });
 }
 

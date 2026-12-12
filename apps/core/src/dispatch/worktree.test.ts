@@ -88,7 +88,11 @@ test("INV-OUTBOX-002 unconfirmed host during setup remains unknown without respa
     await worker.drain();
     await worker.idle();
     expect(store.snapshot(["tasks"]).rows[0]).toMatchObject({ state: "outcome_unknown", reason: "setup_unconfirmed" });
-    expect(store.outbox.rows().map((r) => r.status)).toEqual(["done", "unknown"]);
+    expect(store.outbox.rows().map(({ type, status }) => [type, status])).toEqual([
+      ["dispatch.worktree", "done"],
+      ["dispatch.host", "unknown"],
+      ["dispatch.stop", "pending"],
+    ]);
     expect(probeTree(store.outbox.rows()[0]?.payload)).toBe(true);
   } finally {
     store.close();

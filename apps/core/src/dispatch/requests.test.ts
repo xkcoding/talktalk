@@ -6,9 +6,10 @@ import { AT, template, scope, execAction, tid } from "../authz/testing/builders.
 import { applyLaneRecord } from "../lanes/endpoint/apply.ts";
 import { Redactor } from "../secrets/redaction.ts";
 import { active } from "./active-fixture.ts";
+import { move } from "./domain/task-machine.ts";
 import { journalSink, ttHandler } from "./inbound.ts";
 import { registerWaiting, requestHooks, closeRequest } from "./requests.ts";
-import { current } from "./rows.ts";
+import { current, update } from "./rows.ts";
 
 test.each(["allow", "deny", "owner", "missing"])("INV-DISPATCH-010 route through authorization: %s", async (mode) => {
   const argv = mode === "allow" ? ["pwd"] : ["git", "status"];
@@ -88,6 +89,43 @@ test("INV-DISPATCH-002 tt ask publishes origin until its own answer is delivered
       return { result: {}, ...closeRequest(t, callId) };
     });
     expect(read()?.state).toBe("running");
+  } finally {
+    store.close();
+  }
+});
+test("INV-DISPATCH-002 repeated question to approval transitions each publish the current origin", async () => {
+  const { store, a, command, ports, registry, read } = await active();
+  registerWaiting(registry);
+  try {
+    for (const n of [1, 2]) {
+      const key = encodeRequestKey(a.laneId, 1, n);
+      const callId = ports.ids.id("call");
+      const result = await store.commit(command("fixture"), (ctx) => {
+        const t = current(ctx, a.taskId);
+        if (!t) throw new Error("missing");
+        return {
+          result: {},
+          ...update(t, move(t.a, "blocked", "owner_input"), "fixture", {
+            requests: [
+              { owner: true, key: callId, kind: "question" },
+              { owner: true, key, kind: "approval" },
+            ],
+          }),
+        };
+      });
+      expect(result.ok).toBe(true);
+      for (const ref of [callId, key]) {
+        const closed = await store.commit(command("close"), (ctx) => {
+          const t = current(ctx, a.taskId);
+          if (!t) throw new Error("missing");
+          return { result: {}, ...closeRequest(t, ref) };
+        });
+        expect(closed.ok).toBe(true);
+        ports.time.advance(1);
+        await store.settled();
+        expect(read()?.state).toBe(ref === callId ? "waiting_approval" : "running");
+      }
+    }
   } finally {
     store.close();
   }

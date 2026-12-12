@@ -51,7 +51,7 @@ function requestFor({ a, mandate, place }: Task): LaneSecretRequest {
 }
 
 // Re-read the owner-confirmed version, independently of the caller's bindings.
-export function authority(store: Store, request: LaneSecretRequest): Entitlement | undefined {
+function authority(store: Store, request: LaneSecretRequest): Entitlement | undefined {
   const snapshot = store.snapshot(["tasks", "credentials", TEMPLATES_TOPIC]);
   const task = decodeTask(snapshot.rows.find((r) => r.entity === "task" && r.id === request.taskId));
   const repo = task?.row.fields["repoId"];

@@ -11,7 +11,7 @@ import { createTask } from "./dispatch-txn.ts";
 import { registerRows } from "./rows.ts";
 
 export const request = { repoId: tid("repo", 1), instanceId: tid("agent", 1), changeId: "example" };
-export const base = { targetBranch: "main", baseSha: "a".repeat(40), validateDigest: "sha256:" + "b".repeat(64) };
+const base = { targetBranch: "main", baseSha: "a".repeat(40), validateDigest: "sha256:" + "b".repeat(64) };
 export async function fixture(hooks: StoreHooks = {}, setup?: (registry: Registry) => void, policy = template()) {
   const ports = fakePorts(345);
   const registry = testRegistry();
