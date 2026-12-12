@@ -14,7 +14,7 @@ real `launchctl`, and only with `TT_REAL_LAUNCHD=1`.
 
 ## 2. Shell host side (`apps/shell/src-tauri/src/daemon/**`)
 
-- [ ] 2.1 Pure plist renderer and golden test for the contract (keys, `ProcessType`, `KeepAlive`, `AbandonProcessGroup`, no `EnvironmentVariables`, deterministic bytes). Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::plist`.
+- [x] 2.1 Pure plist renderer and golden test for the contract (keys, `ProcessType`, `KeepAlive`, `AbandonProcessGroup`, no `EnvironmentVariables`, deterministic bytes). Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::plist`.
 - [ ] 2.2 `LaunchctlPort` trait, real adapter (absolute `/bin/launchctl`, output filtered to the app's label, no other app's items logged) and in-memory fake. Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::port` including a test that a captured multi-app `print` fixture yields only our label.
 - [ ] 2.3 Install-or-repair state machine over the port: fresh, in sync and loaded, in sync not loaded, app moved, bootout timeout, foreign label. Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::install` with a write counter proving INV-DAEMON-001.
 - [ ] 2.4 Update (SIGTERM, bounded wait, `kickstart`, fallback `kickstart -k` with `forced`), start, stop, uninstall (running-lane list, owner confirmation, bootout, `talktalk-core lanes stop-all`, plist removal; declined confirmation changes nothing) and status parsing from a scrubbed real `launchctl print` fixture. Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::ops` including uninstall cases with zero and two running lanes against a fake core binary that records the `lanes stop-all` call.
