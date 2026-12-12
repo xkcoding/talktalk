@@ -211,23 +211,40 @@ test(
 );
 
 test(
-  "leftover reap directories go once validated or empty; unvalidated and kept ones stay",
+  "only empty leftover reap directories named by mkdtemp go; anything with contents stays",
   inBase((base) => {
     const dirs = {
-      validated: path.join(base, "talktalk-reap-aaaaaa"),
-      empty: path.join(base, "talktalk-reap-bbbbbb"),
-      unvalidated: path.join(base, "talktalk-reap-cccccc"),
+      empty: path.join(base, "talktalk-reap-aaaaaa"),
+      withContents: path.join(base, "talktalk-reap-bbbbbb"),
+      otherName: path.join(base, "talktalk-reap-old-backup"),
       kept: path.join(base, "talktalk-kept-dddddd"),
     };
-    mkdirSync(path.join(dirs.validated, "talktalk-test-x", "home"), { recursive: true });
-    writeFileSync(path.join(dirs.validated, "validated"), "");
     mkdirSync(dirs.empty);
-    mkdirSync(path.join(dirs.unvalidated, "talktalk-test-y"), { recursive: true });
+    mkdirSync(path.join(dirs.withContents, "talktalk-test-x", "home"), { recursive: true });
+    writeFileSync(path.join(dirs.withContents, "validated"), "");
+    mkdirSync(dirs.otherName);
     mkdirSync(path.join(dirs.kept, "talktalk-test-z"), { recursive: true });
     for (const dir of Object.values(dirs)) utimesSync(dir, 0, 0);
 
     reapIn(base);
 
-    expect(Object.values(dirs).map((dir) => existsSync(dir))).toEqual([false, false, true, true]);
+    expect(Object.values(dirs).map((dir) => existsSync(dir))).toEqual([false, true, true, true]);
+  }),
+);
+
+test(
+  "one run removes at most 16 leftovers and roots together",
+  inBase((base) => {
+    for (let i = 0; i < 20; i++) {
+      const leftover = path.join(base, `talktalk-reap-lft${String(i).padStart(3, "0")}`);
+      mkdirSync(leftover);
+      utimesSync(leftover, 0, 0);
+    }
+    for (let i = 0; i < 4; i++) staleRoot(base, `talktalk-test-cap${String(i).padStart(3, "0")}`);
+
+    reapIn(base);
+
+    const left = readdirSync(base).filter((name) => /^talktalk-(reap-lft|test-cap)/.test(name));
+    expect(left).toHaveLength(20 + 4 - 16);
   }),
 );

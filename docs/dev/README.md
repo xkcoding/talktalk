@@ -64,21 +64,26 @@ The preload runs before every test file:
   it has violations, a live owner or no marker. Roots with violations stay for inspection; tests
   that provoke violations on purpose run their child in a scratch `TMPDIR` and delete it themselves.
 - Deletion: the root is renamed into a fresh private `talktalk-reap-XXXXXX` directory (nothing can
-  be replaced), checked again (dev/ino, violations, owner pid and start, nested roots), marked
-  validated, then removed with one `/bin/rm -rf` (never follows symlinks). A root that fails the
-  re-check goes back to its name, or into a `talktalk-kept-XXXXXX` directory that is never removed
-  automatically. `talktalk-reap-*` leftovers of interrupted deletes are removed after 1 h when empty
-  or validated. Work per run is bounded (250 ms listing, a uniform sample of 64 roots, 16 removals,
-  50 000 entries scanned, 2 s for `ps`, 3 s for all reaping); the rest waits for later runs.
+  be replaced), checked again (dev/ino, violations, owner pid and start, nested roots), removed with
+  `/bin/rm -rf -- <reap dir>/<root>` (never follows symlinks), and the empty reap directory with
+  `rmdir`. A root that fails the re-check goes back to its name, or into a `talktalk-kept-XXXXXX`
+  directory that is never removed automatically. Leftover reap directories are only `rmdir`'ed:
+  empty, named exactly as `mkdtemp` names them, older than 1 h. A non-empty one (an interrupted
+  delete) stays for manual cleanup.
+- Work per run is bounded: one 3 s deadline and one count of 16 removals shared by leftovers and
+  roots, a uniform random sample of 64 roots processed in random order, 50 000 entries per scan of
+  a root (each scan has its own limit), and `ps` limited to the time left (at most 2 s). Listing
+  reads the whole tmp directory once (names only); its cost grows with the number of entries there.
 - Threat model: accidental deletion, not a same-uid adversary. A same-uid unsandboxed process can
   already delete anything the reaper could, and agent lanes run sandboxed without write access to the
   user tmp directory outside their lane tmp. The reaper guards against the wrong directory, live and
   evidence roots, symlinks inside a tree and concurrent reapers. Residual: a deliberate same-uid swap
   of a quarantined path for a symlink between the final re-check and `rm` is not prevented.
-- Roots without `owner.json` (created before markers existed) and `talktalk-kept-*` directories are
-  never removed automatically. To clean them up once, make sure no test run is active, list them,
-  review, then delete them by hand:
-  `find "${TMPDIR:-/tmp}" /private/tmp -maxdepth 1 -name 'talktalk-test-*' -type d -user "$(id -u)" ! -exec test -e '{}/owner.json' ';' -print`.
+- Roots without `owner.json` (created before markers existed), `talktalk-kept-*` directories and
+  non-empty `talktalk-reap-*` directories are never removed automatically. To clean them up, make
+  sure no test run is active, list them, review, then delete them by hand:
+  `find "${TMPDIR:-/tmp}" /private/tmp -maxdepth 1 -name 'talktalk-test-*' -type d -user "$(id -u)" ! -exec test -e '{}/owner.json' ';' -print`
+  and `find "${TMPDIR:-/tmp}" /private/tmp -maxdepth 1 \( -name 'talktalk-kept-*' -o -name 'talktalk-reap-*' \) -type d -user "$(id -u)" -print`.
 - Writes under the real `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`, `~/.omp`, `~/.agents`
   and `~/Library/Application Support` throw (the real home comes from `os.userInfo()`, not `$HOME`).
 - `claude`, `codex`, `agy`, `omp`, `security` are blocked: spawning them throws, and failing

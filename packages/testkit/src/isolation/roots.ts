@@ -19,12 +19,16 @@
 //   has violations, a live owner or no valid marker.
 // - Deletion: the root is renamed INTO a fresh private `talktalk-reap-XXXXXX` directory (the
 //   destination cannot exist, so nothing is replaced), checked again (identity, violations, owner
-//   pid and start, nested roots), then one `/bin/rm -rf -- <reap dir>` removes it (fts physical
-//   walk: never follows symlinks). A failed re-check moves the root back when its name is free,
-//   else into a fresh `talktalk-kept-XXXXXX` directory, which is never reaped. A
-//   `talktalk-reap-*` directory older than REAP_LEFTOVER_MS (an interrupted delete) is removed
-//   only when it is empty or marked validated.
-// - Work per run is bounded by time and counts; whatever is left waits for a later run.
+//   pid and start, nested roots), then `/bin/rm -rf -- <reap dir>/<root>` removes it (fts physical
+//   walk: never follows symlinks) and the then empty reap directory is removed with rmdir. A failed
+//   re-check moves the root back when its name is free, else into a fresh `talktalk-kept-XXXXXX`
+//   directory, which is never reaped.
+// - Leftover reap directories are only ever rmdir'ed: empty, named exactly as mkdtemp names them,
+//   older than REAP_LEFTOVER_MS. A non-empty one (an interrupted delete) is left for manual cleanup.
+// - Work per run is bounded: one deadline and one removal count shared by leftovers and roots, a
+//   uniform sample of roots processed in random order, an entry limit per scan, and `ps` limited
+//   to the time left. Listing reads the whole tmp directory (names only, one readdir): its cost
+//   grows with the number of entries there. Whatever is left waits for a later run.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -32,12 +36,11 @@ import { field } from "./replace-module.ts";
 
 const PREFIX = "talktalk-test-";
 const REAP_PREFIX = "talktalk-reap-";
+const REAP_NAME = /^talktalk-reap-[A-Za-z0-9]{6}$/; // exactly what mkdtempSync creates
 const KEPT_PREFIX = "talktalk-kept-";
 const MARKER = "owner.json";
-const VALIDATED = "validated"; // in a reap dir: its root passed the re-check
 const GRACE_MS = 60_000;
 const REAP_LEFTOVER_MS = 60 * 60 * 1000;
-const LIST_BUDGET_MS = 250;
 const MAX_INSPECTED = 64;
 const MAX_REMOVED = 16;
 const SCAN_ENTRIES = 50_000;
@@ -53,15 +56,16 @@ interface Owner {
   readonly start: string | null;
 }
 
-/** Start times by pid, from one bounded `ps` call; a missing pid is unknown. */
-function processStarts(pids: readonly number[]): Map<number, string> {
+/** Start times by pid, from one `ps` call limited to `timeout`; a missing pid is unknown. */
+function processStarts(pids: readonly number[], timeout: number): Map<number, string> {
   const starts = new Map<number, string>();
+  if (timeout <= 0) return starts;
   try {
     const result = spawnSync(["ps", "-o", "pid=,lstart=", "-p", pids.join(",")], {
       env: { PATH: "/bin:/usr/bin", LC_ALL: "C", TZ: "UTC0" },
       stdout: "pipe",
       stderr: "ignore",
-      timeout: PS_TIMEOUT_MS,
+      timeout,
     });
     for (const line of result.stdout.toString().split("\n")) {
       const [, pid, start] = /^\s*(\d+)\s+(\S.*?)\s*$/.exec(line) ?? [];
@@ -119,22 +123,23 @@ const exists = (file: string): boolean => {
   }
 };
 
-interface Budget {
-  entries: number;
+/** This run's shared reaping budget. */
+interface Work {
   readonly deadline: number;
+  removals: number;
 }
 
-/** Calls `visit` for each entry of `dir` (read one at a time); false when `visit` stopped early. */
-function eachEntry(dir: string, visit: (entry: fs.Dirent) => boolean): boolean {
-  const handle = fs.opendirSync(dir);
-  try {
-    for (let entry = handle.readSync(); entry !== null; entry = handle.readSync()) {
-      if (!visit(entry)) return false;
-    }
-    return true;
-  } finally {
-    handle.closeSync();
+const timeLeft = (work: Work): number => work.deadline - Date.now();
+const canRemove = (work: Work): boolean => work.removals < MAX_REMOVED && timeLeft(work) > 0;
+
+function shuffled<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const [a, b] = [copy[i], copy[j]];
+    if (a !== undefined && b !== undefined) [copy[i], copy[j]] = [b, a];
   }
+  return copy;
 }
 
 /** A nested root that must be kept: violations, a live owner, or no valid marker (still starting). */
@@ -144,23 +149,22 @@ function mustKeepNested(child: string): boolean {
 }
 
 /**
- * Walks `root` without following symlinks (a symlink is never a directory entry here). False when
- * a nested root must be kept or the budget ran out.
+ * Walks `root` without following symlinks (a symlink is never a directory entry here), within its
+ * own SCAN_ENTRIES limit. False when a nested root must be kept, or the limit or time ran out.
  */
-function nestedReleasable(root: string, budget: Budget): boolean {
+function nestedReleasable(root: string, work: Work): boolean {
+  let entries = SCAN_ENTRIES;
   const pending = [root];
   for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
-    const parent = dir;
-    const finished = eachEntry(parent, (entry) => {
-      budget.entries -= 1;
-      if (budget.entries < 0 || Date.now() > budget.deadline) return false;
-      if (!entry.isDirectory()) return true;
-      const child = path.join(parent, entry.name);
+    const list = fs.readdirSync(dir, { withFileTypes: true });
+    entries -= list.length;
+    if (entries < 0 || timeLeft(work) <= 0) return false;
+    for (const entry of list) {
+      if (!entry.isDirectory()) continue;
+      const child = path.join(dir, entry.name);
       if (entry.name.startsWith(PREFIX) && mustKeepNested(child)) return false;
       pending.push(child);
-      return true;
-    });
-    if (!finished) return false;
+    }
   }
   return true;
 }
@@ -179,22 +183,13 @@ function isSameDir(file: string, candidate: Candidate): boolean {
   return stat.isDirectory() && stat.uid === uid() && stat.dev === candidate.dev && stat.ino === candidate.ino;
 }
 
-/** Root and leftover-reap names, a uniform sample over the whole directory (time-bounded). */
-function listNames(dir: string, now: number): { roots: string[]; leftovers: string[] } {
-  const roots: string[] = [];
-  const leftovers: string[] = [];
-  let seen = 0;
-  eachEntry(dir, (entry) => {
-    if (entry.name.startsWith(REAP_PREFIX)) leftovers.push(entry.name);
-    else if (entry.name.startsWith(PREFIX)) {
-      // Reservoir sampling: every matching name is equally likely, wherever it is listed.
-      seen += 1;
-      const slot = seen <= MAX_INSPECTED ? seen - 1 : Math.floor(Math.random() * seen);
-      if (slot < MAX_INSPECTED) roots[slot] = entry.name;
-    }
-    return Date.now() - now < LIST_BUDGET_MS;
-  });
-  return { roots, leftovers };
+/** A uniform random sample of root names, and the leftover reap directories, in random order. */
+function listNames(dir: string): { roots: string[]; leftovers: string[] } {
+  const names = fs.readdirSync(dir);
+  return {
+    roots: shuffled(names.filter((name) => name.startsWith(PREFIX))).slice(0, MAX_INSPECTED),
+    leftovers: shuffled(names.filter((name) => REAP_NAME.test(name))),
+  };
 }
 
 /** A marked root whose owner is gone (`dead`) or alive and still to be compared by start time. */
@@ -211,21 +206,15 @@ function inspect(dir: string, name: string, now: number): { candidate: Candidate
   return owner.start === null ? undefined : { candidate, dead: false };
 }
 
-function removeTree(file: string, deadline: number): void {
-  const timeout = deadline - Date.now();
-  if (timeout <= 0) return;
-  spawnSync(["/bin/rm", "-rf", "--", file], { env: {}, stdout: "ignore", stderr: "ignore", timeout });
-}
-
 /** Moves a root that failed its re-check back to its name, or into a never-reaped kept dir. */
 function restore(moved: string, candidate: Candidate, dir: string): void {
   if (!exists(candidate.root)) fs.renameSync(moved, candidate.root);
   else fs.renameSync(moved, path.join(fs.mkdtempSync(path.join(dir, KEPT_PREFIX)), candidate.name));
 }
 
-/** Quarantines, re-checks and deletes one stale root; anything unexpected keeps it. */
-function reap(dir: string, candidate: Candidate, budget: Budget): void {
-  if (!isSameDir(candidate.root, candidate) || !nestedReleasable(candidate.root, budget)) return;
+/** Quarantines, re-checks and deletes one stale root; anything unexpected keeps it. True when rm ran. */
+function reap(dir: string, candidate: Candidate, work: Work): boolean {
+  if (!isSameDir(candidate.root, candidate) || !nestedReleasable(candidate.root, work)) return false;
   const quarantine = fs.mkdtempSync(path.join(dir, REAP_PREFIX));
   const moved = path.join(quarantine, candidate.name);
   fs.renameSync(candidate.root, moved); // fresh destination: replaces nothing; moves a symlink itself
@@ -235,14 +224,25 @@ function reap(dir: string, candidate: Candidate, budget: Budget): void {
     !hasViolations(moved) &&
     owner?.pid === candidate.owner.pid &&
     owner.start === candidate.owner.start &&
-    nestedReleasable(moved, budget);
-  if (!intact) {
+    nestedReleasable(moved, work);
+  if (!intact || timeLeft(work) <= 0) {
     restore(moved, candidate, dir);
     fs.rmdirSync(quarantine);
-    return;
+    return false;
   }
-  fs.writeFileSync(path.join(quarantine, VALIDATED), "");
-  removeTree(quarantine, budget.deadline);
+  const rm = ["/bin/rm", "-rf", "--", moved];
+  spawnSync(rm, { env: {}, stdout: "ignore", stderr: "ignore", timeout: timeLeft(work) });
+  quietly(() => fs.rmdirSync(quarantine)); // fails if rm was interrupted: left for manual cleanup
+  return true;
+}
+
+/** An empty leftover reap directory (from a run killed between mkdtemp and rename) is removed. */
+function removeLeftover(dir: string, name: string, now: number): boolean {
+  const leftover = path.join(dir, name);
+  const stat = fs.lstatSync(leftover);
+  if (!stat.isDirectory() || stat.uid !== uid() || now - stat.mtimeMs <= REAP_LEFTOVER_MS) return false;
+  fs.rmdirSync(leftover); // never recursive: a non-empty leftover throws and stays
+  return true;
 }
 
 function quietly(action: () => void): void {
@@ -253,37 +253,41 @@ function quietly(action: () => void): void {
   }
 }
 
-/** Reaps stale roots and leftover reap dirs in `dir` within this run's budgets; never throws. */
+/** Reaps stale roots and leftover reap dirs in `dir` within this run's budget; never throws. */
 function reapStaleRoots(dir: string): Map<number, string> {
   const now = Date.now();
-  const budget: Budget = { entries: SCAN_ENTRIES, deadline: now + WORK_BUDGET_MS };
+  const work: Work = { deadline: now + WORK_BUDGET_MS, removals: 0 };
   let names = { roots: [] as string[], leftovers: [] as string[] };
   quietly(() => {
-    names = listNames(dir, now);
+    names = listNames(dir);
   });
   for (const name of names.leftovers) {
+    if (!canRemove(work)) break;
     quietly(() => {
-      const leftover = path.join(dir, name);
-      const stat = fs.lstatSync(leftover);
-      if (!stat.isDirectory() || stat.uid !== uid() || now - stat.mtimeMs <= REAP_LEFTOVER_MS) return;
-      const entries = fs.readdirSync(leftover);
-      if (entries.length === 0 || entries.includes(VALIDATED)) removeTree(leftover, budget.deadline);
+      if (removeLeftover(dir, name, now)) work.removals += 1;
     });
   }
   const stale: Candidate[] = [];
   const live: Candidate[] = [];
   for (const name of names.roots) {
+    if (timeLeft(work) <= 0) break;
     quietly(() => {
       const found = inspect(dir, name, now);
       if (found !== undefined) (found.dead ? stale : live).push(found.candidate);
     });
   }
-  const known = processStarts([process.pid, ...live.map((candidate) => candidate.owner.pid)]);
+  const pids = [process.pid, ...live.map((candidate) => candidate.owner.pid)];
+  const known = processStarts(pids, Math.min(timeLeft(work), PS_TIMEOUT_MS));
   for (const candidate of live) {
     const start = known.get(candidate.owner.pid);
     if (start !== undefined && start !== candidate.owner.start) stale.push(candidate); // pid reused
   }
-  for (const candidate of stale.slice(0, MAX_REMOVED)) quietly(() => reap(dir, candidate, budget));
+  for (const candidate of shuffled(stale)) {
+    if (!canRemove(work)) break;
+    quietly(() => {
+      if (reap(dir, candidate, work)) work.removals += 1;
+    });
+  }
   return known;
 }
 
@@ -295,7 +299,7 @@ export function staleCandidate(dir: string, name: string): Candidate | undefined
 
 /** Test seam: reaps one inspected candidate, best effort like a run's startup. */
 export function reapCandidate(dir: string, candidate: Candidate): void {
-  quietly(() => reap(dir, candidate, { entries: SCAN_ENTRIES, deadline: Date.now() + WORK_BUDGET_MS }));
+  quietly(() => reap(dir, candidate, { deadline: Date.now() + WORK_BUDGET_MS, removals: 0 }));
 }
 
 /** Reaps stale roots in `dir`, then creates a fresh root there with an ownership marker. */
