@@ -143,3 +143,5 @@ The owner superseded the temporary F4 exception. Run 4.2 only after the C7 merge
 - [x] 11.1 Chain the C7 CONNECT proxy to the explicit upstream and verify the pinned WebSocket host. Verify: `bun test apps/core/src/adapters/codex/contract-network.test.ts apps/core/src/lanes/proxy/proxy.test.ts apps/core/src/lanes/host/env.test.ts`.
 
 - [x] 11.2 Configure reviewed phase deadlines independently with a 120 s default and reject invalid timers. Verify: `bun test apps/core/src/adapters/codex/contract.test.ts`.
+
+- [x] 11.3 Isolate installed skills without owner edits. The owner-directed profile denial also touches `apps/core/src/lanes/profile/{input,render}.ts` to opt this contract into the rule on every launch. Verify: `bun test apps/core/src/adapters/codex/{contract,contract-network,isolation,real-host-discovery}.test.ts apps/core/src/lanes/profile/profile.test.ts` and `bun run typecheck apps/core/tsconfig.json`.

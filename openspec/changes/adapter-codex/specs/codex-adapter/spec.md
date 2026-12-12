@@ -285,6 +285,13 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 #### Scenario: Startup skills match runtime isolation rules
 - **WHEN** the adapter checks isolation before and after thread start/resume
 - **THEN** it forces skills/list for the lane cwd and requires exactly one matching entry with empty skills and errors, using the same rule as skills/changed
+
+#### Scenario: The owner has installed skills
+
+- **WHEN** the supervised contract starts or resumes with a populated owner skills directory
+- **THEN** the outer profile denies reads of the Codex skills tree, including .system, even to the pinned binary
+- **AND** the launch disables bundled and cloud skills, skill instructions and catalog deltas
+- **AND** before each probe turn the contract repeats forced lane-cwd discovery, journals counts without metadata and refuses the turn on nonempty or unverifiable evidence
 - **AND** non-empty, missing, duplicate or failed evidence refuses readiness before a turn
 
 #### Scenario: Sandbox expectation follows reported and written evidence

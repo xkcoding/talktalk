@@ -322,6 +322,19 @@ async function productionClient(h: ReturnType<typeof connectionFixture>) {
   await client.start();
   return client;
 }
+test("a newly visible user skill prevents the next turn even without skills/changed", async () => {
+  const h = connectionFixture();
+  const client = await productionClient(h);
+  h.controls.skills.push({ enabled: true, scope: "user", name: "synthetic" });
+  const turning = client.turn("execute", "probe").catch((error: unknown) => error);
+  const outcome = await Promise.race([turning, h.accepted().then(() => "turn written")]);
+  expect(outcome).toEqual(new Error("contract_skills_isolation_failed"));
+  expect(h.writes.at(-1)).toMatchObject({
+    method: "skills/list",
+    params: { cwds: [contractPlan.cwd], forceReload: true },
+  });
+  await client.close();
+});
 test("contract cancellation uses production supersede, interrupted item mapping and host fallback", async () => {
   const h = connectionFixture(),
     client = await productionClient(h);

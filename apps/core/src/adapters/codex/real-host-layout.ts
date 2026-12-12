@@ -53,6 +53,7 @@ export function contractLayout(root: string, ownerHome: string, binary: string):
     developerDir: "/Library/Developer/CommandLineTools",
     agentKind: "codex",
     agentHome: path.join(ownerHome, ".codex"),
+    denyCodexSkills: true,
     agentRealPath: binary,
     proxyPort: CONTRACT_PORT,
     readPaths: [],

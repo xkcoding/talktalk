@@ -117,7 +117,8 @@ export function connectionFixture(version = "0.177.3") {
   let offset = 0;
   const proofs = new Map<string, HostWriteEvidence>();
   const answers = new Map<string | number, () => void>();
-  const controls = { current: true, superseded: 0, commands: [] as number[], kills: 0 };
+  const controls = { current: true, superseded: 0, commands: [] as number[], kills: 0, skills: [] as unknown[] };
+  const turnWritten = Promise.withResolvers<void>();
   const source = (): SourceRef => ({
     kind: "journal",
     laneId: identity.laneId,
@@ -226,7 +227,8 @@ export function connectionFixture(version = "0.177.3") {
           if (method === "account/read") result = { account: { type: "chatgpt" } };
           if (method === "hooks/list")
             result = { data: [{ cwd: contractPlan.cwd, hooks: [], errors: [], warnings: [] }] };
-          if (method === "skills/list") result = { data: [{ cwd: contractPlan.cwd, skills: [], errors: [] }] };
+          if (method === "skills/list")
+            result = { data: [{ cwd: contractPlan.cwd, skills: controls.skills, errors: [] }] };
           if (method === "mcpServerStatus/list") result = { data: [], nextCursor: null };
           if (method === "thread/start" || method === "thread/resume")
             result = {
@@ -236,7 +238,10 @@ export function connectionFixture(version = "0.177.3") {
               approvalsReviewer: "user",
               approvalPolicy: "untrusted",
             };
-          if (method === "turn/start") result = { turn: { id: "turn", status: "inProgress" } };
+          if (method === "turn/start") {
+            turnWritten.resolve();
+            result = { turn: { id: "turn", status: "inProgress" } };
+          }
           emit({ id: frame["id"], result });
           if (method === "turn/start")
             emit({
@@ -275,6 +280,9 @@ export function connectionFixture(version = "0.177.3") {
     emit,
     end: () => ended(),
     stops: () => stops,
-    accepted: () => Promise.all(receipts),
+    accepted: async () => {
+      await turnWritten.promise;
+      await Promise.all(receipts);
+    },
   };
 }

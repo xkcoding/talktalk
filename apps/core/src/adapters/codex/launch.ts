@@ -8,6 +8,10 @@ const OVERRIDES = [
   "plugins._default.enabled=false",
   "features.apps=false",
   "features.memories=false",
+  "skills.include_instructions=false",
+  "skills.bundled.enabled=false",
+  "cloud.skills.enabled=false",
+  "features.skill_catalog_deltas=false",
   "notify=[]",
 ] as const;
 

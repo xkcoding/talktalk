@@ -30,6 +30,8 @@ export interface ProfileInput {
   readonly agentKind: "codex";
   /** `CODEX_HOME`. */
   readonly agentHome: string;
+  /** Opt in to denying the pinned Codex process its own skills tree as well. */
+  readonly denyCodexSkills?: boolean;
   /** Real path of the agent executable, pinned at lane start. */
   readonly agentRealPath: string;
   readonly proxyPort: number;

@@ -7,6 +7,7 @@ import type { ContractConnection, ContractPlan } from "./contract-host.ts";
 import type { DriverReadiness } from "./driver-readiness.ts";
 import { codexCapabilities } from "./driver.ts";
 import { decodeEnvelope } from "./envelope.ts";
+import { checkSkills } from "./isolation.ts";
 import type { CodexPolicy } from "./policy.ts";
 import type { RecordingInput, RecordingPorts } from "./record.ts";
 import type { RequestEntry } from "./request-state.ts";
@@ -279,6 +280,14 @@ export class ContractClient {
     const cancel = this.#connection.scheduler.after(limit, () => this.#fail());
     this.#waiter = { done, requested, cancel, terminal: false };
     try {
+      const skills = await checkSkills(
+        { request: (method, params) => runtime.transport.request(method, params, this.#connection.effect()) },
+        this.#plan.cwd,
+      );
+      if (!skills.ok || this.#failed) {
+        this.#fail();
+        throw new Error("contract_skills_isolation_failed");
+      }
       if (!(await runtime.session.send({ text: prompt }, this.#connection.effect())).ok)
         throw new Error("contract_send_failed");
       if (phase === "interrupt") {

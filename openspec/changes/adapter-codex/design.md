@@ -375,3 +375,12 @@ No inherited proxies, bypass list or direct fallback. In Codex rust-v0.177.3,
 [Responses uses that provider](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/codex-api/src/endpoint/responses_websocket.rs#L726-L728)
 and [changes only the scheme](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/codex-client/src/provider.rs#L89-L98).
 WSS therefore needs no third host. API-key routing to api.openai.com remains outside this run.
+
+The contract opts into a C7 deny on the entire Codex skills subpath, including .system.
+This requires a narrow ProfileInput/render change because the launcher renders again from
+validated input. Editing the review artifact alone cannot change launch behavior. Other
+callers keep their existing profiles. The pinned [configuration schema](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/config.schema.json)
+defines skills.include_instructions, skills.bundled.enabled, cloud.skills.enabled and
+features.skill_catalog_deltas. Disable all four. Recheck forced lane-cwd discovery before
+each contract turn, including resume, in addition to both thread checks and invalidations.
+An unreadable or nonempty result stops the run. Owner skills stay in place.
