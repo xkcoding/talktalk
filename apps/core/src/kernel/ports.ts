@@ -58,8 +58,24 @@ const systemClock: Clock = {
 
 const systemScheduler: Scheduler = {
   after(ms: number, callback: () => void): Cancel {
-    const handle = setTimeout(callback, Math.max(0, ms));
-    return () => clearTimeout(handle);
+    const deadline = systemClock.monotonicMs() + Math.max(0, Number.isNaN(ms) ? 0 : ms);
+    let cancelled = false;
+    let handle: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      const remaining = deadline - systemClock.monotonicMs();
+      // Native timers truncate to signed int32; overflow otherwise fires after 1 ms.
+      handle = setTimeout(tick, Math.min(2 ** 31 - 1, Math.max(0, Math.ceil(remaining))));
+    };
+    const tick = () => {
+      if (cancelled) return;
+      if (systemClock.monotonicMs() < deadline) arm();
+      else callback();
+    };
+    arm();
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
   },
 };
 

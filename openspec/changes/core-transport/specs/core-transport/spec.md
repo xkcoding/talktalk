@@ -23,6 +23,8 @@ Owner authentication SHALL require kernel-derived peer UID/PID, a successful non
 - **WHEN** a peer has another UID, a missing/wrong/expired token, a sandboxed PID, or unavailable peer inspection
 - **THEN** the connection receives no application rows and invokes no command handler, even if hello claims to be the owner
 - **AND** diagnostics omit token bytes and direct the authenticated shell/startup caller to owner repair rather than relaxing checks
+- **AND** a failed native startup self-probe raises typed `unsupported_peer_check` to the startup caller and closes its binding
+- **AND** concurrent foreign connections cannot overwrite the self-probe result; the production API cannot replace native peer inspection
 
 ### Requirement: Lane-helper ingress is a separate authority
 
@@ -30,7 +32,7 @@ The lane-helper endpoint SHALL be the overview's lane-host socket at run/lanes.s
 
 #### Scenario: Token confusion and forged lane identity
 - **WHEN** a lane host uses an owner token on the helper endpoint, a helper token on the owner endpoint, or another lane's tuple
-- **THEN** ingress refuses the operation and emits only a redacted rejection record
+- **THEN** ingress refuses the operation and emits only a redacted rejection record backed by a rate-limited durable store audit
 - **AND** valid helper credentials cannot accept a task, answer owner approvals, widen a mandate or subscribe to another lane's data
 
 ### Requirement: Protocol negotiation gates all service
@@ -94,9 +96,26 @@ The transport SHALL accept `presence` frames only from `shell` clients in `full`
 The transport SHALL bound frame size, handshake duration and subscription queues. Malformed/oversized input SHALL fail safely. Queue overflow SHALL disconnect with a resnapshot-required condition instead of silently dropping lifecycle or approval changes. General wire payloads SHALL be redacted/refs-only. Invariants: INV-CRED-001, INV-TRANSPORT-003.
 
 #### Scenario: Slow consumer and malformed frame
-- **WHEN** a peer exceeds the configured 1 MiB ingress frame limit, fails hello within 5 seconds of injected monotonic time, or exceeds a 1024-frame/8 MiB change queue
+- **WHEN** a peer exceeds the pre-hello 64 KiB limit or the post-hello C0 frame limit (owner 1 MiB, lane-helper 16 MiB, including the encoded envelope), fails hello within 5 seconds of injected monotonic time, or exceeds a 1024-frame/8 MiB change queue
 - **THEN** that connection closes with the applicable typed error, no raw payload is logged, and other clients continue
 - **AND** the slow client can recover only through a new full snapshot, not an incomplete continuation
+
+#### Scenario: Owner decision waits while lane observations continue
+- **WHEN** a validated lane.tt ask waits for an owner response
+- **THEN** following journal, write-result and exit observations remain deliverable in order, including journal acknowledgements
+- **AND** at most 32 unsettled calls per lane are tracked by callId across reconnects; duplicate active IDs receive conflict and excess calls receive unavailable with tt_inflight_limit
+- **AND** ask timeoutMs, or a 24-hour default, fences late work and replies; timing out does not free a still-unsettled hook slot
+
+#### Scenario: Reconnect during unfinished tt calls
+- **WHEN** a helper connection closes or is replaced while tt hooks are unfinished
+- **THEN** each hook's AbortSignal is aborted and late old-connection replies are suppressed
+- **AND** running hooks retain their lane reservations until settlement, so reconnect cannot obtain a new 32-call budget and a resent in-flight callId never invokes a second hook
+- **AND** queued work from the closed connection is cancelled before invocation; another lane retains an independent budget
+
+#### Scenario: Reports precede lane completion
+- **WHEN** report(progress), report(ready) or artifact.add, and lane.exited arrive in that order
+- **THEN** non-ask operations complete in arrival order before exited is delivered, even when later work could finish first
+- **AND** an ask runs beside that per-lane serial queue without waiting for non-ask completion
 
 ### Requirement: Critical errors
 
@@ -114,3 +133,27 @@ Acceptance SHALL report passed/total auth, handshake, reconnect, receipt and sna
 - **WHEN** randomized deterministic tests exercise all boundary cases with 15 concurrent synthetic lane identities and repeated reconnects
 - **THEN** every identity remains isolated, every recovered topic equals the store snapshot, and changed tests pass 10 repetitions
 - **AND** the report cites baseline parallel.allAgentSessions.maxPerDay = 15, statusPolls.manualPolls = 55 and statusPolls.scheduledStatusCommands = 637, without equating those sessions to a measured lane concurrency limit or claiming achieved workflow savings
+
+### Requirement: Helper validation is read-only
+
+Helper authentication and per-frame revalidation SHALL use committed read-only snapshots, not writer transactions.
+
+#### Scenario: Store write failure
+- **WHEN** the store enters read_only mode while an unchanged helper registration remains committed
+- **THEN** the helper remains authenticated and may reconnect without acquiring a write transaction
+- **AND** the internal verifier topic cannot be subscribed to through the wire protocol
+
+### Requirement: Native admission is bounded before hello
+
+Owner and helper listeners SHALL share a process-wide maximum of 128 client sockets, including unauthenticated and closing sockets. Failed kernel peer inspection SHALL reject at accept before creating ingress state or a hello timer.
+
+#### Scenario: Connection saturation and unknown peer
+- **WHEN** a 129th client connects across the two endpoints or kernel peer inspection fails
+- **THEN** the accepted socket closes without application frames and without allocating an ingress session
+- **AND** a slot is released only when its socket closes
+- **AND** cap rejection is audited as connection_limit, distinct from unauthorized; ring eviction does not erase committed rejection audits
+
+#### Scenario: Permanent subscription and row limits
+- **WHEN** a connection requests a 17th subscription or a projected row exceeds the owner frame limit
+- **THEN** the extra subscription receives non-fatal, non-retryable `invalid_args` with `subscription_limit`, while the existing subscriptions remain active
+- **AND** an oversized row fails only its subscription with non-fatal, non-retryable `frame_too_large`; the connection and other subscriptions remain active, and neither permanent limit advertises resnapshotRequired

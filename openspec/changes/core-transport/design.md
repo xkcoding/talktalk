@@ -38,7 +38,7 @@ Only hello authentication bytes may contain transport tokens. No message logger,
 
 ### Framing, handshake and command ingress
 
-Use C0's length-bounded NDJSON frames over Unix streams. The server waits at most 5 seconds of monotonic injected time for hello; ingress frame limit is 1 MiB. Authentication and protocol major must both succeed before welcome. Authentication errors reveal no version/state to unauthorized peers. Compatible minor extensions follow C0 schemas, not ad-hoc acceptance of privileged fields.
+Use C0's length-bounded NDJSON frames over Unix streams. The server waits at most 5 seconds of monotonic injected time for hello; C0 is authoritative: pre-hello ingress is limited to 64 KiB; after successful hello, limits are 1 MiB for owner and 16 MiB for lane-helper, including the encoded envelope. Decoding stops at each newline before selecting the next limit, including when hello and journal share one read. Authentication and protocol major must both succeed before welcome. Authentication errors reveal no version/state to unauthorized peers. Compatible minor extensions follow C0 schemas, not ad-hoc acceptance of privileged fields.
 
 Command handler input is `{commandId, name, args, actor: verifiedPrincipal}`. core-store persists a canonical payload fingerprint with the receipt; identical duplicate intent returns the receipt and changed intent under the same ID returns conflict. Result is emitted only after commit; connection loss cannot cancel a committed command. C5 never retries a once effect. General arguments and results are schema-checked refs/redacted content; the dedicated credential input described by C3 is a separate nonpersistent handler and is not part of this general message router. C16 composes that explicit handler, if needed, without putting value-bearing data through receipts/streams.
 
@@ -69,6 +69,9 @@ Only C0 edits the invariant registry: INV-TRANSPORT-001, INV-TRANSPORT-002, INV-
 
 ## Risks / Trade-offs
 
+- Rejection audits share the store writer; an audit I/O error moves the store to read_only despite the one-batch-per-second rate limit.
+- F10 remains the accepted PID-reuse residual risk: numeric UID/PID checks do not prove audit-token process identity; no audit-token protection is claimed.
+
 - sandbox_check classification is unproven → fail closed; S4 is a release integration gate, no path-only fallback.
 - Snapshot read duration can create backlog → bound queues and restart a complete view instead of dropping changes.
 - Multiple changes can share a watermark → typed change identity; this must be settled with C0/C1 before apply.
@@ -81,3 +84,126 @@ After owner sign-off and C0/C1 merge, implement local server modules and test th
 ## Open Questions
 
 No new transport preference is required; Q17 is already accepted. S4 must resolve the peer-check implementation. C0/C1 must accept the explicit snapshot/tombstone/change-identity interface before apply; otherwise return a concrete interface amendment rather than editing their owned files.
+
+## Review correction: helper read isolation
+
+Helper records use the internal store topic `internal.transport.helpers`.
+`HelperRegistry.read` selects the registration from `Store.snapshot` on the read
+connection; it never enters the writer or changes store health. Committed record
+notifications revoke sessions, including terminal observer deletes. This is not a
+C0 topic: ingress topic authorization rejects it, and no generic verifier record
+projection exists. Source: `store/reads.ts`, `registry.recordKindsForTopic`, and
+C0 `invalidTopics`. The earlier no-topic registration prevented read-only lookup.
+
+## Review correction: native peer startup gate
+
+Before serving application frames, each endpoint connects a local probe and runs
+the same socket-descriptor and kernel peer inspection adapter used for clients.
+It must identify this process and effective owner UID as non-sandboxed. Failed
+FFI setup, unavailable descriptor inspection, a failed probe or its five-second
+deadline closes the binding and throws `BindError.code = unsupported_peer_check`
+to C6 for owner repair. No unauthenticated client receives repair internals.
+The Bun `_handle.fd` dependency is tested at startup rather than assumed stable.
+
+## Review correction: process-wide admission
+
+Both listeners share 128 client-socket slots. Startup probes are bounded to one
+per listener and do not create ingress. At accept, failed/foreign/sandboxed peer
+inspection or a full budget closes the socket before a decoder or hello timer is
+created. The slot remains held through output shutdown until the socket close
+event, so slow readers cannot evade the cap by closing logical sessions.
+
+## Review correction: permanent limits versus queue overflow
+
+A 17th subscription returns scoped `invalid_args/subscription_limit` without
+closing the first 16 subscriptions. A single oversized projection returns
+non-fatal, non-retryable `frame_too_large/projection_limit` scoped to the failed subscription; the connection and other subscriptions remain usable. Only a transient change-queue
+overflow requests a fresh snapshot; permanent limits must not create reconnect
+loops. Server error delivery respects the fatal flag for scoped refusals.
+
+## Residual risk: PID reuse
+
+Review finding 10 takes the owner's explicitly permitted documentation fallback;
+**PID reuse is not fixed by this change**. The socket's repeated UID/PID reads
+identify the original connecting process numerically, while `sandbox_check(pid,
+NULL, 0)` classifies the process currently associated with that PID. If the
+original process exits and its PID is reused between these operations, equal
+numbers do not prove equal process identity. The same limitation applies to the
+helper registration's host PID. Startup self-tests and repeated reads detect
+unavailable or changing values, but do not eliminate this same-number race.
+
+The preferred mechanism is `LOCAL_PEERTOKEN` plus classification bound to that
+audit token. Apple's [WebKit SandboxSPI declaration](https://github.com/WebKit/WebKit/blob/main/Source/WTF/wtf/spi/darwin/SandboxSPI.h)
+exposes `sandbox_check_by_audit_token` as a variadic function with `audit_token_t`
+passed by value. The installed Bun FFI type surface (`bun-types/ffi.d.ts`) and
+[Bun FFI documentation](https://bun.sh/docs/runtime/ffi) provide scalar/pointer
+arguments, not that aggregate-by-value ABI. No supported fixed-signature binding
+was identified in the reviewed interface. Do not reinterpret the token as a
+pointer, guess ABI register layout, or call variadic arguments through `bun:ffi`.
+The existing S4-probed null-operation PID call passes only the fixed argument
+prefix; that evidence is specific to the reviewed macOS/Bun build, not proof of
+general variadic support or race freedom.
+
+Path denial remains the primary lane barrier, followed by token audience, kernel
+UID/PID and sandbox classification; unknown results still fail closed. The residual
+race must remain visible in security/acceptance reports. Removing it requires a
+reviewed native fixed-signature shim for audit-token classification and renewed
+real-sandbox acceptance; neither a new language/toolchain nor that shim is added
+under this owner-authorized fallback.
+
+## Review correction: redacted refusal records
+
+Each endpoint retains the latest 128 refusals in a `RejectionLog`, exposed to its
+trusted startup owner. Ingress records authentication, scope and operation
+refusals; accept-time rejection uses the same metadata shape. Only server time,
+connection id, endpoint and a static error code are retained. No client frame,
+claimed identity, token, argument or exception text is recorded. The ring is immediate diagnostics, backed by append-only `transport.rejected`
+store audit entries. The first refusal starts a write; bursts aggregate counts by
+fixed endpoint/code, with at most one batch per second and one write in flight.
+Only the first server timestamp/connection ID and a count enter each aggregate;
+no per-client map or input strings accumulate. Ring eviction cannot erase audits.
+`connection_limit` is a local diagnostic code distinct from unauthorized (no C0
+wire code is added). C6 closes endpoints and awaits `rejections.flush()` before
+closing the store, and reports `auditFailed` if persistence failed. A crash can
+lose the current rate-limited aggregation tail; committed audit entries survive.
+Failed persistence never grants authority. These are not command receipts or a
+new wire topic.
+
+### Server-owned helper connection fencing
+
+Each Authenticator owns one active connection lease per authenticated lane. A new
+authenticated hello replaces and closes the previous connection, irrespective of
+client-chosen connEpoch. Both lane hooks receive an opaque server connection ID
+and `connection.current()` guard. C7 must check that guard immediately before a
+durable mutation after an await; transport suppresses late output from superseded
+connections. The five-second hello deadline includes asynchronous laneWelcome.
+
+## Round-two correction: independent tt calls
+
+Journal, write-result and exit observations share a per-lane serial queue with
+non-ask tt operations (report, artifact.add). Only validated asks run beside that
+queue, keyed by callId, with at most 32 unsettled hooks per
+lane across current and replaced connections. Duplicates receive conflict; saturation receives unavailable with
+`tt_inflight_limit`. Ask timeoutMs applies; absent a timeout, the cap is 24 hours.
+Timeout fences the call's supplied connection guard and emits timeout, but the
+slot remains reserved until the hook settles. Disconnect cancels deadlines,
+aborts each hook's AbortSignal and suppresses late output. HelperConnections
+retains reservations across reconnects, so resending an unsettled callId returns
+conflict without invoking another hook. Queued work that has not started is
+removed on abort; running hooks keep their slots until settlement even if they
+ignore cancellation. Other lanes have independent budgets and callId namespaces.
+The lane hook receives its signal as the third argument; C7 honors it and checks
+the connection guard before durable work after awaits.
+No idle disconnect is added: bounded call deadlines preserve long owner decisions
+without starving journals, results, or exits.
+
+
+## Round-two correction: startup probe identity
+
+Unix streams have no local/remote port pairing. The startup self-connection sends
+an unpredictable 32-byte challenge generated before bind, checked together with
+kernel owner UID and this process PID. Only that challenge's connection can set
+the result; other startup clients cannot overwrite it. Startup holds at most 32
+pending challenge readers, each bounded to 32 bytes, and closes them all when the
+five-second probe finishes. Production ServerOptions cannot supply an inspector;
+only the non-reexported internal factory accepts test adapters.
