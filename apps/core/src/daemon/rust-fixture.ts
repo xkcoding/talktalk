@@ -4,15 +4,20 @@ import path from "node:path";
 // Bun's isolated HOME has no Rust toolchain. Reuse the native test harness
 // built by the shell nextest tasks. Refuse missing, stale or zero-test runs.
 const repo = path.resolve(import.meta.dir, "../../../..");
+export function harnessCandidates(target: string) {
+  // Search both Cargo layouts without walking every dependency and incremental build.
+  return ["deps/talktalk_shell-*", "build/talktalk-shell/*/out/talktalk_shell-*"]
+    .flatMap((pattern) => Array.from(new Bun.Glob(pattern).scanSync({ cwd: target, absolute: true })))
+    .filter((p) => /\/talktalk_shell-[0-9a-f]+$/.test(p));
+}
+
 export function nativeTests() {
   const target = path.join(repo, "target/debug");
   const sources = new Bun.Glob("apps/shell/src-tauri/src/daemon/**/*.rs");
   const latest = Math.max(
     ...Array.from(sources.scanSync({ cwd: repo, absolute: true }), (p) => fs.statSync(p).mtimeMs),
   );
-  const candidates = new Bun.Glob("**/talktalk_shell-*");
-  const files = Array.from(candidates.scanSync({ cwd: target, absolute: true }))
-    .filter((p) => /\/talktalk_shell-[0-9a-f]+$/.test(p))
+  const files = harnessCandidates(target)
     .map((file) => ({ file, time: fs.statSync(file).mtimeMs }))
     .filter((c) => c.time >= latest)
     .toSorted((a, b) => b.time - a.time);
