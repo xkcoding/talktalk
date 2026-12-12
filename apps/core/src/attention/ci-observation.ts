@@ -16,16 +16,13 @@ export function ciOutcome(row: StateRow): string {
   const pr = s.object({ ci: s.string({ max: 32 }) }).decode(row.fields["pr"]);
   return pr.ok ? pr.value.ci : "unknown";
 }
-/** Remember the last notifying outcome; callbacks expose no previous field values. */
+/** Remember the last observed outcome; callbacks expose no previous field values. */
 export function observeCi(ctx: ReadContext, row: StateRow): { event: number; writes: readonly RecordOp[] } {
   const id = `${row.entity}:${row.id}`;
   const record = ctx.record(KIND, id);
   const previous = record ? schema.decode(record.fields) : undefined;
   const outcome = ciOutcome(row);
-  const changed =
-    !previous?.ok ||
-    previous.value.state !== row.state ||
-    (["green", "failed"].includes(outcome) && previous.value.outcome !== outcome);
+  const changed = !previous?.ok || previous.value.state !== row.state || previous.value.outcome !== outcome;
   const event = changed ? row.version : previous.value.event;
   if (!changed) return { event, writes: [] };
   const fields = jsonFields({ state: row.state, outcome, event });

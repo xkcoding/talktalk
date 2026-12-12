@@ -156,7 +156,7 @@ function observeAttention(
     if (
       candidate.entity === t.entity &&
       candidate.id === t.id &&
-      candidate.state !== t.to &&
+      (candidate.state !== t.to || (candidate.ciEvent !== undefined && candidate.ciEvent !== ci?.event)) &&
       ["pending", "claimed", "suppressed", "exhausted"].includes(candidate.status)
     )
       records.push({
@@ -188,7 +188,7 @@ function observeAttention(
             state: row.state,
             since: row.since,
             episode: currentEpisode.seq,
-            ...(row.state === "awaiting_merge" ? { outcome: ciOutcome(row) } : {}),
+            ...(row.state === "awaiting_merge" ? { outcome: ciOutcome(row), ciEvent: ci?.event } : {}),
             ...(row.reason === undefined ? {} : { reason: row.reason }),
             displayName: redactor.text(typeof row.fields["changeId"] === "string" ? row.fields["changeId"] : t.id),
             status: "pending",

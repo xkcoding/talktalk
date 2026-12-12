@@ -14,6 +14,7 @@ const schema = s.object({
   state: s.string({ max: 128 }),
   since: s.timestamp(),
   episode: s.optional(s.int({ min: 1 })),
+  ciEvent: s.optional(s.int({ min: 1 })),
   outcome: s.optional(s.string({ max: 32 })),
   reason: s.optional(s.string({ max: 128 })),
   displayName: s.string({ max: 4000 }),

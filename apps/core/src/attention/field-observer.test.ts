@@ -25,10 +25,10 @@ test("INV-NOTIFY-003: CI first green waits through unrelated fields and FieldPat
       (await move(store, "task", "task_fields", "awaiting_merge", undefined, { pr: { number: 1, ci: "green" } })).ok,
     ).toBe(true);
     expect(store.snapshot(["notification_candidates"]).records).toHaveLength(1);
-    // No old value is needed: remove and re-add green while preserving (entity,id,state,since).
+    // Removal is an unknown outcome; a later green is a new outcome event.
     await move(store, "task", "task_fields", "awaiting_merge", undefined, { pr: undefined });
     await move(store, "task", "task_fields", "awaiting_merge", undefined, { pr: { number: 1, ci: "green" } });
-    expect(store.snapshot(["notification_candidates"]).records).toHaveLength(1);
+    expect(store.snapshot(["notification_candidates"]).records).toHaveLength(2);
     expect(store.snapshot(["attention"]).records).toHaveLength(1);
   } finally {
     store.close();
@@ -100,5 +100,36 @@ test("INV-NOTIFY-001: same-millisecond state re-entry creates a fresh candidate"
   await worker.runOnce();
   expect(poster.calls).toHaveLength(2);
   expect(new Set(poster.calls.map((c) => c.identifier)).size).toBe(2);
+  store.close();
+});
+
+test("INV-NOTIFY-001: green after an intervening pending outcome is a new event", async () => {
+  const store = observedFixture().open(),
+    poster = new FakeNotificationPoster();
+  const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
+  await enter(store, "task", "task_regreen", "awaiting_merge");
+  await worker.runOnce();
+  await move(store, "task", "task_regreen", "awaiting_merge", undefined, { pr: { number: 1, ci: "pending" } });
+  await move(store, "task", "task_regreen", "awaiting_merge", undefined, { pr: { number: 1, ci: "green" } });
+  await worker.runOnce();
+  expect(poster.calls).toHaveLength(2);
+  store.close();
+});
+
+test("INV-NOTIFY-005: unposted CI events expire when a newer outcome supersedes them", async () => {
+  const store = observedFixture().open(),
+    poster = new FakeNotificationPoster();
+  const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
+  await enter(store, "task", "task_superseded_ci", "awaiting_merge");
+  await move(store, "task", "task_superseded_ci", "awaiting_merge", undefined, { pr: { number: 1, ci: "pending" } });
+  await move(store, "task", "task_superseded_ci", "awaiting_merge", undefined, { pr: { number: 1, ci: "green" } });
+  for (let n = 0; n < 3; n += 1) await worker.runOnce();
+  expect(poster.calls).toHaveLength(1);
+  expect(
+    store
+      .snapshot(["notification_candidates"])
+      .records.map(readCandidate)
+      .filter((c) => c.status === "expired"),
+  ).toHaveLength(1);
   store.close();
 });

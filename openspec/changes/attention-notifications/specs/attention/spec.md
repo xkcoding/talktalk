@@ -161,7 +161,7 @@ For every committed transition into a state whose registry entry has `notify: tr
 
 #### Scenario: Merge waiting notifies once when CI is green or failed
 - **WHEN** a task is in `awaiting_merge` and the PR observation first reports checks green, or the task takes reason `ci_failed` (G-15)
-- **THEN** one candidate is created per changed green/failed outcome in the episode (including green → failed → green), keyed with its monotonic observation version, and no candidate is created on entering `awaiting_merge` with CI pending or on later identical observations
+- **THEN** one candidate is created per changed green/failed outcome in the episode (including green → failed → green and green → pending/unknown → green), keyed with its monotonic observation version, and no candidate is created on entering `awaiting_merge` with CI pending or on later identical observations
 
 #### Scenario: Same-millisecond re-entry
 - **WHEN** an origin leaves and re-enters a notifying state without advancing the wall clock
