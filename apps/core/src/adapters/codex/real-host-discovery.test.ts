@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { decodeEnvelope } from "./envelope.ts";
 import { checkIsolation } from "./isolation.ts";
 import { realBridgeFixture } from "./real-host-fixture.test.ts";
 import { contractRedaction } from "./real-host-redaction.ts";
@@ -134,3 +135,13 @@ test("summary replay, mismatched ids and bounded cache loss cannot invent discov
   for (let id = 0; id < 65; id++) overflow = r.line(JSON.stringify({ id, result: { data: [], nextCursor: null } }));
   expect(r.delivery(overflow)).toContain("contract_discovery_evidence_unavailable");
 });
+
+test.each([{ method: "unexpected" }, { error: { code: -1 } }])(
+  "discovery minimization cannot repair an invalid RPC envelope %#",
+  (extra) => {
+    const r = contractRedaction([], "/lane");
+    const raw = JSON.stringify({ id: 1, ...extra, result: { data: [], nextCursor: null } });
+    expect(decodeEnvelope(raw)).toBeUndefined();
+    expect(decodeEnvelope(r.delivery(r.line(raw)))).toBeUndefined();
+  },
+);

@@ -1,5 +1,7 @@
 import { isPlainObject } from "@talktalk/protocol";
 
+import { validId } from "./envelope.ts";
+
 // Only predicates consumed by isolation.ts survive. Never keep names, URLs, paths, descriptions,
 // commands, warnings/errors, tool schemas or extension fields from discovery payloads.
 const count = (value: unknown) => (Array.isArray(value) ? value.length : -1);
@@ -67,6 +69,8 @@ export class ContractDiscovery {
   project(frame: Record<string, unknown>): Record<string, unknown> {
     const result = frame["result"];
     if (!isPlainObject(result) || !Object.hasOwn(result, "data")) return frame;
+    if (!validId(frame["id"]) || Object.hasOwn(frame, "method") || Object.hasOwn(frame, "error"))
+      return { contractGap: "malformed_discovery_frame" };
     const data = result["data"];
     const entries = Array.isArray(data) ? data.map((entry) => entryEvidence(entry, this.#cwd)) : undefined;
     const cursor = result["nextCursor"];
