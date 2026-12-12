@@ -3,7 +3,8 @@ import { isBuiltin } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
-import { contractLayout, prepareContractLayout } from "./real-host-layout.ts";
+import { controllingTty } from "../../lanes/profile/tty.ts";
+import { contractLayout, prepareContractLayout, type ContractLayout } from "./real-host-layout.ts";
 import { digest } from "./schema.ts";
 
 /** Read-only import inventory. Bun resolves installed dependencies; no fetching or importing the host. */
@@ -36,7 +37,7 @@ function currentRunAttestation() {
   const binary = fs.realpathSync("/opt/homebrew/bin/codex");
   if (binary !== manifest.source.realpath || digest(fs.readFileSync(binary)) !== manifest.binarySha256)
     throw new Error("contract_executable_changed");
-  const layout = contractLayout(root, os.homedir(), binary);
+  const layout = contractLayout(root, os.homedir(), binary, controllingTty(process.pid));
   const imports = importInventory(root, [
     `${adapter}/real-host.ts`,
     `${adapter}/contract-runner.ts`,
@@ -56,6 +57,7 @@ function currentRunAttestation() {
       binarySha256: manifest.binarySha256,
       version: manifest.version,
       profileSha256: layout.profileSha256,
+      ownTty: layout.profile.ownTty,
       imports: { files: Object.keys(imports), sha256: Object.values(imports) },
       plan: {
         ...layout.plan,
@@ -67,7 +69,7 @@ function currentRunAttestation() {
     },
   };
 }
-export function verifyRunPlan(): void {
+export function verifyRunPlan(): ContractLayout {
   const { layout, attestation } = currentRunAttestation();
   const saved = fs.readFileSync(path.join(import.meta.dir, "RUN-ATTESTATION.json"), "utf8");
   if (
@@ -75,6 +77,7 @@ export function verifyRunPlan(): void {
     fs.readFileSync(path.join(import.meta.dir, "REAL-PROFILE.sb"), "utf8") !== layout.profileText
   )
     throw new Error("contract_run_plan_changed");
+  return layout;
 }
 if (import.meta.main) {
   if (process.argv.length !== 3 || !["--write", "--check"].includes(process.argv[2] ?? ""))

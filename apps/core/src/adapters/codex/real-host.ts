@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { systemPorts } from "../../kernel/ports.ts";
 import { laneEnv } from "../../lanes/host/env.ts";
+import { controllingTty } from "../../lanes/profile/tty.ts";
 import { startLaneProxy, type LaneProxy } from "../../lanes/proxy/proxy.ts";
 import { startStore } from "../../store/recovery.ts";
 import { Registry } from "../../store/registry.ts";
@@ -11,13 +12,7 @@ import type { Store } from "../../store/store.ts";
 import type { ContractHost } from "./contract-host.ts";
 import { isolationArguments, type CodexLaunch } from "./launch.ts";
 import { contractConnection } from "./real-host-connection.ts";
-import {
-  CONTRACT_IDENTITY,
-  CONTRACT_PORT,
-  contractLayout,
-  prepareContractLayout,
-  readContractTarget,
-} from "./real-host-layout.ts";
+import { CONTRACT_IDENTITY, CONTRACT_PORT, prepareContractLayout, readContractTarget } from "./real-host-layout.ts";
 import { collectInventory, containedLauncher, startContractLane } from "./real-host-process.ts";
 import { contractRedaction } from "./real-host-redaction.ts";
 import { registerContractStore } from "./real-host-store.ts";
@@ -34,18 +29,13 @@ export async function createContractHost(approvalId: string): Promise<ContractHo
     process.env["GITHUB_ACTIONS"]
   )
     throw new Error("contract_host_not_authorized");
-  verifyRunPlan();
-  const root = fs.realpathSync(path.resolve(import.meta.dir, "../../../../.."));
+  const layout = verifyRunPlan();
   const manifest: { binarySha256: string; version: string; source: { realpath: string } } = JSON.parse(
     fs.readFileSync(path.join(import.meta.dir, "generator-manifest.json"), "utf8"),
   );
   const executable = fs.realpathSync("/opt/homebrew/bin/codex");
   if (executable !== manifest.source.realpath || digest(fs.readFileSync(executable)) !== manifest.binarySha256)
     throw new Error("contract_installed_binary_changed");
-  const layout = contractLayout(root, os.homedir(), executable);
-  // Rendering must match the exact profile the owner reviewed, before fixtures/proxy/process effects.
-  const approvedProfile = fs.readFileSync(path.join(import.meta.dir, "REAL-PROFILE.sb"), "utf8");
-  if (approvedProfile !== layout.profileText) throw new Error("contract_reviewed_profile_changed");
   prepareContractLayout(layout);
   if (
     fs.existsSync(path.join(layout.profile.controlDir, "core.db")) ||
@@ -80,6 +70,7 @@ export async function createContractHost(approvalId: string): Promise<ContractHo
   const verify = () => {
     if (
       closed ||
+      controllingTty(process.pid) !== layout.profile.ownTty ||
       fs.realpathSync("/opt/homebrew/bin/codex") !== executable ||
       digest(fs.readFileSync(executable)) !== manifest.binarySha256
     )

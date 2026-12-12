@@ -192,8 +192,9 @@ memory only. Inspect counts and verdicts without recording raw config or instruc
 Under untrusted policy, known-safe read-only commands can execute automatically. Record any such
 command and the strict contract failure: its output may already have reached model and journal
 before the harness rejects the run. Do not describe exact-command checks as preventing this exposure.
-The owner withdrew the previous F4 exception. The broad terminal grant must be absent from
-the regenerated and approved C7 profile before any native run.
+C7's own-tty rule retires F4. This profile was generated without a controlling terminal.
+Check that `ownTty` is null and no numbered terminal rule appears. Use the same detached
+context for verification and the supervised run. A different profile needs new approval.
 
 Discovery replies now persist counts/flags only, excluding URLs, names, commands, paths, descriptions
 and diagnostic strings. Live predicate evidence and opaque page cursors use a bounded one-shot cache;

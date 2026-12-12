@@ -3,6 +3,20 @@ import { readFileSync } from "node:fs";
 
 import { contractLayout } from "./real-host-layout.ts";
 
+const ttyLayout = (tty: string | null) => contractLayout("/workspace", "/owner", "/approved/codex", tty);
+
+test("contract profile grants only the resolved controlling tty and binds it to the hash", () => {
+  const detached = ttyLayout(null);
+  const attached = ttyLayout("/dev/ttys004");
+  expect(detached.profileText).not.toContain("/dev/ttys");
+  expect(attached.profileText.split("\n").filter((line) => line.includes("/dev/ttys"))).toEqual([
+    '(allow file-read* file-write* file-ioctl (literal "/dev/ttys004"))',
+  ]);
+  expect(attached.profileSha256).not.toBe(detached.profileSha256);
+  expect(attached.profileSha256).not.toBe(ttyLayout("/dev/ttys005").profileSha256);
+  expect(() => ttyLayout("/dev/ttys*")).toThrow("contract_profile_plan_invalid");
+});
+
 test("approval evidence lists each permitted CONNECT authority with its port", () => {
   const saved = JSON.parse(readFileSync(new URL("./RUN-ATTESTATION.json", import.meta.url), "utf8"));
   expect(saved.plan.network.allow).toEqual([

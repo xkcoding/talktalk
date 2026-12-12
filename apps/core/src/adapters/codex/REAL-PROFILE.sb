@@ -49,7 +49,6 @@
 (allow file-read* file-write* file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper"))
 (allow file-read* (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/autofs_nowait"))
 (allow file-read* file-write* (subpath "/dev/fd"))
-(allow file-read* file-write* file-ioctl (regex #"^/dev/ttys[0-9]+$"))
 (allow file-read-metadata (literal "/dev") (regex #"^/dev/"))
 ; ---- system and toolchain: read + exec (no write)
 (allow file-read* file-map-executable

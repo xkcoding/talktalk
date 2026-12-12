@@ -7,11 +7,11 @@ exception alone grants no permission to launch. Task 4.2 remains open until real
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Host                       | `/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/real-host.ts`                                                                                                                                                                                          |
-| Host SHA-256               | `d0297e68141cbb011795244236c9880f880a3806e587688ff62061bd5954610c`                                                                                                                                                                                                                                  |
-| Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 134 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
+| Host SHA-256               | `718441b5f446190bb4fc014606662932280eeb95b8b458de4c8c12745ea1b414`                                                                                                                                                                                                                                  |
+| Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 135 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
 | Codex                      | `/opt/homebrew/bin/codex` → `/opt/homebrew/Caskroom/codex/0.177.3/bin/codex`; `codex-cli 0.177.3` (owner/installation evidence; runtime --version and initialize must agree)                                                                                                                        |
 | Executable SHA-256         | `cc8389183181e651fcab5c92413918be51dfaf8fda5b03fb610dd52546fff377`                                                                                                                                                                                                                                  |
-| Outer profile              | [REAL-PROFILE.sb](REAL-PROFILE.sb), SHA-256 `297260bfb0aefd293cf8a369c1305fe75cf16b95291cd8dc190a125267119be7`. C7 validates real paths and runs `/usr/bin/sandbox-exec -f <state>/control/profile.sb /usr/bin/true`, then the same profile around every Codex invocation.                          |
+| Outer profile              | [REAL-PROFILE.sb](REAL-PROFILE.sb), SHA-256 `acbbc6e4acf2b44d78ba8bd7f6cf25b5dd7ec77b90c4d9c51e7a81f9b992f350`. C7 validates real paths and runs `/usr/bin/sandbox-exec -f <state>/control/profile.sb /usr/bin/true`, then the same profile around every Codex invocation.                          |
 
 **Commands and markers.** Under that profile: `codex --version`; `codex mcp list --json` (memory-only
 inventory); `codex app-server -c features.hooks=false -c plugins._default.enabled=false -c features.apps=false
@@ -78,9 +78,11 @@ bundled/cloud skills. Force `skills/list` for the lane cwd before and after thre
 on invalidation and before each probe turn. Record counts only. Any visible skill, discovery
 error or missing proof stops work. The first approved run also measures this 0.177.3 recipe.
 
-**Pending C7 prerequisite (F4).** The previous exception is withdrawn. This interim profile
-still permits other owner terminals. Do not run it. Merge the own-tty fix from origin/main,
-regenerate the profile and attestation, then obtain approval of the updated plan.
+**Terminal isolation (F4 retired).** C7 at `26aae17` grants at most the host's own controlling
+terminal. This attestation has `ownTty: null`, so the profile grants no numbered `/dev/ttys<N>`
+device. Run both commands below without a controlling terminal. A different resolved device
+fails verification and requires regeneration and fresh approval. The host rechecks the device
+before launch. Commands that request a new pseudo-terminal can fail under this rule.
 
 After approval only, from this exact worktree, with the owner's new run id replacing the placeholder:
 
@@ -88,7 +90,7 @@ After approval only, from this exact worktree, with the owner's new run id repla
 bun apps/core/src/adapters/codex/run-plan.ts --check
 TT_REAL_AGENTS=1 TT_CODEX_CONTRACT_APPROVAL='<owner-approved-run-id>' \
 TT_CODEX_CONTRACT_HOST='/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/real-host.ts' \
-TT_CODEX_CONTRACT_HOST_SHA256='d0297e68141cbb011795244236c9880f880a3806e587688ff62061bd5954610c' \
+TT_CODEX_CONTRACT_HOST_SHA256='718441b5f446190bb4fc014606662932280eeb95b8b458de4c8c12745ea1b414' \
 bun apps/core/src/adapters/codex/contract-runner.ts --check
 ```
 

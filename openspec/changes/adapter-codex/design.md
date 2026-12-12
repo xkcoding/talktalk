@@ -364,6 +364,14 @@ rejects them, so unexpected-command detection is observational. Deny Keychain di
 The revised -c recipe still needs measurement on 0.177.3. Native execution requires the C7
 own-tty fix and fresh owner approval. The previous one-run F4 exception is superseded.
 
+The lead authorized merging the reviewed local C7 branch at 26aae17 on 2026-12-12.
+The contract embeds the lane host in the runner. Plan preparation and verification use C7's
+controllingTty for that process, never a caller-provided device. Only the resolved device can
+be granted. No resolution means no numbered terminal grant. The reviewed layout is reused
+for all launches and the host checks the terminal again before each invocation. This plan
+has ownTty=null. A different terminal changes the profile hash and requires fresh approval.
+See C7's design for the limitations on new pseudo-terminals and reuse of an attached device.
+
 ## Owner environment revision (2026-12-12)
 
 C7 accepts authenticated lane CONNECT on 127.0.0.1:39877 and forwards only chatgpt.com:443

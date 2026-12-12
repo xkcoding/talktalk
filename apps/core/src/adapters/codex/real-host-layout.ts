@@ -34,7 +34,12 @@ export interface ContractLayout {
 }
 const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 /** Pure review plan. A real launch revalidates every path through C7; this is not a native attestation. */
-export function contractLayout(root: string, ownerHome: string, binary: string): ContractLayout {
+export function contractLayout(
+  root: string,
+  ownerHome: string,
+  binary: string,
+  ownTty: string | null = null,
+): ContractLayout {
   const state = path.join(root, "apps/core/src/adapters/codex/node_modules/.real-contract");
   const cwd = path.join(state, "lane"),
     controlDir = path.join(state, "control");
@@ -56,6 +61,7 @@ export function contractLayout(root: string, ownerHome: string, binary: string):
     denyCodexSkills: true,
     agentRealPath: binary,
     proxyPort: CONTRACT_PORT,
+    ownTty,
     readPaths: [],
     execPaths: [],
     otherLanes: [],
