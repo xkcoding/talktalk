@@ -240,19 +240,21 @@ test("approval cards report both subject ids through the existing visibility reg
   await f.controller.ready;
   const releaseTask = f.visible.registerVisibleItems([{ entity: "task", id: "task_shared" }]);
   await f.controller.idle();
-  expect(f.frames.at(-1)?.visible).toEqual([{ entity: "task", id: "task_shared" }]);
+  expect(f.frames.at(-1)).toMatchObject({ visible: [{ entity: "task", id: "task_shared" }] });
   const releaseApproval = f.visible.registerVisibleItems([
     { entity: "task", id: "task_shared" },
     { entity: "approval", id: "approval_shared" },
   ]);
   releaseTask();
   await f.controller.idle();
-  expect(f.frames.at(-1)?.visible).toEqual([
-    { entity: "approval", id: "approval_shared" },
-    { entity: "task", id: "task_shared" },
-  ]);
+  expect(f.frames.at(-1)).toMatchObject({
+    visible: [
+      { entity: "approval", id: "approval_shared" },
+      { entity: "task", id: "task_shared" },
+    ],
+  });
   releaseApproval();
   await f.controller.idle();
-  expect(f.frames.at(-1)?.visible).toEqual([]);
+  expect(f.frames.at(-1)).toMatchObject({ visible: [] });
   f.controller.dispose();
 });

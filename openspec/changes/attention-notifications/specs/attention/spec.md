@@ -230,7 +230,7 @@ A notification SHALL be composed from code-owned templates, the entity's display
 - **THEN** the identical identifier is used so no second banner appears
 
 ### Requirement: Suppression decided in the core from shell presence
-The worker SHALL finally suppress a candidate once a connected shell reports it focused and visible in a presence frame less than 30 seconds old: the owner has seen this event. Later focus changes, stale frames or worker restarts SHALL NOT post that candidate. Stale or unconfirmed visibility SHALL NOT finalize suppression; the candidate remains eligible to post. The shell SHALL refresh presence and retry failed sends. Only real candidate state changes SHALL be persisted; timer ticks SHALL NOT rewrite suppressed candidates. No shell-side notification or toast is allowed.
+The worker SHALL finally suppress an event once a connected shell confirms focused visibility with presence less than 30 seconds old. Stale or unconfirmed visibility SHALL NOT finalize suppression. Only real candidate state changes SHALL be persisted. The shell SHALL refresh presence and retry failed sends. No shell-side notification or toast is allowed.
 
 #### Scenario: Freshness and retry
 - **WHEN** the shell is connected

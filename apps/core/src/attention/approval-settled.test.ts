@@ -33,7 +33,7 @@ test.each(["allowed_once", "denied", "expired"])(
       await enter(store, "approval", store.ports.ids.id("approval"), "pending", {
         ...fields,
         taskId,
-        requestKey: `${fields["requestKey"]}-new`,
+        requestKey: `${store.ports.ids.id("lane")}/1/new`,
       }),
     ).toMatchObject({ ok: true });
     expect(
