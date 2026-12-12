@@ -31,9 +31,11 @@ import { describeOnMacOS, LANE_A, reportMetric } from "./testing/support.ts";
 import { TtServer } from "./tt-server/server.ts";
 
 const cleanup: (() => void)[] = [];
+// Each step runs once (`--rerun-each` calls this after every run); stopping the fixtures spawns
+// `launchctl`, so the hook gets the real-sandbox tests' budget rather than the 5 s default.
 afterAll(() => {
-  for (const step of cleanup.toReversed()) step();
-});
+  for (const step of cleanup.splice(0).toReversed()) step();
+}, 30_000);
 
 function writeProfile(
   lane: LaneFs,
