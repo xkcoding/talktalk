@@ -73,6 +73,20 @@ following manual checks remain open. Do not count an accepted request as a displ
 - [x] 6.1 Name INV-CLOSED-001..003 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
 - [ ] 6.2 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
 
+### Verification record for 6.2 (2026-12-12)
+
+- `openspec validate --all --strict` passed 18/18. The branch commit check passed.
+- `bun run check:fast` failed twice. The second run (seed 1445323459) passed 1,705 tests.
+  One existing INV-NOTIFY-004 suppression case took 5,043 ms against a 5,000 ms limit.
+  The first run had three INV-ATTN-001 timeouts. Both files passed together in isolation
+  (17/17). The six changed test files passed ten repetitions in each fast run.
+- `bun run check` with design dependencies passed 17/18 steps on both runs, including
+  `design:verify` and Rust. The second run (seed 984946602) passed 2,474 tests and timed
+  out in eight cases across interleaving, suppression, the registry and testkit root cleanup.
+  The wide-directory fixture also reported a null child exit code. The registry passed
+  during 6.1 but timed out again alongside interleaving. No test limits were changed.
+  Rerun both gates before closing this check.
+
 ### Owner procedure for 5.1 and 5.2
 
 After 1.1 and 1.2, use the same signed build, keep Focus off, and return to the terminal.
