@@ -5,14 +5,18 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 
+import { drive } from "../../kernel/fakes.ts";
 import { systemPorts } from "../../kernel/ports.ts";
 import { readCandidate } from "../candidate-records.ts";
 import { NotificationWorker } from "../candidate.ts";
+import { needsYouCount } from "../count.ts";
 import type { NotificationPoster } from "../poster.ts";
 import { enter, observedFixture, originFields } from "../testing/observed.ts";
 import { fakePermission } from "../testing/permission.ts";
 import { deliveryMs, summarize, type Observation } from "./metrics.ts";
+import { NotificationPermissions, registerNotifierSettings } from "./permission.ts";
 import { ClosedShellPoster, nativeRunner, POST_BOUND_MS } from "./poster.ts";
+import { posterFixture } from "./testing.ts";
 
 const app = path.resolve(import.meta.dir, "../../../../../target/release/bundle/macos/talktalk.app");
 const execPath = path.join(app, "Contents/MacOS/talktalk-core");
@@ -154,11 +158,60 @@ async function trials(n: number) {
   }
 }
 
+// Replace only the process boundary. Exercise C10 claim, posting, result
+// persistence and count against a fresh store for each fault.
+export async function failureChecks() {
+  const results = [];
+  for (const [expected, fault] of [
+    ["permission_denied", { code: 3 }],
+    ["permission_not_determined", { code: 4 }],
+    ["poster_unavailable", { missing: true }],
+    ["poster_timeout", { hang: true }],
+  ] as const) {
+    const fixture = observedFixture();
+    registerNotifierSettings(fixture.registry);
+    const store = fixture.open();
+    const f = posterFixture();
+    const source = new NotificationPermissions(store, f.poster);
+    try {
+      // Revoke or lose the helper between the last observation and the post.
+      await source.start();
+      assert.equal(source.get().value, "authorized");
+      Object.assign(f.control, fault);
+      const checks = f.control.checks;
+      assert.ok((await enter(store, "question", "question_failure", "pending")).ok);
+      assert.equal(needsYouCount(store).counter.value, 1);
+      const worker = new NotificationWorker(store, { poster: source, permission: source });
+      assert.equal(await drive(f.ports.time, worker.runOnce()), true);
+      const [row] = store.snapshot(["notification_candidates"]).records.map(readCandidate);
+      assert.equal(row?.result, expected);
+      assert.equal(row?.status, "pending");
+      const needsYou = needsYouCount(store).counter.value;
+      const retries = f.control.checks - checks - 1;
+      assert.equal(needsYou, 1);
+      assert.equal(retries, 0);
+      assert.equal(f.posts().length, f.control.missing ? 0 : 1);
+      assert.equal(f.control.kills, f.control.hang ? 1 : 0);
+      const permission = source.get().value;
+      if (f.control.code === 3) assert.equal(permission, "denied");
+      if (f.control.code === 4) assert.equal(permission, "not_determined");
+      const modes = f.calls.filter((c) => c.argv[0] !== "/usr/bin/codesign").map((c) => c.argv[1]);
+      assert.deepEqual(modes, f.control.missing ? ["status"] : ["status", "post"]);
+      results.push({ result: row.result, retries, needsYou, modes, kills: f.control.kills });
+    } finally {
+      source.stop();
+      store.close();
+    }
+  }
+  return results;
+}
+
 if (import.meta.main) {
   const scratch = path.resolve(import.meta.dir, "../../../../../target/tmp");
   mkdirSync(scratch, { recursive: true });
   process.env["TMPDIR"] = scratch;
   const [mode, value] = Bun.argv.slice(2);
   if (mode === "--trials") await trials(Number(value));
-  else throw new Error("usage: bun acceptance.ts --trials 20");
+  else if (mode === "--failures") console.log({ injection: "fake process runner", cases: await failureChecks() });
+  else throw new Error("usage: bun acceptance.ts --trials 20 | --failures");
 }

@@ -14,9 +14,11 @@ export function posterFixture(execPath = "/A B/talktalk.app/Contents/MacOS/talkt
     id: "dev.talktalk.shell.notifier",
     hang: false,
     kills: 0,
+    checks: 0,
   };
   const runner: Runner = {
     fingerprint() {
+      control.checks++;
       if (control.missing) throw new Error("missing");
       return "same";
     },
