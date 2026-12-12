@@ -284,6 +284,8 @@ export class NotificationWorker {
         this.#options.poster.post({ identifier: candidate.key, ...content }).catch(() => "failed" as const),
         timeout,
       ]);
+    } catch {
+      return "failed";
     } finally {
       cancel?.();
     }

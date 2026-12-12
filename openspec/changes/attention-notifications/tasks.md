@@ -53,3 +53,5 @@ open until the corresponding correction tasks pass. No draft PR or publication i
 - [x] 5.6a Filter registry-unrelated transitions before reading attention data. Verify: `bun test apps/core/src/attention/observer-cost.test.ts` asserts zero reads (red: 4 calls / 80 rows; green: 0 / 0). The relevant-state read-volume diagnostic is informational; 5.6 remains unticked.
 
 - [x] 5.1a Reuse the item candidate when an approval mirror arrives in a later commit. Verify: `bun test apps/core/src/attention/journey.test.ts` (red: one item but two candidates).
+
+- [x] 5.7a Record synchronous poster exceptions after the immediate pre-post check. Verify: `bun test apps/core/src/attention/candidate.test.ts` (red: expected a resolved worker iteration, received a rejected promise).

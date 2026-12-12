@@ -256,3 +256,22 @@ test("INV-NOTIFY-005: unavailable poster backs off exponentially and exposes exh
   worker.stop();
   store.close();
 });
+
+test("INV-NOTIFY-005: synchronous poster failure is recorded rather than abandoning the claim", async () => {
+  const store = observedFixture().open();
+  await enter(store, "question", "question_sync_failure", "pending");
+  const worker = new NotificationWorker(store, {
+    permission: fakePermission(),
+    poster: {
+      post: () => {
+        throw new Error("poster unavailable");
+      },
+    },
+  });
+  expect(await worker.runOnce()).toBe(true);
+  expect(store.snapshot(["notification_candidates"]).records.map(readCandidate)[0]).toMatchObject({
+    result: "failed",
+    status: "pending",
+  });
+  store.close();
+});
