@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import fs from "node:fs";
 import path from "node:path";
 
 import { decodeCommand } from "@talktalk/protocol";
@@ -9,7 +10,7 @@ import { runRecovery } from "../store/recovery.ts";
 import { effect, enqueue, fakeStore, fixtureRegistry, FX } from "../store/testing/fixture.ts";
 import { declareSettings, settingsCommands } from "./commands.ts";
 import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
-import { readSettings } from "./settings.ts";
+import { readSettings, writeSettings } from "./settings.ts";
 
 function harness() {
   const calls: string[] = [];
@@ -138,6 +139,44 @@ test("settings command during shutdown receives retryable unavailable and cannot
       ok: false,
       error: { code: "unavailable", message: "shutting down", retryable: true },
     });
+    expect(readSettings(root).path).toEqual(["/usr/bin"]);
+  } finally {
+    store.close();
+  }
+});
+
+test("removed PATH entries cannot block startup, override a repair or prevent updates", async () => {
+  const fixture = fixtureRegistry();
+  declareSettings(fixture.registry);
+  const { store, ports, path: file } = fakeStore(5, { fixture });
+  const root = path.dirname(file);
+  const gone = path.join(root, "gone");
+  fs.mkdirSync(gone);
+  const boot = () =>
+    settingsCommands(
+      root,
+      store,
+      () => true,
+      () => false,
+    );
+  let commands = boot();
+  async function update(dir: string) {
+    const decoded = decodeCommand("settings.update", { patch: { path: [dir] } });
+    if (!decoded.ok) throw new Error("decode");
+    return commands.run({ kind: "owner", uid: 1, pid: 1 }, ports.ids.id("cmd"), decoded.command);
+  }
+  try {
+    expect(await update(gone)).toMatchObject({ ok: true });
+    fs.rmdirSync(gone);
+    const warnings: string[] = [];
+    expect(readSettings(root, (entry: string) => warnings.push(entry)).path).not.toContain(gone);
+    expect(warnings).toEqual([gone]);
+    commands = boot();
+    expect(await update(gone)).toMatchObject({ ok: false, error: { code: "invalid_args" } });
+    writeSettings(root, { path: ["/bin"], proxy: {} });
+    commands = boot();
+    expect(readSettings(root).path).toEqual(["/bin"]);
+    expect(await update("/usr/bin")).toMatchObject({ ok: true });
     expect(readSettings(root).path).toEqual(["/usr/bin"]);
   } finally {
     store.close();

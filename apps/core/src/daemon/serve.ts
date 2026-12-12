@@ -39,7 +39,7 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
     lock: () => acquire(root),
     settings() {
       log = openLog(path.join(home, "Library", "Logs", "talktalk"), ports.clock, redactor);
-      readSettings(root);
+      readSettings(root, (entry) => log?.("skipped_path", entry));
     },
     open() {
       registerTransport(registry);

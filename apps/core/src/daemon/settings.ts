@@ -15,10 +15,15 @@ function invalid(field: string): never {
 }
 
 export function validate(input: unknown): Settings {
+  return parse(input);
+}
+
+function parse(input: unknown, skip?: (dir: string) => void): Settings {
   if (!isPlainObject(input) || Object.keys(input).some((key) => key !== "path" && key !== "proxy")) invalid("settings");
   const decoded = schema.decode(input);
   if (!decoded.ok) invalid(decoded.path.startsWith("proxy") ? "proxy" : decoded.path);
   const settings = decoded.value;
+  const usable: string[] = [];
   for (const [i, dir] of settings.path.entries()) {
     const field = `path[${i}] (${dir})`;
     if (!path.isAbsolute(dir) || dir.split("/").includes("..") || dir.includes("\0") || /[:\r\n]/.test(dir))
@@ -27,9 +32,12 @@ export function validate(input: unknown): Settings {
     try {
       info = fs.statSync(dir);
     } catch {
-      invalid(field);
+      info = undefined;
     }
-    if (!info.isDirectory() || (info.mode & 2) !== 0) invalid(field);
+    if (!info?.isDirectory() || (info.mode & 2) !== 0) {
+      if (!skip) invalid(field);
+      skip(dir);
+    } else usable.push(dir);
   }
   const { http, https, noProxy } = settings.proxy;
   for (const url of [http, https]) {
@@ -37,11 +45,12 @@ export function validate(input: unknown): Settings {
       invalid("proxy");
   }
   if (noProxy?.some((item) => item.includes("\0") || /[\s@,]/.test(item))) invalid("proxy");
-  return settings;
+  // Never produce an empty PATH, which can search the working directory.
+  return { path: usable.length ? usable : ["/usr/bin", "/bin"], proxy: settings.proxy };
 }
 
 export function childEnv(settings: Settings): Record<string, string> {
-  const { path: dirs, proxy } = validate(settings);
+  const { path: dirs, proxy } = parse(settings, () => undefined);
   const env: Record<string, string> = { PATH: dirs.join(":") };
   for (const [key, value] of Object.entries({
     HTTP_PROXY: proxy.http,
@@ -77,11 +86,15 @@ export function writeSettings(root: string, input: unknown): Settings {
   }
 }
 
-export function readSettings(root: string): Settings {
+export function savedSettings(root: string): unknown {
   const file = path.join(root, "settings.json");
   const info = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!info) return writeSettings(root, { path: ["/usr/bin", "/bin"], proxy: {} });
   if (!info.isFile() || info.nlink !== 1 || info.uid !== process.getuid?.() || (info.mode & 0o7777) !== 0o600)
     invalid("settings");
-  return validate(JSON.parse(fs.readFileSync(file, "utf8")));
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+export function readSettings(root: string, warn: (entry: string) => void = () => undefined): Settings {
+  return parse(savedSettings(root), warn);
 }

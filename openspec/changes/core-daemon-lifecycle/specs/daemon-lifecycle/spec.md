@@ -164,6 +164,11 @@ The core SHALL keep PATH and proxy in a settings file (mode 0600, in the control
 - **WHEN** the core started by launchd (minimal inherited PATH) spawns a child with settings PATH `[/opt/homebrew/bin, /usr/bin]`
 - **THEN** the child's `PATH` is exactly `/opt/homebrew/bin:/usr/bin` and the inherited value is absent
 
+#### Scenario: A saved directory disappears
+- **WHEN** a directory disappears after a successful update
+- **THEN** the core logs the skipped entry, serves owner commands and excludes it from new child environments
+- **AND** if none remain it uses the safe default `/usr/bin:/bin`. Replaying a receipt must preserve a manual file repair.
+
 #### Scenario: Invalid PATH entry
 - **WHEN** a settings update lists a relative entry, an entry with `..`, a non-directory, or a world-writable directory
 - **THEN** the update is rejected with a typed error naming the entry and the file is unchanged

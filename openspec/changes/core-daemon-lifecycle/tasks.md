@@ -41,7 +41,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [x] 4.2 Acceptance test that prints the six metrics of the spec (plist writes over 40 cycles, serving processes over 20 starts, lane stand-ins alive, repaired exits, foreign environment keys, automatic updates per pair) using the fake port. Verify: `bun test apps/core/src/daemon/acceptance.test.ts` passes and its output lists the six numbers; the PR description quotes them.
 ## 5. Cross-review corrections
 
-- [ ] 5.1 Keep the settings command available after a PATH directory disappears and preserve owner repairs. Verify: `bun test ./apps/core/src/daemon/settings.test.ts ./apps/core/src/daemon/lifecycle.test.ts`.
+- [x] 5.1 Keep the settings command available after a PATH directory disappears and preserve owner repairs. Verify: `bun test ./apps/core/src/daemon/settings.test.ts ./apps/core/src/daemon/lifecycle.test.ts`.
 - [ ] 5.2 Preserve incomplete stop-all lane IDs and survivor PIDs in the uninstall response. Verify: `cargo test --locked -p talktalk-shell --lib incomplete_cleanup`.
 - [ ] 5.3 Record typed startup failures, stop the launchd retry loop on the third identical failure and show the reason in the shell. Verify: `bun test ./apps/core/src/daemon/startup.test.ts` and `cargo test --locked -p talktalk-shell --lib startup_reason`.
 - [ ] 5.4 Route permanent protocol mismatch through the real channel to the daemon banner without a restart. Verify: `cargo test --locked -p talktalk-shell major_version_mismatch`.
