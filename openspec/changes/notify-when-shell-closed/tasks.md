@@ -49,7 +49,7 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 ## 2. Helper app (`apps/notifier/**`)
 
-- [ ] 2.1 Helper crate (workspace member): modes `post`, `status`, `request`; authorization read before `add`; exit codes 0/1/2/3/4 (design D2); click delegate opening the enclosing app; `LSUIElement`, product name and icon. Verify: `cargo nextest run --profile ci -p talktalk-notifier` (argv parsing, status-to-exit-code mapping, usage errors) and `cargo clippy --all-targets --locked -- -D warnings`.
+- [x] 2.1 Helper crate (workspace member): modes `post`, `status`, `request`; authorization read before `add`; exit codes 0/1/2/3/4 (design D2); click delegate opening the enclosing app; `LSUIElement`, product name and icon. Verify: `cargo nextest run --profile ci -p talktalk-notifier` (argv parsing, status-to-exit-code mapping, usage errors) and `cargo clippy --all-targets --locked -- -D warnings`.
 - [ ] 2.2 Helper isolation probe (no owner token, no socket, no control-directory read; argv-only inputs). Verify: `TT_REAL_SANDBOX=1 bun test apps/notifier/test/isolation.test.ts` with the sandbox probe from the testkit, named INV-CLOSED-001, and `rg -n "tt.sock|owner.sock|@talktalk/protocol" apps/notifier` prints nothing.
 
 ## 3. Core poster (`apps/core/src/attention/closed-shell/**`)

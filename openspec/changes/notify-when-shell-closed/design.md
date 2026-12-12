@@ -97,6 +97,12 @@ sleeping Mac.
   main webview's button invokes the command. No build script calls `request`.
 
 ### D6. Click handling
+- The helper registers its delegate on a no-argument LaunchServices launch, handles only
+  the default notification action, and derives the enclosing bundle from the executable.
+  A launch without a response expires after 10 seconds. The current absolute-path open
+  passes no notification marker, so the shell cannot distinguish it from an ordinary open.
+  The S5b custom scheme is absent from the product. Task 1.2 still needs the owner click
+  and process check. A separate routing signal, if wanted, is the owner's P3 #45 decision.
 - macOS relaunches the posting app (the helper) to deliver a click. The helper's delegate opens the main
   app by the absolute path of its enclosing bundle (`/usr/bin/open <App>.app`) and exits. Task 1.2
   verifies this on the product bundle (an S5 gap). Whether the shell can tell that its activation came
