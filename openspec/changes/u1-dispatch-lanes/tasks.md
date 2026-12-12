@@ -68,5 +68,5 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 9.2 Guard send-gate hooks and expose the post-commit fault point. Verify: `bun test apps/core/src/store/in-flight.test.ts`
 - [x] 9.3 Bound recovery replay with a typed deadline. Verify: `bun test apps/core/src/dispatch/recovery.test.ts`
 - [x] 9.4 Document the expanded return counts and the three runner inputs for lead review. Verify: `grep -E 'agent_exit|maxTurns|verify_unclear|runner' apps/core/src/dispatch/README.md`
-- [ ] 9.5 Record cross-review evidence with paths, commands and limitations. Verify: `grep -E 'interleavings|crash-matrix|acceptance.test' openspec/changes/u1-dispatch-lanes/README.md`
+- [x] 9.5 Record cross-review evidence with paths, commands and limitations. Verify: `grep -E 'interleavings|crash-matrix|acceptance.test' openspec/changes/u1-dispatch-lanes/README.md`
 - [x] 9.6 Release each completed campaign database within the test process to bound disk use across ten repeats. Verify: `TT_SEED=4 bun test ./apps/core/src/dispatch/interleavings.test.ts`

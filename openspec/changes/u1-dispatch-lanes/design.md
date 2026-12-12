@@ -61,6 +61,10 @@ overview §2.2 class table).
   pending requests on interruption, which we want to happen after, not during, our send.
 - Source: overview §2.6.3 "Cancel vs. send", RC3.
 
+The lead approved the C1 onInFlight extension. Its writes and the send-gate transition
+commit together. A hook exception or a refused write rolls back the hook and supersedes
+the claim with an audit reason. Publication occurs after the commit fault point.
+
 ### D4. Gate = read-only precheck + in-transaction DB re-check
 
 The precheck runs outside the transaction (it spawns `openspec validate` and `git`), returns
@@ -139,15 +143,19 @@ resolution" for agent sends). Then the dispatch recovery hook: for each non-term
 whether its lane host answers with the lane id; reconnect and catch up the journal (applied once per
 offset); then run resolvers; then classify lost lanes per spec ("Lost lanes are classified on
 recovery") following overview §8.2; then re-arm quiescence and budget timers (C1 does the arming).
-C12's hook (re-verify `verifying` attempts) runs after dispatch's.
+A confirmed probeable host resolves its epoch through a fresh liveness probe even outside
+boot. The continuation rechecks the attempt fence in the transaction. A replay that
+does not reach the host head in 30 seconds fails with `replay_timeout` and releases
+the listener. C12's hook (re-verify `verifying` attempts) runs after dispatch's.
 - Source: overview §8.2, T11, RA6.
 
 ### D10. Credential injection in memory only
 
 At lane start: `credentials.resolveForInjection(mandate.scope.secrets)` (C3) → values in memory →
-sent to the lane host over its authenticated socket (C7) → agent spawn env only; never argv, files
+sent to the lane host through the one-shot stdin envelope (C7) → agent spawn env only; never argv, files
 or the lane host's own environment (another same-UID process could read a process environment).
-Values are registered with C3's exact-value redactor for the lane's life. After a core restart the
+The approved C3 exception permits only the exact `NPM_TOKEN` name in the reserved npm
+namespace. All mandate and entitlement checks apply. Values are registered with C3's exact-value redactor for the lane's life. After a core restart the
 core re-reads them from the Keychain for redaction only; if that fails, evidence is flagged
 "exact-value redaction unavailable" so the owner reviews it (C12 tamper check cannot use exact
 match).
@@ -170,10 +178,11 @@ overview §11.2); C16 wires the modules.
 
 ### D13. Model-based and crash tests
 
-Fake agents and replay transcripts come from C2's testkit; a real lane host process from C7 with a
-fake stdio agent is used for the restart tests; crashes are injected by restarting the core on the
-same DB file (in-process) and by SIGKILL of the core or lane-host child process. Interleavings use
-C1's seeded scheduler with fast-check (ADR 0003 §2.4).
+The C1 seeded scheduler drives real outbox gates and dispatch commands with a C2 recording
+port. The durability campaign uses a separate SQLite writer for each seed, SIGKILL inside
+the start executor and simulated Git, lane and verifier ports. The integration matrix uses
+real Git and the C7 test host with a fake stdio agent. Each core process owns both the
+dispatch database and the C7 endpoint. See the change README for commands and evidence.
 
 ## Interfaces consumed (by capability)
 
