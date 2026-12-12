@@ -79,3 +79,24 @@ describe("round 6 N2: HOME is the lane's home, and login or interactive shells a
     expect(wt.decide(["bash", "-c", "ls"], exact(["ls"])).outcome).toBe("allow");
   });
 });
+
+describe("round 6 N3: credential names match whatever the case or Unicode form", () => {
+  test.each([
+    ".ENV",
+    ".Env.Local",
+    "ID_RSA",
+    "KUBECONFIG",
+    ".NETRC",
+    "．env",
+    "login.KEYCHAIN-DB",
+    "Application_Default_Credentials.JSON",
+    ".SSH/config",
+    "GCLOUD/creds.json",
+    ".PgPass",
+  ])("round 6 N3: exact-allowed `cat %s` is credential, tier 3", (name) => {
+    const wt = realWorktree({ [name]: "synthetic\n" });
+    const decision = wt.decide(["cat", name], exact(["cat", name]));
+    expect(decision).toMatchObject({ outcome: "owner", tier: 3 });
+    expect(decision.reasons).toContain("credential");
+  });
+});

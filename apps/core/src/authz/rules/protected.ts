@@ -29,14 +29,21 @@ const CREDENTIAL_NAMES = [
 ];
 const CREDENTIAL_DIRS = new Set([".ssh", ".aws", ".gnupg", ".docker", ".kube", "gcloud"]);
 
+/**
+ * Round 6 N3: names compare after Unicode NFKC normalization and lower-casing, so `.ENV`, `ID_RSA`,
+ * `KUBECONFIG` (one file on a case-insensitive volume) and a fullwidth `．env` all match.
+ */
+const fold = (text: string): string => text.normalize("NFKC").toLowerCase();
+
 /** A credential file: `.env*`, rc files with tokens, private keys and keystores, keychains, cloud credential dirs. */
 function credentialPath(path: string): boolean {
-  const parts = segments(path);
+  const folded = fold(path);
+  const parts = segments(folded);
   const name = parts.at(-1) ?? "";
   return (
     CREDENTIAL_NAMES.some((pattern) => pattern.test(name)) ||
     parts.some((part) => CREDENTIAL_DIRS.has(part)) ||
-    path.includes("/Library/Keychains/")
+    folded.includes("/library/keychains/")
   );
 }
 
@@ -113,8 +120,8 @@ export const CREDENTIAL_RULES: readonly Rule[] = [
     effect: "classify",
     reasons: ["credential"],
     matches:
-      "any action naming a credential file, anywhere: `.env*`, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `id_*` keys, `*.keychain`, `*.keychain-db`, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8`, `*.jks`, `*.keystore`, `*.ppk`, `kubeconfig`, `application_default_credentials.json`, and anything under `.ssh/`, `.aws/`, `.gnupg/`, `.docker/`, `.kube/`, `gcloud/`, `Library/Keychains/`",
-    source: `${S5_CREDENTIAL}; round 5 F2`,
+      "any action naming a credential file, anywhere, ignoring case and Unicode form (NFKC): `.env*`, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `id_*` keys, `*.keychain`, `*.keychain-db`, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8`, `*.jks`, `*.keystore`, `*.ppk`, `kubeconfig`, `application_default_credentials.json`, and anything under `.ssh/`, `.aws/`, `.gnupg/`, `.docker/`, `.kube/`, `gcloud/`, `Library/Keychains/`",
+    source: `${S5_CREDENTIAL}; round 5 F2, round 6 N3`,
     match: (action) => action.paths.some(credentialPath),
     fixtures: {
       positive: [
@@ -125,6 +132,7 @@ export const CREDENTIAL_RULES: readonly Rule[] = [
         exec("cat /Users/o/Library/Keychains/login.keychain-db"),
         exec("cat login.keychain-db"),
         exec("cat export.p12"),
+        exec("cat .ENV"),
       ],
       negative: [exec("cat src/env.ts"), exec("cat README.md"), file("write", "/wt/src/a.ts")],
     },
