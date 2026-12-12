@@ -54,6 +54,8 @@ fails if one is missing.
 The preload runs before every test file:
 
 - `HOME`, `TMPDIR`, `XDG_*` point into a fresh temp directory; `os.homedir()`/`os.tmpdir()` return it.
+  The root `talktalk-test-XXXXXX` is created under the caller's `TMPDIR` (a nested run lives inside
+  its parent's root) and removed on exit, unless the run had violations (kept for inspection).
 - Writes under the real `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`, `~/.omp`, `~/.agents`
   and `~/Library/Application Support` throw (the real home comes from `os.userInfo()`, not `$HOME`).
 - `claude`, `codex`, `agy`, `omp`, `security` are blocked: spawning them throws, and failing

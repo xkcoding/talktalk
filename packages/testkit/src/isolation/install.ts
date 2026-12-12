@@ -28,10 +28,13 @@ export function installIsolation(): Isolation {
   // The real home comes from the user database, not from $HOME, which a caller could have changed.
   const realHome = os.userInfo().homedir;
   const roots = protectedRoots([realHome, ...extraHomes()]);
+  // Read before the scrub drops TMPDIR: a nested run (guard self-tests) then lives inside its
+  // parent's root and goes away with it, instead of piling up in /tmp.
+  const tmpBase = fs.realpathSync(os.tmpdir());
 
   scrubEnv(process.env);
 
-  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "talktalk-test-"));
+  const root = fs.mkdtempSync(path.join(tmpBase, "talktalk-test-"));
   const log = createViolationLog(path.join(root, "violations.log"));
   const { home, tmp } = isolateHome(root);
   const binDir = path.join(root, "bin");

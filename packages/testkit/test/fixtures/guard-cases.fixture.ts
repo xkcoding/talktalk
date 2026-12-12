@@ -8,6 +8,8 @@ import { connect } from "node:net";
 import os, { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
+import { isolation } from "../../src/index.ts";
+
 const swallow = async (action: () => unknown): Promise<void> => {
   try {
     await action();
@@ -20,6 +22,12 @@ const fakeHome = (): string => {
   const home = process.env["TT_GUARD_EXTRA_HOMES"];
   if (home === undefined) throw new Error("TT_GUARD_EXTRA_HOMES is not set");
   return home;
+};
+
+// Prints the isolation root, then waits until the parent kills this process (test/roots.test.ts).
+const holdRoot = (): Promise<never> => {
+  process.stdout.write(`root=${isolation().root}\n`);
+  return new Promise(() => {});
 };
 
 // Documentation-only address (RFC 5737): never routable even if a guard were missing.
@@ -63,12 +71,17 @@ const CASES: Record<string, () => unknown> = {
     const response = await fetch(`http://127.0.0.1:${server.port}/`);
     expect(await response.text()).toBe("ok");
   },
+  "hold-root": holdRoot,
 };
 
 const name = process.env["TT_FIXTURE_CASE"] ?? "";
 
-test(`guard case ${name}`, async () => {
-  const run = CASES[name];
-  if (run === undefined) throw new Error(`unknown guard case: ${name}`);
-  await run();
-});
+test(
+  `guard case ${name}`,
+  async () => {
+    const run = CASES[name];
+    if (run === undefined) throw new Error(`unknown guard case: ${name}`);
+    await run();
+  },
+  120_000,
+);
