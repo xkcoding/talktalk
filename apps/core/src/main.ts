@@ -1,6 +1,54 @@
-// talktalk core entry point (compiled with `bun build --compile`, ADR 0001).
-//
-// Skeleton only: no behaviour before step 05 (AGENTS.md R1).
+import os from "node:os";
+import path from "node:path";
+
+import { PROTOCOL_VERSION } from "@talktalk/protocol";
+
+import type { CoreModule } from "./daemon/module.ts";
+import { laneHostMain } from "./lanes/host/entry.ts";
+import { stopAllLaneHosts } from "./lanes/stop-all.ts";
+import { modules } from "./modules.ts";
+import { ttCommand } from "./tt/main.ts";
 
 /** Core build version; replaced by the release pipeline (step 09). */
 export const CORE_VERSION = "0.0.0";
+
+function controlDir() {
+  return process.env["TALKTALK_CONTROL_DIR"] || path.join(os.homedir(), "Library", "Application Support", "talktalk");
+}
+
+type Serve = (dir: string, modules: readonly CoreModule[]) => Promise<number>;
+
+export async function dispatch(argv: readonly string[], serve: Serve): Promise<number> {
+  const [op, ...args] = argv;
+  if (op === "tt") return ttCommand(args);
+  if (op === "lanes" && args.length === 1 && args[0] === "stop-all") {
+    const result = await stopAllLaneHosts(controlDir());
+    console.log(JSON.stringify(result));
+    return result.incomplete.length === 0 ? 0 : 1;
+  }
+  if (args.length === 0) {
+    switch (op) {
+      case "--version":
+        console.log(JSON.stringify({ coreVersion: CORE_VERSION, protocolMajor: PROTOCOL_VERSION.major }));
+        return 0;
+      case "serve":
+        return serve(controlDir(), modules);
+      case "lane-host":
+        await laneHostMain();
+        return 0;
+    }
+  }
+  console.error("usage: talktalk-core serve | --version | lane-host | tt … | lanes stop-all");
+  return 64;
+}
+
+if (import.meta.main) {
+  try {
+    process.exitCode = await dispatch(process.argv.slice(2), async () => {
+      throw new Error("startup_unavailable");
+    });
+  } catch {
+    console.error("core_command_failed");
+    process.exitCode = 1;
+  }
+}
