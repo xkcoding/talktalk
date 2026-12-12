@@ -274,7 +274,7 @@ corpus in the same pin commit is deferred by this explicit owner instruction not
 First-hand evidence: raw generated tree diff against the pre-bump tree (972 → 998 files;
 26 added, 34 changed, 0 deleted). Compatibility decisions:
 
-- ThreadStartParams adds optional useSearchMcp; omitted, no new search capability authorized.
+- ThreadStartParams and ThreadResumeParams add optional useSearchMcp; omitted, no new search capability authorized.
 - ApprovalsReviewer adds guardian_subagent; production continues to send explicit user on every
   thread/resume/turn. No automatic reviewer is selected.
 - Thread/ThreadSettings and start/resume/turn environment docs now say only a sole selection is
@@ -286,6 +286,7 @@ First-hand evidence: raw generated tree diff against the pre-bump tree (972 → 
 - New ClientRequest families include account voice settings, fs/createUniqueDirectory, thread
   environment attachment and metadata; none enters the outbound allowlist. New thread sample text
   notifications remain unrequested, safely handled by the unknown-notification path.
+- Turn adds required nullable clientTurnId (opaque caller correlation); lifecycle correlation still uses the server turn id.
 - Dynamic tool, image, guardian-review, rate-limit, hook, Turn/Thread metadata changes are unused;
   no dynamic tools are installed and no new approval path is silently accepted. ServerRequest and
   the command/file/permissions/input approval shapes are unchanged.
