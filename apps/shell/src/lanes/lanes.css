@@ -1,0 +1,33 @@
+/* Lanes board, detail, dispatch, and needs-you layout styles (tokens only; no layout transitions). */
+
+.lanes-rows > li + li {
+  border-top: 1px solid var(--separator);
+}
+
+.lanes-mid-trunc {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.lanes-mid-trunc__head {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.lanes-mid-trunc__tail {
+  flex: none;
+}
+
+.lanes-needs-bar {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: -12px;
+  width: 3px;
+  border-radius: 9999px;
+  background-color: var(--foreground);
+}

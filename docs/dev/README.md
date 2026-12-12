@@ -36,6 +36,9 @@ absent). Options:
 - `scripts/check --group=ts,rust,shell,workflows,design` — run a subset (CI splits Linux/macOS work).
 - `scripts/check --visual` — also run the Playwright design gates (`contrast`, `screens:baseline`).
   Pixel baselines are pinned to one runner (macOS CI), so they are off by default locally.
+  To (re)make shell baselines on that runner, run the CI workflow manually with
+  `shell-baselines: true` and commit the `shell-baselines` artifact into `apps/shell/test/baseline/`;
+  a failing visual run uploads its actual, expected and diff images as `shell-playwright-results`.
 - `scripts/gate --quick` — skips `--rerun-each 10`, Rust and design gates (agent stop hooks).
 - `scripts/gate --files-from=<file>` — check the listed files instead of the changes vs. `main`.
 

@@ -24,6 +24,9 @@ export default defineConfig({
         // Stale stamps render local wall-clock time; pin the zone so text and baselines do not
         // depend on the machine running the suite.
         timezoneId: "UTC",
+        // The product is Chinese-only (<html lang="zh-CN">, design/system/voice.md); pin the
+        // browser locale too, so line breaking and punctuation forms never follow the host.
+        locale: "zh-CN",
       },
     },
   ],

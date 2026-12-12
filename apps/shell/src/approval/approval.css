@@ -1,0 +1,63 @@
+/* Approval card and queue layout & motion (ADR 0001 M1/M2: transform/opacity + tokens only). */
+
+.approval-card {
+  position: relative;
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+
+/* Terminal cards are flattened, not faded: their text must stay readable (≥ 4.5:1, finding 12). */
+.approval-card[data-expired="true"],
+.approval-card[data-superseded="true"] {
+  box-shadow: none;
+  border: 1px solid var(--separator);
+}
+
+.approval-card__command {
+  display: block;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.approval-card__receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+}
+
+.approval-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.approval-queue__peek {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--separator);
+  border-radius: calc(var(--radius) * 3);
+  background-color: var(--surface);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.approval-queue__peek:active {
+  transform: scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .approval-queue__peek:active {
+    transform: none;
+  }
+}
+
+:root[data-motion="reduced"] .approval-queue__peek:active {
+  transform: none;
+}

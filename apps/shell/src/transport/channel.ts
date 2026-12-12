@@ -80,6 +80,12 @@ export interface ShellChannelClient {
     args: CommandArgs<N>,
     options?: { readonly controlKey?: string },
   ): Promise<CommandOutcome>;
+  /** One-shot send for secrets (`CommandClient.issueOnce`). */
+  sendCommandOnce<N extends CommandName>(
+    name: N,
+    args: CommandArgs<N>,
+    options?: { readonly controlKey?: string },
+  ): Promise<CommandOutcome>;
   isControlBusy(controlKey: string): boolean;
 }
 
@@ -110,10 +116,12 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     sender: {
       sendCommand(frame) {
         if (!shouldSendTraffic(connection)) return;
+        // The failure path keeps only the id, not the frame (its args may carry a secret).
+        const { commandId } = frame;
         void invoke("channel_command", { frame }).catch((rawErr: unknown) => {
           const { error, retryable } = decodeBridgeError(rawErr);
           if (!retryable) {
-            commandClient.rejectCommand(frame.commandId, error);
+            commandClient.rejectCommand(commandId, error);
           }
         });
       },
@@ -319,6 +327,9 @@ export function createShellChannelClient(options: ShellChannelOptions): ShellCha
     },
     sendCommand(name, args, cmdOptions) {
       return commandClient.issue(name, args, cmdOptions);
+    },
+    sendCommandOnce(name, args, cmdOptions) {
+      return commandClient.issueOnce(name, args, cmdOptions);
     },
     isControlBusy(controlKey) {
       return commandClient.isControlBusy(controlKey);
