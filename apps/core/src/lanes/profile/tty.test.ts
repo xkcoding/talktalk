@@ -1,6 +1,6 @@
 // The lane's own terminal (profile input `ownTty`): resolved from the controlling terminal; none for
 // a process without one, so a detached lane host grants no terminal device at all.
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
 import { startInTerminal } from "../../../../../packages/testkit/src/sandbox/harness.ts";
 import { describeOnMacOS, tempDir } from "../testing/support.ts";
@@ -18,6 +18,17 @@ describe("INV-SEC-001 own terminal device", () => {
     expect(ttyDevice("console")).toBeNull();
     expect(ttyDevice("ttys004/../ttys005")).toBeNull();
     expect(ttyDevice("")).toBeNull();
+  });
+
+  test("a ps that cannot be started yields none instead of throwing (fail closed)", () => {
+    const spawn = spyOn(Bun, "spawnSync").mockImplementation(() => {
+      throw new Error("posix_spawn: EAGAIN");
+    });
+    try {
+      expect(controllingTty(process.pid)).toBeNull();
+    } finally {
+      spawn.mockRestore();
+    }
   });
 });
 
