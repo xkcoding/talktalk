@@ -9,7 +9,8 @@ import type { Mandate } from "../mandate/model.ts";
 import { mandateOf } from "../mandate/persist.ts";
 import { registerAuthz } from "../register.ts";
 
-export function authzStore(options: { readonly hooks?: StoreHooks } = {}) {
+/** `path` reopens an existing store file (a restart). */
+export function authzStore(options: { readonly hooks?: StoreHooks; readonly path?: string } = {}) {
   const fixture = fixtureRegistry();
   registerAuthz(fixture.registry);
   return fakeStore(7, { fixture, ...options });

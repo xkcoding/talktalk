@@ -1,9 +1,28 @@
 // Policy templates per (repo, task kind) (spec "Policy templates per repo and task kind"; design.md
 // D7): owner-edited, versioned, validated on save; a dispatch without a template is held for the owner.
-// Pure: a `TemplateBook` value in, a new book (or the same one on refusal) and audit rows out.
-import { TemplateBudget, TemplateScope, type RepoId, type TemplateId, type Timestamp } from "@talktalk/protocol";
+// Validation is pure (a `TemplateBook` in, a new book and audit rows out); the store layer below keeps
+// the current version of each (repo, kind) as one record of kind `authz.template` (task 1.4).
+import {
+  s,
+  SLICE1_TASK_KINDS,
+  TemplateBudget,
+  TemplateScope,
+  type RepoId,
+  type TemplateId,
+  type Timestamp,
+} from "@talktalk/protocol";
 
-import { OWNER, type AuditEntry } from "../../store/types.ts";
+import type { Registry } from "../../store/registry.ts";
+import { recordTableSql } from "../../store/schema.ts";
+import {
+  OWNER,
+  type AuditEntry,
+  type JsonObject,
+  type ReadContext,
+  type RecordRow,
+  type Snapshot,
+  type Writes,
+} from "../../store/types.ts";
 import type { AuthzError } from "../errors.ts";
 import { boundsProblem } from "../mandate/model.ts";
 import { interpreterPrefix } from "../rules/interpreters.ts";
@@ -172,4 +191,141 @@ export function templateFor(book: TemplateBook, repoId: RepoId, taskKind: Templa
     ok: false,
     hold: { reason: "template_missing", repoId, taskKind, dedupeKey: `template_missing:${repoId}:${taskKind}` },
   };
+}
+
+// ─── Store (task 1.4) ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Record kind of a stored template: id `<repoId>:<taskKind>`; fields the current `Template` with its id as
+ * `templateId` (the store reserves `id` and `version`); the template version is the record version.
+ */
+export const TEMPLATE_RECORD_KIND = "authz.template";
+/** Module-private snapshot topic (not the protocol's `templates` topic of `TemplateRow` entities). */
+export const TEMPLATES_TOPIC = "authz.templates";
+const TEMPLATE_TABLE = "authz_templates";
+
+/** The authz migration namespace and the template record kind (called by `registerAuthz`). */
+export function registerTemplates(registry: Registry): void {
+  registry.registerMigrations("authz", [{ version: 1, sql: recordTableSql(TEMPLATE_TABLE) }]);
+  registry.registerRecordKind({ kind: TEMPLATE_RECORD_KIND, table: TEMPLATE_TABLE, topic: TEMPLATES_TOPIC });
+}
+
+const StoredTemplate = s.object({
+  templateId: s.id("template"),
+  repoId: s.id("repo"),
+  taskKind: s.enum(SLICE1_TASK_KINDS),
+  scope: TemplateScope,
+  budget: TemplateBudget,
+  credentialConfirmation: s.nullable(
+    s.object({
+      confirmationId: s.string({ min: 1, max: 128 }),
+      tier: s.literal(3),
+      credentialIds: s.array(s.id("cred"), { max: 64 }),
+      at: s.timestamp(),
+    }),
+  ),
+});
+const ScopeExtras = s.object({
+  tools: s.array(s.string({ min: 1, max: 128 }), { max: 256 }),
+  externalEffects: s.array(s.string({ max: 64 }), { max: 64 }),
+});
+
+/** The template a record holds, or `undefined` (fail closed) when it does not decode or its (repo, kind) is not the record id. */
+function decodeTemplate(record: RecordRow): Template | undefined {
+  const decoded = StoredTemplate.decode(record.fields);
+  const extras = ScopeExtras.decode(Reflect.get(record.fields, "scope"));
+  if (!decoded.ok || !extras.ok) return undefined;
+  const { templateId, ...rest } = decoded.value;
+  const template: Template = {
+    ...rest,
+    id: templateId,
+    version: record.version,
+    scope: { ...rest.scope, ...extras.value },
+  };
+  return keyOf(template.repoId, template.taskKind) === record.id ? template : undefined;
+}
+
+/** The book the stored records hold; a record that does not decode is left out (its key holds). */
+function bookOf(records: readonly RecordRow[]): TemplateBook {
+  const book = new Map<string, Template>();
+  for (const record of records) {
+    if (record.kind !== TEMPLATE_RECORD_KIND) continue;
+    const template = decodeTemplate(record);
+    if (template !== undefined) book.set(record.id, template);
+  }
+  return book;
+}
+
+/** The current template for a dispatch, read from a store snapshot of TEMPLATES_TOPIC. */
+export const templateInSnapshot = (snapshot: Snapshot, repoId: RepoId, taskKind: TemplateTaskKind): TemplateLookup =>
+  templateFor(bookOf(snapshot.records), repoId, taskKind);
+
+/** The current template, read inside a transaction (the dispatch transaction of C11). */
+export function templateInTransaction(ctx: ReadContext, repoId: RepoId, taskKind: TemplateTaskKind): TemplateLookup {
+  const record = ctx.record(TEMPLATE_RECORD_KIND, keyOf(repoId, taskKind));
+  return templateFor(bookOf(record === undefined ? [] : [record]), repoId, taskKind);
+}
+
+export interface StoreSaveOptions extends SaveOptions {
+  /** The version the owner edited (0: none yet); a different stored version is `stale_template`. */
+  readonly expectedVersion?: number;
+}
+
+export type StoreSaveResult =
+  | { readonly ok: true; readonly template: Template; readonly writes: Writes }
+  | { readonly ok: false; readonly error: AuthzError };
+
+const templateJson = (template: Template): JsonObject => ({
+  templateId: template.id,
+  repoId: template.repoId,
+  taskKind: template.taskKind,
+  scope: { ...template.scope },
+  budget: { ...template.budget },
+  credentialConfirmation: template.credentialConfirmation === null ? null : { ...template.credentialConfirmation },
+});
+
+/**
+ * Validate `draft` against the stored version (saveTemplate, unchanged) and return the record write:
+ * an insert for the first version, else an update compare-and-set on the stored version, so a save
+ * that raced another commits nothing. Refused: everything saveTemplate refuses, a stored record that
+ * does not decode (`template_invalid`), and a stored version other than `expectedVersion`.
+ */
+export function saveTemplateWrites(ctx: ReadContext, draft: TemplateDraft, options: StoreSaveOptions): StoreSaveResult {
+  const key = keyOf(draft.repoId, draft.taskKind);
+  const record = ctx.record(TEMPLATE_RECORD_KIND, key);
+  const stored = record === undefined ? undefined : decodeTemplate(record);
+  if (record !== undefined && stored === undefined) {
+    return {
+      ok: false,
+      error: { code: "template_invalid", field: "stored", message: "the stored template does not decode" },
+    };
+  }
+  if (options.expectedVersion !== undefined && options.expectedVersion !== (record?.version ?? 0)) {
+    return {
+      ok: false,
+      error: {
+        code: "stale_template",
+        field: "expectedVersion",
+        message: `the template is at version ${record?.version ?? 0}, not ${options.expectedVersion}`,
+      },
+    };
+  }
+  const saved = saveTemplate(stored === undefined ? emptyBook() : new Map([[key, stored]]), draft, options);
+  if (!saved.ok) return { ok: false, error: saved.error };
+  const { template } = saved;
+  const refs: JsonObject = { templateId: template.id, ...saved.audit[0]?.refs };
+  const fields = templateJson(template);
+  const write =
+    record === undefined
+      ? { op: "insert" as const, kind: TEMPLATE_RECORD_KIND, id: key, fields, decider: OWNER, refs }
+      : {
+          op: "update" as const,
+          kind: TEMPLATE_RECORD_KIND,
+          id: key,
+          expectedVersion: record.version,
+          fields,
+          decider: OWNER,
+          refs,
+        };
+  return { ok: true, template, writes: { records: [write] } };
 }

@@ -10,7 +10,8 @@ export type AuthzErrorCode =
   | "template_invalid"
   | "interpreter_in_prefix_allowlist"
   | "prefix_not_vetted"
-  | "credential_confirmation_required";
+  | "credential_confirmation_required"
+  | "stale_template";
 
 export interface AuthzError {
   readonly code: AuthzErrorCode;
@@ -29,6 +30,7 @@ const PROTOCOL_CODES: Readonly<Record<AuthzErrorCode, ErrorCode>> = {
   interpreter_in_prefix_allowlist: "invalid_args",
   prefix_not_vetted: "invalid_args",
   credential_confirmation_required: "not_permitted",
+  stale_template: "conflict",
 };
 
 /** The protocol error code a caller reports for `error`. */

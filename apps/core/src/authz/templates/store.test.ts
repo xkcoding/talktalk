@@ -1,0 +1,157 @@
+// Templates persisted through the core store (design.md D7; task 1.4): one versioned record per (repo,
+// task kind), validated on save, superseded by each new version, read back after a restart, and the
+// "no template → hold for owner" result read from the store snapshot.
+import { describe, expect, test } from "bun:test";
+
+import type { Store } from "../../store/store.ts";
+import type { JsonValue } from "../../store/types.ts";
+import { instantiateMandate } from "../mandate/model.ts";
+import { instantiateInput, scope, tid } from "../testing/builders.ts";
+import { authzStore, commitAs } from "../testing/store.ts";
+import type { TemplateScopeValue } from "./model.ts";
+import {
+  saveTemplateWrites,
+  TEMPLATE_RECORD_KIND,
+  TEMPLATES_TOPIC,
+  templateInSnapshot,
+  templateInTransaction,
+  type TemplateDraft,
+} from "./template.ts";
+
+const REPO = tid("repo", 1);
+const BUDGET = { maxTurns: 40, maxFixRounds: 2, wallClockMs: 3_600_000 };
+const draft = (overrides: Partial<TemplateScopeValue> = {}): TemplateDraft => ({
+  repoId: REPO,
+  taskKind: "change",
+  scope: scope({ prefixAllowlist: [["ls"]], ...overrides }),
+  budget: BUDGET,
+});
+
+/** Run `template.save` as `actor`; the result is the saved version or the error code. */
+function save(store: Store, input: TemplateDraft, options: { actor?: string; expectedVersion?: number } = {}) {
+  return commitAs(store, options.actor ?? "owner", "template.save", (ctx) => {
+    const saved = saveTemplateWrites(ctx, input, {
+      actor: ctx.command.actor,
+      newId: () => tid("template", 1),
+      at: ctx.at,
+      ...(options.expectedVersion === undefined ? {} : { expectedVersion: options.expectedVersion }),
+    });
+    const result: JsonValue = saved.ok ? { version: saved.template.version } : { error: saved.error.code };
+    return saved.ok ? { ...saved.writes, result } : { result };
+  });
+}
+
+const lookup = (store: Store) => templateInSnapshot(store.snapshot([TEMPLATES_TOPIC]), REPO, "change");
+
+describe("task 1.4: templates persist in the store", () => {
+  test("1.4: a saved template is read back from the snapshot, also after the store is reopened", async () => {
+    const { store, path } = authzStore();
+    expect(await save(store, draft())).toMatchObject({ ok: true, value: { version: 1 } });
+    expect(lookup(store)).toMatchObject({ ok: true, template: { id: tid("template", 1), version: 1 } });
+    store.close();
+    const reopened = authzStore({ path }).store;
+    expect(lookup(reopened)).toMatchObject({
+      ok: true,
+      template: { version: 1, scope: { prefixAllowlist: [["ls"]] } },
+    });
+  });
+
+  test("1.4: a new version supersedes the old one; a mandate keeps the version it copied", async () => {
+    const { store } = authzStore();
+    await save(store, draft());
+    const v1 = lookup(store);
+    if (!v1.ok) throw new Error("v1 saved");
+    const running = instantiateMandate(instantiateInput({ template: v1.template }));
+    expect(await save(store, draft({ prefixAllowlist: [["pwd"]] }), { expectedVersion: 1 })).toMatchObject({
+      ok: true,
+      value: { version: 2 },
+    });
+    expect(lookup(store)).toMatchObject({ ok: true, template: { version: 2, scope: { prefixAllowlist: [["pwd"]] } } });
+    expect(store.snapshot([TEMPLATES_TOPIC]).records).toMatchObject([{ kind: TEMPLATE_RECORD_KIND, version: 2 }]);
+    expect(running).toMatchObject({
+      ok: true,
+      mandate: { template: { version: 1 }, scope: { prefixAllowlist: [["ls"]] } },
+    });
+    expect(store.auditTrail(TEMPLATE_RECORD_KIND, `${REPO}:change`)).toHaveLength(2);
+  });
+
+  test.each([
+    {
+      name: "an interpreter in the prefix allowlist",
+      input: draft({ prefixAllowlist: [["bun"]] }),
+      code: "interpreter_in_prefix_allowlist",
+    },
+    { name: "an unvetted prefix", input: draft({ prefixAllowlist: [["cat"]] }), code: "prefix_not_vetted" },
+    {
+      name: "credential refs without confirmation",
+      input: draft({ secrets: [{ credentialId: tid("cred", 1), envName: "TOKEN" }] }),
+      code: "credential_confirmation_required",
+    },
+    { name: "an external effect", input: draft({ externalEffects: ["push"] }), code: "mandate_bounds" },
+  ])("1.4: save-time validation is unchanged: $name is refused and nothing is written", async ({ input, code }) => {
+    const { store } = authzStore();
+    expect(await save(store, input)).toMatchObject({ ok: true, value: { error: code } });
+    expect(store.snapshot([TEMPLATES_TOPIC]).records).toEqual([]);
+    expect(lookup(store)).toMatchObject({ ok: false, hold: { reason: "template_missing" } });
+  });
+
+  test("1.4: only the owner saves a template", async () => {
+    const { store } = authzStore();
+    expect(await save(store, draft(), { actor: "agent" })).toMatchObject({ ok: true, value: { error: "not_owner" } });
+    expect(store.snapshot([TEMPLATES_TOPIC]).records).toEqual([]);
+  });
+
+  test("1.4: no stored template means hold for the owner, read from the snapshot and in a transaction", async () => {
+    const { store } = authzStore();
+    expect(lookup(store)).toEqual({
+      ok: false,
+      hold: {
+        reason: "template_missing",
+        repoId: REPO,
+        taskKind: "change",
+        dedupeKey: `template_missing:${REPO}:change`,
+      },
+    });
+    const inTransaction = await commitAs(store, "owner", "probe", (ctx) => ({
+      result: templateInTransaction(ctx, REPO, "change").ok,
+    }));
+    expect(inTransaction).toMatchObject({ ok: true, value: false });
+  });
+
+  test("1.4: a stored record that does not decode as a template is a hold, not a guess", async () => {
+    const { store } = authzStore();
+    await commitAs(store, "owner", "corrupt", () => ({
+      records: [
+        { op: "insert", kind: TEMPLATE_RECORD_KIND, id: `${REPO}:change`, fields: { scope: "x" }, decider: "owner" },
+      ],
+    }));
+    expect(lookup(store)).toMatchObject({ ok: false, hold: { reason: "template_missing" } });
+    expect(await save(store, draft())).toMatchObject({ ok: true, value: { error: "template_invalid" } });
+  });
+});
+
+describe("task 1.4: concurrent saves", () => {
+  test("1.4: two saves of version 1 race: the second gets stale_template and the first wins", async () => {
+    const { store } = authzStore();
+    await save(store, draft());
+    const [first, second] = await Promise.all([
+      save(store, draft({ prefixAllowlist: [["pwd"]] }), { expectedVersion: 1 }),
+      save(store, draft({ prefixAllowlist: [["ls"], ["pwd"]] }), { expectedVersion: 1 }),
+    ]);
+    expect(first).toMatchObject({ ok: true, value: { version: 2 } });
+    expect(second).toMatchObject({ ok: true, value: { error: "stale_template" } });
+    expect(lookup(store)).toMatchObject({ ok: true, template: { version: 2, scope: { prefixAllowlist: [["pwd"]] } } });
+  });
+
+  test("1.4: two first saves (expected version 0) race: one creates version 1, the other is stale", async () => {
+    const { store } = authzStore();
+    const outcomes = await Promise.all([
+      save(store, draft(), { expectedVersion: 0 }),
+      save(store, draft(), { expectedVersion: 0 }),
+    ]);
+    expect(outcomes.map((outcome) => (outcome.ok ? outcome.value : null))).toEqual([
+      { version: 1 },
+      { error: "stale_template" },
+    ]);
+  });
+});
