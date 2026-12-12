@@ -201,7 +201,7 @@ The shell host SHALL be able to propose a PATH from the owner's login shell (bou
 - **THEN** it is killed, the result is `detect_timeout`, and the owner can enter the list by hand
 
 ### Requirement: Startup sequence and readiness
-`serve` SHALL run in this order: acquire the instance lock, load and validate settings, open the store and check its integrity, run `recovery.run` with a boot id, register modules, open the owner socket. The socket SHALL accept connections only after recovery has finished. A failure in any step SHALL exit non-zero with a typed reason in the log.
+`serve` SHALL run in this order: acquire the instance lock, load and validate settings, open the store and check its integrity, run `recovery.run` with a boot id, register modules, open the owner socket. The socket SHALL accept connections only after recovery has finished.
 
 #### Scenario: Normal start
 - **WHEN** `serve` starts on a healthy control directory
@@ -209,11 +209,19 @@ The shell host SHALL be able to propose a PATH from the owner's login shell (bou
 
 #### Scenario: Corrupt database
 - **WHEN** the integrity check fails
-- **THEN** the core exits non-zero with `store_integrity_failed`, opens no socket, and the shell banner shows the reason
+- **THEN** the first attempt exits non-zero with `store_integrity_failed`, opens no socket, and the shell banner shows the reason
 
 #### Scenario: Empty module list
 - **WHEN** no module is registered (before the slice-exit change registers them)
 - **THEN** the core still serves `hello`, `welcome` and the version handshake
+
+### Requirement: Bounded startup retries
+A startup failure SHALL log its typed reason and store only the code and consecutive count beside the log. The first two identical failures SHALL exit non-zero. On the third, the core SHALL exit 0 to stop the automatic launchd loop. If the counter cannot be safely persisted, it SHALL stop automatic retries immediately.
+
+#### Scenario: Repeated failure
+- **WHEN** three successive attempts fail for the same reason
+- **THEN** the main window shows the reason and offers manual start, even if the control directory could not be opened
+- **AND** a different failure resets the count to one and readiness clears the record
 
 ### Requirement: Version handshake and bounded restart
 After connecting, the shell SHALL compare the running core's `coreVersion` and protocol major with the version of the core binary in its own bundle. If the bundled core is newer, the shell SHALL run update automatically at most once per pair (app version, running core version) (INV-DAEMON-005). Any other mismatch SHALL produce a banner and no automatic action.

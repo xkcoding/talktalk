@@ -20,6 +20,8 @@ export function daemonMessage(value: unknown): string | null {
   }
   const code = value["code"];
   if (typeof code === "string" && /^[a-z_]{1,64}$/.test(code)) {
+    if (value["count"] === 3) return "核心连续三次启动失败（" + code + "），已停止自动重启。请修复后手动启动。";
+    if (value["count"] === 1 || value["count"] === 2) return "核心启动失败（" + code + "）。";
     if (code === "protocol_mismatch") return "界面与核心协议主版本不一致，请手动更新到同一版本。";
     if (code === "sibling_installed") return "另一个版本已安装后台服务，请先卸载该服务。";
     return "后台服务操作失败（" + code + "），请检查应用安装并重试。";
@@ -27,8 +29,9 @@ export function daemonMessage(value: unknown): string | null {
   return null;
 }
 
-export function useDaemonBanner() {
+export function useDaemonBanner(disconnected: boolean) {
   const [message, setMessage] = useState<string | null>(null);
+  const [startup, setStartup] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     let received = false;
@@ -40,7 +43,7 @@ export function useDaemonBanner() {
     void subscription
       .then(() => invoke<unknown>("daemon_banner"))
       .then((value) => {
-        if (active && !received) setMessage(daemonMessage(value));
+        if (active && !received && !(isPlainObject(value) && "count" in value)) setMessage(daemonMessage(value));
         return undefined;
       })
       .catch(() => undefined);
@@ -49,5 +52,20 @@ export function useDaemonBanner() {
       void subscription.then((stop) => stop()).catch(() => undefined);
     };
   }, []);
-  return message;
+  useEffect(() => {
+    if (!disconnected) return undefined;
+    let active = true;
+    // The channel can stay disconnected through all three launchd starts.
+    // Re-read across the default throttle windows without polling forever.
+    const refresh = async () => {
+      const result = await invoke<unknown>("daemon_banner").catch(() => null);
+      if (active) setStartup(isPlainObject(result) && "count" in result ? daemonMessage(result) : null);
+    };
+    const timers = [0, 1500, 12500, 25000].map((ms) => setTimeout(() => void refresh(), ms));
+    return () => {
+      active = false;
+      timers.forEach((timer) => clearTimeout(timer));
+    };
+  }, [disconnected]);
+  return message ?? (disconnected ? startup : null);
 }

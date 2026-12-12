@@ -22,3 +22,10 @@ test("a late webview shows first-launch failure and clears it after successful r
 test("incompatible handshake requires manual update", () => {
   expect(daemonMessage({ code: "protocol_mismatch" })).toContain("手动更新");
 });
+
+test("the startup banner names the failure, stopped retries and manual action", () => {
+  const message = daemonMessage({ code: "store_integrity_failed", count: 3 });
+  expect(message).toContain("store_integrity_failed");
+  expect(message).toContain("已停止自动重启");
+  expect(message).toContain("手动启动");
+});

@@ -36,6 +36,7 @@ interface Startup<L extends Resource, S extends Resource, B> {
   listen(lock: L, store: S, boot: B): Promise<Resource>;
   scheduler: Scheduler;
   log(code: string, message?: string): void;
+  recordStartup?(code?: string): number;
 }
 
 export async function startCore<L extends Resource, S extends Resource, B>(ports: Startup<L, S, B>) {
@@ -73,12 +74,21 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
     phase = "worker_failed";
     worker.start();
     ports.log("ready");
+    ports.recordStartup?.();
   } catch (error) {
+    const code = isStoreError(error, "store_corrupt")
+      ? "store_integrity_failed"
+      : error instanceof BindError
+        ? error.code
+        : phase === "instance_lock_failed" &&
+            error instanceof Error &&
+            ["unsafe_directory", "unsafe_lock"].includes(error.message)
+          ? error.message
+          : phase;
+    const exit = ports.recordStartup?.(code) ?? 1;
     close();
-    ports.log(
-      isStoreError(error, "store_corrupt") ? "store_integrity_failed" : error instanceof BindError ? error.code : phase,
-    );
-    return 1;
+    ports.log(code);
+    return exit;
   }
   const running = worker;
   async function shutdown() {

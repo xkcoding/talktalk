@@ -20,3 +20,11 @@ The binary is `Contents/MacOS/talktalk-core`. The job lives in
 records an automatic attempt before any signal. Never remove a record to trigger a retry.
 Under `~/Library/Logs/talktalk`, `core.log` rotates at 5 MB with 25 MB total.
 The core truncates `launchd.log` on startup above 5 MB.
+
+The main-only `daemon_banner` command reads retained installation errors and
+startup failure counts under `~/Library/Logs/talktalk`. The files are
+`install-failure.json` and `last-failure.json`. Successful repair or readiness
+clears the corresponding file. After three identical startup failures, or if
+the counter cannot be written safely, automatic retries stop. Fix the reported
+problem before choosing 启动. Installing the other build first requires removing
+the existing service because both builds use the same control directory.

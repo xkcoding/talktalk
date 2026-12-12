@@ -19,6 +19,7 @@ import { DaemonWorker, startCore } from "./lifecycle.ts";
 import { openLog } from "./log.ts";
 import type { CoreModule } from "./module.ts";
 import { childEnv, readSettings } from "./settings.ts";
+import { startupRecord } from "./startup.ts";
 
 export async function serve(root: string, modules: readonly CoreModule[], coreVersion: string, home = os.homedir()) {
   const ports = systemPorts();
@@ -30,15 +31,21 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
   };
   let log: ReturnType<typeof openLog> | undefined;
   let commands: CommandReceipts;
+  const directory = path.join(home, "Library", "Logs", "talktalk");
   const core = await startCore({
+    recordStartup: (code) => startupRecord(directory, code),
     scheduler: ports.scheduler,
     log(code, message) {
-      if (!log) console.error(JSON.stringify({ code, message }));
-      else log(code, message);
+      try {
+        if (log) return log(code, message);
+      } catch {
+        // Never include arbitrary error text in the launchd stream.
+      }
+      console.error(JSON.stringify({ code, message: code === "already_running" ? message : undefined }));
     },
     lock: () => acquire(root),
     settings() {
-      log = openLog(path.join(home, "Library", "Logs", "talktalk"), ports.clock, redactor);
+      log = openLog(directory, ports.clock, redactor);
       readSettings(root, (entry) => log?.("skipped_path", entry));
     },
     open() {

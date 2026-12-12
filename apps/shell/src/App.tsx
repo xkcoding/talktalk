@@ -133,7 +133,7 @@ function LiveTauriShell() {
   }, [conn, nowMs]);
 
   const stale = isConnectionStale(conn);
-  const daemonNote = useDaemonBanner();
+  const daemonNote = useDaemonBanner(conn.status === "core.disconnected");
   const coreBanner = visibleCoreBanner(conn, nowMs);
   const startState = startController.getState();
 
