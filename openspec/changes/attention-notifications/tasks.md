@@ -31,7 +31,7 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 
 - [x] 4.1 Golden check with the Slice 1 fake journey: every approval, question, review and merge state produces an item or candidate and the journey needs 0 owner progress asks. Verify: `bun test apps/core/src/attention/journey.test.ts`. Includes shared-request and atomic re-ask regressions in both write orders; CI is already green at merge entry, with first-green field delivery verified separately in 1.3a.
 - [x] 4.2 Register INV-ATTN-001..004 and INV-NOTIFY-001..006 ids in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
-- [x] 4.3 Final gates. Verify: `bun install --cwd=design --frozen-lockfile`, `openspec validate --all --strict`, `bun run check` (including `design:verify`), `bun run check:fast`, `bun test apps/core/src/attention --rerun-each 10` and `committed --config committed.toml origin/main..HEAD` all exit 0. Cross-review gate results are recorded in `verification.md`; all final gates passed, including design. Task 5.6 remains open independently of these gates.
+- [x] 4.3 Final gates. Verify: `bun install --cwd=design --frozen-lockfile`, `openspec validate --all --strict`, `bun run check` (including `design:verify`), `bun run check:fast`, `bun test apps/core/src/attention --rerun-each 10` and `committed --config committed.toml origin/main..HEAD` all exit 0. Cross-review gate results are recorded in `verification.md`; all final gates passed, including design. Task 5.6 remains deferred and unticked independently of these gates.
 
 ## 5. Cross-review corrections (2026-12-11)
 
@@ -40,15 +40,15 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 - [x] 5.3 Permission observations survive source restart. Verify: `bun test apps/core/src/attention/candidate.test.ts`.
 - [x] 5.4 Bound presence freshness, retry failed sends, and re-evaluate provisional suppression. Verify: `bun test apps/core/src/attention/suppress.test.ts apps/shell/src/notifications`.
 - [x] 5.5 Measure U2 and journey candidates, posts, duplicates and events to notice. Verify: `bun test apps/core/src/attention/u2-replay.test.ts apps/core/src/attention/journey.test.ts`.
-- [ ] 5.6 Bound relevant observer reads without full-table decoding. **Pending store interface:** `ReadContext` has no indexed/filterable lookup for peers in the current merged observer round; `list/records` return entire tables. The diagnostic loads 7 rows with 1 prior question and 202 rows with 40. Do not treat the diagnostic test as bounded-read acceptance. Verify after the interface exists: `bun test apps/core/src/attention/observer-cost.test.ts`.
+- [ ] 5.6 deferred: Bound relevant observer reads without full-table decoding. Lead decision 2026-12-11: retain this as a known performance limitation; do not change the store in C10. `ReadContext` lacks bounded/indexed transactional lookups, so the diagnostic reads 7 rows with 1 prior question and 202 with 40 (8 calls in both cases). Follow-up: a separate store change adds bounded/indexed transactional lookups, then C10 switches peer/item/candidate reads to that API. Verify after the follow-up: `bun test apps/core/src/attention/observer-cost.test.ts` with bounded-read assertions; the current diagnostic is not bounded-read acceptance.
 - [x] 5.7 Recheck notification predicates before posting. Verify: `bun test apps/core/src/attention/field-observer.test.ts`.
 - [x] 5.8 Distinguish same-millisecond re-entry using a durable monotonic sequence. Verified with accepted `failed → queued → failed` transitions; reverting the sequence yields 1 post instead of 2. Verify: `bun test apps/core/src/attention/field-observer.test.ts`.
 - [x] 5.9 Exponential poster-unavailable backoff and visible exhausted delivery state. Verify: `bun test apps/core/src/attention/candidate.test.ts`.
 - [x] 5.10 Assign notification activation and oldest-item selection to C15/C16 explicitly, with acceptance tasks. Verify: `bun test apps/core/src/attention/scope.test.ts` and `openspec validate --all --strict`.
 - [x] 5.11 Exclude agent text from notification titles as well as bodies. Verify: `bun test apps/core/src/attention/content.test.ts`.
 
-The original checks above are historical evidence; cross-review acceptance and final gates remain
-open until the corresponding correction tasks pass. No draft PR or publication is authorized.
+All non-deferred cross-review corrections and final gates are verified. Task 5.6 remains
+unticked under the lead-authorized performance deferral. No draft PR or publication is authorized.
 
 - [x] 5.6a Filter registry-unrelated transitions before reading attention data. Verify: `bun test apps/core/src/attention/observer-cost.test.ts` asserts zero reads (red: 4 calls / 80 rows; green: 0 / 0). The relevant-state read-volume diagnostic is informational; 5.6 remains unticked.
 

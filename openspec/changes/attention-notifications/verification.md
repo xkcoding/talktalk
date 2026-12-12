@@ -3,7 +3,8 @@
 Local verification on 2026-12-11, after the authorized local rebase onto PR #18 (`990ef98`).
 Store and protocol source files remain unchanged. No push, merge, PR or archive was performed.
 
-**Not ready for a draft PR:** review #6 / task 5.6 remains open. Other review corrections have
+**Lead decision, 2026-12-11:** review #6 / task 5.6 is deferred as a known performance limitation.
+Its checkbox remains unticked; the store will not be changed in C10. Other review corrections have
 regressions and separate commits. Passing gates do not establish the missing bounded-read property.
 C10 still exposes integration ports; this is not native notifier or assembled-shell acceptance.
 
@@ -16,7 +17,7 @@ C10 still exposes integration ports; this is not native notifier or assembled-sh
 | #3 permission restart | FIXED | Expected 1 post, received 0 after revision reset. Persisted source epochs scope revision comparisons to a source lifetime. |
 | #4 presence | FIXED | Stale visibility expected false, received true; provisional suppression expected 1 post, received 0; failed-send retry retained focused=true. Presence expires after 30 seconds; shell refreshes every 10 seconds and retries at 1 second. Suppressed candidates are rechecked. |
 | #5 acceptance metrics | FIXED | Injected actual owner progress command expected count 1, received 0 from the handwritten list. Actual store calls, candidate snapshots, poster calls and first-notice coordinator event indices now drive the metrics. |
-| #6 observer reads | PARTIAL | Unrelated transition expected 0 calls/rows, received 4 calls/80 rows; now 0/0. Relevant reads remain unbounded: 7 rows with one prior question, 202 with forty (8 read calls in both cases). |
+| #6 observer reads | DEFERRED | Unrelated transition expected 0 calls/rows, received 4 calls/80 rows; now 0/0. Relevant reads remain unbounded: 7 rows with one prior question, 202 with forty (8 read calls in both cases). |
 | #7 posting predicate | FIXED | Stale green expected 0 posts, received 1. Registry predicates/outcomes are checked at claim and immediately before posting. Synchronous poster exceptions are recorded as failed attempts. |
 | #8 equal timestamps | FIXED | Valid same-millisecond failed → queued → failed expected 2 posts, received 1 without the sequence. A durable per-origin record version distinguishes episodes and survives deletion. |
 | #9 unavailable poster | FIXED | At two seconds expected 2 attempts, received 3. Exponential retry, exhausted state, needs-you delivery issues and explicit C15 availability recovery pass. |
@@ -36,7 +37,9 @@ transaction, including rows whose observer writes have not yet been applied. A c
 cannot supply them. C1 needs a bounded transactional lookup for those peers and indexed item/candidate
 lookups (or equivalent round context plus indexed records). No store/protocol edits or private SQL
 connections were introduced to bypass the public contract. The read diagnostic is explicitly not a
-bounded-read acceptance test. Task 5.6 remains unticked.
+bounded-read acceptance test. Task 5.6 remains deferred and unticked. The follow-up is a separate
+store change adding bounded/indexed transactional lookups, followed by C10 adopting those lookups
+and asserting bounded reads against growing history.
 
 Episode sequence deviation: observers cannot read the receipt/audit sequence before commit, so
 C10 uses its own durable monotonic record version rather than the wall-clock `since` value.
@@ -112,7 +115,29 @@ were added to the test runner.
 
 ## Final scope status
 
-31 of 32 tasks are ticked. Task 5.6 remains open for the exact transactional lookup gap above.
+31 of 32 tasks are ticked; the remaining task 5.6 is explicitly deferred by the lead decision
+for the known performance limitation and follow-up recorded in design.md risks.
 The owner-approved catalogue and synthetic aggregate-only corpus decisions remain in force.
 C15/C16 activation tasks are explicitly pending in their own changes. Local commits only;
 no push, merge, draft PR, archive or store/protocol source edits.
+
+## Lead-decision documentation follow-up
+
+Confirmed that C10's spec no longer claims notification-click implementation. C15's
+`specs/closed-shell-notifications/spec.md` Click behavior owns activation, oldest-open-item selection
+and no answer/resolution; C10/C15/C16 designs explain the move because C10 owns neither the native
+helper activation path nor the assembled shell router. C15 task 1.2 and C16 task 8.1 retain acceptance.
+This follow-up changes documentation only; the store, protocol and product implementation are unchanged.
+
+Documentation follow-up checks: `openspec validate --all --strict` exited 0 (18/18),
+`committed --config committed.toml origin/main..HEAD` exited 0, and the notification-click
+scope test exited 0 (1 test, 4 assertions). The required `bun run check:fast` rerun exited 0:
+
+| step                  | status | time   | note
+| --------------------- | ------ | ------ | ----
+| format                | PASS   | 3.2s   | 54 changed file(s)
+| lint                  | PASS   | 8.0s   | 43 file(s)
+| css-motion            | SKIP   | 0.0s   | no changed CSS
+| typecheck             | PASS   | 6.4s   | 3 project(s)
+| tests                 | PASS   | 47.2s  | @talktalk/core, @talktalk/shell
+| tests --rerun-each 10 | PASS   | 73.8s  | 17 new/changed test file(s)
