@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 
 import { systemPorts } from "../kernel/ports.ts";
@@ -15,6 +16,7 @@ import { projection } from "../transport/snapshot.ts";
 import { declareSettings, settingsCommands } from "./commands.ts";
 import { acquire } from "./instance.ts";
 import { DaemonWorker, startCore } from "./lifecycle.ts";
+import { openLog } from "./log.ts";
 import type { CoreModule } from "./module.ts";
 import { childEnv, readSettings } from "./settings.ts";
 
@@ -26,12 +28,19 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
     const result = redactor.data(input);
     return result.ok && JSON.stringify(result.value) === JSON.stringify(input);
   };
+  let log: ReturnType<typeof openLog> | undefined;
   let commands: CommandReceipts;
   const core = await startCore({
     scheduler: ports.scheduler,
-    log: (code, message) => console.error(JSON.stringify({ code, message })),
+    log(code, message) {
+      if (!log) console.error(JSON.stringify({ code, message }));
+      else log(code, message);
+    },
     lock: () => acquire(root),
-    settings: () => readSettings(root),
+    settings() {
+      log = openLog(path.join(os.homedir(), "Library", "Logs", "talktalk"), ports.clock, redactor);
+      readSettings(root);
+    },
     open() {
       registerTransport(registry);
       declareSettings(registry);
@@ -90,5 +99,6 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
+  process.send?.({ type: "ready" });
   return 0;
 }
