@@ -76,7 +76,7 @@ const q = (s: string): string => JSON.stringify(s);
 const rx = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const subpaths = (paths: readonly string[]): string => paths.map((p) => `(subpath ${q(p)})`).join(" ");
 
-function base(): string[] {
+function base(input: ProfileInput): string[] {
   return [
     `(deny default)`,
     `; ---- processes: children inherit this profile; signals/info only inside the same sandbox`,
@@ -103,7 +103,9 @@ function base(): string[] {
     `(allow file-read* file-write* file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper"))`,
     `(allow file-read* (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/autofs_nowait"))`,
     `(allow file-read* file-write* (subpath "/dev/fd"))`,
-    `(allow file-read* file-write* file-ioctl (regex #"^/dev/ttys[0-9]+$"))`,
+    // Only the lane's own terminal: `^/dev/ttys[0-9]+$` (S4, Codex's base policy) is every terminal
+    // of the owner, readable and writable by a lane command (review 2026-12-12).
+    ...(input.ownTty === null ? [] : [`(allow file-read* file-write* file-ioctl (literal ${q(input.ownTty)}))`]),
     `(allow file-read-metadata (literal "/dev") (regex #"^/dev/"))`,
   ];
 }
@@ -186,7 +188,7 @@ export function renderProfile(input: ProfileInput, realpath: (p: string) => stri
   const lines = [
     `(version 1)`,
     `; talktalk lane profile - lane ${input.laneId} (${input.branch})`,
-    ...base(),
+    ...base(input),
     ...system(input),
     ...lane(input),
     ...codexHome(input),

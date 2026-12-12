@@ -166,6 +166,11 @@ The system SHALL generate a Seatbelt profile per lane implementing the rule set 
 - **WHEN** the generator runs twice with identical inputs
 - **THEN** both profiles are byte-identical
 
+#### Scenario: Only the lane's own terminal
+- **WHEN** a profile is generated for a lane host whose controlling terminal is `/dev/ttys<N>`
+- **THEN** it grants read, write and ioctl on that device only, as a literal real path, and no rule matches any other `/dev/ttys*` device
+- **AND** for a lane host without a controlling terminal (detached by `setsid`, as in production) it grants no `/dev/ttys*` device at all
+
 ### Requirement: Codex home usable only by the pinned codex binary
 For a Codex lane the profile SHALL allow file access under `CODEX_HOME` only to the pinned codex real path, SHALL allow exec of that binary only from `/usr/bin/sandbox-exec` and codex itself, and SHALL deny writes, even by codex, to Codex trust configuration (the file list in design D5). This closes R-A9 for lane commands and the trust-config planting threat (S4 "R-A9" table).
 #### Scenario: Command reads the Codex credential
@@ -374,6 +379,17 @@ The escalation suite SHALL also run probes as the pinned codex binary itself (a 
 #### Scenario: Trust-config denies removed
 - **WHEN** the profile is rendered without the trust-config write denies
 - **THEN** the codex-identity probes report those writes allowed and the suite fails, while the 48 S4 probes alone would still pass
+
+### Requirement: Terminal-device probes
+The escalation suite SHALL also run probes as a process whose controlling terminal is the lane's own terminal, inside a profile rendered for that terminal: another terminal of the owner SHALL be neither readable nor writable, and the lane's own terminal SHALL be usable; all 3 expectations SHALL hold on every run (list in design D8). (INV-SEC-001)
+
+#### Scenario: Another terminal of the owner
+- **WHEN** a lane command opens another `/dev/ttys*` device of the owner for reading or for writing
+- **THEN** both opens are denied, while the lane's own terminal opens for reading, writing and a termios read
+
+#### Scenario: Every terminal granted
+- **WHEN** the profile is rendered with a rule matching every `/dev/ttys*` device
+- **THEN** the terminal-device probes report the other terminal readable and writable and the suite fails
 
 ### Requirement: Authorization scope and uncertainty
 The lane host SHALL make no authorization decision. The profile's scope is derived only from the owner's mandate and fixed rules; a sandbox denial is reported as evidence and never widened by the lane host. Any input it cannot validate SHALL stop the lane start, never relax the profile.

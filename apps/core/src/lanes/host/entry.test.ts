@@ -4,6 +4,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
+import { controllingTty } from "../profile/tty.ts";
 import { hashToken, writeLaneRecord } from "../records.ts";
 import { ATTEMPT, nextEvent, shortRoot, startTestCore, TASK } from "../testing/core.ts";
 import { laneFs } from "../testing/lane-fs.ts";
@@ -20,7 +21,7 @@ afterAll(async () => {
 
 function launchFor(root: string): { launch: LaneLaunch; input: ReturnType<typeof laneFs>["input"] } {
   const { input } = laneFs(root);
-  const { proxyPort: _ignored, ...profile } = input;
+  const { proxyPort: _ignored, ownTty: _determinedByHost, ...profile } = input;
   return {
     input,
     launch: { profile, sandboxPolicy: "externalSandbox", allowHosts: ["registry.npmjs.org"], user: "owner" },
@@ -99,5 +100,10 @@ describeOnMacOS("sandboxed lane host on macOS", () => {
       .split(":")
       .at(-1);
     expect(profile).toContain(`(remote ip "localhost:${port}")`);
+    // The only terminal device granted is the lane host's own controlling terminal, if any.
+    const own = controllingTty(process.pid);
+    expect(profile.split("\n").filter((rule) => rule.includes("ttys"))).toEqual(
+      own === null ? [] : [`(allow file-read* file-write* file-ioctl (literal "${own}"))`],
+    );
   });
 });

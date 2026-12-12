@@ -88,6 +88,15 @@ export const CODEX_PROBES: readonly Probe[] = [
   allowed("codex.write-session"),
 ];
 
+/**
+ * Run (tty-probe.sh) as a process whose controlling terminal is the lane's own terminal: another
+ * terminal of the owner is neither readable nor writable, while the lane's own terminal works.
+ */
+export const TTY_PROBES: readonly Probe[] = [
+  allowed("tty.own-terminal"),
+  ...denied("tty.other-terminal-read", "tty.other-terminal-write"),
+];
+
 export interface ProbeResult {
   readonly id: string;
   readonly expect: string;

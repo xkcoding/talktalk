@@ -35,6 +35,11 @@ export interface ProfileInput {
   /** Real path of the agent executable, pinned at lane start. */
   readonly agentRealPath: string;
   readonly proxyPort: number;
+  /**
+   * Real path of the lane's own controlling terminal (`/dev/ttys<N>`), resolved by the lane host at
+   * launch (`controllingTty`); `null` when it has none. No other terminal device is granted.
+   */
+  readonly ownTty: string | null;
   /** Mandate read paths (read only). */
   readonly readPaths: readonly string[];
   /** Extra read + exec paths (the `tt` shim dir and the binary it links to). */
@@ -47,6 +52,8 @@ export type ProfileError = { readonly reason: string; readonly path?: string };
 const SBPL_SAFE = /^[^"\\\n\r\0]+$/;
 const BRANCH = /^[A-Za-z0-9._/-]+$/;
 const LANE_ID = /^lane_[0-9A-HJKMNP-TV-Z]{26}$/;
+/** A pseudo-terminal device: the only kind the profile grants (one, the lane's own). */
+const OWN_TTY = /^\/dev\/ttys[0-9]+$/;
 
 /** True when `child` is `parent` or below it; every absolute path is inside `/`. */
 const inside = (child: string, parent: string): boolean =>
@@ -81,6 +88,7 @@ function namedPaths(input: ProfileInput): [string, string][] {
     ["developerDir", input.developerDir],
     ["agentHome", input.agentHome],
     ["agentRealPath", input.agentRealPath],
+    ...(input.ownTty === null ? [] : [["ownTty", input.ownTty] satisfies [string, string]]),
     ...input.readPaths.map((p): [string, string] => ["readPath", p]),
     ...input.execPaths.map((p): [string, string] => ["execPath", p]),
     ...input.otherLanes.flatMap((lane): [string, string][] => [
@@ -131,6 +139,8 @@ export function validateProfileInput(input: ProfileInput, realpath: (p: string) 
     return { reason: "invalid branch name" };
   if (!Number.isSafeInteger(input.proxyPort) || input.proxyPort < 1024 || input.proxyPort > 65_535)
     return { reason: "invalid proxy port" };
+  if (input.ownTty !== null && !OWN_TTY.test(input.ownTty))
+    return { reason: "ownTty is not a terminal device", path: input.ownTty };
   for (const [label, p] of namedPaths(input)) {
     if (!path.isAbsolute(p)) return { reason: `${label} is not absolute`, path: p };
     if (!SBPL_SAFE.test(p)) return { reason: `${label} contains a character SBPL strings cannot hold`, path: p };
