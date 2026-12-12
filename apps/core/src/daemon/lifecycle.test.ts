@@ -1,0 +1,145 @@
+import { test, expect } from "bun:test";
+import path from "node:path";
+
+import { decodeCommand } from "@talktalk/protocol";
+
+import { fakePorts } from "../kernel/fakes.ts";
+import { StoreError } from "../store/errors.ts";
+import { runRecovery } from "../store/recovery.ts";
+import { effect, enqueue, fakeStore, fixtureRegistry, FX } from "../store/testing/fixture.ts";
+import { declareSettings, settingsCommands } from "./commands.ts";
+import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
+import { readSettings } from "./settings.ts";
+
+function harness() {
+  const calls: string[] = [];
+  const note = (name: string) => {
+    calls.push(name);
+  };
+  const resource = (name: string) => {
+    note(name);
+    return { close: () => note("close " + name) };
+  };
+  const ports = fakePorts(1);
+  const startup = {
+    lock: () => resource("lock"),
+    settings: () => note("settings"),
+    open: () => resource("store"),
+    recover: async () => {
+      note("recovery");
+      return "boot";
+    },
+    register: () => {
+      note("modules");
+      return {
+        start: () => note("start"),
+        stopClaiming: () => note("freeze"),
+        idle: async () => note("idle"),
+        stop: () => note("stop"),
+      };
+    },
+    listen: async () => resource("socket"),
+    scheduler: ports.scheduler,
+    log: note,
+  };
+  return { calls, startup, ports };
+}
+test("INV-DAEMON-004 empty module list serves after recovery and releases only core resources", async () => {
+  const { startup, calls } = harness();
+  const core = await startCore(startup);
+  expect(calls).toEqual(["lock", "settings", "store", "recovery", "modules", "socket", "start", "ready"]);
+  if (typeof core === "number") throw new Error("not started");
+  expect(await Promise.all([core.shutdown(), core.shutdown()])).toEqual([0, 0]);
+  expect(calls.slice(8)).toEqual(["freeze", "idle", "stop", "close socket", "close store", "close lock"]);
+});
+test("INV-DAEMON-002 loser exits before store or socket", async () => {
+  const { startup, calls } = harness();
+  expect(await startCore({ ...startup, lock: () => ({ running: 123 }) })).toBe(0);
+  expect(calls).toEqual(["already_running"]);
+});
+test("corrupt database refuses startup without binding", async () => {
+  const { startup, calls } = harness();
+  expect(
+    await startCore({
+      ...startup,
+      open() {
+        throw new StoreError("store_corrupt", "fixture");
+      },
+    }),
+  ).toBe(1);
+  expect(calls).toEqual(["lock", "settings", "close lock", "store_integrity_failed"]);
+});
+
+test.each([FX.idempotent, FX.once])(
+  "INV-OUTBOX-002 drain commits completed work and leaves unfinished %s for recovery",
+  async (type) => {
+    const { startup, ports } = harness();
+    const fixture = fixtureRegistry();
+    const running = Promise.withResolvers<void>(),
+      finish = Promise.withResolvers<{ kind: "completed" }>();
+    fixture.controls.outcome = () => {
+      running.resolve();
+      return finish.promise;
+    };
+    const { store, path: file } = fakeStore(4, { fixture, volatile: false });
+    const id = await enqueue(store, effect(type, "flight"));
+    const core = await startCore({
+      ...startup,
+      open: () => store,
+      register: () => new DaemonWorker(store, { id: "test" }),
+    });
+    if (typeof core === "number") throw new Error("not started");
+    await running.promise;
+    const done = core.shutdown();
+    if (type === FX.once) ports.time.advance(DRAIN_MS);
+    else finish.resolve({ kind: "completed" });
+    expect(await done).toBe(0);
+    const next = fakeStore(5, { path: file, volatile: false });
+    try {
+      expect(next.store.outbox.row(id)?.status).toBe(type === FX.once ? "in_flight" : "done");
+      await runRecovery(next.store);
+      expect(next.store.outbox.row(id)?.status).toBe(type === FX.once ? "unknown" : "done");
+      const worker = new DaemonWorker(next.store, { id: "next" });
+      await worker.drain();
+      await worker.idle();
+      worker.stop();
+      expect(next.log).toEqual([]);
+    } finally {
+      next.store.close();
+    }
+  },
+);
+
+test("settings command during shutdown receives retryable unavailable and cannot mutate", async () => {
+  const fixture = fixtureRegistry();
+  declareSettings(fixture.registry);
+  const { store, ports, path: file } = fakeStore(2, { fixture });
+  const root = path.dirname(file);
+  let stopping = false;
+  try {
+    const commands = settingsCommands(
+      root,
+      store,
+      () => true,
+      () => stopping,
+    );
+    const actor = { kind: "owner", uid: 1, pid: 1 } as const;
+    const update = (dir: string, id = ports.ids.id("cmd")) => {
+      const decoded = decodeCommand("settings.update", { patch: { path: [dir] } });
+      if (!decoded.ok) throw new Error("decode");
+      return commands.run(actor, id, decoded.command);
+    };
+    const original = ports.ids.id("cmd");
+    expect(await update("/bin", original)).toMatchObject({ ok: true });
+    expect(await update("/usr/bin")).toMatchObject({ ok: true });
+    expect(await update("/bin", original)).toMatchObject({ ok: true, receipt: { duplicate: true } });
+    stopping = true;
+    expect(await update("/bin")).toMatchObject({
+      ok: false,
+      error: { code: "unavailable", message: "shutting down", retryable: true },
+    });
+    expect(readSettings(root).path).toEqual(["/usr/bin"]);
+  } finally {
+    store.close();
+  }
+});

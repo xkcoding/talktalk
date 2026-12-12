@@ -4,6 +4,7 @@ import path from "node:path";
 import { PROTOCOL_VERSION } from "@talktalk/protocol";
 
 import type { CoreModule } from "./daemon/module.ts";
+import { serve } from "./daemon/serve.ts";
 import { laneHostMain } from "./lanes/host/entry.ts";
 import { stopAllLaneHosts } from "./lanes/stop-all.ts";
 import { modules } from "./modules.ts";
@@ -18,7 +19,7 @@ function controlDir() {
 
 type Serve = (dir: string, modules: readonly CoreModule[]) => Promise<number>;
 
-export async function dispatch(argv: readonly string[], serve: Serve): Promise<number> {
+export async function dispatch(argv: readonly string[], runServe: Serve): Promise<number> {
   const [op, ...args] = argv;
   if (op === "tt") return ttCommand(args);
   if (op === "lanes" && args.length === 1 && args[0] === "stop-all") {
@@ -32,7 +33,7 @@ export async function dispatch(argv: readonly string[], serve: Serve): Promise<n
         console.log(JSON.stringify({ coreVersion: CORE_VERSION, protocolMajor: PROTOCOL_VERSION.major }));
         return 0;
       case "serve":
-        return serve(controlDir(), modules);
+        return runServe(controlDir(), modules);
       case "lane-host":
         await laneHostMain();
         return 0;
@@ -44,9 +45,7 @@ export async function dispatch(argv: readonly string[], serve: Serve): Promise<n
 
 if (import.meta.main) {
   try {
-    process.exitCode = await dispatch(process.argv.slice(2), async () => {
-      throw new Error("startup_unavailable");
-    });
+    process.exitCode = await dispatch(process.argv.slice(2), (dir, list) => serve(dir, list, CORE_VERSION));
   } catch {
     console.error("core_command_failed");
     process.exitCode = 1;

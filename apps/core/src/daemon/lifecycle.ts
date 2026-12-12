@@ -1,0 +1,99 @@
+import type { Scheduler } from "@talktalk/protocol";
+
+import { isStoreError } from "../store/errors.ts";
+import { OutboxWorker } from "../store/worker.ts";
+import { BindError } from "../transport/bind.ts";
+
+export const DRAIN_MS = 8000;
+
+// C1 stop() also fences result commits. Freeze new drains first and keep
+// settlement enabled until idle or the absolute shutdown deadline.
+export class DaemonWorker extends OutboxWorker {
+  #claiming = true;
+  stopClaiming() {
+    this.#claiming = false;
+  }
+  override async drain() {
+    if (this.#claiming) await super.drain();
+  }
+}
+
+interface Resource {
+  close(): void;
+}
+interface Worker {
+  start(): void;
+  stopClaiming(): void;
+  idle(): Promise<void>;
+  stop(): void;
+}
+interface Startup<L extends Resource, S extends Resource, B> {
+  lock(): L | { running: number | null };
+  settings(): void;
+  open(): S;
+  recover(store: S): Promise<B>;
+  register(store: S, stopping: () => boolean): Worker;
+  listen(lock: L, store: S, boot: B): Promise<Resource>;
+  scheduler: Scheduler;
+  log(code: string, message?: string): void;
+}
+
+export async function startCore<L extends Resource, S extends Resource, B>(ports: Startup<L, S, B>) {
+  let phase = "instance_lock_failed";
+  let instance: L | undefined, store: S | undefined, worker: Worker | undefined, server: Resource | undefined;
+  let stopping = false;
+  function close() {
+    worker?.stop();
+    // Store.close closes the reader then the last WAL writer (SQLite checkpoints on last close).
+    for (const resource of [server, store, instance]) {
+      try {
+        resource?.close();
+      } catch {
+        ports.log("close_failed");
+      }
+    }
+  }
+  try {
+    const result = ports.lock();
+    if ("running" in result) {
+      ports.log("already_running", String(result.running));
+      return 0;
+    }
+    instance = result;
+    phase = "invalid_settings";
+    ports.settings();
+    phase = "store_open_failed";
+    store = ports.open();
+    phase = "recovery_failed";
+    const boot = await ports.recover(store);
+    phase = "registration_failed";
+    worker = ports.register(store, () => stopping);
+    phase = "bind_failed";
+    server = await ports.listen(instance, store, boot);
+    phase = "worker_failed";
+    worker.start();
+    ports.log("ready");
+  } catch (error) {
+    close();
+    ports.log(
+      isStoreError(error, "store_corrupt") ? "store_integrity_failed" : error instanceof BindError ? error.code : phase,
+    );
+    return 1;
+  }
+  const running = worker;
+  async function shutdown() {
+    stopping = true;
+    running.stopClaiming();
+    const deadline = Promise.withResolvers<void>();
+    const cancel = ports.scheduler.after(DRAIN_MS, () => deadline.resolve());
+    try {
+      await Promise.race([running.idle(), deadline.promise]);
+    } finally {
+      cancel();
+      close();
+    }
+    return 0;
+  }
+  let done: Promise<number> | undefined;
+  return { shutdown: () => (done ??= shutdown()) };
+}
