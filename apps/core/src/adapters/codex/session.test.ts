@@ -149,7 +149,7 @@ test.each(["close", "eof", "exit"] as const)("%s terminalizes pending requests e
   expect(h.book.lookup(entry.requestKey)?.state).toBe("cleared");
 });
 
-test("protocol rejection remains behind an earlier pending journal commit", async () => {
+test("INV-ADAPTER-001: unknown reply is bounded at arrival while an earlier journal commit is held", async () => {
   const h = await recoveryFixture();
   await activeRecovery(h);
   const entered = Promise.withResolvers<void>(),
@@ -167,12 +167,17 @@ test("protocol rejection remains behind an earlier pending journal commit", asyn
   });
   await entered.promise;
   const rejected = h.receive({ id: 52, method: "unsupported", params: { threadId: "thread" } });
-  release.resolve();
-  await Promise.all([opening, rejected]);
+  try {
+    h.scheduler.advance(1000);
+    expect(h.write.frames().at(-1)).toEqual({ id: 52, error: { code: -32601, message: "Method not supported" } });
+  } finally {
+    release.resolve();
+    await Promise.all([opening, rejected]);
+  }
   const openedAt = h.events.findIndex((e) => e.type === "request.opened");
   const rejectedAt = h.events.findIndex((e) => e.type === "session.error");
   expect(openedAt).toBeGreaterThanOrEqual(0);
-  expect(rejectedAt).toBeGreaterThan(openedAt);
+  expect(rejectedAt).toBeLessThan(openedAt);
   expect(h.session.snapshot().openRequests).toEqual([]);
 });
 
@@ -204,4 +209,21 @@ test("session end preserves written response uncertainty across request-store re
       )
     ).ok,
   ).toBe(false);
+});
+
+test("INV-ADAPTER-001: unknown request cannot wait behind a skills refresh", async () => {
+  const h = await recoveryFixture();
+  await activeRecovery(h);
+  const release = Promise.withResolvers<boolean>();
+  h.isolation.observe = (frame) => (frame.method === "skills/changed" ? release.promise : Promise.resolve(false));
+  const refreshing = h.receive({ method: "skills/changed", params: {} });
+  const rejected = h.receive({ id: 62, method: "unsupported", params: {} });
+  try {
+    h.scheduler.advance(1000);
+    expect(h.write.frames().at(-1)).toEqual({ id: 62, error: { code: -32601, message: "Method not supported" } });
+  } finally {
+    release.resolve(false);
+    await Promise.all([refreshing, rejected]);
+  }
+  expect(h.order).toContain("host-stop");
 });

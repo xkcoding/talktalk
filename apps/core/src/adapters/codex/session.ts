@@ -73,10 +73,13 @@ export class CodexSession implements AgentSession {
       this.#end();
       return;
     }
+    // Unsupported requests start their response bound at arrival, independent of projection I/O.
+    const accepted = this.#parts.protocol.observe(frame, origin);
     const fenced = this.#parts.lifecycle.fenceIsolation(frame, origin);
     this.#tail = this.#tail
       .then(async () => {
         await fenced;
+        if (!accepted && frame.kind === "request") return undefined;
         if (
           frame.kind === "request" &&
           frame.method !== "mcpServer/elicitation/request" &&
@@ -85,12 +88,6 @@ export class CodexSession implements AgentSession {
             frame.params["threadId"] !== this.#parts.lifecycle.threadId)
         ) {
           await this.#parts.protocol.reject(frame, origin);
-          this.#end();
-          return undefined;
-        }
-        const accepted = this.#parts.protocol.observe(frame, origin);
-        if (!accepted && frame.kind === "request") {
-          await this.#parts.protocol.drain();
           this.#end();
           return undefined;
         }
@@ -114,6 +111,7 @@ export class CodexSession implements AgentSession {
       .catch(() => {
         this.#end();
       });
+    if (!accepted && frame.kind === "request") void this.#parts.protocol.drain().then(() => this.#end());
   }
   async receive(line: string, source: SourceRef): Promise<void> {
     if (this.#closed) {

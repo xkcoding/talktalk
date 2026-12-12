@@ -203,8 +203,10 @@ journal work. Requests with no possible write become cleared; sending/written re
 ambiguous, never answered by session loss. Each emits exactly one request.resolved with vendor
 `abandoned_session_ended`, using existing C2 resolution variants. The snapshot persists endReason
 and an ended flag, refuses future consumes and cannot reattach as a live session. Store failure
-raises explicit request_terminalization_failed instead of claiming durable cleanup. Protocol
-rejections join the same pending queue and cannot replace earlier journal processing.
+raises explicit request_terminalization_failed instead of claiming durable cleanup. Unsupported-request replies and their one-second bound start at frame arrival, independent
+of the projection queue. Their rejection closes transport and requests host stop without waiting
+for persistence or skill rescans. Durable terminalization still follows earlier journal processing;
+rejection cannot replace that queue.
 
 Second-review readiness correction (N7): DriverReadiness is opaque, frozen and backed by an
 in-memory proof registry, minted through CodexDriver's protected certification path after real-path

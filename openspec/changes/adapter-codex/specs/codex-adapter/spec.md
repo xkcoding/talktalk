@@ -276,3 +276,8 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 - **WHEN** the session closes, exits or loses its transport
 - **THEN** after previously queued journal work, pending requests emit one terminal request.resolved with abandoned_session_ended provenance, cleared for unsent responses and ambiguous for possibly written responses
 - **AND** a protocol rejection cannot replace earlier queued persistence, and ended request snapshots cannot resume live work
+
+#### Scenario: Unsupported request arrives behind slow projection work
+- **WHEN** a server request is unsupported while a prior store commit or skills rescan is pending
+- **THEN** its error reply starts at frame arrival, and a blocked reply closes transport within one injected second of arrival
+- **AND** host shutdown does not await that projection queue, while durable pending-request terminalization preserves the earlier journal work
