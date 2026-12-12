@@ -218,6 +218,7 @@ pub(crate) mod fake {
         pub state: Option<Print>,
         pub actions: Vec<Action>,
         pub stuck: bool,
+        pub fail_terminate: bool,
     }
     impl Fake {
         pub fn new() -> Self {
@@ -233,6 +234,7 @@ pub(crate) mod fake {
                 state: None,
                 actions: vec![],
                 stuck: false,
+                fail_terminate: false,
             }
         }
     }
@@ -245,6 +247,9 @@ pub(crate) mod fake {
         }
         fn act(&mut self, action: Action) -> Result<()> {
             self.actions.push(action);
+            if self.fail_terminate && action == Action::Terminate {
+                return Err("launchctl_failed".into());
+            }
             match action {
                 Action::Bootout if !self.stuck => self.state = None,
                 Action::Terminate if !self.stuck => {
