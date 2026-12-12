@@ -15,7 +15,7 @@ name the invariant id they prove. Paths touched: `apps/core/src/dispatch/**` onl
 - [x] 2.1 Implement the task/attempt reducer with generations, one active attempt, the attempt fence and `controlVersion` rules, transitions only from the protocol table (INV-DISPATCH-008). Verify: `bun test apps/core/src/dispatch/domain/task-machine.test.ts` (includes the ≥ 10,000-sequence property that every emitted transition is in the table)
 - [x] 2.2 Implement the done guard (evidence for the current candidate + owner acceptance + confirmed merge; owner mark-result `done` refused for `change` tasks) (INV-DISPATCH-001). Verify: `bun test apps/core/src/dispatch/domain/done-guard.test.ts`
 - [x] 2.3 Implement the fix-round counter with `min(maxFixRounds, 2)`, shared by verification and rebase fix turns, persisted on the attempt; owner send-back not counted; the decision is taken here from C12's `verification.result` and finalize reports, and a re-verification failure in `finalizing` → `failed(tests)` (INV-DISPATCH-006). Verify: `bun test apps/core/src/dispatch/domain/fix-rounds.test.ts`
-- [ ] 2.4 Implement owner-only commands for retry and re-dispatch creating generation + 1 (INV-DISPATCH-004), and the cancellable / terminal state rules. Verify: `bun test apps/core/src/dispatch/domain/owner-commands.test.ts`
+- [x] 2.4 Implement owner-only commands for retry and re-dispatch creating generation + 1 (INV-DISPATCH-004), and the cancellable / terminal state rules. Verify: `bun test apps/core/src/dispatch/domain/owner-commands.test.ts`
 
 ## 3. Dispatch gate and lane start
 
