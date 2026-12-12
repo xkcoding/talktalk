@@ -59,13 +59,26 @@ function closure(rows: readonly ProcessRow[], known: Map<number, string>, never:
 export class LaneMembers {
   readonly #table: ProcessTable;
   readonly #file: string | undefined;
+  readonly #readOnly: boolean;
   readonly #known: Map<number, string>;
   /** Never members: the lane host itself (an in-process test host shares its process group). */
   readonly #never: ReadonlySet<number>;
 
-  constructor(table: ProcessTable, options: { readonly file?: string; readonly never?: readonly number[] } = {}) {
+  constructor(
+    table: ProcessTable,
+    options: {
+      readonly file?: string;
+      readonly never?: readonly number[];
+      /**
+       * Reads `file` but never writes it. The lane host is the file's only writer; uninstall keeps
+       * what it discovers in memory, so it can never overwrite a newer recording with a stale set.
+       */
+      readonly readOnly?: boolean;
+    } = {},
+  ) {
     this.#table = table;
     this.#file = options.file;
+    this.#readOnly = options.readOnly === true;
     this.#never = new Set([process.pid, ...(options.never ?? [])]);
     let text = "";
     try {
@@ -129,7 +142,7 @@ export class LaneMembers {
   #persistError: string | undefined;
 
   #persist(): void {
-    if (this.#file === undefined) return;
+    if (this.#file === undefined || this.#readOnly) return;
     const entries = [...this.#known].map(([pid, start]) => ({ pid, start }));
     try {
       fs.mkdirSync(path.dirname(this.#file), { recursive: true, mode: 0o700 });

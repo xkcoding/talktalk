@@ -35,7 +35,7 @@ export async function stopAllLaneHosts(controlDir: string, options: StopAllOptio
   const processes = options.processes ?? systemProcessTable;
   const bound = options.boundMs ?? STOP_BOUND_MS * 2;
   const targets = listLaneRecords(controlDir).map((record) => {
-    const members = new LaneMembers(processes, { file: membersPath(controlDir, record.laneId) });
+    const members = new LaneMembers(processes, { file: membersPath(controlDir, record.laneId), readOnly: true });
     const live = hostAlive(record);
     if (live && record.hostPid !== null) {
       members.add(record.hostPid); // its session group holds the agent and commands it did not regroup
@@ -74,7 +74,7 @@ async function reapUntilStable(
   let killed = 0;
   for (let round = 0; round < REREAD_ROUNDS; round += 1) {
     killed += (await reap({ members, ...ports, boundMs: STOP_BOUND_MS })).length;
-    const fresh = new LaneMembers(ports.processes, { file: membersPath(controlDir, record.laneId) });
+    const fresh = new LaneMembers(ports.processes, { file: membersPath(controlDir, record.laneId), readOnly: true });
     if (!members.adopt(fresh.known)) break;
   }
   return killed;

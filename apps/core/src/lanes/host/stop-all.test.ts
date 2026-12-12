@@ -156,6 +156,49 @@ describe("stopAllLaneHosts", () => {
     expect(last?.dir === "meta" ? last.event : last?.dir).toBe("process.exited");
   }, 20_000);
 
+  test("stopAll: discovering a child never overwrites a member the host recorded after uninstall's read", async () => {
+    const root = shortRoot();
+    roots.push(root);
+    const controlDir = path.join(root, "ctl");
+    writeLaneRecord(controlDir, {
+      laneId: LANE_A,
+      tokenHash: hashToken("t"),
+      hostPid: null,
+      hostStart: null,
+      agentRealPath: null,
+    });
+    // `first` has a child uninstall discovers by its parent; `late` is recorded by the host after
+    // uninstall read the file and before that discovery.
+    const parent = Bun.spawn(["/bin/sh", "-c", "/bin/sleep 600 </dev/null >/dev/null 2>&1 & echo $!; wait"], {
+      detached: true,
+      stdio: ["ignore", "pipe", "ignore"],
+      env: {},
+    });
+    parent.unref();
+    const first = parent.pid;
+    const reader = parent.stdout.getReader();
+    const child = Number(new TextDecoder().decode((await reader.read()).value).trim());
+    reader.releaseLock();
+    const late = sleeper();
+    leftovers.push(first, child);
+    const file = membersPath(controlDir, LANE_A);
+    fs.writeFileSync(file, JSON.stringify([{ pid: first, start: startOf(first) }]));
+    let recorded = false;
+    const processes: ProcessTable = {
+      list: () => {
+        if (!recorded) {
+          recorded = true;
+          const entries = [first, late].map((each) => ({ pid: each, start: startOf(each) }));
+          fs.writeFileSync(file, JSON.stringify(entries));
+        }
+        return systemProcessTable.list();
+      },
+      kill: (pid, signal) => systemProcessTable.kill(pid, signal),
+    };
+    expect(await stopAllLaneHosts(controlDir, { processes })).toEqual([LANE_A]);
+    expect([first, child, late].filter(alive)).toEqual([]);
+  }, 20_000);
+
   test("stopAll: a member recorded after the membership was first read is reaped too", async () => {
     const root = shortRoot();
     roots.push(root);
