@@ -79,6 +79,16 @@ sleeping Mac.
   core cannot read the helper's exit code through `open`.
 
 ### D4. Permission state
+- Composition for C16: register `registerNotifierSettings` before opening the store. Construct
+  one `NotificationPermissions` per core lifetime, await `start()`, pass it to C10 as both
+  poster and permission source, and forward shell events to it. Pass `presence.isVisible`
+  through a bound callback for C10 suppression. Call `stop()` on shutdown. C5 currently
+  exposes first presence and disconnect, so first presence also registers a new connection.
+  C16 can call `connected` earlier at authenticated shell attach. The monotonic 10-second
+  limit coalesces events into a trailing check so a grant during onboarding is observed.
+- There is no daemon settings table in this checkout. The `settings` topic's
+  `notifier.settings` record (id `settings`) holds the permission field transactionally.
+  Use `projectSettings` with the daemon's remaining settings to form the C0 wire row.
 - `notificationPermission` in the `settings` row (protocol), written by the core only: from every post
   result (`3` → `denied`, `4` → `not_determined`, `0` → keep `authorized`/`provisional`) and from
   `notifier status` at core start, on each new shell connection, and on each `presence` change to
