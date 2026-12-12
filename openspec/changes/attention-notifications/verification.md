@@ -3,29 +3,59 @@
 Verified locally on 2026-12-11. C10 exposes integration ports for C15/C16; this is not native notifier
 or assembled application acceptance. Store and protocol source files were not modified.
 
-Prior to the PR #18 rebase, `bun run check:fast` exited 0 (full gates are being revalidated):
+## Post-rebase command results
 
-| step | status | time | note |
+| Command | Exit code | Evidence |
+| --- | --- | --- |
+| `git rebase origin/main` | 0 | Local-only rebase onto PR #18, `990ef98`; no conflicts |
+| `bun install --cwd=design --frozen-lockfile` | 0 | Design dependencies installed; lockfile unchanged |
+| `openspec validate --all --strict` | 0 | 18 passed, 0 failed |
+| `bun run check` (initial sandboxed attempt) | 1 | Local socket permission failures in loopback and Rust IPC tests |
+| `bun run check` (local socket access permitted) | 0 | All 18 gates passed, including `design:verify` and Rust |
+| `committed --config committed.toml origin/main..HEAD` | 0 | Conventional commit history validated |
+| `bun run check:fast` | 0 | All affected checks and ten reruns of changed tests passed |
+
+The first full run had 1609 passing JS tests and one loopback-test failure; eight Rust IPC tests
+failed with `PermissionDenied / Operation not permitted`. The same full command passed after
+allowing its local test sockets. No tests, code or assertions were changed between those runs.
+
+### Full check summary
+
+| Step | Status | Time |
+| --- | --- | --- |
+| format | PASS | 3.6s |
+| lint | PASS | 6.8s |
+| css-motion | PASS | 0.4s |
+| typecheck | PASS | 4.5s |
+| tests | PASS | 102.8s |
+| knip | PASS | 13.9s |
+| ratchets | PASS | 4.8s |
+| typos | PASS | 1.2s |
+| commit messages | PASS | 0.3s |
+| gitleaks | PASS | 2.4s |
+| boundaries | PASS | 5.7s |
+| openspec | PASS | 1.0s |
+| shell build | PASS | 5.0s |
+| core compile | PASS | 1.2s |
+| rust | PASS | 48.7s |
+| actionlint | PASS | 0.4s |
+| zizmor | PASS | 0.6s |
+| design:verify | PASS | 1.6s |
+
+Rust includes fmt, clippy, nextest, deny and shear. Design verification was executed, not skipped.
+### Fast check summary
+
+| Step | Status | Time | Note |
 | --- | --- | --- | --- |
-| format | PASS | 0.3s | 44 changed files |
-| lint | PASS | 1.7s | 38 files |
+| format | PASS | 1.4s | 44 changed files |
+| lint | PASS | 2.9s | 38 files |
 | css-motion | SKIP | 0.0s | no changed CSS |
-| typecheck | PASS | 1.2s | 3 projects |
-| tests | PASS | 54.9s | core and shell |
-| tests --rerun-each 10 | PASS | 98.8s | 15 new/changed test files |
+| typecheck | PASS | 2.0s | 3 projects |
+| tests | PASS | 71.6s | core and shell |
+| tests --rerun-each 10 | PASS | 100.3s | 15 new/changed test files |
 
-- `openspec validate --all --strict`: 18 passed, 0 failed.
-- `bun run ratchet`: zero suppressions, oversized files and knip findings.
-- `bun run deps:check`: zero dependency violations (configured SWC parser; existing TypeScript
-  compiler-API compatibility warning).
-- `committed --config committed.toml origin/main..HEAD`: passed.
-- Initial `bun test apps/core/src/attention`: 57 passed, 0 failed, 4240 assertions; the subsequent
-  synthetic replay adds the 4 tests and 1320 assertions documented below and included in the gate.
-- `bun test apps/shell/src/notifications`: 4 passed, 0 failed, 19 assertions.
-- `bun test packages/protocol/test/invariant-registry.test.ts`: passed. All ten C10 invariant IDs
-  are present in test titles; the registry's other pending IDs belong to other changes.
-- Local WebKit preview: Chinese permission banner and onboarding rendered; buttons were
-  “打开通知设置” and “开启通知”; zero page errors. Temporary preview files and server were removed.
+Earlier local WebKit preview: Chinese permission banner and onboarding rendered; buttons were
+“打开通知设置” and “开启通知”; zero page errors. Temporary preview files and server were removed.
 
 ## Regressions found during integration
 
@@ -74,4 +104,4 @@ transcripts are used.
 Task **3.3**: owner approved 2026-12-11, as-is, for all 19 states in
 `apps/core/src/attention/wording-catalogue.md`. The completeness test passes.
 
-Only task 4.3 remains unticked while full post-rebase gates run. No push, merge, PR or archive was performed.
+All 17 tasks are verified and ticked, including task 4.3 with full post-rebase gates. No push, merge, PR or archive was performed.
