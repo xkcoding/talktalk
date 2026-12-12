@@ -124,11 +124,14 @@ Task 1.3 may now be satisfied by local regeneration; CI wiring remains an integr
 ## 10. Owner-requested fifth cross-review (2026-12-12)
 
 Task 9.4 was reopened because the prior plan omitted required disclosures/preconditions; task 10.2 revalidates it after correction.
-Task 4.2 remains unchecked; no native run or push is authorized. C7 terminal-device narrowing
-is lead-owned and will require a newly rendered profile and approval hash after it lands.
+Task 4.2 remains unchecked. The lead accepts F4 for one supervised run on the current hashed
+profile, pending owner approval. A later regeneration with the C7 own-tty fix needs new owner
+approval. No native run or push is authorized.
 
 - [x] 10.1 F3: reduce discovery responses to nonsecret counts/flags before C7 journaling, preserving live isolation checks and pagination without persisting endpoint/path metadata. Verify: `bun test apps/core/src/adapters/codex/real-host-discovery.test.ts --rerun-each 10`; quote the red-first failure in the commit.
 - [x] 10.2 F1/F2/F4-F7: repair RUN-PLAN approval scope, disclosures, owner preconditions and known C7 limitation; regenerate the import/profile attestation. Verify: `bun apps/core/src/adapters/codex/run-plan.ts --write`, `bun apps/core/src/adapters/codex/run-plan.ts --check` and `openspec validate --all --strict`. These commands never launch Codex.
 - [ ] 10.3 Run repeated adapter tests, strict OpenSpec, fast/full gates with design, and committed; record actual exits. Verify: `bun test adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`. Current evidence: adapter repeats 4680/4680, OpenSpec, committed, attestation and serial Rust pass (exit 0); both full checks exited 1 after their long test steps were terminated, with all 17 other steps including design passing. Independent unchanged roots.test.ts still exits 1 (11 pass, 2 filesystem timeouts) after scoped cache cleanup. Owner will release space outside this checkout; full/fast gates remain pending, not waived. See ROUND-5.md.
 
 - [x] 10.4 Preserve malformed RPC envelope rejection through discovery minimization; follow-up found that dropping method/error could otherwise manufacture a valid response. Verify: `bun test apps/core/src/adapters/codex/real-host-discovery.test.ts --rerun-each 10`; quote the red assertion in the commit.
+
+- [x] 10.5 Document the lead's one-run F4 decision and the owner's terminal precaution in RUN-PLAN.md. Verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and manual review of the current profile scope and separate approval for the later C7 profile.

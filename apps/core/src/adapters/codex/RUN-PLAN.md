@@ -56,16 +56,18 @@ only after it executes and its output reaches the model and journal; exact-comma
 a preventive fence for these auto-runs. This is both a disclosure and a likely false-failure cause
 for the strict probe contract. No broader command approval or automatic retry follows that failure.
 
-**Owner preconditions:** deny any Keychain dialog and stop the run; the network must work without a
-required upstream proxy; use the default OpenAI provider (no custom `model_provider` or `base_url`).
+**Owner preconditions.** Do not type secrets into any other terminal during the run.
+Deny any Keychain dialog and stop the run. The network must work without a required upstream proxy.
+Use the default OpenAI provider (no custom `model_provider` or `base_url`).
 The owner's `~/.codex/skills` must be empty, and the forced lane-cwd skills/list must be empty/error-free,
 or startup isolation fails. The host does not inspect owner config or skills files to attest these
 preconditions. The `-c` recipe was not re-measured on 0.177.3; the first approved run also measures it.
 
-**Known C7 limitation (F4):** the current profile allows `/dev/ttys[0-9]+`, including owner terminals.
-The lead owns a separate C7 narrowing fix. This plan discloses the current limitation; after that fix
-lands and is integrated here, regenerate REAL-PROFILE.sb and all attestation hashes and obtain review
-of the new profile before execution. The current profile hash does not claim that fix is present.
+**Known C7 limitation (F4).** This run uses the current profile identified by SHA-256 above.
+Its `/dev/ttys[0-9]+` rule lets the lane reach the owner's other terminals. The lead accepts
+this disclosed risk for this one supervised run only, subject to owner approval of this plan.
+A later profile regeneration will adopt the C7 fix limiting access to the lane's own terminal.
+That regenerated profile requires new owner approval.
 
 After approval only, from this exact worktree, with the owner's new run id replacing the placeholder:
 
