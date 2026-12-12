@@ -76,6 +76,10 @@ At most one item SHALL be open for a dedupe key (INV-ATTN-002). A repeated signa
 - **WHEN** a task creates an approval item before its explicit approval row arrives
 - **THEN** the later mirror reuses that item's request candidate and no second post is made
 
+#### Scenario: Approval settles before its task mirror
+- **WHEN** an approval is decided through its domain owner or expires while the task remains `waiting_approval` for the same request key
+- **THEN** its item closes without a successor from the task mirror; a genuinely new request key can create another item
+
 #### Scenario: Atomic clear and re-ask
 - **WHEN** one question is cleared and a successor for the same key enters `pending` in one write set
 - **THEN** the old item closes and one new open item links to it, independently of write order

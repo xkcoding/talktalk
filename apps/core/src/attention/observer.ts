@@ -103,7 +103,7 @@ function observeAttention(
       records.push(itemUpdate(record, next));
       // If a shared request is cleared and re-raised in this round, the old subject owns both
       // writes. Other callbacks still see its open item and dedupe, regardless of callback order.
-      if (item.state === "open" && next.state !== "open") {
+      if (item.kind !== "approval" && item.state === "open" && next.state !== "open") {
         const successor = peersFor(ctx, item, states, registered).find(
           (peer) => !sameSubject(item, peer.entity, peer.id),
         );

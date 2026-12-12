@@ -62,5 +62,5 @@ unticked under the lead-authorized performance deferral. No draft PR or publicat
 
 - [x] 6.1 Final suppression after fresh confirmed visibility; no timer-driven durable rewrites (N1/N2). Supersedes 5.4's provisional rechecking of already-seen items. Verify: `bun test apps/core/src/attention/suppress.test.ts`.
 - [ ] 6.2 Adopt the explicit approval subject across commits; answer/sending/delivery-failed and suppression identity in all three orderings (N3). Verify: `bun test apps/core/src/attention/approval-order.test.ts`.
-- [ ] 6.3 No phantom successor when an approval settles while its task mirror waits. Verify: `bun test apps/core/src/attention/approval-order.test.ts`.
+- [x] 6.3 No phantom successor when an approval settles while its task mirror waits. Verify: `bun test apps/core/src/attention/approval-settled.test.ts`.
 - [ ] 6.4 Serialize poster availability recovery under the drain guard so idle waits for in-flight posting (N5). Verify: `bun test apps/core/src/attention/candidate.test.ts`.
