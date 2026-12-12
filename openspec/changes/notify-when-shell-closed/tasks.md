@@ -70,7 +70,7 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 ## 6. Gates
 
-- [ ] 6.1 Name INV-CLOSED-001..003 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
+- [x] 6.1 Name INV-CLOSED-001..003 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
 - [ ] 6.2 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
 
 ### Owner procedure for 5.1 and 5.2
