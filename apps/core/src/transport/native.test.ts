@@ -1,13 +1,35 @@
 import { expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { endpointPath } from "./bind.ts";
 import { nativeListener } from "./listener-native.ts";
 import { macPeerAPI } from "./peer-native.ts";
 
 // A separate native process exercises the actual Bun runtime. The parent retains all
-// isolation guards and supplies the scrubbed environment and a checkout-local root.
+// isolation guards and supplies the scrubbed environment and a short socket root.
 const probe = new URL("./testing/native.ts", import.meta.url).pathname;
+
+const fits = (root: string): boolean => {
+  try {
+    return endpointPath(root, "helper").length > 0; // the longer of the two socket names
+  } catch {
+    return false;
+  }
+};
+
+// Socket paths must stay under macOS's 104-byte sun_path whatever the checkout depth (lane
+// worktrees are deep), so the root never derives from cwd: the isolated tmp dir when the longest
+// socket path fits there, else /private/tmp. Real paths only: binding rejects symlinked ancestors.
+function socketRoot(): string {
+  const bases = [realpathSync(tmpdir()), realpathSync("/private/tmp")];
+  const base = bases.find((dir) => fits(path.join(dir, ".transport-XXXXXX")));
+  if (base === undefined) {
+    throw new Error(`no socket root keeps <root>/run/lanes.sock under 104 bytes; tried ${bases.join(", ")}`);
+  }
+  return mkdtempSync(path.join(base, ".transport-"));
+}
 
 test.each([
   "tt-progress",
@@ -39,7 +61,7 @@ test.each([
         ).toThrow("unsupported_listener");
       return;
     }
-    const root = mkdtempSync(path.join(process.cwd(), ".transport-"));
+    const root = socketRoot();
     chmodSync(root, 0o700);
     const child = Bun.spawn({
       cmd: [process.execPath, probe, root, scenario],

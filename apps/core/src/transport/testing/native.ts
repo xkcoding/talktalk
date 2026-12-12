@@ -268,7 +268,7 @@ async function cleanupCheck(root: string) {
 }
 
 const root = process.argv[2];
-assert(root && path.dirname(root) === process.cwd() && path.basename(root).startsWith(".transport-"));
+assert(root && path.isAbsolute(root) && path.basename(root).startsWith(".transport-"));
 if (process.argv[3] === "server") await serverCheck(root);
 else if (process.argv[3] === "unsupported") await serverCheck(root, "unsupported");
 else if (
