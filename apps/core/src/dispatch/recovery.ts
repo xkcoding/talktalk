@@ -1,0 +1,168 @@
+import type { LaneId } from "@talktalk/protocol";
+
+import type { LaneEndpoint } from "../lanes/endpoint/endpoint.ts";
+import type { Liveness } from "../lanes/endpoint/liveness.ts";
+import type { Store } from "../store/store.ts";
+import type { Writes, ReadContext } from "../store/types.ts";
+import { mergeWrites } from "../store/writes.ts";
+import { ended, move } from "./domain/task-machine.ts";
+import { current, decodeTask, update, type Current } from "./rows.ts";
+import { sessionReady } from "./session-start.ts";
+import { lostContact, resolveSends } from "./unknown.ts";
+import { followSetup } from "./worktree.ts";
+
+type Task = NonNullable<ReturnType<typeof decodeTask>>;
+type Relay = (t: Current) => Writes;
+const rule = "rule:dispatch.recovery";
+export function classify(t: Current, hostLost: boolean, uncertain: boolean, clear?: Relay): Writes {
+  const { a, row } = t;
+  if (ended(a.state)) return {};
+  if (a.state === "queued")
+    return row.fields["connEpoch"] ? update(t, move(a, "outcome_unknown", "setup_unconfirmed"), rule) : {};
+  if (
+    ["verifying", "awaiting_review", "finalizing", "awaiting_merge"].includes(a.state) ||
+    a.reason === "merge_conflict" ||
+    a.reason === "remote_diverged"
+  )
+    return update(t, a, rule, { sessionEnded: true });
+  const items = row.fields["openItems"];
+  const incomplete =
+    !row.fields["turnComplete"] || row.fields["turnPending"] || (Array.isArray(items) && items.length > 0);
+  if (!uncertain && !incomplete && a.state === "running") return update(t, a, rule, { sessionEnded: true });
+  const writes =
+    incomplete || uncertain
+      ? lostContact(t, hostLost)
+      : update(t, move(a, "failed", "agent_exit"), rule, { sessionEnded: true, requests: [], reviewItemsOpen: 0 });
+  return mergeWrites(writes, clear?.(t) ?? {});
+}
+
+export function lossHandler(store: Store, clear?: Relay) {
+  return (ctx: ReadContext, lane: LaneId, hostLost = true): Writes => {
+    const id = ctx.record("dispatch.binding", lane)?.fields["taskId"];
+    const t = typeof id === "string" && current(ctx, id);
+    if (!t || t.a.laneId !== lane) return {};
+    const uncertain = store.outbox
+      .rows()
+      .some(
+        (r) =>
+          r.serialKey === "attempt:" + t.a.attemptId &&
+          r.type.startsWith("agent.") &&
+          ["in_flight", "unknown"].includes(r.status),
+      );
+    return classify(t, hostLost, uncertain, clear);
+  };
+}
+export function waitForReplay(endpoint: LaneEndpoint, lane: LaneId, head: number) {
+  if (endpoint.acked(lane) >= head) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const off = endpoint.onEvent((e) => {
+      if (e.laneId !== lane) return;
+      if (e.kind === "closed") {
+        off();
+        reject(new Error("Lane disconnected during catch-up"));
+      }
+      if (e.kind === "applied" && e.record.offset >= head) {
+        off();
+        resolve();
+      }
+    });
+  });
+}
+
+type Ports = {
+  probe: Pick<Liveness, "probe">["probe"];
+  replay: (lane: LaneId, head: number) => Promise<void>;
+  restore: (task: Task) => boolean;
+  attach: (task: Task) => Promise<void>;
+  clear?: Relay;
+};
+export function registerRecovery(store: Store, ports: Ports) {
+  const loss = lossHandler(store, ports.clear);
+  const epochs = new Map<LaneId, number>();
+  const command = (laneId: LaneId) => ({
+    name: "dispatch.recover",
+    commandId: store.ports.ids.id("cmd"),
+    actor: "module:dispatch",
+    args: { laneId },
+  });
+  store.registry.registerRecoveryHook("dispatch", 20, async () => {
+    epochs.clear();
+    for (const row of store.snapshot(["tasks"]).rows) {
+      const task = decodeTask(row);
+      if (!task) continue;
+      const { a } = task,
+        lane = a.laneId;
+      const pending = store.outbox.rows().filter((r) => r.serialKey === "attempt:" + a.attemptId);
+      if (ended(a.state) && !pending.some((r) => r.type === "agent.interrupt" && r.status === "pending")) continue;
+      if (
+        a.state === "queued" &&
+        !pending.some((r) => r.type === "dispatch.host" && ["in_flight", "done"].includes(r.status))
+      )
+        continue;
+      const protectedValues = ports.restore(task);
+      const probe = await ports.probe(lane, 3000);
+      const status = probe.state === "live" && probe.status.laneId === lane ? probe.status : undefined;
+      if (status) {
+        epochs.set(lane, status.connEpoch);
+        await ports.replay(lane, status.journalHead);
+        if (status.agentRunning && a.state !== "queued") await ports.attach(task);
+      }
+      await resolveSends(store);
+      const result = await store.commit(command(lane), (ctx) => {
+        const t = current(ctx, a.taskId);
+        if (!t || t.a.attemptId !== a.attemptId || ended(t.a.state)) return { result: {} };
+        let writes: Writes = {};
+        if (!status?.agentRunning || (row.fields["connEpoch"] && status.connEpoch !== row.fields["connEpoch"]))
+          writes = loss(ctx, lane, !status);
+        else if (!protectedValues)
+          writes = update(t, t.a, rule, { redactionWarning: "exact-value redaction unavailable" });
+        return { result: {}, ...writes };
+      });
+      if (!result.ok) throw new Error(result.error.message);
+    }
+  });
+  // C1 confirms probeable effects without re-running their result hooks.
+  return async () => {
+    const trees = await followSetup(store, "dispatch.worktree");
+    const hosts = await followSetup(store, "dispatch.host", (t) => {
+      const epoch = epochs.get(t.a.laneId);
+      return epoch ? sessionReady(t, epoch) : {};
+    });
+    const failures: unknown[] = [];
+    const close = store.subscribe(["dispatch", "outbox"], (event) => {
+      if (
+        (event.kind === "record" && event.record.kind === "dispatch.offset") ||
+        (event.kind === "outbox" && event.outbox.status === "unknown")
+      )
+        void resolveSends(store).catch((error: unknown) => failures.push(error));
+    });
+    return {
+      close() {
+        close();
+        trees.close();
+        hosts.close();
+      },
+      errors: () => [...trees.failures, ...hosts.failures, ...failures],
+    };
+  };
+}
+
+export function observeExits(store: Store, endpoint: LaneEndpoint, clear?: Relay) {
+  const loss = lossHandler(store, clear);
+  const failures: unknown[] = [];
+  const close = endpoint.onEvent((e) => {
+    if (e.kind !== "applied" || e.record.dir !== "meta" || e.record.event !== "process.exited") return;
+    const { laneId } = e;
+    void store
+      .commit(
+        { commandId: store.ports.ids.id("cmd"), actor: "module:dispatch", name: "dispatch.exit", args: { laneId } },
+        (ctx) => ({ result: {}, ...loss(ctx, laneId, false) }),
+      )
+      .then((r) => {
+        if (!r.ok) failures.push(r.error);
+        return r;
+      })
+      .catch((error: unknown) => failures.push(error));
+  });
+  return { close, failures };
+}

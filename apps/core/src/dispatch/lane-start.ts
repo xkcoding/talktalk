@@ -4,6 +4,7 @@ import { templateVersionInSnapshot, TEMPLATES_TOPIC } from "../authz/templates/s
 import type { LaneEndpoint } from "../lanes/endpoint/endpoint.ts";
 import type { LaneLaunch } from "../lanes/host/entry.ts";
 import { startLane, type StartLaneRequest } from "../lanes/start.ts";
+import { resolveLaneSecrets } from "../secrets/entitlement.ts";
 import type { LaneSecretRequest, Entitlement } from "../secrets/entitlement.ts";
 import { prepareLaneSecrets, type InjectionNotice, type InjectionProtection } from "../secrets/injection.ts";
 import { credentialRef, type KeychainPort } from "../secrets/keychain-port.ts";
@@ -117,7 +118,29 @@ export class LaneStarts {
   constructor(ports: Ports) {
     this.ports = ports;
   }
+  readonly restored = new Map<LaneId, (() => void)[]>();
+  restore(task: Task) {
+    const id = task.a.laneId;
+    if (this.restored.has(id) || this.masks.has(id)) return true;
+    const values = resolveLaneSecrets(requestFor(task), this.ports.keychain, (req) => authority(this.ports.store, req));
+    if (!values.ok) return false;
+    const releases: (() => void)[] = [];
+    try {
+      values.value.visit((_binding, value) => {
+        releases.push(this.ports.redactor.register(value));
+      });
+      this.restored.set(id, releases);
+      return true;
+    } catch {
+      for (const release of releases) release();
+      return false;
+    } finally {
+      values.value.dispose();
+    }
+  }
   release(id: LaneId) {
+    for (const release of this.restored.get(id) ?? []) release();
+    this.restored.delete(id);
     if (this.masks.get(id)?.closeStreams()) this.masks.delete(id);
   }
   async alive(id: LaneId) {
