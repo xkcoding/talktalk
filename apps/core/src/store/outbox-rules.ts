@@ -43,7 +43,7 @@ type Guarded = { readonly ok: true; readonly writes: InternalWrites } | { readon
  * writes are checked (validation, persist filters). A hook that throws or whose writes would be
  * refused is reported, never applied, so it cannot stall the row or fail the transaction.
  */
-function guardHook(registry: Registry, ctx: ReadContext, own: InternalWrites, hook: () => Writes): Guarded {
+export function guardHook(registry: Registry, ctx: ReadContext, own: InternalWrites, hook: () => Writes): Guarded {
   let extra: Writes;
   try {
     extra = hook();

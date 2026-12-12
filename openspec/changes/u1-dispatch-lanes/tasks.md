@@ -65,7 +65,7 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 ## 9. Cross-review
 
 - [x] 9.1 Record the approved C1 and C3 deltas and path scope. Verify: `openspec validate u1-dispatch-lanes --strict`
-- [ ] 9.2 Guard send-gate hooks and expose the post-commit fault point. Verify: `bun test apps/core/src/store/in-flight.test.ts`
+- [x] 9.2 Guard send-gate hooks and expose the post-commit fault point. Verify: `bun test apps/core/src/store/in-flight.test.ts`
 - [ ] 9.3 Bound recovery replay with a typed deadline. Verify: `bun test apps/core/src/dispatch/recovery.test.ts`
 - [ ] 9.4 Document the expanded return counts and the three runner inputs for lead review. Verify: `grep -E 'agent_exit|maxTurns|verify_unclear|runner' apps/core/src/dispatch/README.md`
 - [ ] 9.5 Record cross-review evidence with paths, commands and limitations. Verify: `grep -E 'interleavings|crash-matrix|acceptance.test' openspec/changes/u1-dispatch-lanes/README.md`

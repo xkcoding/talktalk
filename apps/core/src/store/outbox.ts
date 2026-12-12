@@ -7,9 +7,10 @@
 import type { EffectId, Id, IdPrefix } from "@talktalk/protocol";
 
 import type { Clock } from "../kernel/ports.ts";
-import { applyWrites, checkWrites } from "./apply.ts";
+import { applyWrites } from "./apply.ts";
 import { insertAudit, type WriteScope } from "./audit.ts";
-import { isStoreError } from "./errors.ts";
+import { isConstraint, isStoreError } from "./errors.ts";
+import { guardHook } from "./outbox-rules.ts";
 import { UNDECODABLE_PRECONDITION } from "./record.ts";
 import type { Registry } from "./registry.ts";
 import { createReadContext, listOutbox, readOutbox } from "./rows.ts";
@@ -27,6 +28,7 @@ export type InFlightResult =
   | { readonly ok: false; readonly reason: "not_found" | "stale" | "superseded" | "read_only" };
 
 export interface OutboxDeps {
+  readonly afterCommit: () => void;
   readonly publish: (writes: Applied) => void;
   readonly writer: Writer;
   readonly registry: Registry;
@@ -34,6 +36,8 @@ export interface OutboxDeps {
   readonly newId: <P extends IdPrefix>(prefix: P) => Id<P>;
   readonly bootId: () => string | null;
 }
+
+class HookRefusal extends Error {}
 
 export class Outbox {
   readonly #deps: OutboxDeps;
@@ -145,6 +149,7 @@ export class Outbox {
           });
         },
         () => {
+          this.#deps.afterCommit();
           if (applied) this.#deps.publish(applied);
         },
       );
@@ -203,22 +208,55 @@ export class Outbox {
       });
       return { ok: false, reason: "superseded" };
     }
-    scope.sql.write(
-      "outbox.in_flight",
-      `UPDATE outbox SET status = 'in_flight', phase = 'run', attempts = attempts + 1, updated_at = ?
+    const hook = scope.registry.effect(row.type)?.onInFlight;
+    const enter = (): InFlightResult => {
+      scope.sql.write(
+        "outbox.in_flight",
+        `UPDATE outbox SET status = 'in_flight', phase = 'run', attempts = attempts + 1, updated_at = ?
        WHERE id = ? AND status = 'claimed' AND claim_epoch = ?`,
-      scope.at,
-      id,
-      epoch,
-    );
-    const updated = readOutbox(scope.sql, id);
-    const hook = this.#deps.registry.effect(row.type)?.onInFlight;
-    if (updated && hook) {
-      const writes = hook(ctx, updated);
-      checkWrites(scope, writes);
-      capture(applyWrites(scope, writes));
+        scope.at,
+        id,
+        epoch,
+      );
+      const updated = readOutbox(scope.sql, id);
+      if (updated && hook) {
+        const guarded = guardHook(scope.registry, ctx, {}, () => hook(ctx, updated));
+        if (!guarded.ok) throw new HookRefusal(guarded.code);
+        capture(applyWrites(scope, guarded.writes));
+      }
+      return updated === undefined ? { ok: false, reason: "not_found" } : { ok: true, row: updated };
+    };
+    if (!hook) return enter();
+    // A savepoint also undoes partial writes when an observer or constraint refuses the hook.
+    try {
+      return scope.sql.db.transaction(enter)();
+    } catch (error) {
+      if (!(error instanceof HookRefusal || isStoreError(error) || isConstraint(error))) throw error;
+      const code = error instanceof HookRefusal ? error.message : isStoreError(error) ? error.code : "constraint";
+      const reason = code === "hook_threw" ? code : "hook_refused";
+      capture(
+        applyWrites(scope, {
+          outbox: [
+            {
+              id,
+              expect: { status: "claimed", epoch },
+              status: "superseded",
+              reason,
+              audit: {
+                entity: "outbox",
+                id,
+                from: "claimed",
+                to: "superseded",
+                reason,
+                decider: "code:store.outbox.send_gate",
+                refs: { code },
+              },
+            },
+          ],
+        }),
+      );
+      return { ok: false, reason: "superseded" };
     }
-    return updated === undefined ? { ok: false, reason: "not_found" } : { ok: true, row: updated };
   }
 
   /** Claims whose lease ran out go back to `pending`; the next claim raises the epoch, so the old claim is fenced (overview §8.1). */
