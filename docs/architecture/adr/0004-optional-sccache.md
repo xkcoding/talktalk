@@ -24,18 +24,26 @@ sccache is an **optional local accelerator**. Nothing requires it; nothing break
 - One helper, `scripts/lib/sccache.ts`, decides when the Rust gates run (`scripts/check`,
   `scripts/gate` → `scripts/lib/run-gate.ts`). It adds `RUSTC_WRAPPER=<path of sccache>` to
   `cargo clippy` and `cargo nextest` only when all of these hold:
-  1. `TT_NO_SCCACHE` is not `1`;
+  1. `TT_NO_SCCACHE` is unset or empty (any other value, `0` and `false` included, disables);
   2. the caller set neither `RUSTC_WRAPPER` (an empty value counts) nor `CARGO_BUILD_RUSTC_WRAPPER`;
   3. `CI` is not `true`;
   4. `CODEX_SANDBOX` is unset (§5);
-  5. `sccache` is on the gate's `PATH`;
-  6. a probe, `sccache rustc -vV` with the final environment (the first call cargo makes through a
-     wrapper), exits 0 within 20 s.
+  5. no `SCCACHE_*` variable is set apart from local-cache and logging settings (§4, "Local
+     only");
+  6. `HOME` is set (it holds the gate's server socket);
+  7. `sccache` is on the gate's `PATH`;
+  8. a probe, `sccache rustc -vV` with the final environment (the first call cargo makes through a
+     wrapper) but with `SCCACHE_IGNORE_SERVER_IO_ERROR=0`, so that it has to reach the server,
+     exits 0 within 20 s, without a timeout or a signal. A probe that cannot even be spawned
+     (e.g. `ENOENT` when sccache vanished after the `PATH` lookup) counts as failed.
+  Conditions 1–6 are checked before the probe; when one fails, nothing is spawned.
 - With the wrapper it also sets, unless the caller already did: `SCCACHE_CLIENT_SIDE=1` (§5),
   `SCCACHE_CACHE_SIZE=10G` (§4), `SCCACHE_BASEDIRS=<worktree real path>` and
   `SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS=CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH` (cache keys do not
   depend on which worktree built the crate), and `SCCACHE_ALLOW_INCREMENTAL=1` when
-  `CARGO_INCREMENTAL=1` (sccache otherwise refuses to run).
+  `CARGO_INCREMENTAL=1` (sccache otherwise refuses to run). It always sets `SCCACHE_CONF=/dev/null`,
+  `SCCACHE_SERVER_UDS=~/Library/Caches/talktalk/sccache.sock` and
+  `SCCACHE_IGNORE_SERVER_IO_ERROR=1` (§4).
 - The `rust` row of the gate table ends with `sccache on (<path>)` or `sccache off: <reason>`.
 - `cargo fmt`, `cargo deny` and `cargo shear` do not compile and are not wrapped. Commands outside
   the gate (`cargo build`, `tauri dev`, the CI `tauri build`) are not wrapped either.
@@ -54,13 +62,41 @@ sccache is an **optional local accelerator**. Nothing requires it; nothing break
 
 - **Fallback:** any failed condition in §2 leaves cargo's environment untouched: plain rustc, the
   same as before this ADR. A probe failure is reported in the table, never as a gate failure.
+- **Fallback after the probe:** if the server dies during the run, sccache's client starts it
+  again; if that fails, `SCCACHE_IGNORE_SERVER_IO_ERROR=1` (sccache 0.21 `src/commands.rs`: only
+  the value `1` counts) makes the client compile with plain rustc and print a warning instead of
+  failing the compile. In client-side mode a cache read error is a miss and a failed write is only
+  logged (`src/compiler/compiler.rs`), so neither fails a compile.
+- **Local only.** sccache picks its storage from `SCCACHE_*` variables (S3, Redis, GCS, Azure,
+  WebDAV, GitHub Actions, memcached, OSS, COS, multi-level chains) and from a config file
+  (`SCCACHE_CONF`, else `~/Library/Application Support/Mozilla.sccache/config`). In client-side
+  mode the client reads and writes through whichever server it connects to, so that server's
+  storage is what counts. The gate therefore:
+  - turns sccache off when the caller sets any `SCCACHE_*` variable outside an allowlist of local
+    settings (`SCCACHE_DIR`, `SCCACHE_CACHE_SIZE`, `SCCACHE_LOCAL_RW_MODE`,
+    `SCCACHE_CACHE_ZSTD_LEVEL`, `SCCACHE_BASEDIRS*`, `SCCACHE_CLIENT_SIDE`,
+    `SCCACHE_ALLOW_INCREMENTAL`, `SCCACHE_DIRECT`, `SCCACHE_RECACHE`, `SCCACHE_NO_CACHE`,
+    `SCCACHE_IDLE_TIMEOUT`, `SCCACHE_IGNORE_SERVER_IO_ERROR`, logging, and the server address,
+    which it replaces). An allowlist rather than a list of backends, so a backend added by a later
+    sccache also turns it off. `SCCACHE_CONF` is not on it, even when empty;
+  - sets `SCCACHE_CONF=/dev/null`, so the default config file is never read (an empty file is a
+    valid config with no backend: `FileConfig` is `#[serde(default)]`);
+  - talks only to its own server, `SCCACHE_SERVER_UDS=~/Library/Caches/talktalk/sccache.sock`, in
+    a directory created with mode 0700. A server the owner or another tool started on the default
+    TCP port 4226, possibly with a remote backend, is never used; the gate's server is started by
+    the probe or by cargo's first compile, always with the environment above. sccache removes a
+    stale socket at that path only if it is a socket owned by the same user (`src/server.rs`).
 - **Disk:** one shared local cache, `~/Library/Caches/Mozilla.sccache` (sccache's macOS default),
   capped at `SCCACHE_CACHE_SIZE=10G` (sccache evicts least recently used entries above it). The
-  size is read when the server starts; a server the owner started earlier keeps its own setting.
+  size is read when the gate's server starts. A server the owner starts by hand on the default
+  port uses the same directory with its own size setting; it is a separate process the gate never
+  talks to.
   The cache replaces repeated work, not `target/`: each worktree still has its own `target/`
   (§6 has the sizes), so delete lane targets when lanes end.
-- **Disable:** `TT_NO_SCCACHE=1` for one run, or set `RUSTC_WRAPPER` yourself. Remove sccache
-  entirely with `sccache --stop-server`, `brew uninstall sccache` and deleting the cache directory.
+- **Disable:** `TT_NO_SCCACHE=1` (any non-empty value) for one run, or set `RUSTC_WRAPPER`
+  yourself. Remove sccache entirely with
+  `SCCACHE_SERVER_UDS=~/Library/Caches/talktalk/sccache.sock sccache --stop-server`,
+  `brew uninstall sccache` and deleting the cache directory.
   How-to: `docs/dev/README.md` ("Optional: sccache for Rust builds").
 
 ## 5. Sandboxed lanes
@@ -113,7 +149,9 @@ the Rust part of `bun run check` (`cargo fmt --check`, `cargo clippy --workspace
 --locked`, `cargo nextest run --profile ci`, `cargo deny check`, `cargo shear`), each run in a
 fresh `git worktree` of the same commit at a different path, with no `target/`. Crate sources
 were already downloaded in `~/.cargo`. One run each; other agent lanes were active on the machine,
-so treat the times as indicative.
+so treat the times as indicative. These runs used sccache's default server (TCP port 4226); the
+gate now uses its own socket (§4), with the same cache directory and cache keys. With it, the
+probe took 3.1 s when it started the server.
 
 | Run | sccache | Wall time | Hits / cacheable compiles | `target/` |
 |---|---|---|---|---|
@@ -148,6 +186,10 @@ so treat the times as indicative.
   it, once per gate run that includes the Rust gates (the 88 s in §6 is net of it). It does not
   run when the Rust gates are skipped. In an incremental rebuild with a warm `target/`, the probe
   can cost more than sccache saves.
+- **Server dying at the wrong moment.** `SCCACHE_IGNORE_SERVER_IO_ERROR` covers a server that is
+  gone when a compile starts. In client-side mode, a server that dies between the client's
+  connect and its first storage handshake (`IpcStorage::connect`, `check`) still fails that one
+  compile; sccache 0.21 has no switch for that window. Rerun the gate, or set `TT_NO_SCCACHE=1`.
 - **Version drift.** Homebrew may upgrade sccache; the variables used here are documented
   settings. A broken upgrade shows as a probe failure (fallback) or a gate failure that
   `TT_NO_SCCACHE=1` confirms.
