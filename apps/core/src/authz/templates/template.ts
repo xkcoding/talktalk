@@ -230,7 +230,33 @@ const ScopeExtras = s.object({
   externalEffects: s.array(s.string({ max: 64 }), { max: 64 }),
 });
 
-/** The template a record holds, or `undefined` (fail closed) when it does not decode or its (repo, kind) is not the record id. */
+/**
+ * A stored template is untrusted (review r8 #1): it must pass every save-time check again — bounds,
+ * shape, the fail-closed prefix allowlist — and its credential confirmation must be exactly the tier-3
+ * confirmation of its credential refs (none without refs). The problem, or `undefined`.
+ */
+function storedProblem(template: Template): AuthzError | undefined {
+  const problem = boundsProblem(template) ?? shapeProblem(template) ?? prefixProblem(template.scope);
+  if (problem !== undefined) return problem;
+  const wanted = template.scope.secrets.map((secret) => secret.credentialId);
+  const confirmation = template.credentialConfirmation;
+  const consistent =
+    wanted.length === 0
+      ? confirmation === null
+      : confirmation !== null && confirmation.tier === 3 && sameSet(confirmation.credentialIds, wanted);
+  return consistent
+    ? undefined
+    : {
+        code: "credential_confirmation_required",
+        field: "credentialConfirmation",
+        message: "stored confirmation does not cover the credential refs",
+      };
+}
+
+/**
+ * The template a record holds, or `undefined` (fail closed) when it does not decode, does not pass the
+ * save-time validation (review r8 #1), or its (repo, kind) is not the record id.
+ */
 function decodeTemplate(record: RecordRow): Template | undefined {
   const decoded = StoredTemplate.decode(record.fields);
   const extras = ScopeExtras.decode(Reflect.get(record.fields, "scope"));
@@ -242,7 +268,8 @@ function decodeTemplate(record: RecordRow): Template | undefined {
     version: record.version,
     scope: { ...rest.scope, ...extras.value },
   };
-  return keyOf(template.repoId, template.taskKind) === record.id ? template : undefined;
+  if (keyOf(template.repoId, template.taskKind) !== record.id) return undefined;
+  return storedProblem(template) === undefined ? template : undefined;
 }
 
 /** The book the stored records hold; a record that does not decode is left out (its key holds). */

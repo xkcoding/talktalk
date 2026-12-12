@@ -1,0 +1,85 @@
+// Stored templates are untrusted on read (Codex review of task 1.4): a record that does not pass the
+// full save-time validation, or whose SQL fields do not parse, is a hold for the owner on read and
+// `template_invalid` on save — never a mandate source, never a throw.
+import { describe, expect, test } from "bun:test";
+
+import type { Store } from "../../store/store.ts";
+import type { JsonObject, JsonValue } from "../../store/types.ts";
+import { scope, tid } from "../testing/builders.ts";
+import { authzStore, commitAs } from "../testing/store.ts";
+import type { TemplateScopeValue } from "./model.ts";
+import { saveTemplateWrites, TEMPLATE_RECORD_KIND, TEMPLATES_TOPIC, templateInSnapshot } from "./template.ts";
+
+const REPO = tid("repo", 1);
+const KEY = `${REPO}:change`;
+const BUDGET = { maxTurns: 40, maxFixRounds: 2, wallClockMs: 3_600_000 };
+const SECRET = { credentialId: tid("cred", 1), envName: "TOKEN" };
+const CONFIRMED = { confirmationId: "c1", tier: 3, credentialIds: [tid("cred", 1)], at: "2026-12-11T00:00:00.000Z" };
+
+/** Fields of a stored template that decode structurally; `overrides` makes them invalid as policy. */
+function storedFields(scopeOverrides: Partial<TemplateScopeValue>, extra: JsonObject = {}): JsonObject {
+  return {
+    templateId: tid("template", 1),
+    repoId: REPO,
+    taskKind: "change",
+    scope: { ...scope({ prefixAllowlist: [["ls"]], ...scopeOverrides }) },
+    budget: BUDGET,
+    credentialConfirmation: null,
+    ...extra,
+  };
+}
+
+async function storeRecord(store: Store, fields: JsonObject): Promise<void> {
+  const outcome = await commitAs(store, "owner", "seed", () => ({
+    records: [{ op: "insert", kind: TEMPLATE_RECORD_KIND, id: KEY, fields, decider: "owner" }],
+  }));
+  if (!outcome.ok) throw new Error("seed failed");
+}
+
+const lookup = (store: Store) => templateInSnapshot(store.snapshot([TEMPLATES_TOPIC]), REPO, "change");
+
+function save(store: Store) {
+  return commitAs(store, "owner", "template.save", (ctx) => {
+    const draft = {
+      repoId: REPO,
+      taskKind: "change" as const,
+      scope: scope({ prefixAllowlist: [["ls"]] }),
+      budget: BUDGET,
+    };
+    const saved = saveTemplateWrites(ctx, draft, {
+      actor: ctx.command.actor,
+      newId: () => tid("template", 2),
+      at: ctx.at,
+    });
+    const result: JsonValue = saved.ok ? { version: saved.template.version } : { error: saved.error.code };
+    return saved.ok ? { ...saved.writes, result } : { result };
+  });
+}
+
+describe("review r8 #1: a stored template must pass the full save-time validation on every read", () => {
+  test.each([
+    { name: "credential refs with no confirmation", fields: storedFields({ secrets: [SECRET] }) },
+    {
+      name: "a confirmation covering other credentials",
+      fields: storedFields(
+        { secrets: [SECRET] },
+        { credentialConfirmation: { ...CONFIRMED, credentialIds: [tid("cred", 2)] } },
+      ),
+    },
+    { name: "a confirmation with no credential refs", fields: storedFields({}, { credentialConfirmation: CONFIRMED }) },
+    { name: "an interpreter prefix", fields: storedFields({ prefixAllowlist: [["bun"]] }) },
+    { name: "an unvetted prefix", fields: storedFields({ prefixAllowlist: [["cat"]] }) },
+    { name: "an external effect", fields: storedFields({ externalEffects: ["push"] }) },
+  ])("r8 #1: a stored template with $name is a hold on read and template_invalid on save", async ({ fields }) => {
+    const { store } = authzStore();
+    await storeRecord(store, fields);
+    expect(lookup(store)).toMatchObject({ ok: false, hold: { reason: "template_missing" } });
+    expect(await save(store)).toMatchObject({ ok: true, value: { error: "template_invalid" } });
+  });
+
+  test("r8 #1 (control): a stored template with confirmed credential refs is read", async () => {
+    const { store } = authzStore();
+    await storeRecord(store, storedFields({ secrets: [SECRET] }, { credentialConfirmation: CONFIRMED }));
+    expect(lookup(store)).toMatchObject({ ok: true, template: { version: 1 } });
+  });
+});
