@@ -112,7 +112,9 @@ describe("lane stop reaps every lane process", () => {
     const sleepers = fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map(Number);
     leftovers.push(...sleepers);
     expect(sleepers.length).toBeGreaterThan(0);
-    expect(sleepers.filter(live)).toEqual([]);
+    // One table read, not one `ps` per sleeper: there can be hundreds, and the run is under load.
+    const running = new Set(systemProcessTable.list().map((row) => row.pid));
+    expect(sleepers.filter((pid) => running.has(pid))).toEqual([]);
   }, 10_000);
 
   test("stop: the kill starts within the bound even when the journal cannot be written", async () => {
