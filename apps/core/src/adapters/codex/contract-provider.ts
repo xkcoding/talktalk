@@ -81,7 +81,8 @@ export class ProviderProjection {
       authOverrides.some((key) => entry[key] != null) ||
       !noAuthHeaders(entry["http_headers"]) ||
       !noAuthHeaders(entry["env_http_headers"]) ||
-      (id !== "openai" && (entry["requires_openai_auth"] !== true || entry["wire_api"] !== "responses"))
+      (id !== "openai" &&
+        (entry["name"] !== "OpenAI" || entry["requires_openai_auth"] !== true || entry["wire_api"] !== "responses"))
     )
       return reply(false);
     this.#selected = id;

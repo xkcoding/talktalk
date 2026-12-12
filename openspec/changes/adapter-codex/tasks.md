@@ -150,3 +150,11 @@ The owner superseded the temporary F4 exception. Run 4.2 only after the C7 merge
 - [x] 11.5 Update the owner-environment approval plan and regenerate interim evidence. Verify: `bun apps/core/src/adapters/codex/run-plan.ts --write`, `bun apps/core/src/adapters/codex/run-plan.ts --check` and `openspec validate adapter-codex --strict`. All exit 0. The interim profile is not eligible for execution.
 
 - [x] 11.6 Lead-approved deviation (2026-12-12): merge the reviewed local `fix/lane-profile-own-tty` at `26aae17` with --no-ff instead of waiting for origin/main. Retire F4 and bind the regenerated profile and attestation to the host's controlling terminal (none for this plan). Verify: `git merge-base --is-ancestor 26aae17 HEAD`, `bun test apps/core/src/adapters/codex/contract-network.test.ts apps/core/src/lanes/profile/profile.test.ts` and `bun apps/core/src/adapters/codex/run-plan.ts --check`. The terminal probes met 4/4 expectations and both mutation controls passed. Native execution remains under 4.2.
+
+Lead correction to 11.6: the merge was replaced by eight cherry-picks to meet the commit gate. Use `git range-diff cfb7daf^..26aae17 4b785c4..e6ee141` (eight equivalent patches) in place of the ancestry check.
+
+## 12. Approval plan review
+
+- [x] 12.1 Require the exact custom provider name in the approved shape. Verify with `bun test apps/core/src/adapters/codex/contract-provider.test.ts` (15 passed).
+- [ ] 12.2 Supervise detached plan verification and contract execution. Test with `bun test apps/core/src/adapters/codex/contract-launcher.test.ts` using local fixtures only.
+- [ ] 12.3 Document the pinned command transport, refresh the approval inventory and verify with `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Manual: compare the linked source with the probe requirements.

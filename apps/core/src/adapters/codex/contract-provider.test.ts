@@ -45,6 +45,9 @@ test("C7 keeps only provider field names and verdict for custom OpenAI Responses
 });
 
 test.each([
+  { name: marker },
+  { name: undefined },
+  { name: "openai" },
   { base_url: "https://chatgpt.com/" },
   { base_url: "https://unapproved.invalid/" + marker },
   { requires_openai_auth: false },
