@@ -52,7 +52,10 @@ export function lossHandler(store: Store, clear?: Relay) {
     return classify(t, hostLost, uncertain, clear);
   };
 }
-export function waitForReplay(endpoint: LaneEndpoint, lane: LaneId, head: number) {
+export function waitForReplay(store: Store, endpoint: LaneEndpoint, lane: LaneId, head: number) {
+  const applied = store.snapshot(["dispatch"]).records.find((r) => r.kind === "dispatch.offset" && r.id === lane)
+    ?.fields["offset"];
+  if (typeof applied === "number" && applied >= head) return Promise.resolve();
   if (endpoint.acked(lane) >= head) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
     const off = endpoint.onEvent((e) => {
@@ -147,10 +150,15 @@ export function registerRecovery(store: Store, ports: Ports) {
   };
 }
 
-export function observeExits(store: Store, endpoint: LaneEndpoint, clear?: Relay) {
+export function observeExits(store: Store, endpoint: LaneEndpoint, clear?: Relay, liveness?: Pick<Liveness, "probe">) {
   const loss = lossHandler(store, clear);
   const failures: unknown[] = [];
   const close = endpoint.onEvent((e) => {
+    if (e.kind === "closed" && liveness) {
+      // A closing socket can precede process reaping. C7 waits for a reconnect,
+      // checks process identity again, then records a lost host exactly once.
+      void liveness.probe(e.laneId, 3000).catch((error: unknown) => failures.push(error));
+    }
     if (e.kind !== "applied" || e.record.dir !== "meta" || e.record.event !== "process.exited") return;
     const { laneId } = e;
     void store

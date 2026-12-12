@@ -14,13 +14,7 @@ export const request = { repoId: tid("repo", 1), instanceId: tid("agent", 1), ch
 export const base = { targetBranch: "main", baseSha: "a".repeat(40), validateDigest: "sha256:" + "b".repeat(64) };
 export async function fixture(hooks: StoreHooks = {}, setup?: (registry: Registry) => void, policy = template()) {
   const ports = fakePorts(345);
-  const registry = new Registry();
-  registerRows(registry);
-  registerAuthz(registry);
-  for (const entity of ["agent", "credential"] as const) {
-    registry.registerMigrations(entity, [{ version: 1, sql: entityTableSql("fixture_" + entity) }]);
-    registry.registerEntity({ entity, table: "fixture_" + entity, topic: entity + "s" });
-  }
+  const registry = testRegistry();
   setup?.(registry);
   const path = tempDb();
   const store = Store.open({ path, registry, ports, hooks });
@@ -56,4 +50,14 @@ export async function fixture(hooks: StoreHooks = {}, setup?: (registry: Registr
       createTask(request, { ...base, baseSha: sha }, { repo, capabilities: capabilities() }),
     );
   return { store, path, ports, command, start, registry };
+}
+export function testRegistry() {
+  const registry = new Registry();
+  registerRows(registry);
+  registerAuthz(registry);
+  for (const entity of ["agent", "credential"] as const) {
+    registry.registerMigrations(entity, [{ version: 1, sql: entityTableSql("fixture_" + entity) }]);
+    registry.registerEntity({ entity, table: "fixture_" + entity, topic: entity + "s" });
+  }
+  return registry;
 }
