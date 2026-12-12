@@ -47,3 +47,47 @@ Schema review also records both start/resume useSearchMcp additions and nullable
 An earlier overlapping fast run failed the testkit wide-directory reaping test. The serial
 run above passed with the same code and unchanged test bounds; no unrelated test was weakened.
 Only documentation and task evidence changed after the final code gates.
+
+## Full gate and delivery (task 9.5)
+
+`bun run check`: exit 0; all 18 steps PASS, including design:verify and every Rust gate:
+
+| step            | status | time   | note                                                                    |
+| --------------- | ------ | ------ | ----------------------------------------------------------------------- |
+| format          | PASS   | 3.6s   |
+| lint            | PASS   | 8.2s   |
+| css-motion      | PASS   | 0.2s   |
+| typecheck       | PASS   | 2.7s   | 6 project(s)                                                            |
+| tests           | PASS   | 148.1s |
+| knip            | PASS   | 23.4s  | ratchet, baseline in scripts/ratchet                                    |
+| ratchets        | PASS   | 10.0s  | suppressions, max file lines                                            |
+| typos           | PASS   | 3.4s   |
+| commit messages | PASS   | 0.1s   | e8fe3bdd9c77f93b0d3f67cf6e43e52e7a447e44..HEAD                          |
+| gitleaks        | PASS   | 4.5s   | gitleaks git, gitleaks dir                                              |
+| boundaries      | PASS   | 14.8s  |
+| openspec        | PASS   | 0.9s   |
+| shell build     | PASS   | 6.3s   |
+| core compile    | PASS   | 0.9s   |
+| rust            | PASS   | 36.6s  | cargo fmt --check, cargo clippy, cargo nextest, cargo deny, cargo shear |
+| actionlint      | PASS   | 0.7s   |
+| zizmor          | PASS   | 0.4s   |
+| design:verify   | PASS   | 3.1s   |
+
+Rust used copies of installed registry/advisory caches in adapter-local node_modules/.r5-cargo,
+with CARGO_TARGET_DIR in node_modules/.r5-target, CARGO_NET_OFFLINE=true and RUSTUP_AUTO_INSTALL=0.
+Design dependencies were already installed under prior owner authorization; design verification
+ran and was not skipped. No network executable or script was downloaded or run for these gates.
+
+The initial full gate reported unused exports and an oversized test file, plus testkit timeouts.
+Unused exports were removed; the MCP error regression joined the existing parameterized cases.
+No lint, scanner, ratchet or test-timeout exemptions were added. The final full gate above passed.
+
+`committed --config committed.toml origin/main..HEAD`: exit 0.
+`bun apps/core/src/adapters/codex/run-plan.ts --check`: exit 0.
+The obsolete downloaded 0.173.0 binary is absent. Temporary generation/build caches are removed;
+the dedicated reviewed contract fixtures remain. Native execution has not occurred.
+
+Final tracking: 51 of 52 tasks checked. Only 4.2 remains unchecked, by owner direction, pending
+explicit approval of RUN-PLAN.md and passing real observations. Task 1.3 is locally satisfied;
+CI invocation is still an integrating-change responsibility. All implementation and evidence are
+committed locally; no push, force push, merge or pull request is authorized or performed.
