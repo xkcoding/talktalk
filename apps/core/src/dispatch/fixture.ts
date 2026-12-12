@@ -12,7 +12,7 @@ import { registerRows } from "./rows.ts";
 
 export const request = { repoId: tid("repo", 1), instanceId: tid("agent", 1), changeId: "example" };
 export const base = { targetBranch: "main", baseSha: "a".repeat(40), validateDigest: "sha256:" + "b".repeat(64) };
-export async function fixture(hooks: StoreHooks = {}, setup?: (registry: Registry) => void) {
+export async function fixture(hooks: StoreHooks = {}, setup?: (registry: Registry) => void, policy = template()) {
   const ports = fakePorts(345);
   const registry = new Registry();
   registerRows(registry);
@@ -26,7 +26,12 @@ export async function fixture(hooks: StoreHooks = {}, setup?: (registry: Registr
   const store = Store.open({ path, registry, ports, hooks });
   const command = (name: string, actor = "owner") => ({ commandId: ports.ids.id("cmd"), name, actor, args: {} });
   const seed = await store.commit(command("seed"), (ctx) => {
-    const saved = saveTemplateWrites(ctx, template(), {
+    const saved = saveTemplateWrites(ctx, policy, {
+      confirmation: {
+        tier: 3,
+        confirmationId: "fixture",
+        credentialIds: policy.scope.secrets.map((b) => b.credentialId),
+      },
       actor: "owner",
       at: ctx.at,
       newId: () => ctx.newId("template"),
@@ -35,7 +40,13 @@ export async function fixture(hooks: StoreHooks = {}, setup?: (registry: Registr
     return {
       ...saved.writes,
       result: {},
-      changes: [{ op: "insert", entity: "agent", state: "ready", id: request.instanceId, decider: "fixture" }],
+      changes: [
+        ...policy.scope.secrets.map(
+          (b) =>
+            ({ op: "insert", entity: "credential", id: b.credentialId, state: "valid", decider: "fixture" }) as const,
+        ),
+        { op: "insert", entity: "agent", state: "ready", id: request.instanceId, decider: "fixture" },
+      ],
     };
   });
   if (!seed.ok) throw new Error(seed.error.message);
