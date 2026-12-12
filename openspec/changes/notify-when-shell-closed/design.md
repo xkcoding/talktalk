@@ -88,7 +88,7 @@ sleeping Mac.
 - macOS relaunches the posting app (the helper) to deliver a click. The helper's delegate opens the main
   app by the absolute path of its enclosing bundle (`/usr/bin/open <App>.app`) and exits. Task 1.2
   verifies this on the product bundle (an S5 gap). Whether the shell can tell that its activation came
-  from a notification (to select the needs-you queue) is verified in the same task; if not, the app
+  from a notification (to select the needs-you queue and its oldest open item) is verified in the same task; if not, the app
   opens at its last view with the count visible, and the owner decides whether a deep-link mechanism is
   worth a follow-up.
 
@@ -135,3 +135,8 @@ sleeping Mac.
    decide before task 2.1.
 2. Declared exceptions for the lead to record in overview §11.2: `tauri.conf.json` bundle entry,
    `main.rs` registration line, root `Cargo.toml` member line, `Cargo.lock`.
+
+C15 owns native notification activation; C16 verifies queue routing, oldest-item selection and
+no answer/resolution in the assembled shell. This requirement moved from C10 at cross-review
+because C10 cannot observe helper relaunch or route the application. C15 task 1.2 retains the
+built-bundle manual check; C16 task 8.1 retains the automated composed acceptance.

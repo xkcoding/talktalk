@@ -222,7 +222,11 @@ A notification SHALL be composed from code-owned templates, the entity's display
 - **THEN** the identical identifier is used so no second banner appears
 
 ### Requirement: Suppression decided in the core from shell presence
-The worker SHALL suppress a candidate (`suppressed`, nothing posted) if and only if a connected shell's latest `presence` frame, received less than 30 seconds ago, reports `focused: true` and lists the candidate's entity id as visible (`design/system/states.md` §3); otherwise it SHALL post. No connected shell means not focused. The shell SHALL send `presence{focused, visible}` on every change of focus or on-screen items, and refresh it every 10 seconds, retry a failed send after 1 second with the latest state, and SHALL post nothing and show no toast. Suppression SHALL remain provisional and be rechecked every second until the origin resolves; stale presence SHALL cause posting.
+The worker SHALL provisionally suppress a candidate only while a connected shell reports it focused and visible in a presence frame less than 30 seconds old; otherwise it SHALL post. The shell SHALL refresh presence and retry failed sends. Suppression SHALL be rechecked until the origin resolves or the candidate posts. No shell-side notification or toast is allowed.
+
+#### Scenario: Freshness and retry
+- **WHEN** the shell is connected
+- **THEN** it sends presence on focus/visibility changes and every 10 seconds, retries failures after 1 second using the latest state, and the core rechecks suppressed candidates every second; a frame aged 30 seconds cannot suppress
 
 #### Scenario: Window not focused
 - **WHEN** a candidate is claimed and the latest presence is `focused: false`
@@ -254,13 +258,6 @@ The shell SHALL show the permission banner (button to the System Settings notifi
 #### Scenario: Onboarding request
 - **WHEN** the owner reaches the notification step of onboarding and presses its action
 - **THEN** the step calls the `NotifierRequestPort` once, waits for the answer, and the core asks nothing from the background
-
-### Requirement: Notification click
-Clicking a notification SHALL bring the app forward (C15: the helper relaunches and opens the app) and SHALL NOT answer or resolve anything; when the shell can tell the activation came from a notification it SHALL show the needs-you queue with the oldest open item selected.
-
-#### Scenario: Click
-- **WHEN** the owner clicks a posted notification
-- **THEN** the app comes forward and no item changes state
 
 ### Requirement: Critical errors
 The listed failures SHALL never happen and SHALL be caught by tests. Each is a scenario below.

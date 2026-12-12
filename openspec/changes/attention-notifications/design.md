@@ -200,3 +200,11 @@ stale-before-answer and stale-before-send variants. No private baseline data is 
    discard, nothing is waiting for a decision); it still notifies. Owner to confirm.
 2. G-18 (`question` entity) is a protocol gap approved by the owner 2026-12-10; if rejected, question items fall
    back to `task.blocked(owner_input)` and the card loses its sending/answered/failed words.
+
+## Notification activation ownership (review #10)
+
+Notification clicks require the native helper activation path and the assembled shell navigation.
+C10 supplies items and notifications but owns neither of those paths. The click requirement moves
+unchanged to C15's Click behavior (oldest open item selected, no answer/resolution); C16 verifies
+that behavior through the composed application. C15 task 1.2 and C16 task 8.1 explicitly retain
+acceptance. No click implementation or completion is claimed by C10.
