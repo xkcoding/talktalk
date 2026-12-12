@@ -9,7 +9,7 @@ import type { RequestSnapshot, RequestStore } from "./request-state.ts";
 import { sameSession } from "./request-state.ts";
 
 const SNAPSHOT = "codex_contract.snapshot";
-export const CONTRACT_RECORD = "codex_contract.evidence";
+const CONTRACT_RECORD = "codex_contract.evidence";
 export function registerContractStore(registry: Registry): void {
   registry.registerMigrations("codex_contract", [
     { version: 1, sql: recordTableSql("codex_contract_snapshots") + recordTableSql("codex_contract_evidence") },

@@ -118,3 +118,5 @@ Task 1.3 may now be satisfied by local regeneration; CI wiring remains an integr
 - [ ] 9.5 Run adapter repeats, strict OpenSpec, fast/full gates including design and committed; record actual exits. Verify: `bun test adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
 
 - [x] 9.6 Correct synthetic replay header fingerprints exposed by the complete repeat gate after the pin bump. Verify: `bun test apps/core/src/adapters/codex/replay.test.ts --rerun-each 10`. Existing red assertion expected the 0.177.3 fingerprint but received the old 0.173.0 fingerprint; fixtures stay synthetic.
+
+- [x] 9.7 Resolve full-gate hygiene findings in new bridge metadata/exports without changing scanner or line-count rules. Verify: `bun run knip`, `bun run ratchet`, and `bun apps/core/src/adapters/codex/run-plan.ts --check`.

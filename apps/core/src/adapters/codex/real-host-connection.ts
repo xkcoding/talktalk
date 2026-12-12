@@ -12,7 +12,7 @@ import { protocolDenial } from "./real-host-denial.ts";
 import type { contractRedaction } from "./real-host-redaction.ts";
 import { contractRequestStore, saveContractEvidence } from "./real-host-store.ts";
 
-export interface ConnectionOptions {
+interface ConnectionOptions {
   readonly identity: SessionIdentity;
   readonly ports: Ports;
   readonly host: LaneHost;

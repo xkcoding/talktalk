@@ -372,6 +372,7 @@ test.each([
   { pluginId: "plugin" },
   { resources: [{}] },
   { resourceTemplates: [{}] },
+  { toolsError: "discovery failed" },
 ])("MCP runtime capabilities cannot pass as inert", async (patch) => {
   expect((await checkIsolation(rpc([hooks, { data: [{ ...server, ...patch }], nextCursor: null }]), "/lane")).ok).toBe(
     false,
@@ -394,11 +395,3 @@ test.each(["autoApprovalReview/strictReviewRequired", "item/autoApprovalReview/s
     expect(h.stopped).toEqual(["isolation_broken"]);
   },
 );
-
-test("0.177.3 failed MCP discovery is not an empty safe catalog", async () => {
-  const result = await checkIsolation(
-    rpc([hooks, { data: [{ ...server, toolsError: "discovery failed" }], nextCursor: null }]),
-    "/lane",
-  );
-  expect(result.ok).toBe(false);
-});

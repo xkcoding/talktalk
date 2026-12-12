@@ -28,7 +28,7 @@ export function importInventory(root: string, entries: readonly string[]): Recor
   return Object.fromEntries([...files].toSorted(([a], [b]) => a.localeCompare(b)));
 }
 const adapter = "apps/core/src/adapters/codex";
-export function currentRunAttestation() {
+function currentRunAttestation() {
   const root = fs.realpathSync(path.resolve(import.meta.dir, "../../../../.."));
   const manifest: { version: string; binarySha256: string; source: { realpath: string } } = JSON.parse(
     fs.readFileSync(path.join(import.meta.dir, "generator-manifest.json"), "utf8"),
@@ -56,7 +56,7 @@ export function currentRunAttestation() {
       binarySha256: manifest.binarySha256,
       version: manifest.version,
       profileSha256: layout.profileSha256,
-      imports: Object.entries(imports).map(([file, sha256]) => ({ file, sha256 })),
+      imports: { files: Object.keys(imports), sha256: Object.values(imports) },
       plan: layout.plan,
     },
   };
@@ -78,7 +78,7 @@ if (import.meta.main) {
     prepareContractLayout(layout);
     fs.writeFileSync(path.join(import.meta.dir, "RUN-ATTESTATION.json"), `${JSON.stringify(attestation, null, 2)}\n`);
     fs.writeFileSync(path.join(import.meta.dir, "REAL-PROFILE.sb"), layout.profileText);
-    console.log(`Prepared review artifacts; ${Object.keys(attestation.imports).length} files; no native execution`);
+    console.log(`Prepared review artifacts; ${attestation.imports.files.length} files; no native execution`);
   } else {
     verifyRunPlan();
     console.log("PASS: executable, profile and full import closure match the run plan; no native execution");
