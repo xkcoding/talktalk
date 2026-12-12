@@ -234,3 +234,25 @@ test("failed presence send retries latest state and successful presence refreshe
   await f.controller.idle();
   expect(f.frames.length).toBe(sent + 1);
 });
+
+test("approval cards report both subject ids through the existing visibility registry", async () => {
+  const f = fixture();
+  await f.controller.ready;
+  const releaseTask = f.visible.registerVisibleItems([{ entity: "task", id: "task_shared" }]);
+  await f.controller.idle();
+  expect(f.frames.at(-1)?.visible).toEqual([{ entity: "task", id: "task_shared" }]);
+  const releaseApproval = f.visible.registerVisibleItems([
+    { entity: "task", id: "task_shared" },
+    { entity: "approval", id: "approval_shared" },
+  ]);
+  releaseTask();
+  await f.controller.idle();
+  expect(f.frames.at(-1)?.visible).toEqual([
+    { entity: "approval", id: "approval_shared" },
+    { entity: "task", id: "task_shared" },
+  ]);
+  releaseApproval();
+  await f.controller.idle();
+  expect(f.frames.at(-1)?.visible).toEqual([]);
+  f.controller.dispose();
+});

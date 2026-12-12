@@ -175,7 +175,29 @@ function observeAttention(
       : notificationItem
         ? `item:${notificationItem.id}:${row.state}:episode:${currentEpisode.seq}${row.state === "awaiting_merge" ? `:ci:${ci?.event}` : ""}`
         : `${notificationKey(t.entity, t.id, row.state, row.since)}:episode:${currentEpisode.seq}`;
-    if (!ctx.record(CANDIDATE_KIND, key))
+    const existing = ctx.record(CANDIDATE_KIND, key);
+    if (request && existing && row.entity === "approval") {
+      const candidate = readCandidate(existing);
+      if (candidate.entity === "task" && ["pending", "claimed", "exhausted"].includes(candidate.status))
+        records.push({
+          op: "update",
+          kind: CANDIDATE_KIND,
+          id: key,
+          expectedVersion: existing.version,
+          fields: jsonFields({
+            candidate: {
+              ...candidate,
+              entity: row.entity,
+              id: row.id,
+              state: row.state,
+              since: row.since,
+              episode: currentEpisode.seq,
+            },
+          }),
+          decider: "rule:attention.approval_subject",
+        });
+    }
+    if (!existing)
       records.push({
         op: "insert",
         kind: CANDIDATE_KIND,

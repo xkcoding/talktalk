@@ -48,6 +48,9 @@ without new code.
   events use that same leader and item identity, so task mirrors cannot produce extra posts.
   An approval closing through its domain owner or expiry never reopens its waiting task mirror: it
   represents the same settled request. Only a genuinely new approval request creates a new item.
+  Across commits, `raiseItem` adopts the explicit approval's subject, origin, options and display
+  state by request key, preserving the original item id and request candidate key. Unposted
+  candidates also adopt the approval's state episode; already posted/suppressed decisions remain final.
 - Field-only observations use merged `store-observer-field-updates` (PR #18): callbacks expose
   `fieldsChanged: readonly string[]` and fire even when state/reason are unchanged. C10 handles
   changed `pr` fields; real-store first-green and repeated-green tests run in normal gates.
@@ -134,6 +137,10 @@ without new code.
 - The shell sends `presence{focused, visible: [{entity, id}]}` (protocol frame, no receipt) whenever
   window focus or the set of on-screen items changes. Screens register visible items through
   `registerVisibleItems(ids)`, the visible subjects registry of C4's frame (batch 1.1), which C14's screens call; nobody registered means "not visible".
+  Approval cards register both subject ids: `task/origin.taskId` and `approval/subject.id` when
+  the explicit approval exists; task-only cards register the task until takeover. This works in
+  all three arrival orders and keeps earlier final suppression intact. The presence protocol's
+  state-entity enum excludes attention items, so an attention-item id is not used on the wire.
 - The worker suppresses a candidate iff some connected shell's latest presence is `focused: true` and
   lists the candidate's entity id (`states.md` §3). No connected shell, or a disconnect, means not
   focused. Presence expires after 30 seconds; the shell refreshes every 10 seconds and retries

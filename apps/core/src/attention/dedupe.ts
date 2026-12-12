@@ -45,6 +45,12 @@ export function raiseItem(
     .map(readItem)
     .filter((item) => item.dedupeKey === proposed.dedupeKey);
   const open = matches.find((item) => item.state === "open");
+  if (open?.kind === "approval" && open.subject.entity === "task" && proposed.subject.entity === "approval") {
+    const record = ctx.record(ITEM_KIND, open.id);
+    if (!record) throw new Error("missing shared approval item");
+    const item = { ...redactItem(proposed, redactor), id: open.id, since: open.since };
+    return { item, writes: { records: [itemUpdate(record, item)] } };
+  }
   if (open !== undefined)
     return { item: open, writes: { audit: [{ entity: ITEM_KIND, id: open.id, decider: "rule:attention.dedupe" }] } };
   // ULIDs preserve creation order even when the wall clock is equal; since changes on resolution.

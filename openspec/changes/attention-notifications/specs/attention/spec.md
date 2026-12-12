@@ -74,7 +74,7 @@ At most one item SHALL be open for a dedupe key (INV-ATTN-002). A repeated signa
 
 #### Scenario: Shared request across commits
 - **WHEN** a task creates an approval item before its explicit approval row arrives
-- **THEN** the later mirror reuses that item's request candidate and no second post is made
+- **THEN** the explicit approval takes over the existing item's subject, origin, options and display state by request key, while preserving the item id and request candidate key; answers, sending and delivery failure follow the approval and no second post is made. An unposted candidate follows the approval origin too, so settling it expires the candidate even while its task mirror waits
 
 #### Scenario: Approval settles before its task mirror
 - **WHEN** an approval is decided through its domain owner or expires while the task remains `waiting_approval` for the same request key
@@ -251,6 +251,10 @@ The worker SHALL finally suppress a candidate once a connected shell reports it 
 #### Scenario: Hung shell before confirmation
 - **WHEN** the shell stops reporting and its presence reaches the 30-second bound before the core confirms the candidate as seen
 - **THEN** that stale presence cannot suppress and the eligible candidate posts
+
+#### Scenario: Shared approval visibility identity
+- **WHEN** a shell renders a shared approval card
+- **THEN** it registers both the task subject (`origin.taskId`) and the explicit approval subject once known; before approval arrival it registers the task alone. Same-commit, task-first and approval-first arrivals all suppress one candidate for the same request. Attention-item ids are not state-entity presence ids
 
 #### Scenario: Focused but item elsewhere
 - **WHEN** the latest presence is `focused: true` and does not list the item's entity id
