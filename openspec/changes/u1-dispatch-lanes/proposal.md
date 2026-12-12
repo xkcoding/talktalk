@@ -55,7 +55,8 @@ turns, and turns every lost outcome into an owner decision instead of a silent r
 
 ### Modified Capabilities
 
-None (no specs exist yet).
+- `core-store` supports atomic, guarded onInFlight writes at the send gate.
+- `credentials` allows the exact NPM_TOKEN name subject to all entitlement checks.
 
 ## Impact
 
