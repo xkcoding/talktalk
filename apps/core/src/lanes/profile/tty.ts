@@ -18,16 +18,17 @@ export function ttyDevice(psField: string): string | null {
  * determined (fail closed: no terminal device is granted).
  */
 export function controllingTty(pid: number, realpath: (p: string) => string = fs.realpathSync): string | null {
-  const ps = Bun.spawnSync(["/bin/ps", "-o", "tty=", "-p", String(pid)], {
-    stdout: "pipe",
-    stderr: "ignore",
-    env: { PATH: "/usr/bin:/bin" },
-  });
-  if (ps.exitCode !== 0) return null;
-  const device = ttyDevice(ps.stdout.toString());
-  if (device === null) return null;
+  // `ps -o tty=` and `/dev/ttys<N>` are the macOS forms; the lane profile is macOS-only (D-010).
+  if (process.platform !== "darwin") return null;
   try {
-    return realpath(device);
+    const ps = Bun.spawnSync(["/bin/ps", "-o", "tty=", "-p", String(pid)], {
+      stdout: "pipe",
+      stderr: "ignore",
+      env: { PATH: "/usr/bin:/bin" },
+    });
+    if (ps.exitCode !== 0) return null;
+    const device = ttyDevice(ps.stdout.toString());
+    return device === null ? null : realpath(device);
   } catch {
     return null;
   }
