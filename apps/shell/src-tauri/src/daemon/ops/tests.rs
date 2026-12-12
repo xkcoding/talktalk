@@ -18,6 +18,7 @@ fn inv_daemon_001_inv_daemon_004_stop_start_and_update() -> Result<()> {
         assert!(!update(&mut p, false)?.forced);
     }
     assert_eq!(p.writes, 1);
+    println!("plist_writes={}", p.writes - 1);
     assert_eq!(p.actions, [Action::Terminate, Action::Kickstart].repeat(40));
     p.stuck = true;
     assert!(update(&mut p, false)?.forced);
