@@ -15,9 +15,9 @@ real `launchctl`, and only with `TT_REAL_LAUNCHD=1`.
 ## 2. Shell host side (`apps/shell/src-tauri/src/daemon/**`)
 
 - [x] 2.1 Pure plist renderer and golden test for the contract (keys, `ProcessType`, `KeepAlive`, `AbandonProcessGroup`, no `EnvironmentVariables`, deterministic bytes). Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::plist`.
-- [x] 2.2 `LaunchctlPort` trait, real adapter (absolute `/bin/launchctl`, output filtered to the app's label, no other app's items logged) and in-memory fake. Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::port` including a test that a captured multi-app `print` fixture yields only our label.
+- [x] 2.2 `LaunchctlPort` trait, real adapter (absolute `/bin/launchctl`, output filtered to the app's label, no other app's items logged) and in-memory fake. Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::port` including a test that a reconstructed multi-app `print` fixture using S3b excerpt values and synthetic neighbors yields only our label.
 - [x] 2.3 Install-or-repair state machine over the port: fresh, in sync and loaded, in sync not loaded, app moved, bootout timeout, foreign label. Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::install` with a write counter proving INV-DAEMON-001.
-- [x] 2.4 Update (SIGTERM, bounded wait, `kickstart`, fallback `kickstart -k` with `forced`), start, stop, uninstall (running-lane list, owner confirmation, bootout, `talktalk-core lanes stop-all`, plist removal; declined confirmation changes nothing) and status parsing from a scrubbed real `launchctl print` fixture. Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::ops` including uninstall cases with zero and two running lanes against a fake core binary that records the `lanes stop-all` call.
+- [x] 2.4 Update (SIGTERM, bounded wait, `kickstart`, fallback `kickstart -k` with `forced`), start, stop, uninstall (running-lane list, owner confirmation, bootout, `talktalk-core lanes stop-all`, plist removal; declined confirmation changes nothing) and status parsing from the reconstructed S3b `launchctl print` fixture. Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::ops` including uninstall cases with zero and two running lanes against a fake core binary that records the `lanes stop-all` call.
 - [x] 2.5 Login-shell PATH detection with a bounded run and kill on timeout, returning a proposal only. Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::detect` using a fake shell executable that exits, prints junk, and hangs.
 - [x] 2.6 Version comparator and the persisted attempt record (one automatic update per version pair; banner cases for newer core, failed restart and protocol major mismatch). Verify: `cargo nextest run --profile ci -p talktalk-shell daemon::version` (INV-DAEMON-005 in titles).
 - [x] 2.7 Add `daemon::register(builder)` to the C4-owned `main.rs` and a short operations note in `apps/shell/src-tauri/src/daemon/README.md` (commands, files, what the owner sees). Verify: `cargo clippy --all-targets --locked -- -D warnings` is clean and every command named in the note exists (`rg "fn (install_or_repair|update|start|stop|uninstall|status|detect_path|version_check)" apps/shell/src-tauri/src/daemon` lists all eight).
@@ -37,7 +37,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 
 ## 4. Integration
 
-- [x] 4.1 End-to-end of the owner-visible loop with the compiled core and fake ports: install, kill core, shell sees disconnect and reconnect with a fresh snapshot, update with a new `coreVersion`. Verify: `bun test apps/core/src/daemon/e2e-lifecycle.test.ts` (compiled binary built by `bun run --cwd=apps/core build`).
+- [x] 4.1 End-to-end of the owner-visible loop with the compiled core and fake ports: install, kill core, protocol test client observes disconnect and reconnect with a fresh snapshot, update with a new `coreVersion`. Verify: `bun test apps/core/src/daemon/e2e-lifecycle.test.ts` (compiled binary built by `bun run --cwd=apps/core build`).
 - [x] 4.2 Acceptance tests covering the six metrics of the spec (plist writes over 40 cycles, serving processes over 20 starts, lane stand-ins alive, repaired exits, foreign environment keys, automatic updates per pair) using fake supervision and the Rust fake port. Verify: `bun test apps/core/src/daemon/acceptance.test.ts` reports four process metrics and `cargo test --locked -p talktalk-shell --lib inv_daemon_ -- --nocapture` reports the two native metrics. Record both in ACCEPTANCE.md.
 ## 5. Cross-review corrections
 
@@ -51,7 +51,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [x] 5.8 Retain first-launch errors for late subscribers and expose a main-only read command. Verify: `cargo test --locked -p talktalk-shell install_banner` and `bun test ./apps/shell/test/capabilities-csp.test.ts`.
 - [x] 5.9 Remove prebuilt native dependencies from automatic Bun tests and run native metrics in the Rust gate. Verify: `bun test ./apps/core/src/daemon/shell-contract.test.ts ./apps/core/src/daemon/acceptance.test.ts` and `cargo nextest run --profile ci -p talktalk-shell daemon::`.
 - [x] 5.10 Record lead-approved C4 deviations in the task descriptions. Verify: `rg 'Lead-approved' openspec/changes/core-daemon-lifecycle/tasks.md`.
-- [ ] 5.11 Describe fixture provenance and prove a registered process survives SIGTERM with a live PID check. Verify: `bun test ./apps/core/src/daemon/acceptance.test.ts`.
+- [x] 5.11 Describe fixture provenance and prove a registered process survives SIGTERM with a live PID check. Verify: `bun test ./apps/core/src/daemon/acceptance.test.ts`.
 
 ## Final delivery
 

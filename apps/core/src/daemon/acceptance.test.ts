@@ -32,7 +32,7 @@ function lane(root: string, index: number) {
     detached: true,
     env: childEnv(readSettings(root)),
     stdin: "pipe",
-    stdout: "ignore",
+    stdout: "pipe",
   });
   const laneId = fakePorts(index + 1).ids.id("lane");
   writeLaneRecord(root, {
@@ -97,3 +97,27 @@ if (process.platform === "darwin")
       await service.close();
     }
   }, 120000);
+
+if (process.platform === "darwin")
+  test("INV-DAEMON-004 the registered PID answers after the compiled core stops", async () => {
+    const program = compileCore();
+    const service = new Service();
+    const child = lane(service.root, 42);
+    const stamp = processStart(child.pid);
+    try {
+      expect(stamp).toBeTruthy();
+      await service.install();
+      const before = Bun.spawnSync([program, "lanes", "list"], { env: { TALKTALK_CONTROL_DIR: service.root } });
+      expect(JSON.parse(before.stdout.toString())).toEqual([fakePorts(43).ids.id("lane")]);
+      await service.stop();
+      expect(processStart(child.pid)).toEqual(stamp);
+      await child.stdin.write("still alive\n");
+      await child.stdin.flush();
+      const answer = await child.stdout.getReader().read();
+      expect(new TextDecoder().decode(answer.value)).toBe("still alive\n");
+    } finally {
+      child.kill();
+      await child.exited;
+      await service.close();
+    }
+  }, 30000);
