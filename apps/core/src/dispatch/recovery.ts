@@ -105,7 +105,6 @@ type Ports = {
 };
 export function registerRecovery(store: Store, ports: Ports) {
   const loss = lossHandler(store, ports.clear);
-  const epochs = new Map<LaneId, number>();
   const command = (laneId: LaneId) => ({
     name: "dispatch.recover",
     commandId: store.ports.ids.id("cmd"),
@@ -113,7 +112,6 @@ export function registerRecovery(store: Store, ports: Ports) {
     args: { laneId },
   });
   store.registry.registerRecoveryHook("dispatch", 20, async () => {
-    epochs.clear();
     for (const row of store.snapshot(["tasks"]).rows) {
       const task = decodeTask(row);
       if (!task) continue;
@@ -130,7 +128,6 @@ export function registerRecovery(store: Store, ports: Ports) {
       const probe = await ports.probe(lane, 3000);
       const status = probe.state === "live" && probe.status.laneId === lane ? probe.status : undefined;
       if (status) {
-        epochs.set(lane, status.connEpoch);
         await boundedReplay(store, lane, status.journalHead, ports.replay(lane, status.journalHead));
         if (status.agentRunning && a.state !== "queued") await ports.attach(task);
       }
@@ -151,9 +148,22 @@ export function registerRecovery(store: Store, ports: Ports) {
   // C1 confirms probeable effects without re-running their result hooks.
   return async () => {
     const trees = await followSetup(store, "dispatch.worktree");
-    const hosts = await followSetup(store, "dispatch.host", (t) => {
-      const epoch = epochs.get(t.a.laneId);
-      return epoch ? sessionReady(t, epoch) : {};
+    const hosts = await followSetup(store, "dispatch.host", async (row) => {
+      const task = decodeTask(store.snapshot(["tasks"]).rows.find((r) => r.id === row.subject));
+      if (
+        !task ||
+        task.a.state !== "queued" ||
+        task.row.fields["connEpoch"] ||
+        row.serialKey !== "attempt:" + task.a.attemptId
+      )
+        return () => ({});
+      const lane = task.a.laneId;
+      const probe = await ports.probe(lane, 3000);
+      const status =
+        probe.state === "live" && probe.status.laneId === lane && probe.status.agentRunning ? probe.status : undefined;
+      // Recheck the attempt fence inside followSetup after the asynchronous probe.
+      return (t) =>
+        status ? sessionReady(t, status.connEpoch) : update(t, move(t.a, "outcome_unknown", "setup_unconfirmed"), rule);
     });
     const failures: unknown[] = [];
     const close = store.subscribe(["dispatch", "outbox"], (event) => {

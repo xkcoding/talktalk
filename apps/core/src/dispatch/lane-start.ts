@@ -210,7 +210,11 @@ export class LaneStarts {
   }
 }
 
-export function registerHost(registry: Registry, starts: LaneStarts, ready: (task: Current, epoch: number) => Writes) {
+export function registerHost(
+  registry: Registry,
+  starts: Pick<LaneStarts, "start" | "alive">,
+  ready: (task: Current, epoch: number) => Writes,
+) {
   registry.registerEffect({
     type: "dispatch.host",
     class: "probeable",

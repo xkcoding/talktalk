@@ -132,10 +132,11 @@ export function registerWorktree(registry: Registry) {
 export async function followSetup(
   store: Store,
   type: string,
-  continuation: (t: Current, row: OutboxRow) => Writes = startHost,
+  prepare?: (row: OutboxRow) => Promise<(t: Current) => Writes>,
 ) {
   const advance = async (row: OutboxRow) => {
     if (row.type !== type || row.status !== "done" || row.phase !== "probe") return;
+    const continuation = prepare ? await prepare(row) : startHost;
     const r = await store.commit(
       {
         actor: "module:dispatch",
@@ -145,7 +146,7 @@ export async function followSetup(
       },
       (ctx) => {
         const t = pendingSetup(ctx, row);
-        return { result: {}, ...(t ? continuation(t, row) : {}) };
+        return { result: {}, ...(t ? continuation(t) : {}) };
       },
     );
     if (!r.ok) throw new Error(r.error.code);
