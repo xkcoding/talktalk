@@ -12,26 +12,44 @@ import { canonical, lexical, type NormalizeContext } from "./fs.ts";
  */
 export const VETTED_BIN: readonly string[] = ["/bin", "/usr/bin"];
 
+/** Where an executable was found and what it really is. */
+export interface ResolvedProgram {
+  /** The PATH entry (or given directory), resolved, joined with the name: the link itself if one. */
+  readonly found: string;
+  /** The real path of the file that runs (round 6 N1: a link named `ls` to /bin/sh is /bin/sh). */
+  readonly real: string;
+}
+
+const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+
 /**
- * The real path of the executable `argv0` names (round 5 F7): a path is resolved against cwd, a bare
- * name through the effective PATH (an empty or relative entry is resolved against cwd, as the shell
- * does); the first entry holding a regular file wins. `undefined` when nothing resolves.
+ * The executable `argv0` names (round 5 F7): a path is resolved against cwd, a bare name through the
+ * effective PATH (an empty or relative entry is resolved against cwd, as the shell does); the first
+ * entry holding a regular file wins. `undefined` when nothing resolves.
  */
-export function resolveProgram(argv0: string, cwd: string, ctx: NormalizeContext): string | undefined {
+export function resolveProgram(argv0: string, cwd: string, ctx: NormalizeContext): ResolvedProgram | undefined {
   const candidates = argv0.includes("/")
     ? [argv0]
     : (ctx.env["PATH"] ?? "").split(":").map((dir) => `${dir === "" ? "." : dir}/${argv0}`);
   for (const candidate of candidates) {
-    const real = ctx.fs.realpath(canonical(candidate, cwd, ctx.fs));
-    if (real !== undefined && ctx.fs.stat(real) === "file") return real;
+    const slash = candidate.lastIndexOf("/");
+    const dir = canonical(slash === 0 ? "/" : candidate.slice(0, slash), cwd, ctx.fs);
+    const found = `${dir === "/" ? "" : dir}/${candidate.slice(slash + 1)}`;
+    const real = ctx.fs.realpath(found);
+    if (real !== undefined && ctx.fs.stat(real) === "file") return { found, real };
   }
   return undefined;
 }
 
-/** Resolves to an executable directly inside one of VETTED_BIN. */
+/**
+ * Is the system program of that name (round 6 N1): its real path is directly in one of VETTED_BIN and
+ * has the requested name, so a link named `ls` to /bin/sh is not `ls`.
+ */
 function systemProgram(argv0: string, cwd: string, ctx: NormalizeContext): boolean {
-  const real = resolveProgram(argv0, cwd, ctx);
-  return real !== undefined && VETTED_BIN.some((dir) => real.slice(0, real.lastIndexOf("/")) === dir);
+  const resolved = resolveProgram(argv0, cwd, ctx);
+  if (resolved === undefined) return false;
+  const { real } = resolved;
+  return baseName(real) === baseName(argv0) && VETTED_BIN.some((dir) => real.slice(0, real.lastIndexOf("/")) === dir);
 }
 
 /** Exists and is not a regular file once resolved (a directory, a device, a FIFO). */

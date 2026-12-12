@@ -106,7 +106,7 @@ export function renderRules(rules: readonly Rule[]): string {
     "make the invocation unvetted, so it asks the owner. `sort` (spills temporary files) and `tr` (reads",
     "only stdin) are not vetted.",
     "",
-    `A vetted program must resolve, through the command's effective PATH, to an executable directly in ${VETTED_BIN.map((dir) => `\`${dir}\``).join(" or ")} (round 5 F7); a bare name found in the worktree, the lane's TMPDIR or anywhere else asks the owner. A \`<runner> <file>\` runner must resolve through PATH outside the worktree and TMPDIR, and its real path is part of the digest.`,
+    `A vetted program must resolve, through the command's effective PATH, to an executable whose real path has the requested name and lies directly in ${VETTED_BIN.map((dir) => `\`${dir}\``).join(" or ")} (round 5 F7, round 6 N1: a link named \`ls\` to \`/bin/sh\` is not \`ls\`); a program found or linked in the worktree or the lane's TMPDIR, or resolving anywhere else, asks the owner. A \`<runner> <file>\` runner must resolve through PATH outside the worktree and TMPDIR, and its real path is part of the digest.`,
     "",
     "## Environment allowlist (`normalize/env.ts`)",
     "",

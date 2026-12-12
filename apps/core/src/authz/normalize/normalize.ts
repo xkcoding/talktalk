@@ -75,9 +75,16 @@ const fail = (code: NormalizeErrorCode, detail: string): Normalized => ({ ok: fa
  * F7: a worktree `ls` on PATH), that lands inside the worktree or the lane's TMPDIR.
  */
 function agentProgram(argv0: string, cwd: string, ctx: NormalizeContext): boolean {
-  const real = resolveProgram(argv0, cwd, ctx) ?? (argv0.includes("/") ? canonical(argv0, cwd, ctx.fs) : undefined);
+  const resolved = resolveProgram(argv0, cwd, ctx);
+  // Round 6 N1: where it was found counts as well as what it is (a worktree link to /bin/sh).
+  const paths =
+    resolved !== undefined
+      ? [resolved.found, resolved.real]
+      : argv0.includes("/")
+        ? [canonical(argv0, cwd, ctx.fs)]
+        : [];
   const tmp = ctx.env["TMPDIR"];
-  return real !== undefined && (inside(real, ctx.worktree) || (tmp !== undefined && tmp !== "" && inside(real, tmp)));
+  return paths.some((path) => inside(path, ctx.worktree) || (tmp !== undefined && tmp !== "" && inside(path, tmp)));
 }
 
 /**
@@ -89,7 +96,7 @@ function unwrapShell(argv: readonly string[], cwd: string, ctx: NormalizeContext
   const [shell, flag, script] = argv;
   if (argv.length !== 3 || shell === undefined || script === undefined) return argv;
   if (!SHELLS.some((name) => name === programName(shell)) || (flag !== "-c" && flag !== "-lc")) return argv;
-  const real = resolveProgram(shell, cwd, ctx);
+  const real = resolveProgram(shell, cwd, ctx)?.real;
   const system =
     real !== undefined && SYSTEM_BIN.has(real.slice(0, real.lastIndexOf("/"))) && !agentProgram(shell, cwd, ctx);
   if (!system) return argv;
@@ -129,7 +136,7 @@ function execAction(argv: readonly string[], cwd: string, ctx: NormalizeContext)
     : interpreterTarget(argv);
   const interpreter = target !== undefined;
   // The runner of a bound `<runner> <file>` must resolve through PATH; its real path is in the digest.
-  const runner = target?.type === "file" ? resolveProgram(argv0, cwd, ctx) : undefined;
+  const runner = target?.type === "file" ? resolveProgram(argv0, cwd, ctx)?.real : undefined;
   const digest =
     target === undefined || (target.type === "file" && runner === undefined)
       ? null

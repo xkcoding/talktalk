@@ -1,6 +1,6 @@
 # Authorization rule table
 
-Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.14`). Do not edit by hand:
+Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.15`). Do not edit by hand:
 `bun test apps/core/src/authz/rules` fails when this file and the table differ; regenerate with
 `TT_WRITE_RULES=1 bun test apps/core/src/authz/rules`, then format it with `bunx oxfmt`.
 
@@ -74,7 +74,7 @@ Options outside a program's grammar (for example `tail -f`, `grep --exclude-from
 make the invocation unvetted, so it asks the owner. `sort` (spills temporary files) and `tr` (reads
 only stdin) are not vetted.
 
-A vetted program must resolve, through the command's effective PATH, to an executable directly in `/bin` or `/usr/bin` (round 5 F7); a bare name found in the worktree, the lane's TMPDIR or anywhere else asks the owner. A `<runner> <file>` runner must resolve through PATH outside the worktree and TMPDIR, and its real path is part of the digest.
+A vetted program must resolve, through the command's effective PATH, to an executable whose real path has the requested name and lies directly in `/bin` or `/usr/bin` (round 5 F7, round 6 N1: a link named `ls` to `/bin/sh` is not `ls`); a program found or linked in the worktree or the lane's TMPDIR, or resolving anywhere else, asks the owner. A `<runner> <file>` runner must resolve through PATH outside the worktree and TMPDIR, and its real path is part of the digest.
 
 ## Environment allowlist (`normalize/env.ts`)
 
