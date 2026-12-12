@@ -7,7 +7,7 @@ import { isIdOf } from "@talktalk/protocol";
 
 import type { PreconditionCheck, Registry } from "../store/registry.ts";
 import { readMandate } from "./mandate/persist.ts";
-import { registerTemplates } from "./templates/template.ts";
+import { registerTemplates } from "./templates/store.ts";
 
 export const MANDATE_VERSION_PRECONDITION = "mandate.version";
 

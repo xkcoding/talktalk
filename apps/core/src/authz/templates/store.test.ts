@@ -16,8 +16,8 @@ import {
   templateInSnapshot,
   templateInTransaction,
   templateVersionInSnapshot,
-  type TemplateDraft,
-} from "./template.ts";
+} from "./store.ts";
+import type { TemplateDraft } from "./template.ts";
 
 const REPO = tid("repo", 1);
 const BUDGET = { maxTurns: 40, maxFixRounds: 2, wallClockMs: 3_600_000 };
