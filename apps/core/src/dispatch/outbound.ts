@@ -1,0 +1,132 @@
+import { isIdOf, isRequestKey, parseRequestKey, type CallId, type RequestKey } from "@talktalk/protocol";
+
+import type { AgentSession, EffectContext, RequestAnswer } from "../adapters/contract.ts";
+import type { LaneEndpoint } from "../lanes/endpoint/endpoint.ts";
+import { isRecord } from "../store/record.ts";
+import type { Registry, OutboxHook, ResultHook, EffectView, ExecutorResult } from "../store/registry.ts";
+import type { EffectSpec, Precondition } from "../store/types.ts";
+import { fence, ended } from "./domain/task-machine.ts";
+import { type Current } from "./rows.ts";
+import { sendContext, type Sessions } from "./session-start.ts";
+
+type Payloads = {
+  turn: { key: string; text: string };
+  answer:
+    | { key: string; answer: RequestAnswer }
+    | { key: string; callId: CallId; value: { answer: { text: string } | { optionId: string } } };
+  interrupt: { key: string };
+};
+export function enqueueAgentSend<K extends keyof Payloads>(
+  t: Current,
+  kind: K,
+  payload: Payloads[K],
+  extraPreconditions: readonly Precondition[] = [],
+): EffectSpec {
+  const { a, mandate, place } = t;
+  const connEpoch = t.row.fields["connEpoch"];
+  if (kind !== "interrupt" && (ended(a.state) || typeof connEpoch !== "number")) throw new Error("No current session");
+  const preconditions: Precondition[] = [
+    { kind: "attempt.current", ref: a.taskId, expected: fence(a) },
+    { kind: "mandate.version", ref: a.taskId, expected: mandate.version },
+    ...extraPreconditions,
+  ];
+  if ("answer" in payload) {
+    const parsed = parseRequestKey(payload.answer.requestKey);
+    if (!parsed || parsed.laneId !== a.laneId || parsed.connEpoch !== connEpoch)
+      throw new Error("Invalid answer origin");
+    preconditions.push({ kind: "dispatch.open", ref: a.taskId, expected: payload.answer.requestKey });
+  }
+  if ("callId" in payload) preconditions.push({ kind: "dispatch.open", ref: a.taskId, expected: payload.callId });
+  return {
+    type: "agent." + kind,
+    subject: a.taskId,
+    serialKey: "attempt:" + a.attemptId,
+    dedupeKey: [a.attemptId, kind, payload.key].join(":"),
+    preconditions,
+    payload: {
+      ...payload,
+      ...fence(a),
+      laneId: a.laneId,
+      instanceId: place.instanceId,
+      connEpoch: connEpoch ?? 1,
+      mandateVersion: mandate.version,
+    },
+  };
+}
+
+function answers(v: unknown): v is Record<string, string[]> {
+  return (
+    isRecord(v) &&
+    Object.values(v).every((item) => Array.isArray(item) && item.every((part) => typeof part === "string"))
+  );
+}
+function answerFor(value: unknown, key: RequestKey): RequestAnswer | undefined {
+  if (!isRecord(value)) return undefined;
+  const decision = value["decision"];
+  if (value["kind"] === "decision" && (decision === "accept" || decision === "decline"))
+    return { kind: "decision", decision, requestKey: key };
+  const values = value["answers"];
+  return value["kind"] === "answers" && answers(values)
+    ? { kind: "answers", answers: values, requestKey: key }
+    : undefined;
+}
+
+async function write(session: AgentSession, ctx: EffectContext, e: EffectView) {
+  const p = e.payload;
+  if (e.type === "agent.interrupt") return session.interrupt(ctx);
+  if (!isRecord(p)) return undefined;
+  if (e.type === "agent.turn" && typeof p["text"] === "string") return session.send({ text: p["text"] }, ctx);
+  const raw = p["answer"];
+  if (!isRecord(raw) || !isRequestKey(raw["requestKey"])) return undefined;
+  const requestKey = raw["requestKey"];
+  const answer = answerFor(raw, requestKey);
+  if (!answer) return undefined;
+  const state =
+    answer.kind === "answers" ? { questionState: "sending" as const } : { approvalState: "sending" as const };
+  return session.respond(answer, { ...ctx, preconditions: { ...ctx.preconditions, ...state, requestKey } });
+}
+
+type SendHooks = { unknown: OutboxHook; result: ResultHook; inFlight?: OutboxHook };
+export function registerOutbound(
+  registry: Registry,
+  sessions: Sessions,
+  endpoint: Pick<LaneEndpoint, "deliver">,
+  hooks: SendHooks,
+) {
+  registry.registerPrecondition("dispatch.open", (ctx, id, key) => {
+    const requests = ctx.get("task", id)?.fields["requests"];
+    return typeof key === "string" && Array.isArray(requests) && requests.some((r) => isRecord(r) && r["key"] === key)
+      ? { ok: true }
+      : { ok: false, detail: "request cleared" };
+  });
+  for (const type of ["agent.turn", "agent.answer", "agent.interrupt"]) {
+    registry.registerEffect({
+      type,
+      class: type === "agent.interrupt" ? "idempotent" : "once",
+      deadlineMs: 30000,
+      onUnknown: hooks.unknown,
+      onResult: hooks.result,
+      ...(hooks.inFlight ? { onInFlight: hooks.inFlight } : {}),
+    });
+    registry.registerExecutor(type, async (e): Promise<ExecutorResult> => {
+      const { ctx, origin } = sendContext(e);
+      const p = e.payload;
+      try {
+        if (type === "agent.answer" && isRecord(p) && isIdOf("call", p["callId"])) {
+          const outcome = await endpoint.deliver(origin.laneId, p["callId"], { ok: true, value: p["value"] });
+          return outcome === "delivered" ? { kind: "completed" } : { kind: "failed", error: outcome };
+        }
+        const session = sessions.live.get(origin.attemptId);
+        if (!session) return { kind: "failed", error: "session_ended" };
+        const result = await write(session, ctx, e);
+        if (!result) return { kind: "failed", error: "invalid_args" };
+        if (result.ok) return { kind: "completed" };
+        return result.refusal.reason === "write_outcome_unknown"
+          ? { kind: "ambiguous" }
+          : { kind: "failed", error: sessions.redactor.text(result.refusal.reason) };
+      } catch {
+        return { kind: "ambiguous" };
+      }
+    });
+  }
+}
