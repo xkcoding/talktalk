@@ -50,6 +50,8 @@ pub enum Action {
     Force,
 }
 
+pub(super) const TICK_MS: u32 = 100;
+
 pub trait LaunchctlPort {
     fn job(&self) -> &Job;
     fn print(&self) -> Result<Option<Print>>;
@@ -191,7 +193,7 @@ impl LaunchctlPort for Launchctl {
         Ok(())
     }
     fn wait_tick(&self) {
-        thread::sleep(Duration::from_millis(100));
+        thread::sleep(Duration::from_millis(u64::from(TICK_MS)));
     }
     fn install_guard(&self) -> Result<Option<fs::File>> {
         let parent = self.job.plist.parent().ok_or("invalid_path")?;
@@ -235,6 +237,7 @@ pub(crate) mod fake {
         pub state: Option<Print>,
         pub actions: Vec<Action>,
         pub stuck: bool,
+        pub waits: std::cell::Cell<u32>,
         pub sibling: bool,
         pub fail_terminate: bool,
     }
@@ -252,6 +255,7 @@ pub(crate) mod fake {
                 state: None,
                 actions: vec![],
                 stuck: false,
+                waits: std::cell::Cell::new(0),
                 sibling: false,
                 fail_terminate: false,
             }
@@ -292,7 +296,9 @@ pub(crate) mod fake {
             }
             Ok(())
         }
-        fn wait_tick(&self) {}
+        fn wait_tick(&self) {
+            self.waits.set(self.waits.get() + 1);
+        }
         fn install_guard(&self) -> Result<Option<fs::File>> {
             if self.sibling {
                 return Err("sibling_installed".into());

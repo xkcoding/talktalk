@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+pub(super) const EXIT_TIMEOUT_SECS: u32 = 15;
+
 #[derive(Clone, Debug)]
 pub struct Job {
     pub label: String,
@@ -36,7 +38,7 @@ impl Job {
   <key>ProcessType</key><string>Standard</string>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>AbandonProcessGroup</key><true/>
-  <key>ExitTimeOut</key><integer>15</integer>
+  <key>ExitTimeOut</key><integer>{EXIT_TIMEOUT_SECS}</integer>
   <key>StandardOutPath</key><string>{log}</string>
   <key>StandardErrorPath</key><string>{log}</string>
 </dict>

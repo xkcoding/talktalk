@@ -54,7 +54,10 @@ the wire protocol, UI.
   `launchctl kickstart <target>`; on timeout `kickstart -k` with `forced: true` reported.
 - Why `kickstart` after a clean exit is needed: `SuccessfulExit: false` does not restart a status-0
   exit, which is exactly what makes "owner stopped the core" stay stopped.
-- `ExitTimeOut` is set above the drain bound so launchd's own SIGKILL is the last resort.
+- In `daemon/plist.rs` and `daemon/ops.rs`, the 15-second `ExitTimeOut` sets the shell poll budget
+  to 13 seconds. This leaves five seconds after the eight-second core drain for database and socket
+  close, and reserves two seconds before launchd's own SIGKILL. Waiting exactly eight seconds
+  risked forcing a healthy shutdown during its final checkpoint.
 - Open detail checked by the real-launchd test: that `kill SIGTERM` reaches the core on this macOS.
 
 ### D4. `KeepAlive = {SuccessfulExit: false}`

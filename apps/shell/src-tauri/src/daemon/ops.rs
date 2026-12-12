@@ -48,7 +48,10 @@ fn graceful(port: &mut impl LaunchctlPort) -> Result<bool> {
         return Ok(true);
     }
     port.act(Action::Terminate)?;
-    for _ in 0..80 {
+    // Leave launchd two seconds beyond our wait. The core drains for
+    // eight seconds and still needs time to close SQLite and the socket.
+    let ticks = (super::plist::EXIT_TIMEOUT_SECS - 2) * 1000 / super::port::TICK_MS;
+    for _ in 0..ticks {
         port.wait_tick();
         let p = port.print()?.ok_or("job_unloaded")?;
         if !p.running && p.pid.is_none() {
@@ -207,3 +210,22 @@ pub fn uninstall(
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn close_margin_between_drain_wait_and_launchd_timeout() -> Result<()> {
+    let mut p = super::port::fake::Fake::new();
+    super::install::install_or_repair(&mut p)?;
+    p.stuck = true;
+    assert!(update(&mut p, false)?.forced);
+    let waited_ms = p.waits.get() * super::port::TICK_MS;
+    assert!(waited_ms > 8000 + 2000, "insufficient wait: {waited_ms}ms");
+    let xml = String::from_utf8(p.job.render()?).map_err(|_| "invalid_xml")?;
+    let timeout: u32 = xml
+        .split("<key>ExitTimeOut</key><integer>")
+        .nth(1)
+        .and_then(|s| s.split('<').next())
+        .and_then(|s| s.parse().ok())
+        .ok_or("missing_timeout")?;
+    assert!(waited_ms < timeout * 1000);
+    Ok(())
+}
