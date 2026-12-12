@@ -189,7 +189,14 @@ stale-before-answer and stale-before-send variants. No private baseline data is 
 
 - [Do Not Disturb or Focus hides banners] → undetectable; the count and badge are the fallback.
 - [Observer cost inside every commit] → it runs only on transitions into or out of registry states
-  with items or `notify: true`; benchmarked in task 2.4.
+  with items or `notify: true`. The unrelated-transition regression proves zero attention reads.
+  Relevant-transition reads remain unbounded (task 5.6): one question history returns 7 rows,
+  forty return 202. `ReadContext.list/records` have no indexed predicate/limit; `get/record` only
+  accept primary keys. Same-round shared-request leader selection needs peers not yet indexed by
+  observer writes. A committed-view cache would miss those peers; module-owned writes are merged
+  only after callbacks return. A bounded transactional lookup (or the full round's changed subjects
+  plus indexed record lookup) is needed from C1. No private SQL connection, SQL view masquerading
+  as a record kind, or store/protocol source change is introduced to bypass that contract.
 - [Shell presence lags the screen] → suppression errs towards posting; one extra banner, never a
   missed one.
 - [Dock badge without a window] → badge needs the app running; closed-shell badge is out of scope.

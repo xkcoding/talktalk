@@ -40,7 +40,7 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 - [x] 5.3 Permission observations survive source restart. Verify: `bun test apps/core/src/attention/candidate.test.ts`.
 - [x] 5.4 Bound presence freshness, retry failed sends, and re-evaluate provisional suppression. Verify: `bun test apps/core/src/attention/suppress.test.ts apps/shell/src/notifications`.
 - [x] 5.5 Measure U2 and journey candidates, posts, duplicates and events to notice. Verify: `bun test apps/core/src/attention/u2-replay.test.ts apps/core/src/attention/journey.test.ts`.
-- [ ] 5.6 Filter unrelated transitions and bound observer reads without full-table decoding. Verify: `bun test apps/core/src/attention/observer-cost.test.ts`.
+- [ ] 5.6 Bound relevant observer reads without full-table decoding. **Pending store interface:** `ReadContext` has no indexed/filterable lookup for peers in the current merged observer round; `list/records` return entire tables. The diagnostic loads 7 rows with 1 prior question and 202 rows with 40. Do not treat the diagnostic test as bounded-read acceptance. Verify after the interface exists: `bun test apps/core/src/attention/observer-cost.test.ts`.
 - [x] 5.7 Recheck notification predicates before posting. Verify: `bun test apps/core/src/attention/field-observer.test.ts`.
 - [x] 5.8 Distinguish same-millisecond re-entry using a durable monotonic sequence. Verified with accepted `failed → queued → failed` transitions; reverting the sequence yields 1 post instead of 2. Verify: `bun test apps/core/src/attention/field-observer.test.ts`.
 - [x] 5.9 Exponential poster-unavailable backoff and visible exhausted delivery state. Verify: `bun test apps/core/src/attention/candidate.test.ts`.
@@ -49,3 +49,5 @@ fast-check, integration on a real SQLite file through C1's store with fake origi
 
 The original checks above are historical evidence; cross-review acceptance and final gates remain
 open until the corresponding correction tasks pass. No draft PR or publication is authorized.
+
+- [x] 5.6a Filter registry-unrelated transitions before reading attention data. Verify: `bun test apps/core/src/attention/observer-cost.test.ts` asserts zero reads (red: 4 calls / 80 rows; green: 0 / 0). The relevant-state read-volume diagnostic is informational; 5.6 remains unticked.

@@ -52,6 +52,17 @@ function observeAttention(
   states: readonly AttentionState[] = attentionStates,
   registered: (entity: EntityId) => boolean = (entity) => entity === t.entity,
 ): Writes {
+  const relevantState = (state: string | null) =>
+    states.some(
+      (entry) =>
+        entry.entity === t.entity &&
+        entry.state === state &&
+        (entry.notify !== "never" ||
+          entry.kind === "needs_owner" ||
+          entry.kind === "unknown" ||
+          ((t.entity === "approval" || t.entity === "question") && state === "sending")),
+    );
+  if (!relevantState(t.from) && !relevantState(t.to)) return {};
   // A field-only PR observation matters even though from/to/reason are unchanged.
   if (t.from === t.to && t.fromReason === t.reason && !t.fieldsChanged.includes("pr")) return {};
   const row = ctx.get(t.entity, t.id);
