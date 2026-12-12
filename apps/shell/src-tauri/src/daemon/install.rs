@@ -31,6 +31,7 @@ pub(crate) fn bootout(port: &mut impl LaunchctlPort) -> Result<()> {
 /// loaded service is left alone until the owner explicitly starts it.
 pub fn install_or_repair(port: &mut impl LaunchctlPort) -> Result<()> {
     owned(port)?;
+    let _guard = port.install_guard()?;
     let bytes = port.job().render()?;
     let changed = port.installed()?.as_ref() != Some(&bytes);
     let loaded = port.print()?.is_some();
@@ -85,6 +86,34 @@ mod tests {
         assert_eq!(p.bytes, Some(p.job.render()?));
         assert_eq!(p.writes, 2);
         assert_eq!(&p.actions[2..], [Action::Bootout, Action::Bootstrap]);
+        Ok(())
+    }
+    #[test]
+    fn sibling_label_prevents_install_or_repair() {
+        for label in ["dev.talktalk.shell.dev.core", "dev.talktalk.shell.core"] {
+            let mut p = Fake::new();
+            p.job.label = label.into();
+            p.sibling = true;
+            assert_eq!(install_or_repair(&mut p), Err("sibling_installed".into()));
+            assert_eq!(p.writes, 0);
+            assert!(p.actions.is_empty());
+        }
+    }
+    #[test]
+    fn sibling_label_guard_checks_the_other_plist_under_lock() -> Result<()> {
+        let home = std::env::temp_dir().join(format!("sibling-{}", std::process::id()));
+        let job = |dev| super::super::plist::Job::new("dev.talktalk.shell", dev, &home, &home);
+        let dev = Launchctl::new(job(true))?;
+        let release = Launchctl::new(job(false))?;
+        let guard = release.install_guard()?;
+        assert!(dev.install_guard().is_err());
+        fs::write(&release.job().plist, "release")?;
+        drop(guard);
+        assert_eq!(
+            dev.install_guard().expect_err("conflict").code,
+            "sibling_installed"
+        );
+        fs::remove_dir_all(home)?;
         Ok(())
     }
     #[test]

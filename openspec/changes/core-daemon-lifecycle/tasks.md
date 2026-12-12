@@ -45,7 +45,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [x] 5.2 Preserve incomplete stop-all lane IDs and survivor PIDs in the uninstall response. Verify: `cargo test --locked -p talktalk-shell --lib incomplete_cleanup`.
 - [ ] 5.3 Record typed startup failures, stop the launchd retry loop on the third identical failure and show the reason in the shell. Verify: `bun test ./apps/core/src/daemon/startup.test.ts` and `cargo test --locked -p talktalk-shell --lib startup_reason`.
 - [ ] 5.4 Route permanent protocol mismatch through the real channel to the daemon banner without a restart. Verify: `cargo test --locked -p talktalk-shell major_version_mismatch`.
-- [ ] 5.5 Prevent concurrent dev and release installs from sharing the control directory. Verify: `cargo test --locked -p talktalk-shell --lib sibling_label`.
+- [x] 5.5 Prevent concurrent dev and release installs from sharing the control directory. Verify: `cargo test --locked -p talktalk-shell --lib sibling_label`.
 - [ ] 5.6 Recheck lane confirmation before bootout. Verify: `cargo test --locked -p talktalk-shell --lib changed_lane_list`.
 - [ ] 5.7 Derive the shell wait and plist timeout from the drain and close bounds. Verify: `cargo test --locked -p talktalk-shell --lib close_margin`.
 - [ ] 5.8 Retain first-launch errors for late subscribers and expose a main-only read command. Verify: `cargo test --locked -p talktalk-shell install_banner` and `bun test ./apps/shell/test/capabilities-csp.test.ts`.

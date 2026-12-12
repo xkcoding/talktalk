@@ -56,6 +56,7 @@ pub trait LaunchctlPort {
     fn act(&mut self, action: Action) -> Result<()>;
     fn wait_tick(&self);
     fn installed(&self) -> Result<Option<Vec<u8>>>;
+    fn install_guard(&self) -> Result<Option<fs::File>>;
     fn replace(&mut self, bytes: &[u8]) -> Result<()>;
     fn remove(&mut self) -> Result<()>;
 }
@@ -192,6 +193,22 @@ impl LaunchctlPort for Launchctl {
     fn wait_tick(&self) {
         thread::sleep(Duration::from_millis(100));
     }
+    fn install_guard(&self) -> Result<Option<fs::File>> {
+        let parent = self.job.plist.parent().ok_or("invalid_path")?;
+        fs::create_dir_all(parent)?;
+        // Serialize the sibling check and the install across app processes.
+        let guard = fs::File::open(parent)?;
+        guard.try_lock().map_err(|_| "daemon_busy")?;
+        let other = match self.job.label.as_str() {
+            "dev.talktalk.shell.dev.core" => "dev.talktalk.shell.core.plist",
+            "dev.talktalk.shell.core" => "dev.talktalk.shell.dev.core.plist",
+            _ => return Err("label_not_owned".into()),
+        };
+        if parent.join(other).try_exists()? {
+            return Err("sibling_installed".into());
+        }
+        Ok(Some(guard))
+    }
     fn installed(&self) -> Result<Option<Vec<u8>>> {
         match fs::read(&self.job.plist) {
             Ok(bytes) => Ok(Some(bytes)),
@@ -218,6 +235,7 @@ pub(crate) mod fake {
         pub state: Option<Print>,
         pub actions: Vec<Action>,
         pub stuck: bool,
+        pub sibling: bool,
         pub fail_terminate: bool,
     }
     impl Fake {
@@ -234,6 +252,7 @@ pub(crate) mod fake {
                 state: None,
                 actions: vec![],
                 stuck: false,
+                sibling: false,
                 fail_terminate: false,
             }
         }
@@ -274,6 +293,12 @@ pub(crate) mod fake {
             Ok(())
         }
         fn wait_tick(&self) {}
+        fn install_guard(&self) -> Result<Option<fs::File>> {
+            if self.sibling {
+                return Err("sibling_installed".into());
+            }
+            Ok(None)
+        }
         fn installed(&self) -> Result<Option<Vec<u8>>> {
             Ok(self.bytes.clone())
         }
