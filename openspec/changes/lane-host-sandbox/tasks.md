@@ -62,7 +62,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 - [x] 8.7 Codex-identity trust-config probes and their mutation test; verify on macOS with `bun test apps/core/src/lanes/escalation.test.ts packages/testkit/src/sandbox`.
 - [x] 8.8 Artifact snapshots instead of mutable paths (design D6 consumer contract); verify with `bun test apps/core/src/lanes/tt-server --test-name-pattern "snapshot"`.
 - [x] 8.9 The macOS CI job runs the lane and sandbox suites; verify with `bun test packages/testkit/src/sandbox/ci.test.ts && actionlint .github/workflows/ci.yml && zizmor .github/workflows/ci.yml`.
-- [ ] 8.10 manual: the owner decides on the residual risks listed in design D9 (unseen processes between sweeps, signal races, what a survivor keeps — worktree, shared git objects, a reused proxy port's other listeners) and on the `sandbox_check` marker follow-up (needs a new ADR for a C bridge), or asks for a privileged mechanism.
+- [x] 8.10 manual: the owner decides on the residual risks listed in design D9 (unseen processes between sweeps, signal races, what a survivor keeps — worktree, shared git objects, a reused proxy port's other listeners) and on the `sandbox_check` marker follow-up (needs a new ADR for a C bridge), or asks for a privileged mechanism. Owner decision (2026-12-11): residual risks in D9 accepted; the `sandbox_check` marker via a C bridge is a follow-up to evaluate later (needs a new ADR).
 
 ## 9. Cross-review rework, round 2 (codex review C7 r2)
 
