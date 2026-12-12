@@ -4,11 +4,13 @@ import { Redactor, REDACTED } from "../../secrets/redaction.ts";
 import { SecretValue } from "../../secrets/secret-value.ts";
 import { StreamRedactor } from "../../secrets/stream-redaction.ts";
 import type { Redact } from "./content-events.ts";
+import { ProviderProjection } from "./contract-provider.ts";
 import { ContractDiscovery } from "./real-host-discovery.ts";
 
 /** Registered before launch. No secret files, environment inheritance, or credential discovery. */
 export function contractRedaction(values: readonly string[], cwd = "") {
   const discovery = new ContractDiscovery(cwd);
+  const provider = new ProviderProjection();
   const scanner = new Redactor();
   for (const value of values) {
     const secret = SecretValue.fromText(value);
@@ -30,6 +32,8 @@ export function contractRedaction(values: readonly string[], cwd = "") {
         return JSON.stringify({ contractGap: "malformed_frame" });
       }
       if (isPlainObject(frame)) {
+        const summary = provider.project(frame);
+        if (summary) return JSON.stringify(summary);
         let object = frame;
         const method = object["method"];
         const params = object["params"];
@@ -55,8 +59,14 @@ export function contractRedaction(values: readonly string[], cwd = "") {
               object = { ...object, result: { account: isPlainObject(account) ? { type: account["type"] } : null } };
             } else if (Object.hasOwn(result, "thread")) {
               const thread = result["thread"];
-              if (isPlainObject(thread))
-                object = { ...object, result: { ...result, thread: { ...thread, turns: [], preview: "" } } };
+              if (isPlainObject(thread)) {
+                const { instructionSources, ...rest } = result;
+                const instructionSourceCount = Array.isArray(instructionSources) ? instructionSources.length : null;
+                object = {
+                  ...object,
+                  result: { ...rest, instructionSourceCount, thread: { ...thread, turns: [], preview: "" } },
+                };
+              }
             }
           }
         }
@@ -66,7 +76,11 @@ export function contractRedaction(values: readonly string[], cwd = "") {
         frame = discovery.project(object);
       }
       const safe = scanner.data(frame);
-      return safe.ok ? JSON.stringify(safe.value) : JSON.stringify({ contractGap: "unsafe_frame", redacted: REDACTED });
+      return safe.ok
+        ? JSON.stringify(safe.value, (key, value: unknown) =>
+            key === "modelProvider" ? provider.matches(value) : value,
+          )
+        : JSON.stringify({ contractGap: "unsafe_frame", redacted: REDACTED });
     },
   };
 }

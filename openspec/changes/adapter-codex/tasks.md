@@ -145,3 +145,5 @@ The owner superseded the temporary F4 exception. Run 4.2 only after the C7 merge
 - [x] 11.2 Configure reviewed phase deadlines independently with a 120 s default and reject invalid timers. Verify: `bun test apps/core/src/adapters/codex/contract.test.ts`.
 
 - [x] 11.3 Isolate installed skills without owner edits. The owner-directed profile denial also touches `apps/core/src/lanes/profile/{input,render}.ts` to opt this contract into the rule on every launch. Verify: `bun test apps/core/src/adapters/codex/{contract,contract-network,isolation,real-host-discovery}.test.ts apps/core/src/lanes/profile/profile.test.ts` and `bun run typecheck apps/core/tsconfig.json`.
+
+- [x] 11.4 Owner-approved contract-only effective provider check (2026-12-12). Once per epoch, lane cwd, includeLayers=false. Persist only allowlisted field names and verdicts, replace instruction paths with counts, keep ordinary config/read forbidden. Verify: `bun test apps/core/src/adapters/codex/{contract-provider,contract,transport,isolation}.test.ts` and `bun run typecheck apps/core/tsconfig.json`.

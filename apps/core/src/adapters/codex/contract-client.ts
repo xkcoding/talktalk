@@ -4,6 +4,7 @@ import type { AgentEvent, RequestAnswer } from "../contract.ts";
 import { contractAllows } from "./contract-decisions.ts";
 import { ContractEvidence, type ContractPhase, type PhaseEvidence } from "./contract-evidence.ts";
 import type { ContractConnection, ContractPlan } from "./contract-host.ts";
+import { ContractProviderProbe } from "./contract-provider.ts";
 import type { DriverReadiness } from "./driver-readiness.ts";
 import { codexCapabilities } from "./driver.ts";
 import { decodeEnvelope } from "./envelope.ts";
@@ -23,6 +24,7 @@ interface PhaseWaiter {
 export class ContractClient {
   readonly #connection: ContractConnection;
   readonly #plan: ContractPlan;
+  readonly #provider = new ContractProviderProbe();
   readonly #profile: string;
   readonly #policy: CodexPolicy;
   #runtime: CodexRuntime | undefined;
@@ -119,8 +121,10 @@ export class ContractClient {
     this.#unsubscribe = connection.subscribe(
       (line, source) => {
         try {
-          if (new TextEncoder().encode(line).length > FRAME_LIMITS.lane || decodeEnvelope(line) === undefined)
-            throw new Error("contract_frame_invalid");
+          if (new TextEncoder().encode(line).length > FRAME_LIMITS.lane) throw new Error("contract_frame_invalid");
+          const frame = decodeEnvelope(line);
+          if (!frame) throw new Error("contract_frame_invalid");
+          if (this.#provider.consume(frame)) return;
           this.#collect("agent-to-client", line);
           this.#checkCommand(line);
           void runtime.session.receive(line, source).catch(() => this.#fail());
@@ -134,6 +138,10 @@ export class ContractClient {
       },
     );
     const initialized = await runtime.initialize("0.177.3");
+    if (initialized.ok && !(await this.#provider.verify(connection, this.#plan.cwd))) {
+      this.#fail();
+      throw new Error("contract_provider_refused");
+    }
     const started = initialized.ok
       ? resumeId === undefined
         ? await runtime.lifecycle.start(connection.effect())
@@ -321,6 +329,7 @@ export class ContractClient {
     void this.#stopping.catch(() => {});
   }
   #fail(): void {
+    this.#provider.abort();
     if (this.#failed) return;
     this.#failed = true;
     this.#waiter?.done.reject(new Error("contract_connection_failed"));

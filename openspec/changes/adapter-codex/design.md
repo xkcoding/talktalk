@@ -65,7 +65,7 @@ Results with this recipe (S4 criteria 2–3): login kept (`account/read` → cha
 
 The owner/home context remains the CLI's existing login context; no alternate CODEX_HOME, auth-file copy or config/value/write. talktalk never reads `~/.codex` itself (the lane profile allows `CODEX_HOME` only to the codex binary, `lane-host`). The host builds an explicit environment (lane-host design D5b) plus C3-authorized secret values; no spreading process.env. `account/read {refreshToken:false}` supplies readiness facts; token refresh/login itself remains CLI-owned.
 
-Isolation check (replaces "`mcpServerStatus/list` empty", S4 finding 4): after initialize/initialized and before work, `hooks/list` must attest the queried cwd (empty data or only other cwds is failure), with no hooks or unresolved errors; after `thread/start` or `thread/resume`, `hooks/list` with threadId is empty again and every entry of every page of `mcpServerStatus/list` has no tools and `serverInfo == null`; only then `turn/start`. MCP entries must also have no plugin binding, resources or resource templates and no starting/connected runtime. Runtime hook events or hookPrompt items, MCP startup/tool activity or elicitation, autoApprovalReview events raise isolation_broken, block further work and request host stop. Settings updates require the complete response-attested baseline; skill invalidations require a fresh empty cwd-scoped scan, as detailed below; an elicitation is answered `decline`. `config/read` is never called (its response is the full effective config and would land in any wire log; S4 LESSONS candidate).
+Isolation check (replaces "`mcpServerStatus/list` empty", S4 finding 4): after initialize/initialized and before work, `hooks/list` must attest the queried cwd (empty data or only other cwds is failure), with no hooks or unresolved errors; after `thread/start` or `thread/resume`, `hooks/list` with threadId is empty again and every entry of every page of `mcpServerStatus/list` has no tools and `serverInfo == null`; only then `turn/start`. MCP entries must also have no plugin binding, resources or resource templates and no starting/connected runtime. Runtime hook events or hookPrompt items, MCP startup/tool activity or elicitation, autoApprovalReview events raise isolation_broken, block further work and request host stop. Settings updates require the complete response-attested baseline; skill invalidations require a fresh empty cwd-scoped scan, as detailed below; an elicitation is answered `decline`. Ordinary transport forbids `config/read`. The contract-only exception below requires projection before journaling.
 
 Alternative: change CODEX_HOME. Rejected because it loses the owner's login (OD7). Alternative: disable tools only after app-server starts. Rejected because a startup hook/MCP side effect may already have occurred. Alternative: `-c mcp_servers={}` — `-c` merges, it does not replace, so inherited tables would survive.
 
@@ -113,7 +113,7 @@ Cancel (S4 finding 1): after queued sends are superseded, register the turn-comp
 
 Core restart with a surviving host replays existing journal offsets; it does not start a new app-server, resume or turn. After process loss, an owner-authorized new attempt may initialize a new process and thread/resume by ID only, with a new epoch and rechecked policy/isolation. Compare returned thread ID/cwd/policy with expected values. Hydrated history is historical; it cannot re-open approvals or mark the lost turn successful. A new turn is a separate once effect. No steering, fork or rollback calls exist in the allowlist.
 
-An unknown request gets -32601 on its exact ID within 1000 ms of the injected monotonic scheduler; if transport cannot write within the bound, surface transport failure and stop waiting. Notifications get bounded redacted diagnostics; dangerous isolation events are handled explicitly, not ignored. The outbound allowlist also mechanically rejects config/value/write, config/batchWrite, externalAgentConfig/import, thread/shellCommand and config/read. No raw exceptions enter the journal.
+An unknown request gets -32601 on its exact ID within 1000 ms of the injected monotonic scheduler; if transport cannot write within the bound, surface transport failure and stop waiting. Notifications get bounded redacted diagnostics; dangerous isolation events are handled explicitly, not ignored. The ordinary outbound allowlist also mechanically rejects config/value/write, config/batchWrite, externalAgentConfig/import, thread/shellCommand and config/read. No raw exceptions enter the journal.
 
 ### Replay and acceptance matrix
 
@@ -384,3 +384,14 @@ defines skills.include_instructions, skills.bundled.enabled, cloud.skills.enable
 features.skill_catalog_deltas. Disable all four. Recheck forced lane-cwd discovery before
 each contract turn, including resume, in addition to both thread checks and invalidations.
 An unreadable or nonempty result stops the run. Owner skills stay in place.
+
+The owner approved one contract-only config/read per initialized epoch with the lane cwd and
+includeLayers=false. The pinned [provider list](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/config_manager_service_model_providers.rs#L171-L205)
+hides some endpoints and groups distinct authentication mechanisms together. The [effective configuration](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/config_manager_service.rs#L149-L190)
+therefore has to pass through host memory. Use a dedicated reserved ID and the C7 effect fence.
+The ordinary RPC allowlist stays closed. Before journaling, reduce the entire response to
+allowlisted field names and a verdict, including on failures. Retain the selected ID only in
+epoch memory to compare both thread provider fields and settings. Persist comparison flags and
+instruction source counts. Require ChatGPT account evidence because API-key routing uses a
+different host. The provider label alone grants nothing. Refuse endpoint and authentication
+overrides and require OpenAI auth with Responses for custom providers.

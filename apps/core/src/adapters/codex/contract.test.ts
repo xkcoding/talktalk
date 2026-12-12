@@ -322,6 +322,20 @@ async function productionClient(h: ReturnType<typeof connectionFixture>) {
   await client.start();
   return client;
 }
+test.each([{ accepted: false }, { account: "gcp" }, { account: "apiKey" }, { matches: false }])(
+  "contract requires approved routing, ChatGPT auth and a matching thread",
+  async (patch) => {
+    const h = connectionFixture();
+    Object.assign(h.provider, patch);
+    const result = await productionClient(h).catch((error: unknown) => error);
+    expect(result).toBeInstanceOf(Error);
+    expect(h.writes.filter((frame) => frame["method"] === "config/read")).toEqual([
+      { method: "config/read", id: "contract:provider", params: { includeLayers: false, cwd: contractPlan.cwd } },
+    ]);
+    if (!("matches" in patch)) expect(h.writes.some((f) => f["method"] === "thread/start")).toBe(false);
+    expect(h.writes.some((f) => f["method"] === "turn/start")).toBe(false);
+  },
+);
 test("a newly visible user skill prevents the next turn even without skills/changed", async () => {
   const h = connectionFixture();
   const client = await productionClient(h);

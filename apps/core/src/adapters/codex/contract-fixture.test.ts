@@ -119,6 +119,7 @@ export function connectionFixture(version = "0.177.3") {
   const answers = new Map<string | number, () => void>();
   const controls = { current: true, superseded: 0, commands: [] as number[], kills: 0, skills: [] as unknown[] };
   const turnWritten = Promise.withResolvers<void>();
+  const provider = { accepted: true, account: "chatgpt", matches: true };
   const source = (): SourceRef => ({
     kind: "journal",
     laneId: identity.laneId,
@@ -224,7 +225,8 @@ export function connectionFixture(version = "0.177.3") {
         if (typeof method === "string" && method !== "initialized") {
           let result: unknown = {};
           if (method === "initialize") result = { userAgent: `talktalk/${version}` };
-          if (method === "account/read") result = { account: { type: "chatgpt" } };
+          if (method === "config/read") result = { accepted: provider.accepted, fields: ["model_provider"] };
+          if (method === "account/read") result = { account: { type: provider.account } };
           if (method === "hooks/list")
             result = { data: [{ cwd: contractPlan.cwd, hooks: [], errors: [], warnings: [] }] };
           if (method === "skills/list")
@@ -232,7 +234,8 @@ export function connectionFixture(version = "0.177.3") {
           if (method === "mcpServerStatus/list") result = { data: [], nextCursor: null };
           if (method === "thread/start" || method === "thread/resume")
             result = {
-              thread: { id: "thread", cwd: contractPlan.cwd },
+              thread: { id: "thread", cwd: contractPlan.cwd, modelProvider: provider.matches },
+              modelProvider: provider.matches,
               cwd: contractPlan.cwd,
               sandbox: { type: "readOnly", networkAccess: false },
               approvalsReviewer: "user",
@@ -271,6 +274,7 @@ export function connectionFixture(version = "0.177.3") {
     snapshot: () => structuredClone(snapshot),
     store,
     controls,
+    provider,
     waitAnswer: (id: string | number) =>
       writes.some((frame) => frame["id"] === id && frame["method"] === undefined)
         ? Promise.resolve()

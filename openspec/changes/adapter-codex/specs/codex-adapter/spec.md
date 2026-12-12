@@ -212,7 +212,15 @@ Every start/resume/turn SHALL send the mandate's approvalPolicy and approvalsRev
 
 ### Requirement: Unknown requests and forbidden methods fail closed
 
-Unknown notifications SHALL produce bounded redacted diagnostics. Unknown requests SHALL receive a JSON-RPC error or supported deny response within 1 second of injected scheduler time and surface session.error. The adapter SHALL not call config/value/write, config/batchWrite, externalAgentConfig/import, thread/shellCommand or config/read (its response carries the full effective config; never in a harness that logs wire messages, S4). Invariants: INV-ADAPTER-001, INV-CRED-001.
+Unknown notifications SHALL produce bounded redacted diagnostics. Unknown requests SHALL receive a JSON-RPC error or supported deny response within 1 second of injected scheduler time and surface session.error. The adapter SHALL not call config/value/write, config/batchWrite, externalAgentConfig/import or thread/shellCommand. Ordinary transport SHALL forbid config/read. Only the explicitly approved real contract MAY make the bounded provider check below. Invariants: INV-ADAPTER-001, INV-CRED-001.
+
+#### Scenario: Owner-approved contract provider inspection (2026-12-12)
+
+- **WHEN** the pinned contract process initializes in either epoch
+- **THEN** the contract sends one fenced config/read for the lane cwd with includeLayers=false before opening the thread
+- **AND** C7 discards the effective configuration, origins and error text before persistence, retaining only allowlisted observed field names and validation status
+- **AND** the owner's custom OpenAI Responses provider with OpenAI authentication, supports_websockets and no base_url is eligible with ChatGPT login
+- **AND** an explicit provider base URL, disallowed endpoint, competing auth, missing proof or thread provider mismatch prevents turns
 
 #### Scenario: Unknown method and malformed input
 - **WHEN** an unknown method with an ID, a notification without an ID, or an invalid JSON frame arrives

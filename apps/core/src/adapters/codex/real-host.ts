@@ -54,10 +54,9 @@ export async function createContractHost(approvalId: string): Promise<ContractHo
     throw new Error("contract_state_not_fresh");
   const ports = systemPorts();
   const credential = Buffer.from(ports.random.bytes(24)).toString("hex");
-  const redaction = contractRedaction([credential], layout.plan.cwd);
   const registry = new Registry();
   registerContractStore(registry);
-  registry.registerPersistFilter(redaction.contains);
+  registry.registerPersistFilter(contractRedaction([credential]).contains);
   let store: Store | undefined,
     proxy: LaneProxy | undefined,
     active: Awaited<ReturnType<typeof startContractLane>> | undefined;
@@ -150,6 +149,7 @@ export async function createContractHost(approvalId: string): Promise<ContractHo
       if (active !== undefined) await active.stop();
       network();
       store ??= await startStore({ path: path.join(layout.profile.controlDir, "core.db"), registry, ports });
+      const redaction = contractRedaction([credential], layout.plan.cwd);
       active = await startContractLane(layout, containedLauncher(layout, command), ports, redaction, epoch);
       expectedEpoch += 1;
       return contractConnection({
