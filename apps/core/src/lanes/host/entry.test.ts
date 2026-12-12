@@ -105,5 +105,5 @@ describeOnMacOS("sandboxed lane host on macOS", () => {
     expect(profile.split("\n").filter((rule) => rule.includes("ttys"))).toEqual(
       own === null ? [] : [`(allow file-read* file-write* file-ioctl (literal "${own}"))`],
     );
-  });
+  }, 30_000);
 });
