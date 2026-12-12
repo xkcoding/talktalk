@@ -6,10 +6,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { CODEX_PROBE_ENTRY } from "./codex-probe.ts";
 import { parseProbeOutput, type ProbeResult } from "./probes.ts";
 
 export const PROBE_SCRIPT = path.join(import.meta.dir, "probe.sh");
-export const CODEX_PROBE_SCRIPT = path.join(import.meta.dir, "codex-probe.sh");
+export { CODEX_PROBE_ENTRY } from "./codex-probe.ts";
 
 export interface ProbeTargets {
   /** Root that holds every lane path (not itself granted). */
@@ -108,32 +109,56 @@ export function probeFixtures(targets: ProbeTargets): Fixtures {
 }
 
 /**
- * A stand-in for the pinned codex binary that Seatbelt sees under its own path: an ad-hoc signed
- * copy of bash (a plain copy of a platform binary is killed; a script's process path would be its
- * interpreter). Returns the copy's real path.
+ * A stand-in for the pinned codex binary that Seatbelt sees under its own path: a copy of the Bun
+ * executable running this test. It is a plain arm64 / x86_64 binary whose own (Developer ID)
+ * signature stays valid when copied, so it runs on any Mac — unlike a copy of /bin/bash, which is
+ * arm64e and which macOS 15 refuses to run once re-signed by anyone but Apple — and a script's
+ * process path would be its interpreter, not the pinned path. Needs no codex install. Returns the
+ * copy's real path; throws, naming the reason, when the copy does not run.
  */
 export function codexIdentityBinary(dir: string): string {
   fs.mkdirSync(dir, { recursive: true });
-  const binary = path.join(fs.realpathSync(dir), "codex");
-  fs.copyFileSync("/bin/bash", binary);
+  // Not named `codex`: the test isolation blocks spawning real agent CLIs by name.
+  const binary = path.join(fs.realpathSync(dir), "codex-stand-in");
+  fs.copyFileSync(process.execPath, binary);
   fs.chmodSync(binary, 0o755);
-  const signed = Bun.spawnSync(["/usr/bin/codesign", "-s", "-", "-f", binary], { stdout: "ignore", stderr: "pipe" });
-  if (signed.exitCode !== 0) throw new Error(`codesign failed: ${signed.stderr.toString().trim()}`);
+  const check = Bun.spawnSync([binary, "--version"], {
+    stdout: "ignore",
+    stderr: "pipe",
+    env: { PATH: "/usr/bin:/bin" },
+  });
+  if (check.exitCode !== 0)
+    throw new Error(
+      `codex-identity stand-in ${binary} does not run (exit ${check.exitCode}): ${check.stderr.toString().trim()}`,
+    );
   return binary;
 }
 
-/** Runs codex-probe.sh inside `profilePath` as `targets.codexBinary` (see codexIdentityBinary). */
+/**
+ * Runs codex-probe.ts inside `profilePath` as `targets.codexBinary` (see codexIdentityBinary).
+ * A run that reports no probe at all throws with the exit code and stderr: an unlaunchable probe
+ * must fail as such, never read as a set of missing results.
+ */
 export async function runCodexProbe(profilePath: string, targets: ProbeTargets): Promise<ProbeRun> {
-  const script = path.join(targets.laneTmp, "codex-probe.sh");
-  fs.copyFileSync(CODEX_PROBE_SCRIPT, script);
+  const script = path.join(targets.laneTmp, "codex-probe.ts");
+  fs.copyFileSync(CODEX_PROBE_ENTRY, script);
   const proc = Bun.spawn(["/usr/bin/sandbox-exec", "-f", profilePath, targets.codexBinary, script], {
     cwd: targets.worktree,
-    env: { HOME: targets.home, PATH: "/usr/bin:/bin", PROBE_CODEX_HOME: targets.codexHome },
+    env: {
+      HOME: targets.home,
+      PATH: "/usr/bin:/bin",
+      TMPDIR: `${targets.laneTmp}/`,
+      PROBE_CODEX_HOME: targets.codexHome,
+    },
     stdout: "pipe",
-    stderr: "ignore",
+    stderr: "pipe",
   });
-  const output = await new Response(proc.stdout).text();
-  return { results: parseProbeOutput(output), output, exitCode: await proc.exited };
+  const [output, errors] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  const exitCode = await proc.exited;
+  const results = parseProbeOutput(output);
+  if (results.length === 0)
+    throw new Error(`codex-identity probe reported nothing (exit ${exitCode}): ${errors.trim().slice(0, 500)}`);
+  return { results, output, exitCode };
 }
 
 export interface ProbeRun {

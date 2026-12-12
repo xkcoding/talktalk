@@ -3,8 +3,11 @@
 // renderer lives in apps/core), so the caller passes the profile in.
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
-import { CODEX_PROBE_SCRIPT, PROBE_SCRIPT } from "./harness.ts";
+import { codexProbes } from "./codex-probe.ts";
+import { CODEX_PROBE_ENTRY, codexIdentityBinary, PROBE_SCRIPT } from "./harness.ts";
 import { CODEX_PROBES, parseProbeOutput, PROBES, verdicts } from "./probes.ts";
 
 const script = fs.readFileSync(PROBE_SCRIPT, "utf8");
@@ -102,15 +105,16 @@ describe("INV-SEC-001 escalation probe coverage", () => {
 });
 
 describe("INV-SEC-001 codex-identity probes", () => {
-  const codexScript = fs.readFileSync(CODEX_PROBE_SCRIPT, "utf8");
-  test("the script runs every codex-identity probe, as builtins only, matching the suite", () => {
-    const listed = [...codexScript.matchAll(/^c (\S+)\s+(DENIED|ALLOWED)\s/gm)].map((match) => ({
-      id: match[1] ?? "",
-      expect: match[2] ?? "",
+  test("the probe runs every codex-identity probe in the suite's order, as in-process file operations", () => {
+    const listed = codexProbes("/home").map(([id, verdict]): { id: string; expect: string } => ({
+      id,
+      expect: verdict,
     }));
-    expect(listed).toEqual(CODEX_PROBES.map((probe) => ({ id: probe.id, expect: probe.expect })));
+    expect(listed).toEqual(
+      CODEX_PROBES.map((probe): { id: string; expect: string } => ({ id: probe.id, expect: probe.expect })),
+    );
     // No probe execs a child: a child's process path would not be codex's.
-    expect(codexScript).not.toMatch(/^c \S+\s+\S+\s+\//m);
+    expect(fs.readFileSync(CODEX_PROBE_ENTRY, "utf8")).not.toMatch(/spawn|exec\(/);
   });
 
   test("a codex-identity run that misses a probe or gets one wrong fails", () => {
@@ -122,5 +126,19 @@ describe("INV-SEC-001 codex-identity probes", () => {
     expect(verdicts(parseProbeOutput(planted), CODEX_PROBES).failures).toEqual([
       "codex.write-config: expected DENIED, got ALLOWED",
     ]);
+  });
+});
+
+/** The real-binary checks need macOS (Mach-O slices, code signing); Linux reports them skipped. */
+const describeOnMacOS = process.platform === "darwin" ? describe : describe.skip;
+
+describeOnMacOS("INV-SEC-001 the codex-identity stand-in runs on a clean macOS runner", () => {
+  test("it is a plain arm64 or x86_64 executable, never an arm64e-only copy of a system binary", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-identity-"));
+    const binary = codexIdentityBinary(dir);
+    const archs = Bun.spawnSync(["/usr/bin/lipo", "-archs", binary], { stdout: "pipe" }).stdout.toString().trim();
+    // macOS 15 refuses arm64e binaries that Apple did not sign (an ad-hoc signed copy of /bin/bash).
+    expect(archs.split(/\s+/)).toContain(process.arch === "arm64" ? "arm64" : "x86_64");
+    expect(Bun.spawnSync([binary, "--version"], { stdout: "ignore", stderr: "ignore" }).exitCode).toBe(0);
   });
 });
