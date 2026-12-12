@@ -36,7 +36,15 @@ sleeping Mac.
 - **Only poster, also while the shell is open** (S5 recommendation 2): one permission row (if the main
   app also posted, a second row appears, S5 table "First permission"), one code path, one identifier
   space. Suppression therefore moves from the shell to the core (C10), using the shell's `presence`.
-- Nested placement result: recorded here by task 1.1 as "Nested placement: passed" or "failed".
+- Nested placement verification is pending owner confirmation of delivery. On 2026-12-12
+  `VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh` placed `dev.talktalk.shell.notifier`
+  at `Contents/Helpers/Notifier.app` in the product bundle. The staged and bundled executables
+  compared byte-for-byte equal. `codesign --verify --strict --deep` exited 0 and the nested
+  signature reported `Signature=adhoc`. The first `status` returned `not_determined` (exit 0)
+  and `post` exited 4 before authorization. Neither result demonstrates a signing restriction.
+  S5b used its own identifier and a placeholder icon. For the product run, check the banner icon
+  against the shell icon and the name 躬行 in the Notification Center group header if the banner
+  omits it (`spikes/s5-closed-shell-notify/s5b/REPORT.md`, owner attribution check).
 - Alternatives rejected: (b) as primary (slower, Dock tile, extra startup mode; kept as fallback, D7);
   `osascript display notification` (attributed to Script Editor); third-party notifier binaries (SEC
   S3/N5); a resident accessory process (P6).
@@ -83,6 +91,10 @@ sleeping Mac.
   `requestAuthorization` until answered (S5 observed 23 s to 8 min 40 s), so only the onboarding step
   waits on it; the core never calls `request`.
 - Registration is one line in `main.rs` (C4-owned, declared exception), like C6's `daemon::register`.
+- The owner approved bringing the minimum request path forward for task 1.1 on 2026-12-12.
+  Set `VITE_NOTIFIER_ONBOARDING=1` for the first signed build to mount C10's onboarding step
+  before C16 composition. This check leaves the owner channel disconnected. Only the foreground
+  main webview's button invokes the command. No build script calls `request`.
 
 ### D6. Click handling
 - macOS relaunches the posting app (the helper) to deliver a click. The helper's delegate opens the main
@@ -124,17 +136,23 @@ sleeping Mac.
 - [Focus modes and DND suppress banners] → undetectable; the count and the badge remain.
 - [The core cannot tell whether macOS displayed a banner] → `posted` means "added successfully";
   display is observed only in the manual acceptance run.
-- [Self-signed vs ad hoc] → S5: ad hoc h1 stayed denied after rebuild, self-signed survived; dev builds
-  use the persistent self-signed identity (ADR 0001 §4).
+- [Authorization across rebuilds] S5 observed a denial after an ad hoc rebuild. The owner
+  chose ad hoc signing for this run on 2026-12-12. If macOS requires a stable identity for
+  authorization or delivery, stop at that step and record the observed failure. Do not switch
+  signing identities or bundle identifiers to obtain permission.
 
-## Open Questions
+## Apply decisions
 
-1. The root workspace sets `unsafe_code = "forbid"`; the helper's `objc2-user-notifications` calls need
-   `unsafe`. Options: the helper crate does not inherit workspace lints for `unsafe_code` (scoped
-   `#[allow]` in one module, reviewed), or the calls move into a vetted wrapper crate. Owner/lead to
-   decide before task 2.1.
-2. Declared exceptions for the lead to record in overview §11.2: `tauri.conf.json` bundle entry,
-   `main.rs` registration line, root `Cargo.toml` member line, `Cargo.lock`.
+1. P2 #33, approved by the owner on 2026-12-12. Only the single-module native library
+   (`apps/notifier/src/native.rs`) may use unsafe Rust. Its Clippy policy requires documented
+   unsafe blocks. The binary forbids unsafe code and the root workspace policy is unchanged.
+2. Overview §11.2 records the shared-file exceptions. The owner also approved extending the
+   Tauri pre-build command on 2026-12-12. A clean build otherwise fails while copying the
+   missing helper. The existing frontend build runs first. Then `apps/notifier/bundle.sh --stage`
+   builds and signs the helper. Run `bash apps/notifier/bundle.sh` from the repo root to build,
+   sign the outer app last, verify both layers, and print the authorization state. This uses
+   `codesign -s -` on both bundles and requires no signing certificate or keychain changes.
+   The unsigned CI build uses ad hoc signing for the nested executable only.
 
 C15 owns native notification activation; C16 verifies queue routing, oldest-item selection and
 no answer/resolution in the assembled shell. This requirement moved from C10 at cross-review

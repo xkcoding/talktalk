@@ -1,6 +1,8 @@
 //! talktalk desktop shell (Tauri 2).
 
 mod channel;
+mod notifier;
+
 use talktalk_shell::daemon;
 
 fn app_context() -> tauri::Context<tauri::Wry> {
@@ -24,6 +26,7 @@ fn main() {
             daemon::host::detect_path,
             daemon::host::version_check,
             daemon::host::daemon_banner,
+            notifier::notifier_request,
         ]);
 
     let builder = daemon::register(builder);
@@ -55,6 +58,7 @@ mod acl_tests {
             "detect_path",
             "version_check",
             "daemon_banner",
+            "notifier_request",
         ];
         for cmd in commands {
             assert!(
