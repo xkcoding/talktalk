@@ -5,7 +5,7 @@ import type { Envelope } from "./envelope.ts";
 import type { McpServerElicitationRequestResponse } from "./generated/v2/McpServerElicitationRequestResponse.ts";
 import { accountReady, checkIsolation, checkSkills } from "./isolation.ts";
 import type { CodexPolicy } from "./policy.ts";
-import { SettingsFence } from "./settings-fence.ts";
+import { SettingsFence, type SettingsCheckpoint } from "./settings-fence.ts";
 
 interface IsolationPorts {
   readonly rpc: Parameters<typeof checkIsolation>[0];
@@ -77,6 +77,13 @@ export class IsolationGate {
     if (this.#broken()) return refuse("not_ready", "isolation_broken");
     this.#phase = "ready";
     return { ok: true, value: true };
+  }
+
+  checkpointSettings(): SettingsCheckpoint | undefined {
+    return this.#settings.checkpoint();
+  }
+  restoreSettings(saved: SettingsCheckpoint | undefined, threadId: string | undefined): boolean {
+    return this.#settings.restore(saved, threadId);
   }
 
   expectTurn(threadId: string): void {

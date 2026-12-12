@@ -21,8 +21,8 @@ Owner-approved deviation, 2026-12-11: task 4.2 now additionally requires proof o
 ## 2. Transport, isolation and lifecycle
 
 - [x] 2.1 Implement stdio request routing/handshake/framing with separate client/server ID tables, ID-zero/string-number cases and secret-safe errors; add replay fixtures and transport docs. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts --randomize --rerun-each 10`.
-- [ ] 2.2 Implement the S4 launch recipe (fixed `-c` flags, per-server inline tables from an in-memory `codex mcp list --json` result, TOML key encoder, unknown transport → not ready), explicit env, `account/read` readiness and the isolation check (`hooks/list` empty; every paginated MCP entry toolless with null `serverInfo`) before and after thread start; add isolation sentinel, failure and forbidden-method tests (including `config/read`). Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts --randomize --rerun-each 10`.
-- [ ] 2.3 Implement thread/turn/item/message/plan/usage mapping, explicit thread `sandbox: "read-only"`, turn `sandboxPolicy: externalSandbox`, and approval policy on every start/resume/turn (refuse `readableRoots`/`readOnlyAccess`/`workspaceWrite`), busy-send refusal and open-item tracking; add success/fail/interrupted fixtures. Verify: `bun test apps/core/src/adapters/codex/lifecycle.test.ts --randomize --rerun-each 10`.
+- [x] 2.2 Implement the S4 launch recipe (fixed `-c` flags, per-server inline tables from an in-memory `codex mcp list --json` result, TOML key encoder, unknown transport → not ready), explicit env, `account/read` readiness and the isolation check (`hooks/list` empty; every paginated MCP entry toolless with null `serverInfo`) before and after thread start; add isolation sentinel, failure and forbidden-method tests (including `config/read`). Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts --randomize --rerun-each 10`.
+- [x] 2.3 Implement thread/turn/item/message/plan/usage mapping, explicit thread `sandbox: "read-only"`, turn `sandboxPolicy: externalSandbox`, and approval policy on every start/resume/turn (refuse `readableRoots`/`readOnlyAccess`/`workspaceWrite`), busy-send refusal and open-item tracking; add success/fail/interrupted fixtures. Verify: `bun test apps/core/src/adapters/codex/lifecycle.test.ts --randomize --rerun-each 10`.
 
 ## 3. Approval identity and recovery
 
@@ -62,7 +62,7 @@ Affected tasks are reopened until their end-to-end behavior is verified. Tasks 1
 only their previously agreed deferrals. Each fix first records a failing assertion, quoted in its commit.
 
 - [x] 6.1 N1: preserve a transport request after a conclusive no-byte host refusal and correct recovery fixtures. Verify: `bun test apps/core/src/adapters/codex/transport.test.ts apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
-- [ ] 6.2 N2: compare settings updates with requested policy, refresh skills for the queried cwd and extend real acceptance. Verify: `bun test apps/core/src/adapters/codex/isolation-updates.test.ts apps/core/src/adapters/codex/isolation.test.ts --rerun-each 10`.
+- [x] 6.2 N2: compare settings updates with requested policy, refresh skills for the queried cwd and extend real acceptance. Verify: `bun test apps/core/src/adapters/codex/isolation-updates.test.ts apps/core/src/adapters/codex/isolation.test.ts --rerun-each 10`.
 - [x] 6.3 N3: allow definitive item completion after an interrupted stamp and preserve running-command uncertainty. Verify: `bun test apps/core/src/adapters/codex/recovery.test.ts apps/core/src/adapters/codex/recovery-outcomes.test.ts apps/core/src/adapters/codex/resolution.test.ts --rerun-each 10`.
 - [x] 6.4 N4: decline elicitation during lifecycle closure. Verify: `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
 - [x] 6.5 N5: degrade bounded message redaction to explicit gaps, including restore losses. Verify: `bun test apps/core/src/adapters/codex/message-redaction.test.ts apps/core/src/adapters/codex/recovery.test.ts --rerun-each 10`.
@@ -80,10 +80,19 @@ Each correction records its pre-fix assertion in its commit. The owner explicitl
 not authorize a native Codex run. Tasks 1.3 and 4.2 retain their agreed deferrals.
 
 - [x] 7.1 R3-1: bound unsupported request handling from frame arrival even while journal persistence or skills refresh is held. Verify: `bun test apps/core/src/adapters/codex/session.test.ts apps/core/src/adapters/codex/protocol-guard.test.ts --rerun-each 10`.
-- [ ] 7.2 R3-2: preserve response-attested settings across live restore and reject unrequested changes from the first notification. Verify: `bun test apps/core/src/adapters/codex/settings-fence.test.ts apps/core/src/adapters/codex/isolation-updates.test.ts apps/core/src/adapters/codex/recovery.test.ts --rerun-each 10`.
+- [x] 7.2 R3-2: preserve response-attested settings across live restore and reject unrequested changes from the first notification. Verify: `bun test apps/core/src/adapters/codex/settings-fence.test.ts apps/core/src/adapters/codex/isolation-updates.test.ts apps/core/src/adapters/codex/recovery.test.ts --rerun-each 10`.
 - [x] 7.3 R3-3: derive initial sandbox expectation from the thread response and transition only after written turn/start evidence. Verify: `bun test apps/core/src/adapters/codex/settings-fence.test.ts apps/core/src/adapters/codex/lifecycle.test.ts --rerun-each 10`.
 - [x] 7.4 R3-4: require the same empty scoped skills evidence at startup, after thread creation and on invalidation. Verify: `bun test apps/core/src/adapters/codex/isolation.test.ts apps/core/src/adapters/codex/isolation-updates.test.ts --rerun-each 10`.
 - [ ] 7.5 Document the accepted trusted-host readiness boundary and actual settings/skills payload checks for deferred task 4.2. Verify: `openspec validate --all --strict`.
 - [ ] 7.6 Run repeated adapter tests, strict OpenSpec, fast/full gates with design verification enabled and committed; report exit codes. Verify: `bun install --cwd=design --frozen-lockfile`, `bun test adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
 
 - [x] 7.7 Correct the R3-1 fixture envelope narrowing found by full type verification. Verify: `bun run typecheck` and `bun test apps/core/src/adapters/codex/session.test.ts --rerun-each 10`.
+
+  Owner-approved R3-2 deviation, 2026-12-11: the pinned ThreadStartResponse lacks
+  summary, personality and collaborationMode; ThreadResumeResponse lacks the first two.
+  Persist fingerprints of every response-attested settings field (reasoningEffort maps to
+  effort; thread.environments maps to environments), with explicit unknowns for missing
+  fields. Never learn these from the first notification. A settings notice that cannot be
+  fully verified fails closed, including after live restore. This may stop a native lane
+  on its first complete settings notification; task 4.2 must establish compatibility and
+  any future baseline source requires a reviewed follow-up, not guessed defaults.

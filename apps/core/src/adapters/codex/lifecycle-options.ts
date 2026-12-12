@@ -12,7 +12,7 @@ export interface LifecycleOptions {
   readonly policy: CodexPolicy;
   readonly rpc: LifecycleRpc;
   readonly isolation: Pick<IsolationGate, "beforeThread" | "afterThread" | "observe" | "ready"> &
-    Partial<Pick<IsolationGate, "expectTurn">>;
+    Partial<Pick<IsolationGate, "expectTurn" | "checkpointSettings" | "restoreSettings">>;
   readonly readiness: DriverReadiness;
   readonly capabilities: Capabilities;
   readonly redact: Redact;

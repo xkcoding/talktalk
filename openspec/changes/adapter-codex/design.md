@@ -174,8 +174,8 @@ approvalsReviewer override this turn and subsequent turns. Therefore a
 `ThreadSettingsUpdatedNotification` matching the explicitly requested readOnly to
 externalSandbox/restricted transition is expected, not evidence of isolation escape.
 The gate binds thread identity, cwd, approval policy/reviewer and the requested sandbox,
-retains settings attested by the thread response, and freezes other settings after their
-first valid observation. Unexpected settings or environment selection still stop work.
+retains every settings field attested by the thread response. Notifications never establish
+their own baseline. Unexpected or unverifiable settings and environment selection stop work.
 
 `generated/v2/SkillsChangedNotification.ts` explicitly describes an invalidation signal
 and directs clients to re-run skills/list. That query accepts cwds and forceReload
@@ -223,3 +223,21 @@ returned by thread/start or thread/resume, including its reported networkAccess.
 externalSandbox/restricted expectation becomes effective only after the positive host write
 receipt for turn/start. A refused or pending write cannot authorize that settings transition;
 a notification ahead of write evidence remains unverified and fails closed.
+
+Third-review settings correction (R3-2), owner-approved deviation on 2026-12-11:
+`generated/v2/ThreadSettings.ts` has more fields than `ThreadStartResponse.ts` and
+`ThreadResumeResponse.ts`. Start does not report summary, personality or collaborationMode;
+resume reports collaborationMode but still lacks summary and personality. No complete
+baseline can honestly be inferred from these responses. The owner approved explicit unknowns
+and fail-closed notification checks instead of invented defaults or trusting the first notice.
+A full native settings notification can therefore stop the lane until a reviewed evidence
+source can establish every field; this remains an explicit task 4.2 compatibility limitation.
+
+The field map covers every pinned ThreadSettings member at compile time. It maps sandbox to
+sandboxPolicy, reasoningEffort to effort, and thread.environments to environments; all other
+settings use their response names. It fingerprints all returned values, preserving explicit null
+as different from unknown, and rejects extra/missing/different fields in settings notifications.
+Fingerprints use canonical JSON key order and retain no instruction plaintext. Checkpoints
+persist the complete field map and current written sandbox expectation. Live restore installs
+that checkpoint before journal catch-up; post-restore isolation checks cannot erase/relearn it.
+Old checkpoints without settings evidence fail closed in the production isolation gate.

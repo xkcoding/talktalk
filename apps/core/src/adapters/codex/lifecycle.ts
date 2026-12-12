@@ -15,7 +15,7 @@ import { readinessValid, publicReadiness } from "./driver-readiness.ts";
 import type { Envelope } from "./envelope.ts";
 import { validJournalSource } from "./journal-rpc.ts";
 import type { LifecycleOptions } from "./lifecycle-options.ts";
-import { exitEvent, emitLifecycle, fenceIsolation } from "./lifecycle-signals.ts";
+import { exitEvent, emitLifecycle, fenceIsolation, recheckIsolation } from "./lifecycle-signals.ts";
 import {
   precheckLifecycle,
   checkpoint,
@@ -57,12 +57,18 @@ export class CodexLifecycle {
     return {
       ...checkpoint(this.#state, this.#options.identity, JSON.stringify(this.#options.policy.thread())),
       pendingMessageText: this.#messages.pending,
+      settings: this.#options.isolation.checkpointSettings?.(),
     };
   }
   restore(saved: LifecycleCheckpoint): OpResult<true> {
     if (this.#state.started || this.#state.starting) return refuse("busy", "live_restore_requires_new_projection");
     const restored = restoreLifecycle(saved, this.#options.identity, JSON.stringify(this.#options.policy.thread()));
     if (!restored.ok) return restored;
+    if (
+      this.#options.isolation.restoreSettings &&
+      !this.#options.isolation.restoreSettings(saved.settings, saved.threadId)
+    )
+      return refuse("invalid_origin", "live_settings_checkpoint_missing");
     this.#state = restored.value;
     if (saved.pendingMessageText)
       this.#emit(
@@ -74,14 +80,7 @@ export class CodexLifecycle {
     return { ok: true, value: true };
   }
   async recheckIsolation(): Promise<OpResult<true>> {
-    if (!this.#state.started || this.#state.closed || this.#state.threadId === undefined)
-      return refuse("not_ready", "live_thread_required");
-    const before = await this.#options.isolation.beforeThread();
-    const result = before.ok ? await this.#options.isolation.afterThread(this.#state.threadId) : before;
-    if (!result.ok) {
-      this.#state.closed = true;
-      this.#state.broken = true;
-    }
+    const result = await recheckIsolation(this.#options, this.#state);
     this.#catchingUp = false;
     return result;
   }

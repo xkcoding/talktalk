@@ -3,17 +3,8 @@ import { expect, test } from "bun:test";
 import { testIdentity, VirtualScheduler } from "../../../../../packages/testkit/src/agents/ports.ts";
 import { IsolationGate } from "./isolation-gate.ts";
 import { CodexPolicy } from "./policy.ts";
+import { reportedSettings as threadSettings, fullyReported } from "./settings-fixture.test.ts";
 
-const threadSettings = {
-  cwd: "/lane",
-  approvalPolicy: "on-request",
-  approvalsReviewer: "user",
-  sandboxPolicy: { type: "readOnly", networkAccess: false },
-  environments: null,
-  activePermissionProfile: null,
-  disabledPluginIds: [],
-  model: "model",
-};
 function fixture(skills: unknown = { data: [{ cwd: "/lane", skills: [], errors: [] }] }) {
   const identity = testIdentity();
   const policy = CodexPolicy.from(
@@ -56,7 +47,7 @@ function fixture(skills: unknown = { data: [{ cwd: "/lane", skills: [], errors: 
 test("requested externalSandbox settings are expected, unsolicited changes are not", async () => {
   const h = fixture();
   await h.gate.beforeThread();
-  await h.gate.afterThread("thread");
+  await h.gate.afterThread("thread", fullyReported);
   expect(
     await h.gate.observe({
       kind: "notification",
@@ -93,7 +84,7 @@ test.each([
 ])("skills invalidation with an empty scoped rescan preserves isolation", async (skills) => {
   const h = fixture(skills);
   await h.gate.beforeThread();
-  await h.gate.afterThread("thread");
+  await h.gate.afterThread("thread", fullyReported);
   const checking = h.gate.observe({ kind: "notification", method: "skills/changed", params: {} });
   expect(h.gate.ready).toBe(false);
   expect(await checking).toBe(false);

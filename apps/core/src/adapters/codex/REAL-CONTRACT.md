@@ -131,3 +131,12 @@ The real runner obtains a context-bound DriverReadiness from CodexDriver for eac
 prepareLaunch can execute mcp list. The existing inspectInventory host port must support both
 `--version` and `mcp list --json`, confined to agentRealPath and the same lane profile. The client
 receives that opaque proof instead of fabricating tested/ready; initialize must match its version.
+
+Third-review required payload evidence: record sanitized actual thread/settings/updated and
+skills/changed payload shapes, and compare every settings field with the start/resume response.
+The pinned start response omits summary, personality and collaborationMode; resume omits the
+first two. Owner-approved fail-closed handling keeps these unknown and rejects unverifiable
+notifications, including after restore. Explicitly report if this stops the first native turn;
+do not accept a first notification as its own baseline or call that run passed. Confirm the
+sandbox reported by the thread and the ordering against the positive turn/start host receipt.
+Confirm startup and post-thread skills/list use the same empty/error-free cwd rule as invalidation.
