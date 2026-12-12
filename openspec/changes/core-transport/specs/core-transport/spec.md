@@ -103,8 +103,14 @@ The transport SHALL bound frame size, handshake duration and subscription queues
 #### Scenario: Owner decision waits while lane observations continue
 - **WHEN** a validated lane.tt ask waits for an owner response
 - **THEN** following journal, write-result and exit observations remain deliverable in order, including journal acknowledgements
-- **AND** at most 32 unsettled calls are tracked by callId; duplicate active IDs receive conflict and excess calls receive unavailable with tt_inflight_limit
+- **AND** at most 32 unsettled calls per lane are tracked by callId across reconnects; duplicate active IDs receive conflict and excess calls receive unavailable with tt_inflight_limit
 - **AND** ask timeoutMs, or a 24-hour default, fences late work and replies; timing out does not free a still-unsettled hook slot
+
+#### Scenario: Reconnect during unfinished tt calls
+- **WHEN** a helper connection closes or is replaced while tt hooks are unfinished
+- **THEN** each hook's AbortSignal is aborted and late old-connection replies are suppressed
+- **AND** running hooks retain their lane reservations until settlement, so reconnect cannot obtain a new 32-call budget and a resent in-flight callId never invokes a second hook
+- **AND** queued work from the closed connection is cancelled before invocation; another lane retains an independent budget
 
 #### Scenario: Reports precede lane completion
 - **WHEN** report(progress), report(ready) or artifact.add, and lane.exited arrive in that order

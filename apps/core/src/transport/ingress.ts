@@ -68,6 +68,7 @@ export class Ingress {
   readonly #rejections: Pick<RejectionLog, "record">;
   #decoder: FrameDecoder;
   readonly #calls: LaneCalls;
+  readonly #abort = new AbortController();
   readonly #cancelHello: () => void;
   #draining: Promise<void> | undefined;
   #session: Session | undefined;
@@ -82,7 +83,7 @@ export class Ingress {
     this.#calls = new LaneCalls(
       options.ports,
       options.auth.helperConnections,
-      (actor, frame) => options.hooks.lane(actor, frame),
+      (actor, frame, signal) => options.hooks.lane(actor, frame, signal),
       (frame) => this.send(frame),
       async () => (await this.#session?.valid()) ?? false,
     );
@@ -101,6 +102,7 @@ export class Ingress {
     const cleanup = [
       () => this.#cancelHello(),
       () => this.#calls.close(),
+      () => this.#abort.abort(),
       () => this.#session?.close(),
       () => this.#helperConnection?.close(),
       () => {
@@ -383,10 +385,14 @@ export class Ingress {
       this.#calls.start(actor, { ...frame, args: decoded.call.args });
       return;
     }
-    await this.#options.auth.helperConnections.ordered(actor.registration.laneId, async () => {
-      if (!actor.connection.current()) return;
-      const response = await this.#options.hooks.lane(actor, frame);
-      if (response && (await this.#session?.valid())) this.send(response);
-    });
+    await this.#options.auth.helperConnections.ordered(
+      actor.registration.laneId,
+      async () => {
+        if (!actor.connection.current()) return;
+        const response = await this.#options.hooks.lane(actor, frame, this.#abort.signal);
+        if (response && (await this.#session?.valid())) this.send(response);
+      },
+      this.#abort.signal,
+    );
   }
 }

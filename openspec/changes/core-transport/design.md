@@ -69,6 +69,9 @@ Only C0 edits the invariant registry: INV-TRANSPORT-001, INV-TRANSPORT-002, INV-
 
 ## Risks / Trade-offs
 
+- Rejection audits share the store writer; an audit I/O error moves the store to read_only despite the one-batch-per-second rate limit.
+- F10 remains the accepted PID-reuse residual risk: numeric UID/PID checks do not prove audit-token process identity; no audit-token protection is claimed.
+
 - sandbox_check classification is unproven → fail closed; S4 is a release integration gate, no path-only fallback.
 - Snapshot read duration can create backlog → bound queues and restart a complete view instead of dropping changes.
 - Multiple changes can share a watermark → typed change identity; this must be settled with C0/C1 before apply.
@@ -180,11 +183,17 @@ connections. The five-second hello deadline includes asynchronous laneWelcome.
 Journal, write-result and exit observations share a per-lane serial queue with
 non-ask tt operations (report, artifact.add). Only validated asks run beside that
 queue, keyed by callId, with at most 32 unsettled hooks per
-connection. Duplicates receive conflict; saturation receives unavailable with
+lane across current and replaced connections. Duplicates receive conflict; saturation receives unavailable with
 `tt_inflight_limit`. Ask timeoutMs applies; absent a timeout, the cap is 24 hours.
 Timeout fences the call's supplied connection guard and emits timeout, but the
-slot remains reserved until the hook settles. Disconnect cancels deadlines and
-suppresses late output. C7 checks the guard before durable work after awaits.
+slot remains reserved until the hook settles. Disconnect cancels deadlines,
+aborts each hook's AbortSignal and suppresses late output. HelperConnections
+retains reservations across reconnects, so resending an unsettled callId returns
+conflict without invoking another hook. Queued work that has not started is
+removed on abort; running hooks keep their slots until settlement even if they
+ignore cancellation. Other lanes have independent budgets and callId namespaces.
+The lane hook receives its signal as the third argument; C7 honors it and checks
+the connection guard before durable work after awaits.
 No idle disconnect is added: bounded call deadlines preserve long owner decisions
 without starving journals, results, or exits.
 

@@ -75,8 +75,14 @@ Slow consumers exceeding 1024 changes or 8 MiB receive `unavailable` with
 
 Ingress accepts one read at a time; producers must await `receive`. The native
 server pauses reads until that promise settles. Decoding proceeds in 64 KiB pieces
-and awaits ordered observation handlers. Validated tt calls run independently,
-keyed by callId with at most 32 unsettled hooks and bounded deadlines. A coalesced read is never treated as a flood
+and awaits ordered observation handlers. Only asks run independently; non-ask tt
+operations share the per-lane serial queue with journals, write results and exit.
+Calls are keyed by lane/callId with at most 32 unsettled hooks per lane across
+reconnects. The third lane-hook argument is an AbortSignal: close, takeover and
+call timeout abort it. Queued old work is removed; running work retains its slot
+until settlement, even if it ignores abort. An in-flight duplicate receives
+conflict without another invocation. C7 honors cancellation and checks the
+supplied connection guard before durable work after an await. A coalesced read is never treated as a flood
 merely because it contains more than 64 valid frames. A producer that ignores
 backpressure receives `ingress_backpressure` before its extra read is accepted.
 

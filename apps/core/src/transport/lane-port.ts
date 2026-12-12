@@ -14,5 +14,6 @@ export interface LaneHooks {
   lane(
     actor: HelperPrincipal,
     frame: Exclude<LaneHostFrame, { type: "lane.hello" }>,
+    signal: AbortSignal,
   ): Promise<CoreToLaneFrame | undefined>;
 }
