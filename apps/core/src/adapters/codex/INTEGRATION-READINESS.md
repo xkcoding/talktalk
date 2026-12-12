@@ -29,3 +29,21 @@ skills. Full real settings notices still fail closed by design; no native accept
 Red-first failures are quoted in their implementation commits. The complete repeat gate exposed
 old schema fingerprints in synthetic fixtures; they were corrected without relabeling provenance.
 Schema review also records both start/resume useSearchMcp additions and nullable Turn.clientTurnId.
+
+## Fast gate and strict OpenSpec (task 4.4)
+
+`openspec validate --all --strict`: exit 0, 18 passed, 0 failed.
+`bun run check:fast`: exit 0, all applicable steps pass:
+
+| step                  | status | time   | note                                                                             |
+| --------------------- | ------ | ------ | -------------------------------------------------------------------------------- |
+| format                | PASS   | 0.3s   | 1284 changed file(s)                                                             |
+| lint                  | PASS   | 4.0s   | lint config changed: whole repo                                                  |
+| css-motion            | SKIP   | 0.0s   | no changed CSS                                                                   |
+| typecheck             | PASS   | 1.6s   | 6 project(s)                                                                     |
+| tests                 | PASS   | 104.9s | talktalk, @talktalk/core, @talktalk/shell, @talktalk/protocol, @talktalk/testkit |
+| tests --rerun-each 10 | PASS   | 8.6s   | 34 new/changed test file(s)                                                      |
+
+An earlier overlapping fast run failed the testkit wide-directory reaping test. The serial
+run above passed with the same code and unchanged test bounds; no unrelated test was weakened.
+Only documentation and task evidence changed after the final code gates.
