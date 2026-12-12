@@ -67,6 +67,31 @@ following manual checks remain open. Do not count an accepted request as a displ
 - [ ] 5.2 Attribution, first-use approval through onboarding, and permission rows. manual: the owner confirms from screenshots that name and icon are the app's in 20 of 20 trials, that the onboarding step asked once and later posts asked nothing, and that System Settings › Notifications lists one row for the product.
 - [x] 5.3 Failure injection: revoke permission, remove the helper, make it hang. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --failures` prints `permission_denied`, `poster_unavailable`, `poster_timeout`, no poster retry, and the item still in the needs-you count for each case.
 
+### Owner procedure for 5.1 and 5.2
+
+1. After checking the click, quit the shell again. Keep Focus off. From the worktree root run
+   `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` in a terminal.
+   Start the closed phase with Enter. Do not click the trial notifications.
+2. Keep the terminal frontmost. The initial post is separate. For warm posts 1–20, capture
+   screenshots and count correct attribution, helper windows, Dock appearances and prompts.
+   Enter each count when asked. For the next prompt, watch the last group in Notification Center
+   during 20 re-posts of the same key. Record duplicates and capture the group.
+3. At the open-phase prompt, use another terminal tab to run
+   `/usr/bin/open "$PWD/target/release/bundle/macos/talktalk.app"` from the same root. Return
+   to the original terminal, leave the shell running and unfocused, and press Enter. Repeat
+   the observations in step 2.
+4. Capture System Settings → Notifications, enter the product row count, and save both JSON
+   summaries plus the first-use prompt outcome. Report any errors with the phase and trial
+   number. Missing delivery timestamps fail the run. A first post after the status check does
+   not measure a cold launch after rebuilding.
+
+### Automated rehearsal for 5.1
+
+`bun test ./apps/core/src/attention/closed-shell/acceptance.test.ts` exercises both phases of
+the live loop through C10 with a fake runner and observations. It checks 42 distinct keys and
+40 re-posts across 82 calls. The real `--trials 20` preflight in the command sandbox stopped
+at `not_determined` before any post. The rehearsal supplies no macOS delivery measurements.
+
 ## 6. Gates
 
 - [x] 6.1 Name INV-CLOSED-001..003 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
@@ -84,16 +109,5 @@ following manual checks remain open. Do not count an accepted request as a displ
   out in eight cases across interleaving, suppression, the registry and testkit root cleanup.
   The wide-directory fixture also reported a null child exit code. The registry passed
   during 6.1 but timed out again alongside interleaving. No test limits were changed.
-  Rerun both gates before closing this check.
-
-### Owner procedure for 5.1 and 5.2
-
-After 1.1 and 1.2, use the same signed build, keep Focus off, and return to the terminal.
-Run `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` interactively.
-Quit the shell for the first phase. For the second, reopen the same app and switch back to the
-terminal. Keep the terminal frontmost during each series. Each phase separates one initial post
-from 20 warm posts, then repeats the last identifier 20 times. Capture screenshots of the
-attribution, grouped entries and System Settings row. Enter actual counts at the prompts.
-Save both summaries and record whether onboarding prompted exactly once. Missing delivery
-timestamps fail the run. The first post follows a status check and cannot establish a cold
-launch after rebuilding. No trial results are claimed until the owner completes this run.
+  The lead attributed the isolated timeouts to concurrent machine load and deferred new
+  full gate runs to the lead and CI. Leave 6.2 open until those runs pass.

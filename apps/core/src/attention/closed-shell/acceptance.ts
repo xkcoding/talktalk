@@ -63,10 +63,45 @@ async function trials(n: number) {
       },
     },
   });
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const count = async (question: string) => {
+    const answer = await rl.question(question + " (count): ");
+    assert.match(answer, /^\d+$/);
+    return Number(answer);
+  };
+  try {
+    await runTrials(n, poster, {
+      question: (prompt) => rl.question(prompt),
+      count,
+      wallMs: () => clock.wallMs(),
+      front,
+      checkShell,
+      async observe(key) {
+        await Bun.sleep(Math.max(0, start + POST_BOUND_MS - clock.wallMs()));
+        return { alive: running("notifier"), latency: delivery(key, start) };
+      },
+      report: (entry) => console.log(JSON.stringify(entry)),
+    });
+  } finally {
+    rl.close();
+  }
+}
+
+interface TrialIO {
+  question(prompt: string): Promise<string>;
+  count(prompt: string): Promise<number>;
+  wallMs(): number;
+  front(): string;
+  checkShell(open: boolean): void;
+  observe(key: string): Promise<Pick<Observation, "alive" | "latency">>;
+  report(entry: Record<string, unknown>): void;
+}
+
+export async function runTrials(n: number, poster: Pick<ClosedShellPoster, "post" | "status">, io: TrialIO) {
   const permission = await poster.status();
   assert.equal(permission, "authorized", "authorize via shell onboarding first");
-  const fixture = observedFixture();
-  fixture.ports.time.jumpWall(clock.wallMs() - fixture.ports.clock.wallMs());
+  const fixture = observedFixture({ volatileForTests: true });
+  fixture.ports.time.jumpWall(io.wallMs() - fixture.ports.clock.wallMs());
   const store = fixture.open();
   let content: Parameters<NotificationPoster["post"]>[0] | undefined;
   const worker = new NotificationWorker(store, {
@@ -78,18 +113,12 @@ async function trials(n: number) {
     },
     permission: fakePermission(permission),
   });
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const count = async (question: string) => {
-    const answer = await rl.question(question + " (count): ");
-    assert.match(answer, /^\d+$/);
-    return Number(answer);
-  };
   let pass = true;
   try {
-    console.log({ app, permission, boundMs: POST_BOUND_MS });
+    io.report({ app, permission, boundMs: POST_BOUND_MS });
     for (const open of [false, true]) {
       const mode = open ? "open but unfocused" : "closed";
-      await rl.question(
+      await io.question(
         "Ensure shell is " + mode + ". Watch windows, Dock, prompts and attribution. Press Enter to post. ",
       );
       const samples: Observation[] = [];
@@ -97,64 +126,61 @@ async function trials(n: number) {
         const id = "question_" + Number(open) + "_" + i;
         const fields = { ...originFields(store), changeId: "notify-check-" + Number(open) + "-" + i };
         assert.ok((await enter(store, "question", id, "pending", fields)).ok);
-        checkShell(open);
-        const before = front();
+        io.checkShell(open);
+        const before = io.front();
         assert.notEqual(before, "dev.talktalk.shell");
         assert.ok(await worker.runOnce());
-        const after = front();
-        checkShell(open);
+        const after = io.front();
+        io.checkShell(open);
         const candidate = store
           .snapshot(["notification_candidates"])
           .records.map(readCandidate)
           .find((row) => row.id === id);
         assert.ok(candidate, "missing candidate");
         const recorded = candidate.result !== undefined;
-        console.log({ mode, i, before, after, key: candidate.key, result: candidate.result, recorded });
+        io.report({ mode, i, before, after, key: candidate.key, result: candidate.result, recorded });
         assert.equal(candidate.result, "posted");
-        await Bun.sleep(Math.max(0, start + POST_BOUND_MS - clock.wallMs()));
-        const sample = { before, after, recorded, alive: running("notifier"), latency: delivery(candidate.key, start) };
-        console.log({ mode, i, ...sample });
+        assert.equal(candidate.key, content?.identifier);
+        const sample = { before, after, recorded, ...(await io.observe(candidate.key)) };
+        io.report({ mode, i, ...sample });
         if (i === 0) {
-          console.log({ firstPostMs: sample.latency, excludedFromWarm: true });
+          io.report({ firstPostMs: sample.latency, excludedFromWarm: true });
           if (sample.alive || before !== after) pass = false;
         } else samples.push(sample);
       }
       const observed = {
-        attributed: await count("Warm banners with correct name and icon"),
-        windows: await count("Warm posts showing a helper window"),
-        dock: await count("Warm posts showing or bouncing a helper Dock tile"),
-        prompts: await count("Warm posts prompting for permission"),
+        attributed: await io.count("Warm banners with correct name and icon"),
+        windows: await io.count("Warm posts showing a helper window"),
+        dock: await io.count("Warm posts showing or bouncing a helper Dock tile"),
+        prompts: await io.count("Warm posts prompting for permission"),
       };
       assert.ok(content);
-      await rl.question(
+      await io.question(
         "Expand the last notification group. Watch for duplicate entries during " + n + " re-posts. Press Enter. ",
       );
       for (let i = 0; i < n; i++) {
-        checkShell(open);
-        const before = front();
+        io.checkShell(open);
+        const before = io.front();
         assert.notEqual(before, "dev.talktalk.shell");
         assert.equal(await poster.post(content), "posted");
-        const after = front();
-        checkShell(open);
-        await Bun.sleep(Math.max(0, start + POST_BOUND_MS - clock.wallMs()));
-        const alive = running("notifier");
-        const latency = delivery(content.identifier, start);
-        console.log({ mode, repost: i + 1, key: content.identifier, before, after, alive, latency });
+        const after = io.front();
+        io.checkShell(open);
+        const { alive, latency } = await io.observe(content.identifier);
+        io.report({ mode, repost: i + 1, key: content.identifier, before, after, alive, latency });
         if (before !== after || alive) pass = false;
       }
       const summary = summarize(samples, {
         ...observed,
-        duplicates: await count("Re-posts producing duplicate entries"),
+        duplicates: await io.count("Re-posts producing duplicate entries"),
       });
-      console.log({ mode, ...summary });
+      io.report({ mode, ...summary });
       pass = pass && summary.pass;
     }
-    const rows = await count("System Settings > Notifications rows for the product");
-    console.log({ permissionRows: rows });
+    const rows = await io.count("System Settings > Notifications rows for the product");
+    io.report({ permissionRows: rows });
     assert.ok(rows === 1 && pass, "acceptance targets missed");
   } finally {
     store.close();
-    rl.close();
   }
 }
 

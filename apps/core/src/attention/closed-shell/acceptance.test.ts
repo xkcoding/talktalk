@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
-import { failureChecks } from "./acceptance.ts";
+import { failureChecks, runTrials } from "./acceptance.ts";
 import { deliveryMs, summarize } from "./metrics.ts";
+import { posterFixture } from "./testing.ts";
 
 test("INV-CLOSED-002: background permission failures never request authorization or open the shell", async () => {
   const cases = await failureChecks();
@@ -46,4 +47,44 @@ test("delivery timing ignores previous deliveries, other apps and unrelated requ
   ].join("\n");
   expect(() => deliveryMs(unrelated, "item:one", start)).toThrow("No matching");
   expect(deliveryMs(unrelated + "\n" + line, "item:one", start)).toBe(136);
+});
+
+test("INV-CLOSED-002: rehearse both phases through C10 and repeat the last key exactly twenty times", async () => {
+  const f = posterFixture();
+  const reports: Record<string, unknown>[] = [];
+  const keys: string[] = [];
+  const counts = [20, 0, 0, 0, 0, 20, 0, 0, 0, 0, 1];
+  let phase = -1;
+  await runTrials(20, f.poster, {
+    wallMs: () => f.ports.clock.wallMs(),
+    question(prompt) {
+      if (prompt.startsWith("Ensure shell")) phase++;
+      return Promise.resolve("");
+    },
+    count: () => Promise.resolve(counts.shift() ?? -1),
+    front: () => "terminal",
+    checkShell(open) {
+      expect(open).toBe(phase === 1);
+    },
+    observe(key) {
+      expect(f.posts().at(-1)?.argv[3]).toBe(key);
+      keys.push(key);
+      return Promise.resolve({ alive: false, latency: keys.length % 41 === 1 ? 800 : 110 });
+    },
+    report(entry) {
+      reports.push(entry);
+    },
+  });
+  expect(counts).toHaveLength(0);
+  expect(f.posts()).toHaveLength(82);
+  expect(new Set(keys).size).toBe(42);
+  for (const start of [0, 41]) {
+    expect(new Set(keys.slice(start, start + 21)).size).toBe(21);
+    expect(new Set(keys.slice(start + 20, start + 41)).size).toBe(1);
+  }
+  expect(reports.filter((row) => "median" in row)).toMatchObject([
+    { mode: "closed", n: 20, median: 110, pass: true, missingResults: 0 },
+    { mode: "open but unfocused", n: 20, median: 110, pass: true, missingResults: 0 },
+  ]);
+  expect(reports.at(-1)).toEqual({ permissionRows: 1 });
 });
