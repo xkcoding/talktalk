@@ -250,7 +250,15 @@ export interface TerminalSession {
   stop(): void;
 }
 
-const SESSION = /TTY-SESSION (\d+) (\S+)/;
+/** A whole session line: output arrives in chunks, which may end inside the device name. */
+const SESSION = /TTY-SESSION (\d+) (\/dev\/ttys\d+)\r?\n/;
+
+/** The pid and terminal the session shell reported, once `output` holds the complete line. */
+export function sessionOf(output: string): { readonly pid: number; readonly tty: string } | null {
+  const match = SESSION.exec(output);
+  return match === null ? null : { pid: Number(match[1]), tty: match[2] ?? "" };
+}
+
 // $1 is the go file: `run` writes the profile path into it; the rest is the command to sandbox.
 // SESSION_TTY tells the command its terminal: `tty` cannot name it inside a lane profile (ttyname
 // lists /dev, of which the profile allows metadata only).
@@ -289,18 +297,18 @@ export async function startInTerminal(
     output += decoder.decode(chunk.value, { stream: true });
     return true;
   };
-  let session = SESSION.exec(output);
+  let session = sessionOf(output);
   while (session === null) {
     if (!(await readMore())) {
       release();
       const errors = await new Response(proc.stderr).text();
       throw new Error(`terminal session ended before it started: ${JSON.stringify(output)} ${errors.trim()}`);
     }
-    session = SESSION.exec(output);
+    session = sessionOf(output);
   }
   return {
-    pid: Number(session[1]),
-    tty: session[2] ?? "",
+    pid: session.pid,
+    tty: session.tty,
     async run(profilePath) {
       fs.writeFileSync(`${go}.tmp`, profilePath);
       fs.renameSync(`${go}.tmp`, go);
