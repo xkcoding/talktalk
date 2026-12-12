@@ -19,6 +19,8 @@ export interface Isolation {
   readonly realHome: string;
   readonly protectedRoots: readonly string[];
   readonly log: ViolationLog;
+  /** How often bun test runs the global afterAll (`--rerun-each`); undefined when unknown. */
+  readonly runs: number | undefined;
 }
 
 /** Extra homes whose agent directories are protected too (additive only; used by guard self-tests). */
@@ -36,7 +38,7 @@ export function installIsolation(): Isolation {
   scrubEnv(process.env);
 
   // Reaps roots of killed runs first (SIGKILL skips the preload's cleanup), then marks the new one.
-  const root = createRoot(tmpBase);
+  const { root, runs } = createRoot(tmpBase);
   const log = createViolationLog(path.join(root, "violations.log"));
   const { home, tmp } = isolateHome(root);
   const binDir = path.join(root, "bin");
@@ -46,5 +48,5 @@ export function installIsolation(): Isolation {
   installSpawnGuard(binDir, log);
   installNetworkGuard(log);
 
-  return { root, home, tmp, realHome, protectedRoots: roots, log };
+  return { root, home, tmp, realHome, protectedRoots: roots, log, runs };
 }

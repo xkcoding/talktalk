@@ -1,15 +1,20 @@
 // Isolation roots under the tmp directory, and reaping of roots left behind by killed runs.
 //
-// A test process removes its root on exit and on SIGINT/SIGTERM/SIGHUP (preload), but SIGKILL
-// (agent tool timeouts, killed gates, lane command timeouts) skips both, so every new root first
+// A test process removes its root after its last run and on SIGINT/SIGTERM/SIGHUP (preload), but
+// SIGKILL (agent tool timeouts, killed gates, lane command timeouts) skips both, so every new root first
 // reaps stale siblings. Fail safe: a root is removed only when it provably belongs to a dead run.
-// - Marked root (`owner.json`): owned by this uid, a real directory (not a symlink), no
-//   non-empty violations.log (kept for inspection, like a run with violations), unchanged for
-//   GRACE_MS, and its owner pid is gone or now belongs to a process with another start time.
-// - Unmarked root (written before markers existed): only when older than LEGACY_AGE_MS and its
-//   entries are exactly bin/, home/, tmp/ (a clean old run). Anything else is never touched.
-// Deleting never follows symlinks (fs.rmSync unlinks them) and the marker goes last, so a reaper
-// killed halfway leaves a root the next run still recognises. Work per run is bounded.
+// - Only marked roots (`owner.json`) are ever reaped: owned by this uid, a real directory, no
+//   non-empty violations.log, unchanged for GRACE_MS, and the owner pid is gone or now belongs to
+//   a process with another start time. Unmarked roots (older format) are never touched; see
+//   docs/dev/README.md for the one-off manual cleanup.
+// - A root is kept whole while any nested root below it (a child run whose TMPDIR pointed inside)
+//   has violations, a live owner or no valid marker. This applies to exit cleanup too.
+// - Deletion is race-safe: the candidate is renamed to a quarantine name in the same directory
+//   (rename never follows a final symlink), its identity (dev/ino) and evidence are checked again,
+//   then /bin/rm -rf (fts, physical walk: never follows symlinks) removes everything but the
+//   marker, and the marker goes last, so an interrupted deletion stays reapable.
+// - Work per run is bounded: entries listed, roots inspected and removed, entries scanned, the
+//   ps call and the deletion time. Whatever is left waits for a later run.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -17,11 +22,17 @@ import { field } from "./replace-module.ts";
 
 const PREFIX = "talktalk-test-";
 const MARKER = "owner.json";
-const LEGACY_LAYOUT = "bin,home,tmp";
+const QUARANTINE = /\.reap-(\d+)$/;
 const GRACE_MS = 60_000;
-const LEGACY_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_LISTED = 4096;
 const MAX_INSPECTED = 64;
 const MAX_REMOVED = 4;
+const SCAN_BUDGET = 50_000;
+const DELETE_BUDGET_MS = 2_000;
+const PS_TIMEOUT_MS = 2_000;
+
+// Captured before the spawn guard wraps it; cleanup also runs after the guards are installed.
+const spawnSync = Bun.spawnSync.bind(Bun);
 
 interface Owner {
   readonly pid: number;
@@ -29,23 +40,39 @@ interface Owner {
   readonly start: string | null;
 }
 
-/** Start times by pid, from one `ps` call; a pid missing from the map is unknown. */
-function processStarts(pids: readonly number[]): Map<number, string> {
-  const starts = new Map<number, string>();
+interface ProcessInfo {
+  readonly start: string;
+  readonly args: string;
+}
+
+// `lstart` in the C locale: "Sat Dec 12 06:42:05 2026" (day of month space-padded).
+const PS_LINE = /^\s*(\d+)\s+(\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4})\s?(.*)$/;
+
+/** Start time and command line by pid, from one bounded `ps` call; a missing pid is unknown. */
+function processInfo(pids: readonly number[]): Map<number, ProcessInfo> {
+  const info = new Map<number, ProcessInfo>();
   try {
-    const result = Bun.spawnSync(["ps", "-o", "pid=,lstart=", "-p", pids.join(",")], {
+    const result = spawnSync(["ps", "-ww", "-o", "pid=,lstart=,args=", "-p", pids.join(",")], {
       env: { PATH: "/bin:/usr/bin", LC_ALL: "C", TZ: "UTC0" },
       stdout: "pipe",
       stderr: "ignore",
+      timeout: PS_TIMEOUT_MS,
     });
     for (const line of result.stdout.toString().split("\n")) {
-      const match = /^\s*(\d+)\s+(\S.*?)\s*$/.exec(line);
-      if (match?.[1] !== undefined && match[2] !== undefined) starts.set(Number(match[1]), match[2]);
+      const [, pid, start, args] = PS_LINE.exec(line) ?? [];
+      if (pid !== undefined && start !== undefined) info.set(Number(pid), { start, args: args ?? "" });
     }
   } catch {
     // No ps: identities stay unknown, so roots of live pids are kept.
   }
-  return starts;
+  return info;
+}
+
+/** How often bun test runs the global afterAll (`--rerun-each N`); undefined when unknown. */
+function plannedRuns(self: ProcessInfo | undefined): number | undefined {
+  if (self === undefined) return undefined;
+  const runs = /\s--rerun-each(?:=|\s+)(\d+)/.exec(self.args)?.[1];
+  return runs === undefined ? 1 : Math.max(1, Number(runs));
 }
 
 function isAlive(pid: number): boolean {
@@ -83,83 +110,190 @@ function hasViolations(root: string): boolean {
   }
 }
 
-function isCleanLegacyRoot(root: string): boolean {
-  const entries = fs.readdirSync(root).toSorted();
-  return (
-    entries.join(",") === LEGACY_LAYOUT && entries.every((entry) => fs.lstatSync(path.join(root, entry)).isDirectory())
-  );
+const uid = (): number => process.getuid?.() ?? -1;
+
+type Scan = "releasable" | "nested" | "too-large";
+
+/**
+ * Walks `root` without following symlinks, looking for nested roots that must be kept: with
+ * violations, a live owner or no valid marker (it may be a run that is still starting).
+ */
+function scanNested(root: string, budget: { entries: number }): Scan {
+  const pending = [root];
+  for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (--budget.entries < 0) return "too-large";
+      if (!entry.isDirectory()) continue; // symlinks are not directories here: never followed
+      const child = path.join(dir, entry.name);
+      if (entry.name.startsWith(PREFIX)) {
+        const owner = readOwner(child, uid());
+        if (hasViolations(child) || owner === undefined || isAlive(owner.pid)) return "nested";
+      }
+      pending.push(child);
+    }
+  }
+  return "releasable";
 }
 
-function removeRoot(root: string): void {
-  for (const entry of fs.readdirSync(root)) {
-    if (entry !== MARKER) fs.rmSync(path.join(root, entry), { recursive: true, force: true });
+/** Exit cleanup of this run's own root: removed unless a nested root below it must be kept. */
+export function removeOwnRoot(root: string): void {
+  try {
+    if (scanNested(root, { entries: Number.POSITIVE_INFINITY }) !== "releasable") return;
+  } catch {
+    return; // Unreadable part of the tree: keep it (fail safe).
+  }
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+/** Deletes a quarantined root, marker last; false when the time budget ran out first. */
+function deleteTree(root: string, deadline: number): boolean {
+  const entries = fs.readdirSync(root).filter((entry) => entry !== MARKER);
+  if (entries.length > 0) {
+    const timeout = deadline - Date.now();
+    if (timeout <= 0) return false;
+    const result = spawnSync(["/bin/rm", "-rf", "--", ...entries.map((entry) => path.join(root, entry))], {
+      env: {},
+      stdout: "ignore",
+      stderr: "ignore",
+      timeout,
+    });
+    if (result.exitCode !== 0) return false; // timed out or failed: the marker stays, a later run continues
   }
   fs.rmSync(path.join(root, MARKER), { force: true });
   fs.rmdirSync(root);
+  return true;
 }
 
-interface Candidate {
+export interface Candidate {
+  readonly name: string;
   readonly root: string;
+  readonly dev: number;
+  readonly ino: number;
   readonly owner: Owner;
 }
 
-/** Stale roots in `dir`, plus roots of live pids whose start time the caller still has to compare. */
-function staleRoots(dir: string, now: number, uid: number): { stale: string[]; live: Candidate[] } {
-  const names = fs.readdirSync(dir).filter((name) => name.startsWith(PREFIX));
-  const offset = Math.floor(Math.random() * names.length); // Concurrent runs spread over the backlog.
-  const stale: string[] = [];
-  const live: Candidate[] = [];
-  for (const name of [...names.slice(offset), ...names.slice(0, offset)].slice(0, MAX_INSPECTED)) {
-    try {
-      const root = path.join(dir, name);
-      const stat = fs.lstatSync(root);
-      const age = now - stat.mtimeMs;
-      if (!stat.isDirectory() || stat.uid !== uid || age < GRACE_MS || hasViolations(root)) continue;
-      const owner = readOwner(root, uid);
-      if (owner === undefined) {
-        if (age >= LEGACY_AGE_MS && isCleanLegacyRoot(root)) stale.push(root);
-      } else if (!isAlive(owner.pid)) {
-        stale.push(root);
-      } else if (owner.start !== null) {
-        live.push({ root, owner });
-      }
-    } catch {
-      // Vanished or unreadable (another run is reaping it): skip.
+/** Up to MAX_INSPECTED root names from the first MAX_LISTED entries, sampled at random. */
+function listNames(dir: string): string[] {
+  const names: string[] = [];
+  const handle = fs.opendirSync(dir);
+  try {
+    for (let listed = 0, entry = handle.readSync(); entry !== null && listed < MAX_LISTED; listed++) {
+      if (entry.name.startsWith(PREFIX)) names.push(entry.name);
+      entry = handle.readSync();
     }
+  } finally {
+    handle.closeSync();
   }
-  return { stale, live };
+  // Random sample: concurrent runs spread over a backlog, and kept roots cannot starve the rest.
+  for (let i = names.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [names[i], names[j]] = [names[j] ?? "", names[i] ?? ""];
+  }
+  return names.slice(0, MAX_INSPECTED);
+}
+
+/** A candidate whose owner is gone (`dead`) or alive and still to be compared by start time. */
+function inspect(dir: string, name: string, now: number): { candidate: Candidate; dead: boolean } | undefined {
+  const reaper = QUARANTINE.exec(name)?.[1];
+  if (reaper !== undefined && isAlive(Number(reaper))) return undefined; // another run is deleting it
+  const root = path.join(dir, name);
+  const stat = fs.lstatSync(root);
+  if (!stat.isDirectory() || stat.uid !== uid() || now - stat.mtimeMs < GRACE_MS || hasViolations(root)) {
+    return undefined;
+  }
+  const owner = readOwner(root, uid());
+  if (owner === undefined) return undefined; // unmarked: never reaped automatically
+  const candidate = { name, root, dev: stat.dev, ino: stat.ino, owner };
+  if (!isAlive(owner.pid)) return { candidate, dead: true };
+  return owner.start === null ? undefined : { candidate, dead: false };
+}
+
+/** The path is still the directory that was inspected (not swapped, e.g. for a symlink). */
+function isSameDir(file: string, candidate: Candidate): boolean {
+  const stat = fs.lstatSync(file);
+  return stat.isDirectory() && stat.uid === uid() && stat.dev === candidate.dev && stat.ino === candidate.ino;
+}
+
+/** Quarantines, re-checks and deletes one stale root; anything unexpected leaves it in place. */
+function reap(dir: string, candidate: Candidate, budget: { entries: number }, deadline: number): void {
+  if (!isSameDir(candidate.root, candidate)) return;
+  const scan = scanNested(candidate.root, budget);
+  if (scan === "too-large") {
+    process.stderr.write(`talktalk testkit: kept stale test root ${candidate.root} (too large to check this run)\n`);
+  }
+  if (scan !== "releasable") return;
+  const quarantine = path.join(dir, `${candidate.name.replace(QUARANTINE, "")}.reap-${process.pid}`);
+  fs.renameSync(candidate.root, quarantine); // moves a swapped-in symlink itself, never its target
+  if (
+    !isSameDir(quarantine, candidate) ||
+    hasViolations(quarantine) ||
+    readOwner(quarantine, uid())?.pid !== candidate.owner.pid
+  ) {
+    fs.renameSync(quarantine, candidate.root); // put back whatever it is now
+    return;
+  }
+  deleteTree(quarantine, deadline);
+}
+
+function reapQuietly(dir: string, candidate: Candidate, budget: { entries: number }, deadline: number): void {
+  try {
+    reap(dir, candidate, budget, deadline);
+  } catch {
+    // Another run got there first, or a file is busy: a later run retries.
+  }
+}
+
+/** Test seam: `name` in `dir` as the reaper sees it, when its owner is gone. */
+export function staleCandidate(dir: string, name: string): Candidate | undefined {
+  const found = inspect(dir, name, Date.now());
+  return found?.dead === true ? found.candidate : undefined;
+}
+
+/** Test seam: reaps one inspected candidate, best effort like a run's startup. */
+export function reapCandidate(dir: string, candidate: Candidate): void {
+  reapQuietly(dir, candidate, { entries: SCAN_BUDGET }, Date.now() + DELETE_BUDGET_MS);
+}
+
+export interface CreatedRoot {
+  readonly root: string;
+  /** How often the global afterAll runs in this process; undefined when unknown. */
+  readonly runs: number | undefined;
 }
 
 /**
  * Reaps stale roots in `dir`, then creates a fresh root there with an ownership marker.
  * Reaping is best effort and never fails the run.
  */
-export function createRoot(dir: string, now = Date.now()): string {
-  const uid = process.getuid?.() ?? -1;
-  let stale: string[] = [];
-  let live: Candidate[] = [];
+export function createRoot(dir: string): CreatedRoot {
+  const now = Date.now();
+  const stale: Candidate[] = [];
+  const live: Candidate[] = [];
   try {
-    ({ stale, live } = staleRoots(dir, now, uid));
+    for (const name of listNames(dir)) {
+      try {
+        const found = inspect(dir, name, now);
+        if (found !== undefined) (found.dead ? stale : live).push(found.candidate);
+      } catch {
+        // Vanished or unreadable (another run is reaping it): skip.
+      }
+    }
   } catch {
     // Unreadable tmp directory: nothing to reap.
   }
-  const starts = processStarts([process.pid, ...live.map((candidate) => candidate.owner.pid)]);
-  for (const { root, owner } of live) {
-    const start = starts.get(owner.pid);
-    if (start !== undefined && start !== owner.start) stale.push(root); // pid reused by another process
+  const info = processInfo([process.pid, ...live.map((candidate) => candidate.owner.pid)]);
+  for (const candidate of live) {
+    const start = info.get(candidate.owner.pid)?.start;
+    if (start !== undefined && start !== candidate.owner.start) stale.push(candidate); // pid reused
   }
-  for (const root of stale.slice(0, MAX_REMOVED)) {
-    try {
-      removeRoot(root);
-    } catch {
-      // Another run removed it first, or a file is busy: the next run retries.
-    }
-  }
+  const budget = { entries: SCAN_BUDGET };
+  const deadline = now + DELETE_BUDGET_MS;
+  for (const candidate of stale.slice(0, MAX_REMOVED)) reapQuietly(dir, candidate, budget, deadline);
 
   const root = fs.mkdtempSync(path.join(dir, PREFIX));
-  const owner: Owner = { pid: process.pid, start: starts.get(process.pid) ?? null };
+  const self = info.get(process.pid);
+  const owner: Owner = { pid: process.pid, start: self?.start ?? null };
   const pending = path.join(root, `${MARKER}.partial`);
   fs.writeFileSync(pending, JSON.stringify({ ...owner, createdAt: new Date(now).toISOString() }));
   fs.renameSync(pending, path.join(root, MARKER));
-  return root;
+  return { root, runs: plannedRuns(self) };
 }

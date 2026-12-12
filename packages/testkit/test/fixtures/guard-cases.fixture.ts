@@ -24,11 +24,46 @@ const fakeHome = (): string => {
   return home;
 };
 
-// Prints the isolation root, then waits until the parent kills this process (test/roots.test.ts).
+// test/roots.test.ts reads `key=<JSON>` lines (JSON keeps paths with spaces intact).
+const report = (key: string, value: unknown): void => {
+  process.stdout.write(`${key}=${JSON.stringify(value)}\n`);
+};
+
+async function readReport(stream: ReadableStream<Uint8Array>, key: string): Promise<unknown> {
+  let text = "";
+  for await (const chunk of stream) {
+    text += new TextDecoder().decode(chunk);
+    const line = new RegExp(`^${key}=(.*)\n`, "m").exec(text)?.[1];
+    if (line !== undefined) return JSON.parse(line);
+  }
+  throw new Error(`no ${key} report in: ${text}`);
+}
+
+// Prints the isolation root, then waits until the parent kills this process.
 const holdRoot = (): Promise<never> => {
-  process.stdout.write(`root=${isolation().root}\n`);
+  report("root", isolation().root);
   return new Promise(() => {});
 };
+
+// Runs TT_NESTED_CASE as a nested run, whose root lands inside ours. A nested holder is left
+// running; then this run reports its root and either exits or, with TT_NEST_HOLD=1, holds.
+async function nest(): Promise<void> {
+  const nested = process.env["TT_NESTED_CASE"] ?? "";
+  const child = Bun.spawn([process.execPath, "test", "./guard-cases.fixture.ts"], {
+    cwd: import.meta.dir,
+    env: { ...process.env, TT_FIXTURE_CASE: nested },
+    stdout: nested.startsWith("hold-") ? "pipe" : "ignore",
+    stderr: "ignore",
+  });
+  if (child.stdout instanceof ReadableStream) {
+    report("nested", { root: await readReport(child.stdout, "root"), pid: child.pid });
+    child.unref();
+  } else {
+    await child.exited;
+  }
+  if (process.env["TT_NEST_HOLD"] === "1") await holdRoot();
+  report("root", isolation().root);
+}
 
 // Documentation-only address (RFC 5737): never routable even if a guard were missing.
 const UNROUTABLE = "203.0.113.7";
@@ -76,6 +111,15 @@ const CASES: Record<string, () => unknown> = {
     await swallow(() => Bun.spawnSync(["claude", "--version"]));
     return holdRoot();
   },
+  "report-root": () => {
+    writeFileSync(path.join(homedir(), "probe"), "x"); // HOME still exists on every --rerun-each run
+    report("root", isolation().root);
+  },
+  "hold-root-competing": () => {
+    process.on("SIGTERM", () => {}); // a library's handler that would keep the process alive
+    return holdRoot();
+  },
+  nest,
 };
 
 const name = process.env["TT_FIXTURE_CASE"] ?? "";
