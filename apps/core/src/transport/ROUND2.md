@@ -1,5 +1,7 @@
 # Core transport round-two verification
 
+Superseded by [round-three verification](ROUND3.md); results below are historical.
+
 This report supersedes REVIEW.md's current-completion claim. Round-one results
 remain historical evidence. No push, merge, PR, amend or rebase is part of this
 work. Store/protocol source, governance and ratchet baselines remain unchanged.

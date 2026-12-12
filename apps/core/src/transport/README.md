@@ -26,7 +26,7 @@ and transfers it to Bun's Node event loop without giving that listener a pathnam
 this prevents runtime shutdown from unlinking a replacement. Node write backpressure
 means bytes were accepted, so subscription delivery pauses until `drain` without
 resending that frame. Native acceptance and its isolation limits are recorded in
-`ACCEPTANCE.md`.
+`ACCEPTANCE.md`; current follow-up verification is in [ROUND3.md](ROUND3.md).
 
 ## Authentication registration
 
