@@ -3,7 +3,7 @@ import { isPlainObject, type RpcId, type Scheduler } from "@talktalk/protocol";
 import { refuse, type OpResult } from "../contract.ts";
 import type { Envelope } from "./envelope.ts";
 import type { McpServerElicitationRequestResponse } from "./generated/v2/McpServerElicitationRequestResponse.ts";
-import { accountReady, checkIsolation } from "./isolation.ts";
+import { accountReady, checkIsolation, checkSkills } from "./isolation.ts";
 import type { CodexPolicy } from "./policy.ts";
 import { SettingsFence } from "./settings-fence.ts";
 
@@ -88,22 +88,7 @@ export class IsolationGate {
     if (envelope.kind === "notification" && envelope.method === "skills/changed") {
       this.#refreshes++;
       try {
-        const result = await this.#ports.rpc.request("skills/list", { cwds: [this.#cwd], forceReload: true });
-        const data = result.ok && isPlainObject(result.value) ? result.value["data"] : undefined;
-        const scoped = Array.isArray(data)
-          ? data.filter((entry) => isPlainObject(entry) && entry["cwd"] === this.#cwd)
-          : [];
-        if (
-          scoped.length === 1 &&
-          isPlainObject(scoped[0]) &&
-          Array.isArray(scoped[0]["skills"]) &&
-          scoped[0]["skills"].length === 0 &&
-          Array.isArray(scoped[0]["errors"]) &&
-          scoped[0]["errors"].length === 0
-        )
-          return false;
-      } catch {
-        /* Missing evidence is not an empty skill set. */
+        if ((await checkSkills(this.#ports.rpc, this.#cwd)).ok) return false;
       } finally {
         this.#refreshes--;
       }

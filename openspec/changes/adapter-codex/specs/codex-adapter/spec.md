@@ -281,3 +281,8 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 - **WHEN** a server request is unsupported while a prior store commit or skills rescan is pending
 - **THEN** its error reply starts at frame arrival, and a blocked reply closes transport within one injected second of arrival
 - **AND** host shutdown does not await that projection queue, while durable pending-request terminalization preserves the earlier journal work
+
+#### Scenario: Startup skills match runtime isolation rules
+- **WHEN** the adapter checks isolation before and after thread start/resume
+- **THEN** it forces skills/list for the lane cwd and requires exactly one matching entry with empty skills and errors, using the same rule as skills/changed
+- **AND** non-empty, missing, duplicate or failed evidence refuses readiness before a turn

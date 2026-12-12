@@ -180,7 +180,8 @@ first valid observation. Unexpected settings or environment selection still stop
 `generated/v2/SkillsChangedNotification.ts` explicitly describes an invalidation signal
 and directs clients to re-run skills/list. That query accepts cwds and forceReload
 (`SkillsListParams.ts`) and returns cwd, skills and errors (`SkillsListEntry.ts`). Suspend
-new work during a forced scan for the lane cwd. Exactly one matching entry with no skills
+new work during a forced scan for the lane cwd. The same forced skills/list check runs
+before thread creation and again after thread start/resume. Exactly one matching entry with no skills
 and no errors permits continuation; a non-empty, missing, ambiguous or failed scan stops
 work. Unrelated cwd entries do not assert that this lane loaded skills.
 

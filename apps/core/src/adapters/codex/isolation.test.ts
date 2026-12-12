@@ -22,6 +22,8 @@ function rpc(responses: unknown[]) {
     calls,
     request: (method: string, params: unknown): Promise<OpResult<unknown>> => {
       calls.push({ method, params });
+      if (method === "skills/list")
+        return Promise.resolve({ ok: true, value: { data: [{ cwd: "/lane", skills: [], errors: [] }] } });
       if (responses.length === 0) return Promise.reject(new Error("synthetic-secret"));
       return Promise.resolve({ ok: true, value: responses.shift() });
     },
@@ -165,7 +167,7 @@ test("all MCP pages must be toolless before and after thread creation", async ()
       method: "hooks/list",
       params: threadId === undefined ? { cwds: ["/lane"] } : { threadId },
     });
-    expect(client.calls[2]).toEqual({
+    expect(client.calls[3]).toEqual({
       method: "mcpServerStatus/list",
       params: { cursor: "page-2", limit: 100, ...(threadId === undefined ? {} : { threadId }) },
     });
@@ -195,7 +197,7 @@ test("query failure and pagination loops fail closed", async () => {
   expect((await checkIsolation(rpc([]), "/lane")).ok).toBe(false);
   const client = rpc([hooks, { data: [], nextCursor: "loop" }, { data: [], nextCursor: "loop" }]);
   expect((await checkIsolation(client, "/lane")).ok).toBe(false);
-  expect(client.calls).toHaveLength(3);
+  expect(client.calls).toHaveLength(4);
 });
 
 test("CLI-owned login is queried without refresh or auth-file access", async () => {
@@ -239,8 +241,10 @@ test("thread gate requires login and both isolation checks in order", async () =
   expect(h.client.calls.map(({ method }) => method)).toEqual([
     "account/read",
     "hooks/list",
+    "skills/list",
     "mcpServerStatus/list",
     "hooks/list",
+    "skills/list",
     "mcpServerStatus/list",
   ]);
   expect(h.stopped).toEqual([]);
@@ -345,7 +349,6 @@ test.each([
   "item/autoApprovalReview/started",
   "item/autoApprovalReview/completed",
   "thread/settings/updated",
-  "skills/changed",
 ])("runtime %s is dangerous", async (method) => {
   const h = gateHarness();
   expect(await h.gate.observe({ kind: "notification", method, params: {} })).toBe(true);

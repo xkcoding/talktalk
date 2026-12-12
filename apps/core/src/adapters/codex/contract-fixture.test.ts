@@ -226,6 +226,7 @@ export function connectionFixture(version = "0.173.0") {
           if (method === "account/read") result = { account: { type: "chatgpt" } };
           if (method === "hooks/list")
             result = { data: [{ cwd: contractPlan.cwd, hooks: [], errors: [], warnings: [] }] };
+          if (method === "skills/list") result = { data: [{ cwd: contractPlan.cwd, skills: [], errors: [] }] };
           if (method === "mcpServerStatus/list") result = { data: [], nextCursor: null };
           if (method === "thread/start" || method === "thread/resume")
             result = {

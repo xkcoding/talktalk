@@ -34,6 +34,27 @@ export async function accountReady(rpc: IsolationRpc): Promise<OpResult<true>> {
   }
 }
 
+/** Startup and invalidation require identical, cwd-scoped positive empty evidence. */
+export async function checkSkills(rpc: IsolationRpc, cwd: string): Promise<OpResult<true>> {
+  try {
+    const result = await rpc.request("skills/list", { cwds: [cwd], forceReload: true });
+    const data = result.ok && isPlainObject(result.value) ? result.value["data"] : undefined;
+    const scoped = Array.isArray(data) ? data.filter((entry) => isPlainObject(entry) && entry["cwd"] === cwd) : [];
+    if (
+      scoped.length === 1 &&
+      isPlainObject(scoped[0]) &&
+      Array.isArray(scoped[0]["skills"]) &&
+      scoped[0]["skills"].length === 0 &&
+      Array.isArray(scoped[0]["errors"]) &&
+      scoped[0]["errors"].length === 0
+    )
+      return { ok: true, value: true };
+  } catch {
+    // Missing evidence is never treated as an empty skill set.
+  }
+  return refuse("not_ready", "skills_isolation_failed");
+}
+
 /** Call before thread creation and again for the started/resumed thread, before any turn. */
 export async function checkIsolation(
   rpc: IsolationRpc,
@@ -61,6 +82,8 @@ export async function checkIsolation(
         return refuse("not_ready", "hooks_isolation_failed");
       }
     }
+    const skills = await checkSkills(rpc, cwd);
+    if (!skills.ok) return skills;
     let cursor: string | null = null;
     const seen = new Set<string>();
     let mcpEntries = 0;

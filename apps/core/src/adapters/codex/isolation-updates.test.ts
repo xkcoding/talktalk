@@ -22,7 +22,7 @@ function fixture(skills: unknown = { data: [{ cwd: "/lane", skills: [], errors: 
     { cwd: "/lane", approvalPolicy: "on-request" },
   );
   if (!policy.ok) throw new Error("fixture_policy");
-  const calls: unknown[] = [],
+  const calls: { method: string; params: unknown }[] = [],
     stops: string[] = [];
   const gate = new IsolationGate(
     {
@@ -109,4 +109,31 @@ test.each([
   const h = fixture(skills);
   expect(await h.gate.observe({ kind: "notification", method: "skills/changed", params: {} })).toBe(true);
   expect(h.stops).toEqual(["isolation_broken"]);
+});
+
+test.each([
+  { data: [] },
+  { data: [{ cwd: "/lane", skills: [{}], errors: [] }] },
+  { data: [{ cwd: "/lane", skills: [], errors: [{}] }] },
+  {
+    data: [
+      { cwd: "/lane", skills: [], errors: [] },
+      { cwd: "/lane", skills: [], errors: [] },
+    ],
+  },
+])("startup rejects the same active, ambiguous or missing skill evidence as invalidation", async (skills) => {
+  const h = fixture(skills);
+  expect((await h.gate.beforeThread()).ok).toBe(false);
+  expect(h.gate.ready).toBe(false);
+  expect(h.stops).toEqual(["isolation_check_failed"]);
+});
+
+test("skills introduced during thread creation fail the post-thread check", async () => {
+  const skills = { data: [{ cwd: "/lane", skills: [] as unknown[], errors: [] }] };
+  const h = fixture(skills);
+  expect((await h.gate.beforeThread()).ok).toBe(true);
+  skills.data[0]!.skills.push({ name: "unrequested" });
+  expect((await h.gate.afterThread("thread")).ok).toBe(false);
+  expect(h.gate.ready).toBe(false);
+  expect(h.calls.filter((call) => call.method === "skills/list")).toHaveLength(2);
 });
