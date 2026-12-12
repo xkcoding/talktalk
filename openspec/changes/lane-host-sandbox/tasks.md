@@ -80,3 +80,8 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 - [x] 10.1 tt.sock: at most 64 connections wait on asks, at most 32 have not sent their call (oldest closed first; an overload trade-off), a repeat is judged by the stored call and a different op is refused `conflict`; verify with `bun test apps/core/src/lanes/tt-server/bounds.test.ts`.
 - [x] 10.2 Admission before the artifact snapshot (repeats share one snapshot, refused calls copy nothing); verify with `bun test apps/core/src/lanes/tt-server/artifact.test.ts`.
 - [x] 10.3 Uninstall never writes members.json, re-reads it until stable, and reports lanes with live recorded members as incomplete; verify with `bun test apps/core/src/lanes/host/stop-all.test.ts`.
+
+## 11. Review fix 2026-12-12: only the lane's own terminal
+
+- [x] 11.1 The profile grants read/write/ioctl on the lane's own controlling terminal only (`ownTty`, resolved by the lane host at launch; none without one), never `^/dev/ttys[0-9]+$`; invalid `ownTty` values fail generation; verify with `bun test apps/core/src/lanes/profile apps/core/src/lanes/host/entry.test.ts`.
+- [x] 11.2 Terminal-device probes (another terminal of the owner denied for reading and writing, own terminal usable) on a real profile, and their mutation test with the old rule; verify on macOS with `bun test apps/core/src/lanes/escalation.test.ts packages/testkit/src/sandbox` (prints `terminal-device expectations met: 3/3`).

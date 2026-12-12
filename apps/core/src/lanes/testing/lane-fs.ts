@@ -102,6 +102,7 @@ export function laneFs(
     agentHome: p("home", ".codex"),
     agentRealPath: fs.realpathSync(link),
     proxyPort: options.proxyPort ?? 18431,
+    ownTty: null,
     readPaths: [],
     execPaths: [],
     otherLanes: [

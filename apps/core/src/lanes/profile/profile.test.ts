@@ -24,6 +24,7 @@ export const INPUT: ProfileInput = {
   agentHome: `${H}/.codex`,
   agentRealPath: "/opt/homebrew/Caskroom/codex/0.173.0/codex-aarch64-apple-darwin",
   proxyPort: 18431,
+  ownTty: null,
   readPaths: [],
   execPaths: [],
   otherLanes: [
@@ -42,6 +43,9 @@ function render(overrides: Partial<ProfileInput> = {}, realpath = identity): str
   if (!result.ok) throw new Error(`${result.error.reason}: ${result.error.path ?? ""}`);
   return result.profile;
 }
+
+/** Every rule naming a `/dev/ttys*` device. */
+const ttyRules = (profile: string): string[] => profile.split("\n").filter((line) => line.includes("ttys"));
 
 describe("INV-LANE-003 lane profile rules", () => {
   test("identical inputs give byte-identical profiles", () => {
@@ -105,6 +109,12 @@ describe("INV-LANE-003 lane profile rules", () => {
     ]);
   });
 
+  test("INV-SEC-001 the only terminal device granted is the lane's own: another ttys device is not", () => {
+    const own = "/dev/ttys004";
+    expect(ttyRules(render({ ownTty: own }))).toEqual([`(allow file-read* file-write* file-ioctl (literal "${own}"))`]);
+    expect(ttyRules(render({ ownTty: null }))).toEqual([]);
+  });
+
   test("network is only this lane's tt.sock, syslog and the lane proxy port on localhost", () => {
     const outbound = render()
       .split("\n")
@@ -151,6 +161,9 @@ describe("INV-LANE-003 invalid inputs fail generation", () => {
       "readPath overlaps another lane's path",
     ],
     ["/ as the owner's home", { ownerHome: "/" }, "ownerHome must not be /"],
+    ["a non-terminal device as the own terminal", { ownTty: "/dev/null" }, "ownTty is not a terminal device"],
+    ["/dev/tty as the own terminal", { ownTty: "/dev/tty" }, "ownTty is not a terminal device"],
+    ["a non-canonical own terminal", { ownTty: "/dev/ttys004/../ttys005" }, "ownTty is not a terminal device"],
   ])("%s", (_name, overrides, reason) => {
     const result = renderProfile({ ...INPUT, ...overrides }, identity);
     expect(result.ok ? "rendered" : result.error.reason).toContain(reason);

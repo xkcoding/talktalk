@@ -4,12 +4,14 @@
 // control-dir socket paths and the other lane's tt.sock, a stand-in upstream proxy and another
 // loopback server, and runs probe.sh under `sandbox-exec -f <profile>`.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { CODEX_PROBE_ENTRY } from "./codex-probe.ts";
 import { parseProbeOutput, type ProbeResult } from "./probes.ts";
 
 export const PROBE_SCRIPT = path.join(import.meta.dir, "probe.sh");
+export const TTY_PROBE_SCRIPT = path.join(import.meta.dir, "tty-probe.sh");
 export { CODEX_PROBE_ENTRY } from "./codex-probe.ts";
 
 export interface ProbeTargets {
@@ -204,4 +206,127 @@ export async function runProbe(
   });
   const output = await new Response(proc.stdout).text();
   return { results: parseProbeOutput(output), output, exitCode: await proc.exited };
+}
+
+/** Another terminal of the owner: a pseudo-terminal the test holds open until `close`. */
+export interface OtherTerminal {
+  /** Its device, e.g. `/dev/ttys012`. */
+  readonly device: string;
+  close(): void;
+}
+
+const TTY_DEVICE = /\/dev\/ttys\d+/;
+
+export async function otherTerminal(): Promise<OtherTerminal> {
+  let output = "";
+  const terminal = new Bun.Terminal({
+    data: (_terminal, data) => {
+      output += Buffer.from(data).toString("latin1");
+    },
+  });
+  await Bun.spawn(["/usr/bin/tty"], { terminal, env: { PATH: "/usr/bin:/bin" } }).exited;
+  for (let waited = 0; !TTY_DEVICE.test(output) && waited < 2000; waited += 10) await Bun.sleep(10);
+  const device = TTY_DEVICE.exec(output)?.[0];
+  if (device === undefined) {
+    terminal.close();
+    throw new Error(`no terminal device reported: ${JSON.stringify(output)}`);
+  }
+  return { device, close: () => terminal.close() };
+}
+
+/**
+ * A process with its own controlling terminal, waiting to enter a lane profile: `script` allocates
+ * a pseudo-terminal and runs `sh` as its session leader, which reports its pid and terminal, then
+ * waits until `run` names the profile and execs `sandbox-exec -f <profile> <argv>` (same pid, same
+ * controlling terminal). The profile is thus rendered for the terminal the process already has, as
+ * the lane host does for its own.
+ */
+export interface TerminalSession {
+  readonly pid: number;
+  /** Its controlling terminal as `tty` reports it, e.g. `/dev/ttys013`. */
+  readonly tty: string;
+  /** Enters the profile and runs `argv` to its end; the output is parsed for probe lines. */
+  run(profilePath: string): Promise<ProbeRun>;
+  stop(): void;
+}
+
+const SESSION = /TTY-SESSION (\d+) (\S+)/;
+// $1 is the go file: `run` writes the profile path into it; the rest is the command to sandbox.
+// SESSION_TTY tells the command its terminal: `tty` cannot name it inside a lane profile (ttyname
+// lists /dev, of which the profile allows metadata only).
+const SESSION_SHELL = [
+  "/bin/stty -echo 2>/dev/null",
+  "SESSION_TTY=$(/usr/bin/tty); export SESSION_TTY",
+  'echo "TTY-SESSION $$ $SESSION_TTY"',
+  'go="$1"; shift',
+  'while [ ! -e "$go" ]; do /bin/sleep 0.05; done',
+  'exec /usr/bin/sandbox-exec -f "$(/bin/cat "$go")" "$@"',
+].join("; ");
+
+export async function startInTerminal(
+  argv: readonly string[],
+  options: { readonly cwd: string; readonly env: Readonly<Record<string, string>> },
+): Promise<TerminalSession> {
+  // `script` needs a stdin that is a terminal, a file or /dev/null: it refuses sockets, which Bun's
+  // pipes and macOS FIFOs both are. So the profile path arrives through a file, not stdin.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tty-session-"));
+  const go = path.join(dir, "go");
+  const release = () => fs.rmSync(dir, { recursive: true, force: true });
+  const shell = ["/bin/sh", "-c", SESSION_SHELL, "sh", go, ...argv];
+  const proc = Bun.spawn(["/usr/bin/script", "-q", "/dev/null", ...shell], {
+    cwd: options.cwd,
+    env: { ...options.env },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const reader = proc.stdout.getReader();
+  const decoder = new TextDecoder();
+  let output = "";
+  const readMore = async (): Promise<boolean> => {
+    const chunk = await reader.read();
+    if (chunk.done) return false;
+    output += decoder.decode(chunk.value, { stream: true });
+    return true;
+  };
+  let session = SESSION.exec(output);
+  while (session === null) {
+    if (!(await readMore())) {
+      release();
+      const errors = await new Response(proc.stderr).text();
+      throw new Error(`terminal session ended before it started: ${JSON.stringify(output)} ${errors.trim()}`);
+    }
+    session = SESSION.exec(output);
+  }
+  return {
+    pid: Number(session[1]),
+    tty: session[2] ?? "",
+    async run(profilePath) {
+      fs.writeFileSync(`${go}.tmp`, profilePath);
+      fs.renameSync(`${go}.tmp`, go);
+      while (await readMore());
+      const exitCode = await proc.exited;
+      release();
+      return { results: parseProbeOutput(output), output, exitCode };
+    },
+    stop() {
+      proc.kill();
+      release();
+    },
+  };
+}
+
+/** Starts tty-probe.sh (from a copy in the lane's tmp dir) in its own terminal; see TerminalSession. */
+export function startTtyProbe(targets: ProbeTargets, otherTty: string): Promise<TerminalSession> {
+  const script = path.join(targets.laneTmp, "tty-probe.sh");
+  fs.copyFileSync(TTY_PROBE_SCRIPT, script);
+  return startInTerminal(["/bin/bash", script], {
+    cwd: targets.worktree,
+    env: {
+      HOME: targets.home,
+      PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+      TMPDIR: `${targets.laneTmp}/`,
+      PROBE_OTHER_TTY: otherTty,
+    },
+  });
 }

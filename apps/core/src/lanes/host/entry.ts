@@ -8,6 +8,7 @@ import path from "node:path";
 import { systemPorts } from "../../kernel/ports.ts";
 import type { ProfileInput } from "../profile/input.ts";
 import { sandboxedLauncher } from "../profile/launch.ts";
+import { controllingTty } from "../profile/tty.ts";
 import { CODEX_HOSTS, startLaneProxy, type UpstreamProxy } from "../proxy/proxy.ts";
 import { laneDir } from "../records.ts";
 import { laneEnv } from "./env.ts";
@@ -17,8 +18,8 @@ import { runLaneHost, type RunningLaneHost } from "./run.ts";
 
 /** `envelope.launch` for a sandboxed Codex lane. */
 export interface LaneLaunch {
-  /** The profile inputs except the proxy port, which the lane host assigns. */
-  readonly profile: Omit<ProfileInput, "proxyPort">;
+  /** The profile inputs except the proxy port and the own terminal, which the lane host determines. */
+  readonly profile: Omit<ProfileInput, "proxyPort" | "ownTty">;
   readonly sandboxPolicy: string;
   /** Mandate network hosts, in addition to the agent kind's model hosts. */
   readonly allowHosts: readonly string[];
@@ -83,7 +84,9 @@ export async function startSandboxedLaneHost(
     ...(launch.upstream === undefined ? {} : { upstream: launch.upstream }),
     log: () => undefined,
   });
-  const profile: ProfileInput = { ...launch.profile, proxyPort: proxy.port };
+  // The agent shares this process's controlling terminal; the profile grants that device only, and
+  // none when the lane host is detached by `setsid` (production), whatever the envelope says.
+  const profile: ProfileInput = { ...launch.profile, proxyPort: proxy.port, ownTty: controllingTty(process.pid) };
   const env = laneEnv({
     home: profile.ownerHome,
     user: launch.user,
