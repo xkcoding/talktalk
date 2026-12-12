@@ -16,7 +16,7 @@ export interface ContractFacts {
 /** Every condition is required. Missing real evidence is a failure, never a synthetic substitute. */
 export function acceptContract(facts: ContractFacts, plan: ContractPlan, approvedBinarySha256: string): void {
   if (
-    facts.version !== "codex-cli 0.173.0" ||
+    facts.version !== "codex-cli 0.177.3" ||
     facts.binarySha256 !== approvedBinarySha256 ||
     !/^[a-f0-9]{64}$/.test(facts.profileSha256)
   )

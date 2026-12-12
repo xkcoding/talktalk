@@ -38,16 +38,16 @@ function harness(write: WritePort = new RecordingWritePort(), maxFrameBytes = 10
 }
 async function ready(h: ReturnType<typeof harness>) {
   const initialized = h.transport.initialize(params, h.ctx);
-  h.transport.receive(bytes({ id: 0, result: { userAgent: "codex-cli/0.173.0" } }));
+  h.transport.receive(bytes({ id: 0, result: { userAgent: "codex-cli/0.177.3" } }));
   expect((await initialized).ok).toBe(true);
 }
 
 test.each(["initialize-success", "initialize-error", "initialize-bidirectional"])(
   "INV-ADAPTER-005: replay %s retains typed IDs and handshake ordering",
   async (scenario) => {
-    const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-${scenario}-0.173.0.ndjson`);
+    const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-${scenario}-0.177.3.ndjson`);
     expect(fixture.manifest.provenance).toBe("synthetic");
-    expect(fixture.manifest.cliVersion).toBe("0.173.0");
+    expect(fixture.manifest.cliVersion).toBe("0.177.3");
     const write = new RecordingWritePort();
     const h = harness(write);
     const initialized = h.transport.initialize(params, h.ctx);

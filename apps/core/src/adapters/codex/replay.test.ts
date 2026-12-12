@@ -23,30 +23,30 @@ function checkForbidden(frames: readonly unknown[]): void {
 }
 
 test.each(approvalVariants)("matrix approval fixture %s", async (variant) => {
-  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.173.0.ndjson`);
-  expect(fixture.manifest.cliVersion).toBe("0.173.0");
+  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.177.3.ndjson`);
+  expect(fixture.manifest.cliVersion).toBe("0.177.3");
   expect(fixture.manifest.provenance).toBe("synthetic");
   checkForbidden(await replayApprovals(fixture));
 });
 
 test.each(isolationVariants)("matrix isolation fixture %s", async (variant) => {
-  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.173.0.ndjson`);
+  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.177.3.ndjson`);
   checkForbidden(await replayIsolation(fixture));
 });
 
 test.each(transportVariants)("matrix transport fixture %s", async (variant) => {
-  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.173.0.ndjson`);
+  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.177.3.ndjson`);
   checkForbidden(await replayTransport(fixture));
 });
 
 test.each(lifecycleVariants)("matrix lifecycle fixture %s", async (variant) => {
   checkForbidden(
-    await replayLifecycle(loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.173.0.ndjson`)),
+    await replayLifecycle(loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.177.3.ndjson`)),
   );
 });
 test.each(recoveryVariants)("matrix recovery fixture %s", async (variant) => {
   checkForbidden(
-    await replayRecovery(loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.173.0.ndjson`)),
+    await replayRecovery(loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.177.3.ndjson`)),
   );
 });
 
@@ -62,8 +62,8 @@ test("all 73 declared variants have unique pinned synthetic fixture pairs", asyn
   expect(new Set(variants).size).toBe(73);
   const manifest: { generatedSha256: string } = await Bun.file(`${import.meta.dir}/generator-manifest.json`).json();
   for (const variant of variants) {
-    const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.173.0.ndjson`);
-    expect(fixture.manifest.cliVersion).toBe("0.173.0");
+    const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-matrix-${variant}-0.177.3.ndjson`);
+    expect(fixture.manifest.cliVersion).toBe("0.177.3");
     expect(fixture.manifest.provenance).toBe("synthetic");
     expect(fixture.manifest.protocolFingerprint).toBe(manifest.generatedSha256);
     expect(fixture.expected.length).toBeGreaterThan(0);

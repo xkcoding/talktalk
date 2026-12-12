@@ -21,7 +21,7 @@ import {
   type GeneratedFiles,
 } from "./schema.ts";
 
-const pin = "codex-cli 0.173.0";
+const pin = "codex-cli 0.177.3";
 const files = (entries: Record<string, string>): GeneratedFiles =>
   new Map(Object.entries(entries).map(([name, text]) => [name, new TextEncoder().encode(text)]));
 const captured = files({ "RequestId.ts": "export type RequestId = string | number;\n" });
@@ -69,7 +69,7 @@ test("headers and formatting changes are drift until a canonicalization is certi
   expect(fingerprint(files({ a: "1", b: "2" }))).toBe(fingerprint(files({ b: "2", a: "1" })));
 });
 
-test.each(["codex-cli 0.174.0", "", "0.173.0", `${pin}\nextra`])("rejects version %j", (reported) => {
+test.each(["codex-cli 0.174.0", "", "0.177.3", `${pin}\nextra`])("rejects version %j", (reported) => {
   expect(() => verifyVersion(pin, reported)).toThrow("schema_version_mismatch");
 });
 
@@ -193,4 +193,9 @@ test("a file-read error rejects the full capture rather than accepting a partial
   const duplicate = await readFileSet(["same.ts", "same.ts"], read).catch((error: unknown) => error);
   expect(duplicate).toEqual(new Error("schema_read_plan_invalid"));
   expect(attempted).toEqual(["ok.ts", "bad.ts", "last.ts"]);
+});
+
+test("owner-installed 0.177.3 is the sole schema pin", () => {
+  expect(() => verifyVersion("codex-cli 0.177.3", "codex-cli 0.177.3")).not.toThrow();
+  expect(() => verifyVersion("codex-cli 0.173.0", "codex-cli 0.173.0")).toThrow("schema_version_mismatch");
 });

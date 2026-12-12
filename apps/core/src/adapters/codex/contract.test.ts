@@ -148,7 +148,7 @@ test("contained client emits explicit policies and waits for actual command comp
     contractHash,
     policy.value,
     contractHash,
-    await readinessFixture(h.connection.identity, contractPlan.cwd, "untrusted", "0.173.0", false),
+    await readinessFixture(h.connection.identity, contractPlan.cwd, "untrusted", "0.177.3", false),
   );
   await client.start();
   expect(h.storeCommits()).toBeGreaterThan(0);
@@ -225,7 +225,7 @@ test.each(["unexpected-command", "invalid-decisions", "hook", "file-move"])(
       contractHash,
       policy.value,
       contractHash,
-      await readinessFixture(h.connection.identity, contractPlan.cwd, "untrusted", "0.173.0", false),
+      await readinessFixture(h.connection.identity, contractPlan.cwd, "untrusted", "0.177.3", false),
     );
     await client.start();
     const turning = client
@@ -301,7 +301,7 @@ async function productionClient(h: ReturnType<typeof connectionFixture>) {
     contractHash,
     policy.value,
     contractHash,
-    await readinessFixture(h.connection.identity, contractPlan.cwd, "untrusted", "0.173.0", false),
+    await readinessFixture(h.connection.identity, contractPlan.cwd, "untrusted", "0.177.3", false),
   );
   await client.start();
   return client;

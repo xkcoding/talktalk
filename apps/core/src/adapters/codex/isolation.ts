@@ -102,6 +102,7 @@ export async function checkIsolation(
           !isPlainObject(server["tools"]) ||
           Object.keys(server["tools"]).length !== 0 ||
           server["serverInfo"] !== null ||
+          server["toolsError"] != null ||
           (server["runtimeStatus"] != null &&
             (typeof server["runtimeStatus"] !== "string" ||
               !["notStarted", "failed", "cancelled", "disabled"].includes(server["runtimeStatus"]))) ||

@@ -135,11 +135,11 @@ export async function recoveryFixture(
       identity,
       "/lane",
       "on-request",
-      versionStatus === "tested" ? "0.173.0" : "9.0.0",
+      versionStatus === "tested" ? "0.177.3" : "9.0.0",
     ),
     capabilities: {
       driver: "codex",
-      testedVersions: ["0.173.0"],
+      testedVersions: ["0.177.3"],
       resume: true,
       cancel: true,
       structuredQuestions: true,

@@ -260,3 +260,40 @@ must enqueue projection shutdown rather than closing the lifecycle ahead of queu
 EOF/exit use the same ordering so shutdown callbacks cannot bypass it. A checkpoint/receive
 barrier observes the completed projection and request terminalization. An earlier persisted
 turn/completed is emitted before the later protocol error; no reply waits on that persistence.
+
+
+### Owner-installed pin and C7 integration revision (2026-12-12)
+
+The owner authorizes local rebase onto main e8fe3bd and re-pins the adapter to installed 0.177.3.
+This supersedes the initial 0.173.0 pin above, not its historical S1/S4 evidence. Only type/schema
+generation is currently authorized. Local regeneration now satisfies 1.3; CI wiring stays C16-owned.
+The offline-supported pin is provisional for native acceptance: synthetic fixtures have 0.177.3
+names/headers, but no fixture is relabeled recorded. The earlier requirement to record a new native
+corpus in the same pin commit is deferred by this explicit owner instruction not to run the contract.
+
+First-hand evidence: raw generated tree diff against the pre-bump tree (972 → 998 files;
+26 added, 34 changed, 0 deleted). Compatibility decisions:
+
+- ThreadStartParams adds optional useSearchMcp; omitted, no new search capability authorized.
+- ApprovalsReviewer adds guardian_subagent; production continues to send explicit user on every
+  thread/resume/turn. No automatic reviewer is selected.
+- Thread/ThreadSettings and start/resume/turn environment docs now say only a sole selection is
+  default. The adapter introduces no environment selection; settings fingerprints still detect drift.
+- McpServerStatus adds httpUrl (may include query); never logged as inventory metadata.
+  ListMcpServerStatusParams adds connectorId filtering; omitted so isolation scans all capabilities.
+  McpServerStatusUpdatedNotification adds durationMs; the dangerous-runtime guard remains in force.
+  Review also found existing toolsError must not masquerade as an empty safe catalog; now rejected.
+- New ClientRequest families include account voice settings, fs/createUniqueDirectory, thread
+  environment attachment and metadata; none enters the outbound allowlist. New thread sample text
+  notifications remain unrequested, safely handled by the unknown-notification path.
+- Dynamic tool, image, guardian-review, rate-limit, hook, Turn/Thread metadata changes are unused;
+  no dynamic tools are installed and no new approval path is silently accepted. ServerRequest and
+  the command/file/permissions/input approval shapes are unchanged.
+- ThreadStartResponse/ThreadResumeResponse, sandbox types and required settings members are unchanged.
+  Summary/personality (and start collaborationMode) remain unverified: full settings notifications
+  still fail closed, explicitly a 4.2 compatibility risk. Sandbox switches only on a written receipt.
+
+The generation-only drift mode binds the owner-declared version to the executable SHA-256 before
+executing only the authorized subcommand. Production discover/start still execute --version and
+check initialize under C7 only after separate native approval. No claim that schema generation
+proves actual CLI login, isolation, command execution, notification ordering or confinement is made.

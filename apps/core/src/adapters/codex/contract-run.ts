@@ -62,7 +62,7 @@ async function verifyContractDriver(host: ContractHost, context: LaunchContext) 
     driver: "codex",
     executablePath: context.profile.agentRealPath,
   });
-  if (!checked.ok || checked.value.detectedVersion !== "0.173.0") throw new Error("contract_version_failed");
+  if (!checked.ok || checked.value.detectedVersion !== "0.177.3") throw new Error("contract_version_failed");
   return checked.value;
 }
 
@@ -94,7 +94,7 @@ export async function runContract(host: ContractHost, authorization: ContractAut
     throw new Error("contract_recording_unavailable");
   const inspected = await host.inspect();
   if (
-    inspected.version !== "codex-cli 0.173.0" ||
+    inspected.version !== "codex-cli 0.177.3" ||
     inspected.binarySha256 !== authorization.binarySha256 ||
     !inspected.validatedProfile ||
     !/^[a-f0-9]{64}$/.test(inspected.profileSha256)

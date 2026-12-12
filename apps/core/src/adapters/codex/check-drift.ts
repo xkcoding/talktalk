@@ -29,7 +29,13 @@ export async function readGenerated(root: string): Promise<GeneratedFiles> {
 
 /** Run only from an explicitly supplied executable; never discover, download or install a CLI. */
 export async function checkDrift(args: readonly string[]): Promise<void> {
-  if (args.length !== 3 || args[0] !== "--check" || args[1] !== "--binary" || !args[2] || !isAbsolute(args[2])) {
+  if (
+    (args.length !== 3 && !(args.length === 4 && args[3] === "--generation-only")) ||
+    args[0] !== "--check" ||
+    args[1] !== "--binary" ||
+    !args[2] ||
+    !isAbsolute(args[2])
+  ) {
     throw new SchemaCheckError("schema_explicit_binary_required");
   }
   const binary = await realpath(args[2]);
@@ -56,7 +62,9 @@ export async function checkDrift(args: readonly string[]): Promise<void> {
   }
   try {
     const differences = await checkSchema(pin, manifest, expected, {
-      version: () => execute(["--version"]),
+      // Generation-only approval attests the pin via the owner-approved executable digest.
+      // Hash verification in checkSchema still runs before the only permitted subcommand.
+      version: () => (args[3] === "--generation-only" ? Promise.resolve(pin) : execute(["--version"])),
       binaryDigest: async () => digest(await readFile(binary)),
       generate: async () => {
         const output = join(workspace, "generated");

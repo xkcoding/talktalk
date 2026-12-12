@@ -48,7 +48,7 @@ export class SchemaCheckError extends Error {
 }
 
 export function verifyVersion(pin: string, reported: string): void {
-  if (pin !== "codex-cli 0.173.0" || reported.trim() !== pin) {
+  if (pin !== "codex-cli 0.177.3" || reported.trim() !== pin) {
     throw new SchemaCheckError("schema_version_mismatch");
   }
 }

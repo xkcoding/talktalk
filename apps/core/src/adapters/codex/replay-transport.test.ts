@@ -48,7 +48,7 @@ export async function replayTransport(fixture: Fixture): Promise<readonly unknow
     if (first?.kind !== "response" || typeof first.result !== "string") throw new Error("failure_fixture_invalid");
     let failure = "";
     try {
-      if (variant === "failure-version") verifyVersion("codex-cli 0.173.0", first.result);
+      if (variant === "failure-version") verifyVersion("codex-cli 0.177.3", first.result);
       else loadFixture(`${import.meta.dir}/fixtures/${first.result}`);
     } catch (error) {
       failure = error instanceof Error ? (error.message.split(":")[0] ?? "") : "invalid_error";

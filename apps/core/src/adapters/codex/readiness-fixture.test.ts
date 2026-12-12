@@ -8,7 +8,7 @@ export async function readinessFixture(
   identity: SessionIdentity,
   cwd = "/lane",
   approvalPolicy: unknown = "on-request",
-  version = "0.173.0",
+  version = "0.177.3",
   initialized = true,
   context?: LaunchContext,
 ) {

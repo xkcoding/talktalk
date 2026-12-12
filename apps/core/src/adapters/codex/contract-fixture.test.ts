@@ -89,7 +89,7 @@ export function acceptedFacts(): ContractFacts {
   resume.complete(contractPlan.deniedCommand, "Operation not permitted", 1);
   resume.terminal();
   return {
-    version: "codex-cli 0.173.0",
+    version: "codex-cli 0.177.3",
     binarySha256: contractHash,
     profileSha256: contractHash,
     initialPid: 10,
@@ -104,7 +104,7 @@ export function acceptedFacts(): ContractFacts {
 
 const noEvent = () => {};
 
-export function connectionFixture(version = "0.173.0") {
+export function connectionFixture(version = "0.177.3") {
   const identity = testIdentity(),
     scheduler = new VirtualScheduler();
   let receive: (line: string, source: SourceRef) => void = noEvent,

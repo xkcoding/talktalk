@@ -132,7 +132,7 @@ export class ContractClient {
         this.#fail();
       },
     );
-    const initialized = await runtime.initialize("0.173.0");
+    const initialized = await runtime.initialize("0.177.3");
     const started = initialized.ok
       ? resumeId === undefined
         ? await runtime.lifecycle.start(connection.effect())
@@ -292,7 +292,7 @@ export class ContractClient {
       if (this.#scanner)
         this.captures.push({
           scenario: `contract-${phase}`,
-          version: "0.173.0",
+          version: "0.177.3",
           fingerprint: this.#fingerprint,
           epoch: this.#connection.identity.connEpoch,
           records: this.#capture,

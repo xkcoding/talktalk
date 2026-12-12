@@ -64,7 +64,7 @@ test("INV-ADAPTER-003: all user/project/plugin sentinels are neutered before lau
       expect(command.executable).toBe(ctx.profile.agentRealPath);
       return Promise.resolve({ exitCode: 0, stdout: JSON.stringify(inventory) });
     },
-    await readinessFixture(ctx.identity, ctx.cwd, "on-request", "0.173.0", false, ctx),
+    await readinessFixture(ctx.identity, ctx.cwd, "on-request", "0.177.3", false, ctx),
   );
   expect(inspection).toBe(1);
   expect(launch.ok).toBe(true);
@@ -126,7 +126,7 @@ test("missing outer profile or changed login home refuses before inventory acces
   ]) {
     let calls = 0;
     const ctx = context();
-    const proof = await readinessFixture(ctx.identity, ctx.cwd, "on-request", "0.173.0", false, ctx);
+    const proof = await readinessFixture(ctx.identity, ctx.cwd, "on-request", "0.177.3", false, ctx);
     expect(
       (
         await prepareLaunch(
@@ -151,7 +151,7 @@ test.each([
   const launch = await prepareLaunch(
     ctx,
     () => Promise.resolve(result),
-    await readinessFixture(ctx.identity, ctx.cwd, "on-request", "0.173.0", false, ctx),
+    await readinessFixture(ctx.identity, ctx.cwd, "on-request", "0.177.3", false, ctx),
   );
   expect(launch).toEqual({ ok: false, refusal: { code: "not_ready", reason: "mcp_inventory_failed" } });
 });
@@ -394,3 +394,11 @@ test.each(["autoApprovalReview/strictReviewRequired", "item/autoApprovalReview/s
     expect(h.stopped).toEqual(["isolation_broken"]);
   },
 );
+
+test("0.177.3 failed MCP discovery is not an empty safe catalog", async () => {
+  const result = await checkIsolation(
+    rpc([hooks, { data: [{ ...server, toolsError: "discovery failed" }], nextCursor: null }]),
+    "/lane",
+  );
+  expect(result.ok).toBe(false);
+});

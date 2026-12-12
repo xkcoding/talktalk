@@ -1,13 +1,14 @@
 {
-  "version": "codex-cli 0.173.0",
+  "version": "codex-cli 0.177.3",
   "arguments": ["app-server", "generate-ts", "--experimental", "--out", "<output>"],
-  "binarySha256": "c1b28ffe0db1902e6b4e0c8c7df8c028cd0f4509e248ed13e0008bd3923df6f2",
-  "generatedSha256": "23f51e34ed4a5098ff7a9dcc50dc2016105bcb151bc2932f885d0ad306c9f551",
+  "binarySha256": "cc8389183181e651fcab5c92413918be51dfaf8fda5b03fb610dd52546fff377",
+  "generatedSha256": "daabf42f9e0f156f04879ddf431826b89f3365597e52a785febe23e9c72d322c",
   "canonicalization": "none",
   "source": {
-    "url": "https://github.com/openai/codex/releases/tag/rust-v0.173.0",
-    "archive": "codex-aarch64-apple-darwin.tar.gz",
-    "sha256": "b86f5558ea21fbbbbd17bab6144484ef22988cc9cefb3e58e2d438b463ad949e"
+    "kind": "owner-installed",
+    "executable": "/opt/homebrew/bin/codex",
+    "realpath": "/opt/homebrew/Caskroom/codex/0.177.3/bin/codex",
+    "versionEvidence": "Owner declaration 2026-12-12 and installation path; no --version execution authorized"
   },
-  "generatedFiles": 972
+  "generatedFiles": 998
 }

@@ -1,9 +1,0 @@
-{"type":"session.started","sessionId":"thread-1","threadId":"thread-1","readiness":{"instanceId":"fixture-instance","status":"ready","versionStatus":"tested","detectedVersion":"0.173.0","coverageGaps":["create","delete","move","git_push","merge","send","secret_use","trust_config","question","other"]},"capabilities":{"driver":"codex","testedVersions":["0.173.0"],"resume":true,"cancel":true,"structuredQuestions":true,"approvalCoverage":{"exec":"gated","write":"gated","network":"gated","sandbox_widen":"gated"},"ownSandbox":"no","outerSandbox":"yes","configIsolation":"enforced","toolDenialEndsTurn":"unknown"}}
-{"type":"turn.started","threadId":"thread-1","turnId":"turn-1"}
-{"type":"item.started","itemId":"item-1","turnId":"turn-1","kind":"agentMessage"}
-{"type":"plan.updated","turnId":"turn-1","steps":[{"step":"check","status":"completed"}]}
-{"type":"usage","threadId":"thread-1","turnId":"turn-1","counters":{"inputTokens":3,"outputTokens":2,"reasoningTokens":1}}
-{"type":"message.delta","messageId":"item-1","itemId":"item-1","turnId":"turn-1","delta":"你好"}
-{"type":"item.completed","turnId":"turn-1","itemId":"item-1","status":"completed","vendorStatus":"completed"}
-{"type":"message.completed","turnId":"turn-1","messageId":"item-1","itemId":"item-1","text":"你好"}
-{"type":"turn.completed","turnId":"turn-1","status":"completed"}

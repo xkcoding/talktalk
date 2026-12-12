@@ -4,7 +4,7 @@ import { connectionFixture, contractPlan } from "./contract-fixture.test.ts";
 import { CodexDriver, type DriverBinding } from "./driver.ts";
 import type { RequestSnapshot } from "./request-state.ts";
 
-export function driverFixture(version = "0.173.0", initializedVersion = version) {
+export function driverFixture(version = "0.177.3", initializedVersion = version) {
   const h = connectionFixture(initializedVersion),
     identity = h.connection.identity;
   let saved: RequestSnapshot | undefined,

@@ -32,7 +32,7 @@ test("interrupt local/RPC acceptance is distinct from terminal evidence; waiter 
 });
 
 test("S4 order clears an unanswered approval after interrupted turn without inventing item completion", async () => {
-  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-recovery-interrupt-0.173.0.ndjson`);
+  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-recovery-interrupt-0.177.3.ndjson`);
   const h = await recoveryFixture();
   await activeRecovery(h, true);
   const pending = h.recovery.cancel(effectContext(h.identity), effectContext(h.identity));
@@ -133,7 +133,7 @@ test("EOF before terminal keeps the active turn unknown and cannot claim cancell
   await activeRecovery(h, true);
   const interrupt = await h.session.interrupt(effectContext(h.identity));
   expect(interrupt.ok).toBe(true);
-  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-recovery-eof-0.173.0.ndjson`);
+  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-recovery-eof-0.177.3.ndjson`);
   for (const record of fixture.records) await h.receive(record.frame);
   h.session.eof();
   await h.session.checkpoint();
@@ -157,7 +157,7 @@ test("fresh process resume reapplies sandbox/policy and emits no hydrated work",
     method: "thread/resume",
     params: { threadId: "thread", sandbox: "read-only", approvalPolicy: "on-request", approvalsReviewer: "user" },
   });
-  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-recovery-resume-0.173.0.ndjson`);
+  const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-recovery-resume-0.177.3.ndjson`);
   expect(h.write.frames()[2]).toEqual(fixture.records[0]?.frame);
   await h.receive(fixture.records[1]?.frame);
   expect((await pending).ok).toBe(true);
@@ -187,7 +187,7 @@ test.each(["thread", "cwd", "policy"])("resume rejects returned %s mismatch", as
     effectContext(h.identity),
   );
   await h.waitWrites(3);
-  const mismatch = loadFixture(`${import.meta.dir}/fixtures/codex-recovery-resume-mismatch-0.173.0.ndjson`);
+  const mismatch = loadFixture(`${import.meta.dir}/fixtures/codex-recovery-resume-mismatch-0.177.3.ndjson`);
   if (field === "thread") await h.receive(mismatch.records[0]?.frame);
   else
     await h.receive({

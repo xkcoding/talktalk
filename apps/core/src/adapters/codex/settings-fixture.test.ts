@@ -32,7 +32,7 @@ export const reportedThread: ThreadStartResponse = {
     recencyAt: null,
     status: { type: "idle" },
     path: null,
-    cliVersion: "0.173.0",
+    cliVersion: "0.177.3",
     originator: null,
     source: "appServer",
     canAcceptDirectInput: true,

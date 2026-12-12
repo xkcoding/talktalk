@@ -17,7 +17,7 @@ import { executableVersion, type InspectCodex } from "./version.ts";
 
 const CAPABILITIES: Capabilities = {
   driver: "codex",
-  testedVersions: ["0.173.0"],
+  testedVersions: ["0.177.3"],
   resume: true,
   cancel: true,
   structuredQuestions: true,

@@ -41,7 +41,7 @@ async function capture(input: RecordingInput, ports: RecordingPorts): Promise<vo
   if (
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.scenario) ||
     input.scenario.length > 100 ||
-    input.version !== "0.173.0" ||
+    input.version !== "0.177.3" ||
     !/^[a-f0-9]{64}$/.test(input.fingerprint) ||
     !Number.isSafeInteger(input.epoch) ||
     input.epoch < 1 ||

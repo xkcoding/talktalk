@@ -4,7 +4,7 @@ import { recordCapture, type RecordingInput, type RecordingPorts } from "./recor
 
 const input: RecordingInput = {
   scenario: "test-capture",
-  version: "0.173.0",
+  version: "0.177.3",
   fingerprint: "a".repeat(64),
   epoch: 1,
   records: [
@@ -67,8 +67,8 @@ test("record scans both files and preserves typed IDs without normalization", as
   const h = fixture();
   await recordCapture(input, h.ports);
   expect(h.files.map((file) => file.name)).toEqual([
-    "codex-test-capture-0.173.0.ndjson",
-    "codex-test-capture-0.173.0.expected.ndjson",
+    "codex-test-capture-0.177.3.ndjson",
+    "codex-test-capture-0.177.3.expected.ndjson",
   ]);
   const row = JSON.parse(h.files[0]?.text.split("\n")[1] ?? "null");
   expect(row.frame.id).toBe("0");

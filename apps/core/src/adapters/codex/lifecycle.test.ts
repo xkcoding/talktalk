@@ -134,7 +134,7 @@ async function start(h: Awaited<ReturnType<typeof harness>>, response = threadRe
 test.each(["success", "failed", "interrupted"])(
   "INV-ADAPTER-005: lifecycle %s replay preserves terminal and item evidence",
   async (variant) => {
-    const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-lifecycle-${variant}-0.173.0.ndjson`);
+    const fixture = loadFixture(`${import.meta.dir}/fixtures/codex-lifecycle-${variant}-0.177.3.ndjson`);
     const h = await harness();
     const starting = h.lifecycle.start(effectContext(h.identity));
     let clientWrites = 2;

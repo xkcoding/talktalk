@@ -43,10 +43,10 @@ test.each([
   expect(policy.value.capabilities(driverFixture().driver.capabilities()).approvalCoverage.exec).toBe("not_gated");
 });
 
-test.each(["0.173.0", "9.0.0"])("driver discovers %s through the pinned real executable path", async (version) => {
+test.each(["0.177.3", "9.0.0"])("driver discovers %s through the pinned real executable path", async (version) => {
   const h = driverFixture(version);
   const readiness = await h.driver.discover(h.request.instance);
-  expect(readiness.versionStatus).toBe(version === "0.173.0" ? "tested" : "untested");
+  expect(readiness.versionStatus).toBe(version === "0.177.3" ? "tested" : "untested");
   expect(h.commands).toMatchObject([{ executable: "/approved/codex", argv: ["--version"] }]);
   expect(h.writes).toEqual([]);
 });
@@ -62,13 +62,13 @@ test("untested driver cannot launch without exact owner version opt-in", async (
   expect(result.ok).toBe(true);
   if (result.ok) await result.value.close();
 });
-test.each(["0.173.0", "9.0.0", "malformed"])(
+test.each(["0.177.3", "9.0.0", "malformed"])(
   "initialize version %s must agree before thread creation",
   async (version) => {
-    const h = driverFixture("0.173.0", version);
+    const h = driverFixture("0.177.3", version);
     const result = await h.driver.start(h.request);
-    expect(result.ok).toBe(version === "0.173.0");
-    expect(h.writes.some((frame) => frame["method"] === "thread/start")).toBe(version === "0.173.0");
+    expect(result.ok).toBe(version === "0.177.3");
+    expect(h.writes.some((frame) => frame["method"] === "thread/start")).toBe(version === "0.177.3");
     if (result.ok) await result.value.close();
     else expect(h.stops()).toBeGreaterThan(0);
   },
@@ -83,7 +83,7 @@ test("runtime refuses caller-authored ready status before any session work", asy
       instanceId: h.request.instance.instanceId,
       status: "ready",
       versionStatus: "tested",
-      detectedVersion: "0.173.0",
+      detectedVersion: "0.177.3",
       coverageGaps: [],
     }),
   );

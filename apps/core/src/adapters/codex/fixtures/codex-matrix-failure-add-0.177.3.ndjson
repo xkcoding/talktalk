@@ -1,0 +1,2 @@
+{"formatVersion":1,"agent":"codex","cliVersion":"0.177.3","protocolFingerprint":"23f51e34ed4a5098ff7a9dcc50dc2016105bcb151bc2932f885d0ad306c9f551","scenario":"matrix-failure-add","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":false}}
+{"ordinal":1,"connEpoch":1,"direction":"agent-to-client","frame":{"id":0,"result":{"before":[["a.ts","export {};"]],"after":[["a.ts","export {};"],["b.ts","export {};"]]}}}
