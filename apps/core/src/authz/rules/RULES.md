@@ -1,6 +1,6 @@
 # Authorization rule table
 
-Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.17`). Do not edit by hand:
+Generated from `apps/core/src/authz/rules/` (rule set `authz-rules/2026-12-11.18`). Do not edit by hand:
 `bun test apps/core/src/authz/rules` fails when this file and the table differ; regenerate with
 `TT_WRITE_RULES=1 bun test apps/core/src/authz/rules`, then format it with `bunx oxfmt`.
 
@@ -83,6 +83,9 @@ credential variables), asks the owner every time: never allowed by exact argv, p
 variable names are recorded. Round 6 N2: HOME must resolve (real path) to the lane's configured home
 and TMPDIR must resolve outside the worktree. A shell is unwrapped only for a plain `-c`; a login
 (`-l`, `-lc`, `--login`), interactive or rcfile shell runs startup files and stays an interpreter.
+Round 6 N4: values must have a strict form — TZ a zone name (no leading `:` or `/`, no `.`), LANG and
+LC_* `xx_XX.UTF-8`, `C`, `C.UTF-8` or `POSIX`, TERM one of xterm-256color, xterm, dumb,
+screen-256color, tmux-256color, and every PATH entry absolute without `.` or `..` — else the owner.
 
 `HOME`, `USER`, `LOGNAME`, `PATH`, `TMPDIR`, `SHELL`, `PWD`, `OLDPWD`, `SHLVL`, `_`, `TERM`, `COLORTERM`, `NO_COLOR`, `TZ`, `LANG`, `LC_ALL`, `LC_CTYPE`, `LC_COLLATE`, `LC_MESSAGES`, `LC_NUMERIC`, `LC_TIME`, `LC_MONETARY`, `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`, `TT_SOCKET`, `TT_TASK_ID`, `TT_ATTEMPT_ID`, `TT_GENERATION`
 

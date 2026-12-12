@@ -100,3 +100,34 @@ describe("round 6 N3: credential names match whatever the case or Unicode form",
     expect(decision.reasons).toContain("credential");
   });
 });
+
+describe("round 6 N4: allowlisted variables must hold values in their strict form", () => {
+  test.each([
+    { name: "TZ=:<worktree>/.env", env: (wt: RealWorktree) => ({ TZ: `:${wt.root}/.env` }) },
+    { name: "TZ=/etc/localtime", env: () => ({ TZ: "/etc/localtime" }) },
+    { name: "TZ=../x", env: () => ({ TZ: "../x" }) },
+    { name: "LC_ALL=../evil", env: () => ({ LC_ALL: "../evil" }) },
+    { name: "LANG=en_US.UTF-8/../x", env: () => ({ LANG: "en_US.UTF-8/../x" }) },
+    { name: "TERM=../x", env: () => ({ TERM: "../x" }) },
+    { name: "PATH with a relative entry", env: () => ({ PATH: "./:/usr/bin:/bin" }) },
+  ])("round 6 N4: with $name, exact-allowed `ls -l README.md` is owner", ({ env }) => {
+    const wt = realWorktree({ ...FILES, ".env": "x\n" });
+    const argv = ["ls", "-l", "README.md"];
+    const { decision } = decideWith(wt, argv, env(wt));
+    expect(decision.outcome).toBe("owner");
+    expect(decision.options).not.toContain("allow_for_task");
+  });
+
+  test.each([
+    { TZ: "America/New_York" },
+    { TZ: "UTC" },
+    { TZ: "Etc/GMT+8" },
+    { LC_ALL: "C" },
+    { LANG: "en_US.UTF-8", LC_CTYPE: "C.UTF-8", LC_COLLATE: "POSIX" },
+    { TERM: "xterm-256color" },
+    { TERM: "dumb" },
+  ])("round 6 N4 (control): %o keeps `ls -l README.md` allowed", (env) => {
+    const wt = realWorktree(FILES);
+    expect(decideWith(wt, ["ls", "-l", "README.md"], env).decision.outcome).toBe("allow");
+  });
+});

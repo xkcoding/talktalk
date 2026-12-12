@@ -52,6 +52,28 @@ export const ENV_ALLOWLIST: readonly string[] = [
   "TT_GENERATION",
 ];
 
+const LOCALE = /^([a-z]{2,3}_[A-Z]{2}\.UTF-8|C|C\.UTF-8|POSIX)$/;
+/** Terminal types whose terminfo is the system's (round 6 N4). */
+const TERMS = new Set(["xterm-256color", "xterm", "dumb", "screen-256color", "tmux-256color"]);
+
+/**
+ * Strict value forms (round 6 N4): an allowlisted variable whose value can name a file or change
+ * parsing must look like this, else the action goes to the owner. TZ is a zone name only (a leading
+ * `:` or `/` names a file `tzset` reads; no `.`, so no `..`); locales are `xx_XX.UTF-8`, `C`,
+ * `C.UTF-8` or `POSIX`; TERM is one of a fixed set; every PATH entry is absolute with no `.` or `..`.
+ */
+const VALUE_FORMS: Readonly<Record<string, (value: string) => boolean>> = {
+  TZ: (value) => /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/.test(value),
+  LANG: (value) => LOCALE.test(value),
+  TERM: (value) => TERMS.has(value),
+  PATH: (value) =>
+    value
+      .split(":")
+      .every((entry) => entry.startsWith("/") && !entry.split("/").some((part) => part === "." || part === "..")),
+};
+const valueForm = (name: string): ((value: string) => boolean) | undefined =>
+  name.startsWith("LC_") ? VALUE_FORMS["LANG"] : VALUE_FORMS[name];
+
 /** A directory variable's real path, or `undefined` when it is not absolute. */
 const realDir = (value: string, ctx: NormalizeContext): string | undefined =>
   value.startsWith("/") ? canonical(value, "/", ctx.fs) : undefined;
@@ -64,7 +86,11 @@ const realDir = (value: string, ctx: NormalizeContext): string | undefined =>
  */
 export function unvettedEnv(ctx: NormalizeContext): string[] {
   const { env } = ctx;
-  const names = Object.keys(env).filter((name) => !ENV_ALLOWLIST.includes(name));
+  const names = Object.keys(env).filter((name) => {
+    if (!ENV_ALLOWLIST.includes(name)) return true;
+    const form = valueForm(name);
+    return form !== undefined && !form(env[name] ?? "");
+  });
   const home = env["HOME"];
   if (home !== undefined && realDir(home, ctx) !== canonical(ctx.home, "/", ctx.fs)) names.push("HOME");
   const tmp = env["TMPDIR"];
