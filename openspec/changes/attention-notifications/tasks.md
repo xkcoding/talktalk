@@ -64,3 +64,5 @@ unticked under the lead-authorized performance deferral. No draft PR or publicat
 - [x] 6.2 Adopt the explicit approval subject across commits; answer/sending/delivery-failed and suppression identity in all three orderings (N3). The shell registers both task and approval subject ids. Verify: `bun test apps/core/src/attention/approval-order.test.ts apps/shell/src/notifications`.
 - [x] 6.3 No phantom successor when an approval settles while its task mirror waits. Verify: `bun test apps/core/src/attention/approval-settled.test.ts`.
 - [x] 6.4 Serialize poster availability recovery under the drain guard so idle waits for in-flight posting (N5). Verify: `bun test apps/core/src/attention/candidate.test.ts`.
+
+- [x] 6.4a Strengthen the deterministic N5 negative control and correct commit 0564839 evidence: the first transaction-barrier variant also passed before the fix; two serialized barriers expose `expected posted, received claimed` with the old worker. Verify: `bun test apps/core/src/attention/candidate.test.ts` (15 pass); the same regression with the pre-fix worker exits 1.

@@ -141,3 +141,33 @@ scope test exited 0 (1 test, 4 assertions). The required `bun run check:fast` re
 | typecheck             | PASS   | 6.4s   | 3 project(s)
 | tests                 | PASS   | 47.2s  | @talktalk/core, @talktalk/shell
 | tests --rerun-each 10 | PASS   | 73.8s  | 17 new/changed test file(s)
+
+## Round-two regression evidence
+
+- N1: 25 timer ticks advanced the candidate version from 2 to 27; final suppression now writes once.
+- N2: seen-then-switch expected zero posts, received one; fresh visibility is now final, including
+  worker restart. Presence already stale at the first core decision cannot suppress.
+- N3: task-first answer returned `stale_origin`; external sending left the task item open.
+  Explicit approval takeover now preserves the item/candidate keys. Both subject ids are the
+  shell visibility contract because the presence protocol excludes attention-item entities.
+- Phantom successor: domain decisions and expiry expected zero open items, received one. Tests
+  use valid pending → sending → allowed_once/denied and pending → expired(timeout) transitions.
+- N5: the original event-loop-wait regression failed (`expected false, received true`) but the
+  deterministic single-barrier replacement in commit `0564839` also passed before the fix. That
+  commit's claim about its negative control was incorrect. The follow-up adds a second serialized
+  transaction barrier: restoring the pre-fix worker now exits 1 (`expected posted, received claimed`);
+  the fixed candidate suite exits 0 (15 pass). No history was amended.
+
+### N4: minimal cross-change activation artifacts
+
+The round-one #10 move touched only the following C15/C16 artifacts; round two adds no edits to them:
+
+- `openspec/changes/notify-when-shell-closed/design.md`: native activation ownership and C16 wiring.
+- `openspec/changes/notify-when-shell-closed/tasks.md`: task 1.2 retains oldest-item activation acceptance.
+- `openspec/changes/notify-when-shell-closed/specs/closed-shell-notifications/spec.md`: click opens the
+  needs-you queue, selects the oldest open item, and does not answer or resolve it.
+- `openspec/changes/slice1-closed-loop-e2e/design.md`: composed routing verification belongs to C16.
+- `openspec/changes/slice1-closed-loop-e2e/tasks.md`: task 8.1 retains the integration acceptance.
+
+C10's spec/design move the requirement because C10 owns neither native activation nor the assembled
+shell router. Those C15/C16 implementation tasks remain pending; no draft PR is created here.

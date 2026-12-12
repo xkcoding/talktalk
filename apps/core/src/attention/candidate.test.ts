@@ -307,6 +307,7 @@ test("INV-NOTIFY-004: availability recovery cannot hide an in-flight drain from 
   });
   // A serialized transaction is the barrier for any recovery started by availability.
   await store.transact("test.barrier", "code:test", () => ({ value: null }));
+  await store.transact("test.recovery_observed", "code:test", () => ({ value: null }));
   const resolvedBeforePost = idleResolved;
   posting.resolve("posted");
   await waiting;
