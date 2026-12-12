@@ -43,27 +43,40 @@ export async function contractMain(
   );
   if (typeof loaded.createContractHost !== "function") throw new Error("contract_host_factory_missing");
   const host = await loaded.createContractHost(approval);
-  const manifest: { binarySha256: string; generatedSha256: string } = JSON.parse(
-    await readFile(`${root}/generator-manifest.json`, "utf8"),
-  );
-  const facts = await runContract(host, {
-    realAgents: true,
-    ci: false,
-    ownerApprovalId: approval,
-    workspace: await realpath(`${root}/../../../../..`),
-    binarySha256: manifest.binarySha256,
-    schemaSha256: manifest.generatedSha256,
-    record: mode === "--record",
-  });
-  // Facts contain fixed outcomes and only the plan's approved commands, never arbitrary tool output.
-  const phases = facts.phases.map((phase) => ({
-    ...phase,
-    executions: phase.executions.map(({ command, ...proof }) => ({
-      ...proof,
-      commandSha256: digest(new TextEncoder().encode(command)),
-    })),
-  }));
-  process.stdout.write(`${JSON.stringify({ status: "PASS", evidence: { ...facts, phases } })}\n`);
+  const stop = () => {
+    void host.close?.().catch(() => {
+      process.exitCode = 1;
+    });
+  };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  try {
+    const manifest: { binarySha256: string; generatedSha256: string } = JSON.parse(
+      await readFile(`${root}/generator-manifest.json`, "utf8"),
+    );
+    const facts = await runContract(host, {
+      realAgents: true,
+      ci: false,
+      ownerApprovalId: approval,
+      workspace: await realpath(`${root}/../../../../..`),
+      binarySha256: manifest.binarySha256,
+      schemaSha256: manifest.generatedSha256,
+      record: mode === "--record",
+    });
+    // Facts contain fixed outcomes and only the plan's approved commands, never arbitrary tool output.
+    const phases = facts.phases.map((phase) => ({
+      ...phase,
+      executions: phase.executions.map(({ command, ...proof }) => ({
+        ...proof,
+        commandSha256: digest(new TextEncoder().encode(command)),
+      })),
+    }));
+    process.stdout.write(`${JSON.stringify({ status: "PASS", evidence: { ...facts, phases } })}\n`);
+  } finally {
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+    await host.close?.();
+  }
 }
 if (import.meta.main) {
   try {

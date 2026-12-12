@@ -1,6 +1,6 @@
 # Proposal
 
-Stage: 05 (acceptance criteria). Slice 1, C8, batch 1.2. Awaiting owner sign-off before apply; spike S4 passed (`spikes/s4-sandboxed-codex/REPORT.md`).
+Stage: 06 (implementation, owner-authorized). Slice 1, C8, batch 1.2; spike S4 passed (`spikes/s4-sandboxed-codex/REPORT.md`).
 
 ## Why
 
@@ -38,3 +38,10 @@ Guardrails and human checkpoints: owner opt-in is required for an untested versi
 Success: all declared replay scenarios match their expected normalized events and replies; zero stale/wrong approvals, inherited hook/MCP executions, forbidden methods, or automatic resends of uncertain turns/answers. Type drift is a red gate. Synthetic replay is not real-agent acceptance; the opt-in contract run and S4 evidence are separate gates.
 
 Risks: the checked-in S1 generated schema differs from current documentation (docs still describe `readableRoots`, which 0.173.0 rejects; `decline` honoured though not listed); `-c` merges and cannot remove MCP entries, so the check relies on toolless entries; `backgroundTerminals/clean` is experimental; the codex process itself can read its credential (lane commands cannot, S4). The design records these limitations and blocks unsupported combinations instead of fabricating fields or replacing the login home.
+
+
+Owner revision, 2026-12-12: the current offline pin is owner-installed 0.177.3. C7/C5/C9/C10/C14
+are merged, and an adapter-local ContractHost may now import the merged lane/store/credentials
+implementations for the bounded real-contract harness. Local rebase and schema-only generation are
+authorized. Real agent execution remains unrun pending explicit approval of RUN-PLAN.md; older S1/S4
+observations and synthetic fixture adaptation do not certify native 0.177.3 behavior.

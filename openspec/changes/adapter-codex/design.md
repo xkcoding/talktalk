@@ -297,3 +297,42 @@ The generation-only drift mode binds the owner-declared version to the executabl
 executing only the authorized subcommand. Production discover/start still execute --version and
 check initialize under C7 only after separate native approval. No claim that schema generation
 proves actual CLI login, isolation, command execution, notification ordering or confinement is made.
+
+
+### C7 real ContractHost preparation (owner-authorized 2026-12-12)
+
+C7 and store/credentials are now merged. The owner explicitly expands the former injected-only
+boundary: adapter-local real-host.ts composes their production modules. This is a bounded contract
+harness, not C16 production dispatch or C9/C13 policy replacement. Owner approval of exact probes
+is its only authority; contractAllows still chooses only exact planned command/file approvals.
+
+All app-server and inventory processes use C7 sandboxedLauncher with a validated canonical profile
+and pinned realpath/digest. A fixed loopback proxy port makes the profile hash reviewable; occupied
+port fails, with no fallback. Only chatgpt.com:443 and auth.openai.com:443 are allowed; proxy credentials
+are generated in memory and registered before launch. No secret is read from another agent's files.
+Only Codex may read/write its own state under the C7 process-path rule; trust config remains denied.
+
+The standalone bridge embeds C7 LaneHost/Forwarder/Journal over same-process framed ports, preserving
+the real WriteFence lease/claim check and journal-before-write semantics. Every effect has a durable
+create-only intent; a C7 positive write result plus its journal offset is then persisted separately.
+A journaled but failed/uncertain write never becomes a positive receipt. Request snapshots, cursors
+and immutable event batches commit atomically with store CAS; no ad-hoc database/file replacement.
+A fresh run refuses existing database/journal or edited target state; there is no crash retry.
+Only the handshake's initialize/initialized pair may share a context, with distinct durable steps.
+Approval writes recheck durable sending state, effect identity and wire request id; absent request
+state permits only protocol denials. Cancellation invalidates queued answers without consuming the
+separately issued cleanup effect. C7 membership/reap handles descendants and stop, including inventory;
+its documented double-fork-between-sweeps/PID-time-resolution limitations are unchanged.
+
+C3 exact/pattern redaction is installed before journal writes and its StreamRedactor supplies
+normalized message scanning. Raw text/output delta payloads are omitted with an explicit durable
+contract_delta_omitted gap marker (contract acceptance uses completed items). Account responses keep
+only account type; thread responses omit hydrated turns and preview. Bidirectional request ID collisions
+cannot disable this filtering. This bridge currently supports --check only: --record fails before any
+native launch because an atomic fixture sink has not been approved. It never claims recorded fixtures.
+
+RUN-ATTESTATION.json enumerates the complete resolved runtime import closure and hashes, installed
+executable and deterministic profile. The host verifies it before fixture/proxy/process effects.
+The plan records exact targets and commands and all Codex-owned state effects. No actual sandbox
+preflight, inventory/version execution, login, agent or external-network request ran during preparation.
+Task 4.2 retains its full settings/skills/order/execution/confinement requirements and stays unchecked.

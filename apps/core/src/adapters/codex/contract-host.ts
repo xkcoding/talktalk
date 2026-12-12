@@ -56,4 +56,6 @@ export interface ContractHost {
   fileDigest(path: string): Promise<string>;
   fileEquals(path: string, expected: string): Promise<boolean>;
   readonly recording?: RecordingPorts;
+  /** Release the shared C7 proxy/store even when a pre-launch acceptance check fails. */
+  close?(): Promise<void>;
 }

@@ -1,20 +1,16 @@
 # Opt-in real Codex contract
 
-Task 4.2 remains **UNRUN / incomplete**. The runner and its offline acceptance tests exist, but this
-checkout has no supplied, validated real `ContractHost` bridge. The S4 spike host uses fixed paths
-outside this worktree and is not an authorized fallback. No new native executable was run for this
-implementation. The earlier two schema-only invocations do not authorize a real agent run.
-
-Lead disposition, 2026-12-11: C7 (`lane-host-sandbox`) is not merged. The owner approved deferring
-this real acceptance run until after C7 merges; explicit owner authorization is required at that
-time. This change supplies the runner and offline checks, not the real host bridge. Task 4.2 remains
-unchecked, and every required real observation below still applies. Both CLI modes fail closed
-when the real host entry is missing, including when the other approval inputs are supplied.
+Task 4.2 remains **UNRUN / incomplete**. C7 is merged on main at e8fe3bd (owner decision
+2026-12-12), and `real-host.ts` now provides the adapter-local bridge. See **RUN-PLAN.md** and
+**RUN-ATTESTATION.json** for exact approval scope and hashes. No real contract has run.
+The owner authorized only 0.177.3 schema generation so far; no --version, mcp list, login,
+agent launch, sandbox preflight or model call has occurred during this preparation.
+The earlier C7-unavailable deferral is superseded. Native execution still needs fresh owner approval.
 
 ## Host handoff and approval
 
-`contract-host.ts` defines the injected host boundary. The owning integration supplies a reviewed
-adapter-local TypeScript module exporting `createContractHost(approvalId)`. It must implement C2's
+`contract-host.ts` defines the injected host boundary. `real-host.ts` exports
+`createContractHost(approvalId)` using the merged C7/store/credentials modules. It must implement C2's
 write fence, current effect contexts, clock, lane control and process identity, a durable RequestStore,
 ordered host-write evidence and current/supersede authorization ports, and provide actual contained-process
 and profile attestations. It must not label synthetic data as `kind: "real"`. All inventory and
@@ -47,7 +43,7 @@ TT_CODEX_CONTRACT_HOST_SHA256='<reviewed module sha256>' \
 bun apps/core/src/adapters/codex/contract-runner.ts --check
 ```
 
-These are required inputs, not a presently runnable command. CI, missing opt-in/approval/host,
+RUN-PLAN.md now supplies concrete paths and hashes; only the owner-approved run id remains pending. CI, missing opt-in/approval/host,
 out-of-directory host paths, and a changed host-module hash fail before importing that module.
 The owner reviews its transitive imports too; the module hash alone does not attest their contents.
 The module must provide its actual approved executable hash, version and profile hash. The checked-in
@@ -62,7 +58,7 @@ Its resolution report comes from the durable production request mapping, never a
 state machine. Cancel must supersede queued answers, observe interruption, clean background terminals
 and check/kill remaining command processes through the injected host. The host must install raw
 journal redaction before launch and supply a credentials stream scanner for normalized events.
-This still requires the deferred real C7 bridge and owner-authorized execution; fake-host tests
+This still requires owner-authorized native execution; fake-host tests
 cannot substitute for those observations.
 Its four phases all use explicit read-only thread policy, externalSandbox/restricted turn policy,
 untrusted approvals and user reviewer:
@@ -109,8 +105,7 @@ mapping; hostile commands, malformed choices, hooks and file moves never receive
 
 These tests are synthetic. They are not the owner's required real command-execution or post-resume
 confinement evidence. Task 4.2 stays unchecked until a real host is supplied, its concrete run is
-approved, and every required observation passes. Task 1.3 separately awaits the lead's owning-CI
-invocation review; no matching schema invocation was found in this checkout's `.github` or scripts.
+approved, and every required observation passes. Task 1.3 is now satisfied by owner-authorized local 0.177.3 generation; root CI wiring remains C16-owned.
 
 A negative control temporarily removed the required denial outcome; the denied-evidence test failed
 with `Received function did not throw`. The acceptance predicate was restored afterward.
@@ -166,3 +161,14 @@ real C7 host and fresh explicit owner authorization; this checklist does not app
 
 Any failed observation keeps 4.2 unchecked and requires a separately reviewed compatibility
 change. This extends the checklist without weakening the existing execution/confinement tests.
+
+## Prepared C7 bridge boundary (2026-12-12)
+
+The bridge uses C7 LaneHost, WriteFence, durable Journal, sandboxedLauncher, LaneMembers/reap and
+model-host filtering proxy. Store snapshots/cursors/event batches are atomic and survive reopen;
+positive write evidence is recorded only after C7 accepts the write. It installs C3 Redactor and
+StreamRedactor before any native stdout. Raw message/output deltas are omitted with explicit gap
+markers, account details and hydrated history are excluded. --check uses complete item evidence;
+--record remains refused before launch (no reviewed fixture sink). RUN-PLAN.md approves neither mode.
+The runtime verifies all reviewed transitive import hashes, executable hash and rendered profile;
+changed inputs, symlink/target escapes, stale/reused effects or existing run state fail closed.
