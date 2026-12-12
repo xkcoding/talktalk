@@ -53,7 +53,7 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 
 ## 7. Acceptance and review
 
-- [ ] 7.1 Write the acceptance metrics suite printing every mechanism count of the "Acceptance metrics" requirement against its target and failing on a miss. Verify: `bun test apps/core/src/dispatch/acceptance.test.ts`
+- [x] 7.1 Write the acceptance metrics suite including 1,000 full-durability writer kills, live-lane attachments and verification handoffs, printing every mechanism count of the "Acceptance metrics" requirement against its target and failing on a miss. Verify: `bun test apps/core/src/dispatch/acceptance.test.ts`
 - [ ] 7.2 Record the step-07 measurement definitions (owner progress asks, status turns read, human-relayed verification returns, rework returned to the owner, ≥ 3 returns, independent "done", unknown in fault-free runs) next to the baseline fields they compare with, in `apps/core/src/dispatch/README.md`. Verify: manual: the lead checks each step-07 target in the spec has a definition that step 07 can compute from talktalk's audit log
 - [ ] 7.3 Run one real change end to end with the real Codex CLI in a sandboxed lane (opt-in contract run, `TT_REAL_AGENTS=1`). Verify: manual: the lead confirms the lane reached `awaiting_review` with evidence bound to the candidate, a cancel on a second run stopped the agent with no later send, and a core restart mid-run left the agent running
 - [ ] 7.4 Review the interleaving and crash-matrix outputs. Verify: manual: the lead reads the output of 4.5, 6.3 and 7.1 and confirms zero violations and that every crash point in the spec has a passing test
@@ -69,3 +69,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 9.3 Bound recovery replay with a typed deadline. Verify: `bun test apps/core/src/dispatch/recovery.test.ts`
 - [x] 9.4 Document the expanded return counts and the three runner inputs for lead review. Verify: `grep -E 'agent_exit|maxTurns|verify_unclear|runner' apps/core/src/dispatch/README.md`
 - [ ] 9.5 Record cross-review evidence with paths, commands and limitations. Verify: `grep -E 'interleavings|crash-matrix|acceptance.test' openspec/changes/u1-dispatch-lanes/README.md`
+- [ ] 9.6 Release each completed campaign database within the test process to bound disk use across ten repeats. Verify: `TT_SEED=4 bun test ./apps/core/src/dispatch/interleavings.test.ts`

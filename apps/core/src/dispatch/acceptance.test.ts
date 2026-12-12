@@ -3,8 +3,6 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { RecordingWritePort } from "../../../../packages/testkit/src/agents/ports.ts";
-import { startRun } from "../../../../packages/testkit/src/agents/scenarios.ts";
-import { script, emit, expectTurnStart } from "../../../../packages/testkit/src/agents/script.ts";
 import { tid } from "../authz/testing/builders.ts";
 import { seededRandom } from "../kernel/fakes.ts";
 import { digest } from "./digest.ts";
@@ -48,21 +46,16 @@ test("INV-DISPATCH-002 INV-DISPATCH-003 fencing metrics", async () => {
   metric("deliveries after cancel or retry", c.violations);
 }, 1_800_000);
 test("INV-DISPATCH-007 durability metrics", async () => {
-  const c = await durability(async (identity, prompt) => {
-    const run = await startRun(
-      "in-process",
-      script("restart", [emit("session/started", { sessionId: "s" }), expectTurnStart(1, prompt)]),
-      { identity },
-    );
-    await run.log.until("session.started");
-    return { session: run.session, writes: run.writes.writes };
-  });
+  const c = await durability();
+  console.info("SIGKILL and live attachment", c.kills, c.attached);
+  expect(c.kills).toBe(c.runs);
+  expect(c.attached).toBe(c.runs);
   metric("crash and restart runs", c.runs, 1000);
   metric("once sends repeated", c.repeated);
   metric("journal applications skipped", c.skipped);
   metric("journal applications duplicated", c.duplicates);
   metric("lanes stopped by core restart", c.stopped);
-}, 600_000);
+}, 1_800_000);
 test("INV-DISPATCH-005 INV-DISPATCH-006 verification gates", async () => {
   metric("verification on moving worktree", await writingRace());
   const { repo, baseSha } = repository(),

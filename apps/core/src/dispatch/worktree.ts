@@ -104,7 +104,7 @@ function startHost(t: Current): Writes {
   };
 }
 
-export function registerWorktree(registry: Registry) {
+export function registerWorktree(registry: Registry, create = createTree) {
   registry.registerEffect({
     type: "dispatch.worktree",
     class: "probeable",
@@ -124,7 +124,7 @@ export function registerWorktree(registry: Registry) {
           });
     },
   });
-  registry.registerExecutor("dispatch.worktree", async (e) => createTree(e.payload));
+  registry.registerExecutor("dispatch.worktree", async (e) => create(e.payload));
 }
 
 // C1 does not call onResult for probe confirmations. Subscribe before scanning so a
