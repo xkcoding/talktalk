@@ -57,6 +57,7 @@ jobs:
               - 'apps/shell/**'
               - 'apps/core/**'
               - 'packages/protocol/**'
+              - 'packages/testkit/**'
               - 'design/**'
               - 'Cargo.*'
               - 'rust-toolchain.toml'
@@ -104,6 +105,9 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: bun install --frozen-lockfile
+      # The real-sandbox suites (sandbox-exec, Seatbelt) are skipped on Linux; this is where they run.
+      - name: Lane and sandbox escalation suites (real Seatbelt)
+        run: bun test apps/core/src/lanes packages/testkit/src/sandbox
       - name: Design dependencies and WebKit
         run: |
           bun install --cwd=design --frozen-lockfile

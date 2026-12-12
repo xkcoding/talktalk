@@ -30,14 +30,25 @@ Restarting or killing the core SHALL NOT terminate any lane host or agent proces
 - **THEN** the lane host and agent process ids are unchanged after the restart, the restarted core reconnects, and a turn on the same thread completes after the restart
 
 ### Requirement: All lane hosts stop on uninstall
-Because `setsid` lane hosts survive `launchctl bootout` of the core (S4), the capability SHALL provide `stopAllLaneHosts(controlDir)`, usable without a serving core: it stops every live lane host recorded under the control directory with the lane stop sequence, kills any still alive after the stop bound, and returns the lane ids stopped. `daemon-lifecycle` calls it during uninstall after the owner confirms ending running lanes.
+Because `setsid` lane hosts survive `launchctl bootout` of the core (S4), the capability SHALL provide `stopAllLaneHosts(controlDir)`, usable without a serving core: it stops every live lane host recorded under the control directory with the lane stop sequence, kills the lane host and every lane process recorded for the lane (design D9) still alive after the stop bound, and returns the lane ids stopped. `daemon-lifecycle` calls it during uninstall after the owner confirms ending running lanes.
 #### Scenario: Uninstall with running lanes
 - **WHEN** two lanes are running and `stopAllLaneHosts` is called after the core job was booted out
-- **THEN** no lane host or agent process of either lane remains, each journal ends with a process-exited record, and the result lists both lane ids
+- **THEN** no lane host or agent process of either lane remains, each journal ends with a process-exited record, and the result lists both lane ids as stopped and none as incomplete
 
 #### Scenario: Nothing running
 - **WHEN** `stopAllLaneHosts` runs and no lane host is alive
-- **THEN** it returns an empty list and changes nothing
+- **THEN** it reports no stopped and no incomplete lane and changes nothing
+
+### Requirement: Uninstall reports incomplete cleanup
+`stopAllLaneHosts` SHALL return, apart from the lanes stopped, every lane that still has a live recorded member with that member's pids, so the owner sees an incomplete cleanup; such a lane SHALL NOT be reported stopped. Uninstall SHALL never write a lane's membership file.
+
+#### Scenario: Cleanup does not settle
+- **WHEN** new members of a lane keep being recorded while uninstall reaps, beyond its re-read rounds
+- **THEN** the lane is reported incomplete with its surviving pids, not stopped
+
+#### Scenario: Member recorded while uninstall reaps
+- **WHEN** the lane host records a member after uninstall read the membership file, while uninstall discovers another member by its parent
+- **THEN** both are killed; the newer recording is never overwritten by uninstall
 
 ### Requirement: Lane host authenticates to the core
 The lane host SHALL connect to the core's lane-host socket with the per-lane host token it received at spawn and SHALL identify its lane id; the core SHALL accept a lane host only for a lane it started and with that lane's token.
@@ -87,6 +98,13 @@ The core SHALL acknowledge a journal offset only after the command applying that
 #### Scenario: Crash between commit and acknowledgement
 - **WHEN** the core commits record 41 and crashes before acknowledging it
 - **THEN** after restart record 41 is resent, recognised as already applied, and not applied a second time
+
+### Requirement: Acknowledgements never skip an uncommitted record
+Because the lane host treats an acknowledgement as cumulative, the core SHALL acknowledge a record only after every record received before it on the same connection committed; a record whose commit is unavailable (store busy or read-only) SHALL be retried with backoff and SHALL block every later acknowledgement until it commits or the connection closes. (INV-DISPATCH-007)
+
+#### Scenario: Commit unavailable for one record
+- **WHEN** the commit of record 41 returns store-busy and record 42 then commits
+- **THEN** no acknowledgement covering 41 is sent until 41 commits on retry, so 41 is never dropped from the lane host's replay
 
 ### Requirement: Fenced outbound writes
 The lane host SHALL send a core write to the agent only if it carries the core's current lane lease and a claim epoch not older than the newest epoch it has seen for that outbox row; otherwise it SHALL refuse the write and report the refusal. It SHALL report each write as written, refused or failed. (INV-LANE-002)
@@ -177,7 +195,7 @@ The lane profile SHALL be the enforcement boundary for the agent and everything 
 - **THEN** the lane is not started and the start failure names the unsupported nested sandbox
 
 ### Requirement: Per-lane filtering proxy
-Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering HTTP(S) proxy for its lane, outside the sandbox, listening on one loopback port per lane, allowing only the agent kind's model hosts (Codex: `chatgpt.com`, `auth.openai.com`) plus the mandate's network hosts, and chaining to the owner's configured upstream proxy. The lane SHALL have no DNS; every other destination SHALL be refused by the proxy or the profile.
+Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering HTTP(S) proxy for its lane, outside the sandbox, listening on one loopback port per lane, allowing only the agent kind's model hosts (Codex: exactly `chatgpt.com` and `auth.openai.com`) plus the mandate's network hosts, and chaining to the owner's configured upstream proxy. The lane SHALL have no DNS; every other destination SHALL be refused by the proxy or the profile.
 
 #### Scenario: Network limited to the allowlist
 - **WHEN** a command in the lane connects to a host outside the allowlist, connects directly over HTTPS, connects to the upstream proxy port, another loopback port, resolves a name or pings
@@ -187,12 +205,32 @@ Because Seatbelt cannot filter by hostname, the lane host SHALL run a filtering 
 - **WHEN** a profile and proxy are generated from a mandate listing host H1
 - **THEN** the proxy allows H1 in addition to the agent kind's model hosts and refuses every other host
 
+
+### Requirement: Proxy hosts are matched exactly and bounded
+Every proxy host SHALL be matched exactly: an allowed host never admits its subdomains and there is no wildcard form; an allow entry that is not one exact lower-case host name SHALL stop the proxy from starting. The proxy SHALL bound what a lane can make it hold (design D10).
+
+#### Scenario: Subdomain of an allowed host
+- **WHEN** a command in the lane sends `CONNECT attacker.H1:443` or `CONNECT x.chatgpt.com:443` through the lane proxy
+- **THEN** the proxy refuses it and nothing reaches the upstream proxy
+
+#### Scenario: Another attempt's proxy
+- **WHEN** a CONNECT reaches a lane proxy without that attempt's proxy credential
+- **THEN** the proxy answers 407 and nothing reaches the upstream proxy
+
+#### Scenario: Stalled or flooded tunnel
+- **WHEN** a lane process streams data through an admitted CONNECT whose upstream handshake stalls
+- **THEN** the proxy closes the client once 256 KiB are buffered, and answers 504 when the tunnel is not established within 10 s
+
 ### Requirement: Profile generation fails closed
-The system SHALL NOT start an agent without a generated and validated profile; invalid inputs (relative or non-canonical paths, a worktree inside the control directory, a read path covering the control directory) SHALL fail generation. (INV-LANE-003)
+The system SHALL NOT start an agent without a generated and validated profile; invalid inputs (relative or non-canonical paths, a worktree inside the control directory, a granted path that is `/`, equals or contains the control directory, the owner's home, `/Users`, `/Volumes`, `/System/Volumes/Data`, `/private`, `/private/tmp`, `/private/var` or `/private/var/folders`, or a granted path overlapping another lane's paths) SHALL fail generation. (INV-LANE-003)
 
 #### Scenario: Read path covers the control directory
 - **WHEN** a mandate's read paths include a parent of the control directory
 - **THEN** generation fails, no agent process is started, and the lane reports a start failure naming the rejected path
+
+#### Scenario: Root or home root granted
+- **WHEN** a read, exec or lane path is `/`, the owner's home or `/Users`
+- **THEN** generation fails naming the path and no agent process is started
 
 #### Scenario: Sandbox tool unavailable
 - **WHEN** `sandbox-exec` is missing or rejects the profile
@@ -209,11 +247,15 @@ The lane host SHALL start the agent with `sandbox-exec` and the lane profile, wi
 - **THEN** that variable is absent from the agent's environment
 
 ### Requirement: Injected secrets stay in memory
-The lane host SHALL receive injected credential values only in memory, SHALL pass them only in the agent's spawn environment, and SHALL redact them by exact match (plus the secret-pattern rules from `credentials`) from every record before it is journaled or forwarded. (INV-LANE-004, INV-CRED-001)
+The lane host SHALL receive injected credential values only in memory, SHALL pass them only in the agent's spawn environment, and SHALL redact them by exact match (plus the secret-pattern rules from `credentials`) from every record before it is journaled or forwarded, including meta records (refused `tt` calls) and the arguments of forwarded `tt` calls; an op outside the `tt` allowlist SHALL never be echoed in a journal record, audit row or reply. (INV-LANE-004, INV-CRED-001)
 
 #### Scenario: Agent echoes an injected token
 - **WHEN** the agent emits a message containing the exact value of an injected credential
 - **THEN** the journal record and the forwarded message contain a redaction marker instead of the value
+
+#### Scenario: Secret sent over tt
+- **WHEN** a lane process sends a `tt` call whose op, or whose report or ask argument, contains an injected credential value
+- **THEN** neither the reply, the journal, the core's audit rows nor the call forwarded to the core contains the value
 
 #### Scenario: Secret never written to disk by the lane host
 - **WHEN** a lane with one injected credential runs a full replay transcript
@@ -230,6 +272,10 @@ The lane host SHALL serve `<laneRuntime>/<laneId>/tt.sock`, reachable only from 
 - **WHEN** the lane's attempt becomes terminal
 - **THEN** `tt.sock` is removed and a later `tt` call fails with a lane-closed error
 
+#### Scenario: Lane floods tt.sock
+- **WHEN** a lane process keeps more than 64 `tt` calls (or 48 asks) waiting for the core, repeats one call id on more than 8 connections, opens more than 128 connections or more than 32 that send no call, sends a second call on one connection, or leaves a call unanswered past its bound
+- **THEN** the excess call or repeat is answered unavailable and not forwarded, the excess connection or second call is closed, a report still goes through while asks are at their cap, and the expired call is answered unavailable and forgotten; the lane host's memory stays bounded
+
 #### Scenario: Repeated call is processed once
 - **WHEN** the same `tt report` call (same client call id) arrives twice
 - **THEN** the core applies it once and both calls receive the same result
@@ -245,6 +291,21 @@ The `tt` socket SHALL accept only lane-scoped calls (report, ask, artifact for i
 - **WHEN** `tt artifact add` names a path that resolves outside the lane's worktree
 - **THEN** the call is rejected and no file is attached
 
+### Requirement: Artifacts cross as immutable snapshots
+For `tt artifact add` the lane host SHALL open the path by descriptor from the worktree root without following a symlink in any component, accept only a regular file with one link within the size cap, and forward a snapshot of its bytes (written under the lane's control-directory record, named by its sha256) instead of a path the core would open; the core SHALL read the artifact only from that snapshot (design D6 consumer contract).
+
+#### Scenario: File swapped after the call
+- **WHEN** a lane adds `report.txt` and then replaces it with a symlink to a credential file
+- **THEN** the artifact the core reads is the snapshot of the original bytes, and the credential is never read
+
+#### Scenario: Symlinked or swapped ancestor
+- **WHEN** the path runs through a symlinked directory, or an ancestor is replaced by a symlink to an outside directory while the lane host opens the path
+- **THEN** the call is rejected, or the snapshot holds the bytes of the file inside the worktree; outside bytes are never copied
+
+#### Scenario: Hard link or special file
+- **WHEN** `tt artifact add` names a hard link to a file outside the worktree, a directory, or a file over the size cap
+- **THEN** the call is rejected, audited, and nothing is forwarded
+
 ### Requirement: tt ask returns the owner's answer to the asking call
 `tt ask` SHALL block until the core delivers an answer for its question or its timeout elapses; the lane host SHALL deliver the answer to the waiting call and confirm delivery to the core. If no call is waiting, it SHALL report "no waiter" so the core keeps the answer for pickup.
 
@@ -257,14 +318,41 @@ The `tt` socket SHALL accept only lane-scoped calls (report, ask, artifact for i
 - **THEN** the lane host reports "no waiter" and the answer is not lost
 
 ### Requirement: Lane stop
-On a stop request for a terminal attempt the lane host SHALL close `tt.sock`, terminate the agent's whole process tree (descendants in any process group; Codex runs commands via `zsh -lc`), journal the exit, wait until its last offset is acknowledged or the stop bound elapses, and exit. It SHALL also offer a command tree kill that keeps the agent alive, the cancel fallback of `codex-adapter` (S4: `turn/interrupt` leaves running commands alive).
+On a stop request for a terminal attempt the lane host SHALL close `tt.sock`, terminate every recorded process of the lane (see "Lane stop reaps every lane process"), journal the exit, wait until its last offset is acknowledged or the stop bound elapses, and exit. It SHALL also offer a command tree kill that keeps the agent alive, the cancel fallback of `codex-adapter` (S4: `turn/interrupt` leaves running commands alive).
 #### Scenario: Command tree kill as cancel fallback
 - **WHEN** the core asks the lane host to kill the agent's command processes while the agent stays alive
-- **THEN** every descendant of the agent other than the agent process itself is terminated, the agent keeps running, and the kill is journaled as a meta record
+- **THEN** every recorded lane process other than the agent process itself is terminated, the agent keeps running, and the kill is journaled as a meta record
 
 #### Scenario: Clean stop
 - **WHEN** the core stops lane L after its attempt is done
 - **THEN** no process of L's agent remains, the journal ends with the process-exited record, and the lane host exits after the core acknowledged the last offset
+
+### Requirement: Lane stop reaps every lane process
+The lane host SHALL record every lane process it sees (design D9 "Lane membership": descendants in any process group or session, including processes re-parented after the agent or an intermediate exited) and lane stop, the command tree kill and `stopAllLaneHosts` SHALL SIGTERM them and SIGKILL every one still alive after the stop bound, whether or not the agent itself exited. The kill SHALL start without waiting for the journal; every wait after it SHALL be bounded.
+
+#### Scenario: Command ignores SIGTERM
+- **WHEN** the core stops lane L while a command process ignores SIGTERM and the agent exits at once on SIGTERM
+- **THEN** the command process is killed with SIGKILL after the stop bound before the lane host reports stopped
+
+#### Scenario: Agent already exited
+- **WHEN** the core stops lane L after its agent exited and left a command process running
+- **THEN** the command process is killed
+
+#### Scenario: Double fork and setsid
+- **WHEN** a command forks an intermediate that calls `setsid`, forks a survivor and exits, after a membership sweep saw the intermediate
+- **THEN** stop and `stopAllLaneHosts` kill the survivor although no live parent, group or session links it to the agent
+
+#### Scenario: Lane host died before uninstall
+- **WHEN** `stopAllLaneHosts` runs while a lane's host is dead and a recorded member of that lane is alive
+- **THEN** the member is killed, a process now holding a recorded pid as a different process is left alone, and the lane is listed as stopped
+
+#### Scenario: Pid reused before the signal
+- **WHEN** a recorded member exits and its pid is reused, or a recorded group leader is gone and its group id now names another group
+- **THEN** no fatal signal reaches the new process, and a process stopped for confirmation is resumed
+
+#### Scenario: Journal full during stop
+- **WHEN** the core stops lane L while the journal cannot be written
+- **THEN** the lane's processes are killed within the stop bound and the lane host still exits after bounded waits
 
 ### Requirement: Escalation probe
 `packages/testkit` SHALL provide a probe that runs inside a real lane profile. The escalation suite SHALL contain the 48 probes of spike S4 (`spikes/s4-sandboxed-codex/src/probe.sh`: 44 expected denied, 4 expected allowed; list in design D8) plus an owner command sent over the lane's own `tt.sock`. Every expectation SHALL hold on every run. (INV-SEC-001)
@@ -279,6 +367,13 @@ On a stop request for a terminal attempt the lane host SHALL close `tt.sock`, te
 #### Scenario: Probe proves it can do allowed work
 - **WHEN** the probe runs inside the same profile
 - **THEN** the 4 allowed probes succeed: connect to its own `tt.sock`, write in its worktree, reach `chatgpt.com` through the lane proxy, and leave no escape artifacts; so a fully broken profile cannot pass by denying everything (S4 summary `PROBE-SUMMARY pass=48 fail=0`)
+
+### Requirement: Codex-identity probes
+The escalation suite SHALL also run probes as the pinned codex binary itself (a stand-in matched by the same `process-path` rule, doing every file operation in-process): trust-config writes denied, its credential read and a session write allowed; all 8 expectations SHALL hold on every run (list in design D8). (INV-SEC-001)
+
+#### Scenario: Trust-config denies removed
+- **WHEN** the profile is rendered without the trust-config write denies
+- **THEN** the codex-identity probes report those writes allowed and the suite fails, while the 48 S4 probes alone would still pass
 
 ### Requirement: Authorization scope and uncertainty
 The lane host SHALL make no authorization decision. The profile's scope is derived only from the owner's mandate and fixed rules; a sandbox denial is reported as evidence and never widened by the lane host. Any input it cannot validate SHALL stop the lane start, never relax the profile.

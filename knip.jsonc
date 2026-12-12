@@ -35,6 +35,10 @@
         "src/authz/normalize/{normalize,fs}.ts",
         "src/authz/pipeline/decide.ts",
         "src/authz/grants/append.ts",
+        // lane-host-sandbox (C7) exports the `lane-host` and `tt` subcommand entries; C6 removes
+        // these entries in the change that wires them into main.ts.
+        "src/lanes/host/entry.ts",
+        "src/tt/main.ts",
       ],
       "project": ["src/**/*.ts"],
     },
