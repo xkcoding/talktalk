@@ -10,6 +10,7 @@ import {
 } from "@talktalk/protocol";
 
 import type { AttemptRef } from "../../adapters/contract.ts";
+import { canFinish, type Completion } from "./done-guard.ts";
 
 export type State = StateOf<"task">;
 export type Reason = EntityReason<"task">;
@@ -61,5 +62,11 @@ export function replaceAttempt(a: Attempt, attemptId: AttemptId, laneId: LaneId)
 }
 
 export function move(a: Attempt, to: Exclude<State, "queued" | "done">, reason: Reason | null = null): Attempt {
+  if (["queued", "done"].includes(to)) throw new RangeError("Guarded transition");
   return advance(a, to, reason);
+}
+
+export function finish(a: Attempt, proof: Completion): Attempt {
+  if (a.state !== "finalizing" || !canFinish(a.attemptId, proof)) throw new RangeError("done_requires_merge");
+  return advance(a, "done", null);
 }
