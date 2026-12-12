@@ -10,7 +10,7 @@ import { cancel, registerStop } from "./cancel.ts";
 import { createTask } from "./dispatch-txn.ts";
 import { repair } from "./domain/fix-rounds.ts";
 import { move } from "./domain/task-machine.ts";
-import { fixture, request } from "./fixture.ts";
+import { fixture, request, releaseCampaignStore } from "./fixture.ts";
 import { enqueueAgentSend, registerOutbound } from "./outbound.ts";
 import { current, decodeTask, update, type Current } from "./rows.ts";
 import { sendContext } from "./session-start.ts";
@@ -46,7 +46,7 @@ export async function interleave(createAgent: () => RecordingPort) {
     const runs = await forEachSeed(seeds(5000), async (seed) => {
       // Independent task and serial key per schedule. Bound history scanned at each boot.
       if (size === 16) {
-        f.store.close();
+        releaseCampaignStore(f.store);
         f = await batch();
         size = 0;
       }
@@ -172,6 +172,6 @@ export async function interleave(createAgent: () => RecordingPort) {
     });
     return { runs, ...counts };
   } finally {
-    f.store.close();
+    releaseCampaignStore(f.store);
   }
 }

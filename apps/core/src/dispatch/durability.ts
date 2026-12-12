@@ -11,7 +11,7 @@ import { runRecovery } from "../store/recovery.ts";
 import { Store } from "../store/store.ts";
 import { OutboxWorker } from "../store/worker.ts";
 import { registerStop } from "./cancel.ts";
-import { fixture, testRegistry } from "./fixture.ts";
+import { fixture, releaseCampaignStore, testRegistry } from "./fixture.ts";
 import { journalSink } from "./inbound.ts";
 import { registerHost } from "./lane-start.ts";
 import { registerRecovery } from "./recovery.ts";
@@ -206,7 +206,7 @@ export async function durability() {
         hooks.close();
       }
     } finally {
-      store.close();
+      releaseCampaignStore(store);
     }
   });
   return { runs, ...counts };

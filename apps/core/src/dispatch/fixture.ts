@@ -1,3 +1,7 @@
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, resolve } from "node:path";
+
 import { registerAuthz } from "../authz/register.ts";
 import { saveTemplateWrites } from "../authz/templates/store.ts";
 import { capabilities, template, tid } from "../authz/testing/builders.ts";
@@ -60,4 +64,18 @@ export function testRegistry() {
     registry.registerEntity({ entity, table: "fixture_" + entity, topic: entity + "s" });
   }
   return registry;
+}
+
+// The isolation root lives for a whole test process, including all ten gate repeats.
+// Each campaign database has a private directory allocated by tempDb().
+export function releaseCampaignStore(store: Store) {
+  store.close();
+  const dir = dirname(store.path);
+  if (
+    resolve(dirname(dir)) !== resolve(tmpdir()) ||
+    !/^store-[a-zA-Z0-9]{6}$/.test(basename(dir)) ||
+    basename(store.path) !== "core.db"
+  )
+    throw new Error("Unexpected campaign database path");
+  rmSync(dir, { recursive: true, force: true });
 }
