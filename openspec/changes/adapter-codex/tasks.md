@@ -135,3 +135,9 @@ approval. No native run or push is authorized.
 - [x] 10.4 Preserve malformed RPC envelope rejection through discovery minimization; follow-up found that dropping method/error could otherwise manufacture a valid response. Verify: `bun test apps/core/src/adapters/codex/real-host-discovery.test.ts --rerun-each 10`; quote the red assertion in the commit.
 
 - [x] 10.5 Document the lead's one-run F4 decision and the owner's terminal precaution in RUN-PLAN.md. Verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and manual review of the current profile scope and separate approval for the later C7 profile.
+
+## 11. Owner environment revision (2026-12-12)
+
+The owner superseded the temporary F4 exception. Run 4.2 only after the C7 merge, fresh attestation and owner approval. No owner home edits. Task 10.3 remains open under the targeted-only instruction.
+
+- [x] 11.1 Chain the C7 CONNECT proxy to the explicit upstream and verify the pinned WebSocket host. Verify: `bun test apps/core/src/adapters/codex/contract-network.test.ts apps/core/src/lanes/proxy/proxy.test.ts apps/core/src/lanes/host/env.test.ts`.

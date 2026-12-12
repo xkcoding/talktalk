@@ -365,3 +365,13 @@ cover denying Keychain dialogs, default OpenAI routing without custom providers/
 upstream proxy, and empty owner skills. The -c recipe still needs measurement on 0.177.3. C7 currently
 grants /dev/ttys[0-9]+; its lead-owned narrowing fix is outside C8 and will require updated profile
 and import hashes after integration. No owner approval, native run or fixed C7 profile is claimed.
+
+## Owner environment revision (2026-12-12)
+
+C7 accepts authenticated lane CONNECT on 127.0.0.1:39877 and forwards only chatgpt.com:443
+and auth.openai.com:443 to the explicit unauthenticated HTTP upstream 127.0.0.1:10080.
+No inherited proxies, bypass list or direct fallback. In Codex rust-v0.177.3,
+[ChatGPT auth selects the chatgpt.com base](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/model-provider-info/src/lib.rs#L460-L479).
+[Responses uses that provider](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/codex-api/src/endpoint/responses_websocket.rs#L726-L728)
+and [changes only the scheme](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/codex-client/src/provider.rs#L89-L98).
+WSS therefore needs no third host. API-key routing to api.openai.com remains outside this run.

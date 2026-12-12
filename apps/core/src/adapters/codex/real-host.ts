@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { systemPorts } from "../../kernel/ports.ts";
 import { laneEnv } from "../../lanes/host/env.ts";
-import { CODEX_HOSTS, startLaneProxy, type LaneProxy } from "../../lanes/proxy/proxy.ts";
+import { startLaneProxy, type LaneProxy } from "../../lanes/proxy/proxy.ts";
 import { startStore } from "../../store/recovery.ts";
 import { Registry } from "../../store/registry.ts";
 import type { Store } from "../../store/store.ts";
@@ -95,8 +95,7 @@ export async function createContractHost(approvalId: string): Promise<ContractHo
     )
       throw new Error("contract_launch_scope_changed");
   };
-  const network = () =>
-    (proxy ??= startLaneProxy({ allow: CODEX_HOSTS, port: CONTRACT_PORT, credential, log: () => undefined }));
+  const network = () => (proxy ??= startLaneProxy({ ...layout.plan.network, credential, log: () => undefined }));
   let closing: Promise<void> | undefined;
   const close = () =>
     (closing ??= (async () => {

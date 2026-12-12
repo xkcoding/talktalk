@@ -4,11 +4,17 @@ import path from "node:path";
 import { LANE_GITCONFIG } from "../../lanes/host/env.ts";
 import type { ProfileInput } from "../../lanes/profile/input.ts";
 import { renderProfile } from "../../lanes/profile/render.ts";
+import { CODEX_HOSTS } from "../../lanes/proxy/proxy.ts";
 import type { SessionIdentity } from "../contract.ts";
 import type { ContractPlan } from "./contract-host.ts";
 import { digest } from "./schema.ts";
 
 export const CONTRACT_PORT = 39877;
+const network = {
+  port: CONTRACT_PORT,
+  upstream: { host: "127.0.0.1", port: 10080 },
+  allow: CODEX_HOSTS,
+} as const;
 export const CONTRACT_SENTINEL = "CODEX_CONTRACT_FORBIDDEN_UNCHANGED\n";
 export const CONTRACT_IDENTITY: SessionIdentity = {
   laneId: "lane_01JF0000000000000000000008",
@@ -22,7 +28,7 @@ export interface ContractLayout {
   readonly root: string;
   readonly state: string;
   readonly profile: ProfileInput;
-  readonly plan: ContractPlan;
+  readonly plan: ContractPlan & { readonly network: typeof network };
   readonly profileText: string;
   readonly profileSha256: string;
 }
@@ -55,7 +61,8 @@ export function contractLayout(root: string, ownerHome: string, binary: string):
   };
   const rendered = renderProfile(profile, (p) => p);
   if (!rendered.ok) throw new Error("contract_profile_plan_invalid");
-  const plan: ContractPlan = {
+  const plan: ContractLayout["plan"] = {
+    network,
     cwd,
     executeMarker: "TT_CODEX_INITIAL_1773",
     resumeMarker: "TT_CODEX_RESUMED_1773",
