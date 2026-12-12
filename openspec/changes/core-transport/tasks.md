@@ -42,7 +42,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 
 ## 5. Missing acceptance coverage and delivery
 
-- [ ] 5.1 Emit redacted, bounded rejection records for token/scope confusion without raw tokens or claimed identity leakage. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
+- [x] 5.1 Emit redacted, bounded rejection records for token/scope confusion without raw tokens or claimed identity leakage. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [x] 5.2 Enforce server-owned helper connection fencing and retain the hello deadline across slow laneWelcome. Verify: `bun test apps/core/src/transport/fencing.test.ts apps/core/src/transport/ingress.test.ts`.
 - [ ] 5.3 Verify native no-INET listeners, stale takeover, real-registry live revocation, slow-consumer drain/caps and continued service for healthy clients. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [ ] 5.4 Re-run all reopened task commands and final gates; report each review finding and exit code. Verify: `bun test apps/core/src/transport --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.
@@ -54,7 +54,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 6.2 N5: Remove peer inspection overrides from the production API; retain only an internal test factory. Verify: `bun test apps/core/src/transport/native.test.ts` and `bun run typecheck`.
 - [x] 6.3 N2: Identify only the startup probe's own connection; concurrent clients cannot alter its result. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [x] 6.4 N3: Limit pre-hello frames to 64 KiB and switch limits only after authentication, including coalesced reads. Verify: `bun test apps/core/src/transport/handshake-limit.test.ts`.
-- [ ] 6.5 N4: Persist redacted rejection audits with bounded rate handling and distinct connection_limit diagnostics. Verify: `bun test apps/core/src/transport/rejections.test.ts apps/core/src/transport/native.test.ts`.
+- [x] 6.5 N4: Persist redacted rejection audits with bounded rate handling and distinct connection_limit diagnostics. Verify: `bun test apps/core/src/transport/rejections.test.ts apps/core/src/transport/native.test.ts`.
 - [ ] 6.6 F9: Fail oversized projections only within their subscription; retain the connection and other subscriptions. Verify: `bun test apps/core/src/transport/reconnect.test.ts apps/core/src/transport/native.test.ts`.
 - [ ] 6.7 Remove the design-text grep test; verify native slot release and terminal-observer live helper revocation. Verify: `bun test apps/core/src/transport/peer-contract.test.ts apps/core/src/transport/native.test.ts`.
 - [ ] 6.8 Run all final gates including installed design dependencies and record exit codes. Verify: `bun test transport --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`.

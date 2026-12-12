@@ -154,8 +154,17 @@ Each endpoint retains the latest 128 refusals in a `RejectionLog`, exposed to it
 trusted startup owner. Ingress records authentication, scope and operation
 refusals; accept-time rejection uses the same metadata shape. Only server time,
 connection id, endpoint and a static error code are retained. No client frame,
-claimed identity, token, argument or exception text is recorded. Records are
-local bounded diagnostics, not business receipts or a new wire topic.
+claimed identity, token, argument or exception text is recorded. The ring is immediate diagnostics, backed by append-only `transport.rejected`
+store audit entries. The first refusal starts a write; bursts aggregate counts by
+fixed endpoint/code, with at most one batch per second and one write in flight.
+Only the first server timestamp/connection ID and a count enter each aggregate;
+no per-client map or input strings accumulate. Ring eviction cannot erase audits.
+`connection_limit` is a local diagnostic code distinct from unauthorized (no C0
+wire code is added). C6 closes endpoints and awaits `rejections.flush()` before
+closing the store, and reports `auditFailed` if persistence failed. A crash can
+lose the current rate-limited aggregation tail; committed audit entries survive.
+Failed persistence never grants authority. These are not command receipts or a
+new wire topic.
 
 ### Server-owned helper connection fencing
 

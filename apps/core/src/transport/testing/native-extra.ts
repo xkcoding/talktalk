@@ -181,7 +181,10 @@ export async function extraCheck(
   } finally {
     for (const client of clients) client.close();
     await Promise.all(clients.map((client) => client.closed));
-    for (const endpoint of endpoints) endpoint.close();
+    for (const endpoint of endpoints) {
+      endpoint.close();
+      await endpoint.rejections.flush();
+    }
     api?.close();
   }
 }

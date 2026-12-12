@@ -83,3 +83,11 @@ Each native endpoint exposes a bounded `rejections.snapshot()` diagnostic view
 for C6/C16. It retains at most 128 structured refusals with server timestamp,
 connection id, endpoint and error code. Raw frames, claimed lane tuples, tokens,
 arguments and exception text never enter these records or the wire projection.
+
+Refusals also append rate-limited, redacted store audits under
+`transport.rejected` (entity id = endpoint). Bursts aggregate by endpoint/code;
+the ring cannot erase committed entries. C6 awaits `endpoint.rejections.flush()`
+after stopping endpoints and before closing the store. `auditFailed` exposes
+persistence failure. The current aggregation tail can be lost on a crash;
+already-committed audit entries survive. Connection saturation uses the local
+`connection_limit` diagnostic code, distinct from authentication failure.

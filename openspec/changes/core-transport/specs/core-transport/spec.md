@@ -31,7 +31,7 @@ The lane-helper endpoint SHALL be the overview's lane-host socket at run/lanes.s
 
 #### Scenario: Token confusion and forged lane identity
 - **WHEN** a lane host uses an owner token on the helper endpoint, a helper token on the owner endpoint, or another lane's tuple
-- **THEN** ingress refuses the operation and emits only a redacted rejection record
+- **THEN** ingress refuses the operation and emits only a redacted rejection record backed by a rate-limited durable store audit
 - **AND** valid helper credentials cannot accept a task, answer owner approvals, widen a mandate or subscribe to another lane's data
 
 ### Requirement: Protocol negotiation gates all service
@@ -133,6 +133,7 @@ Owner and helper listeners SHALL share a process-wide maximum of 128 client sock
 - **WHEN** a 129th client connects across the two endpoints or kernel peer inspection fails
 - **THEN** the accepted socket closes without application frames and without allocating an ingress session
 - **AND** a slot is released only when its socket closes
+- **AND** cap rejection is audited as connection_limit, distinct from unauthorized; ring eviction does not erase committed rejection audits
 
 #### Scenario: Permanent subscription and row limits
 - **WHEN** a connection requests a 17th subscription or a projected row exceeds the owner frame limit

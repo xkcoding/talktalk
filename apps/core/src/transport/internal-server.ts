@@ -60,7 +60,7 @@ export function createServer(peerInspection?: (socket: net.Socket) => Peer | und
     const probe = new StartupProbe(options.ports, options.uid);
     let binding: Awaited<ReturnType<typeof bindEndpoint>> | undefined;
     const connections = new Set<Ingress>();
-    const rejections = new RejectionLog();
+    const rejections = new RejectionLog(options.store);
     let stopped = false;
     const accept = (socket: net.Socket) => {
       if (stopped) {
@@ -84,7 +84,7 @@ export function createServer(peerInspection?: (socket: net.Socket) => Peer | und
           at: options.ports.clock.now(),
           connectionId: options.ports.ids.next(),
           endpoint: options.endpoint,
-          code: "unauthorized",
+          code: peer && peer.uid === options.uid && peer.sandbox === "clear" ? "connection_limit" : "unauthorized",
         });
         socket.destroy();
         return;

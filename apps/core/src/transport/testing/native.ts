@@ -176,6 +176,9 @@ async function serverCheck(root: string, scenario = "server") {
       ]);
       assert.equal(outcome, "closed", "both endpoints must share the 128-connection cap");
       assert.equal(excess.frames.length, 0);
+      assert.equal(helper.rejections.snapshot().at(-1)?.code, "connection_limit");
+      await helper.rejections.flush();
+      assert.equal(h.store.auditTrail("transport.rejected", "helper").at(-1)?.reason, "connection_limit");
       return;
     }
     assert.equal(statSync(path.join(root, "run")).mode & 0o777, 0o700);
@@ -202,6 +205,8 @@ async function serverCheck(root: string, scenario = "server") {
       await exchange(owner.file, [{ ...wire.ownerHello, token: wire.laneHello.laneToken }], 1),
       [{ type: "error", error: { code: "unauthorized" } }],
     );
+    await owner.rejections.flush();
+    assert.equal(h.store.auditTrail("transport.rejected", "owner").at(-1)?.reason, "unauthorized");
     assert.partialDeepStrictEqual(await exchange(helper.file, [{ ...wire.laneHello, hostPid: process.pid }], 1), [
       { type: "lane.welcome" },
     ]);
@@ -222,6 +227,8 @@ async function serverCheck(root: string, scenario = "server") {
     await Promise.all(clients.map((client) => client.closed));
     owner?.close();
     helper?.close();
+    await owner?.rejections.flush();
+    await helper?.rejections.flush();
     wire.connection.close();
     h.store.close();
   }
