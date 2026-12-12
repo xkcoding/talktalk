@@ -1,0 +1,151 @@
+import { lstatSync, realpathSync } from "node:fs";
+
+import { fields, s } from "@talktalk/protocol";
+
+import type { Registry, ExecutorResult } from "../store/registry.ts";
+import type { Store } from "../store/store.ts";
+import type { OutboxRow, ReadContext, Writes } from "../store/types.ts";
+import { move, matches, fence } from "./domain/task-machine.ts";
+import { git, run } from "./git.ts";
+import { current, update, type Current } from "./rows.ts";
+
+export const fenceSchema = s.object({
+  taskId: s.id("task"),
+  attemptId: s.id("attempt"),
+  generation: fields.generation,
+  controlVersion: s.int({ min: 1 }),
+});
+export function registerFence(registry: Registry) {
+  registry.registerPrecondition("attempt.current", (ctx, ref, expected) => {
+    const check = fenceSchema.decode(expected),
+      t = current(ctx, ref);
+    return t && check.ok && matches(t.a, check.value) ? { ok: true } : { ok: false, detail: "stale attempt" };
+  });
+}
+
+const treeSchema = s.object({
+  repo: fields.absPath,
+  worktreePath: fields.absPath,
+  branch: s.string({ min: 1, max: 255 }),
+  baseSha: fields.sha,
+});
+function tree(payload: unknown) {
+  const decoded = treeSchema.decode(payload);
+  if (!decoded.ok) throw new Error("Invalid worktree effect");
+  return decoded.value;
+}
+const rev = (cwd: string, ...args: string[]) =>
+  git(cwd, ["rev-parse", ...args])
+    .toString()
+    .trim();
+export function probeTree(payload: unknown) {
+  try {
+    const { repo, worktreePath: path, branch, baseSha } = tree(payload);
+
+    return (
+      realpathSync(path) === path &&
+      rev(path, "--show-toplevel") === path &&
+      rev(path, "HEAD") === baseSha &&
+      git(path, ["symbolic-ref", "HEAD"]).toString().trim() === "refs/heads/" + branch &&
+      rev(repo, "--path-format=absolute", "--git-common-dir") ===
+        rev(path, "--path-format=absolute", "--git-common-dir")
+    );
+  } catch {
+    return false;
+  }
+}
+export function createTree(payload: unknown): ExecutorResult {
+  const { repo, worktreePath: path, branch, baseSha } = tree(payload);
+  if (lstatSync(path, { throwIfNoEntry: false })) return { kind: "failed", error: path };
+  const ref = "refs/heads/" + branch;
+  if (git(repo, ["for-each-ref", "--format=%(refname)", ref]).toString().split("\n").includes(ref))
+    return { kind: "failed", error: branch };
+  const added = run(repo, ["git", "worktree", "add", "-b", branch, path, baseSha]);
+  if (!added.ok) return { kind: "failed", error: path + " (" + branch + ")" };
+  return probeTree(payload) ? { kind: "completed" } : { kind: "ambiguous" };
+}
+
+export function pendingSetup(ctx: ReadContext, row: OutboxRow) {
+  const t = row.subject && current(ctx, row.subject);
+  const check = fenceSchema.decode(row.payload);
+  return t && check.ok && matches(t.a, check.value) && t.a.state === "queued" ? t : undefined;
+}
+export function uncertainSetup(ctx: ReadContext, row: OutboxRow): Writes {
+  const t = pendingSetup(ctx, row);
+  return t ? update(t, move(t.a, "outcome_unknown", "setup_unconfirmed"), "rule:dispatch.setup") : {};
+}
+
+function startHost(t: Current): Writes {
+  if (t.row.fields["treeReady"]) return {};
+  const { a } = t;
+  return {
+    ...update(t, a, "rule:dispatch.worktree", { treeReady: true }),
+    effects: [
+      {
+        type: "dispatch.host",
+        dedupeKey: "host:" + a.attemptId,
+        serialKey: "attempt:" + a.attemptId,
+        subject: a.taskId,
+        payload: { ...fence(a), laneId: a.laneId },
+        preconditions: [
+          { kind: "attempt.current", ref: a.taskId, expected: fence(a) },
+          { kind: "mandate.version", ref: a.taskId, expected: t.mandate.version },
+        ],
+      },
+    ],
+  };
+}
+
+export function registerWorktree(registry: Registry) {
+  registry.registerEffect({
+    type: "dispatch.worktree",
+    class: "probeable",
+    deadlineMs: 120000,
+    probe: {
+      maxErrors: 1,
+      run: async (e) => (probeTree(e.payload) ? { kind: "confirmed" } : { kind: "not_confirmed" }),
+    },
+    onUnknown: uncertainSetup,
+    onResult(ctx, row, result) {
+      const t = pendingSetup(ctx, row);
+      if (!t) return {};
+      return result.kind === "completed"
+        ? startHost(t)
+        : update(t, move(t.a, "failed", "agent_start"), "rule:dispatch.worktree", {
+            failure: result.kind === "failed" ? result.error : undefined,
+          });
+    },
+  });
+  registry.registerExecutor("dispatch.worktree", async (e) => createTree(e.payload));
+}
+
+// C1 does not call onResult for probe confirmations. Subscribe before scanning so a
+// crash between confirmation and continuation is indistinguishable from a live probe.
+export async function followSetup(
+  store: Store,
+  type: string,
+  continuation: (t: Current, row: OutboxRow) => Writes = startHost,
+) {
+  const advance = async (row: OutboxRow) => {
+    if (row.type !== type || row.status !== "done" || row.phase !== "probe") return;
+    const r = await store.commit(
+      {
+        actor: "module:dispatch",
+        name: "dispatch.confirmed",
+        commandId: store.ports.ids.id("cmd"),
+        args: { id: row.id },
+      },
+      (ctx) => {
+        const t = pendingSetup(ctx, row);
+        return { result: {}, ...(t ? continuation(t, row) : {}) };
+      },
+    );
+    if (!r.ok) throw new Error(r.error.code);
+  };
+  const failures: unknown[] = [];
+  const close = store.subscribe(["outbox"], (e) => {
+    if (e.kind === "outbox") void advance(e.outbox).catch((error: unknown) => failures.push(error));
+  });
+  for (const row of store.outbox.rows()) await advance(row);
+  return { close, failures };
+}
