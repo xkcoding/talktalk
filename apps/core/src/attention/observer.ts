@@ -5,6 +5,7 @@ import type { Registry, Transition } from "../store/registry.ts";
 import type { ReadContext, RecordOp, StateRow, Writes } from "../store/types.ts";
 import { CANDIDATE_KIND, readCandidate } from "./candidate-records.ts";
 import { attentionStates, type AttentionState } from "./catalogue.ts";
+import { observeCi } from "./ci-observation.ts";
 import { classifyItem, sameSubject } from "./classify.ts";
 import { itemUpdate, raiseItem } from "./dedupe.ts";
 import { reduceItem, type Item } from "./item.ts";
@@ -67,7 +68,8 @@ function observeAttention(
   const row = ctx.get(t.entity, t.id);
   const spec = states.find((entry) => entry.entity === t.entity && entry.state === t.to);
   const notification = row && spec ? shouldNotify(spec, row) : { notify: false, unknown: [] };
-  const records: RecordOp[] = [];
+  const ci = row?.entity === "task" ? observeCi(ctx, row) : undefined;
+  const records: RecordOp[] = [...(ci?.writes ?? [])];
   const audit: NonNullable<Writes["audit"]>[number][] = [];
   const wanted = row && spec && needsItem(spec, row, notification.notify);
   const related = ctx.records(ITEM_KIND).filter((record) => sameSubject(readItem(record), t.entity, t.id));
@@ -167,7 +169,7 @@ function observeAttention(
   }
   if (notification.notify && row && (!wanted || notificationItem)) {
     const key = notificationItem
-      ? `item:${notificationItem.id}:${row.state}`
+      ? `item:${notificationItem.id}:${row.state}${row.state === "awaiting_merge" ? `:ci:${ci?.event}` : ""}`
       : notificationKey(t.entity, t.id, row.state, row.since);
     if (!ctx.record(CANDIDATE_KIND, key))
       records.push({

@@ -51,7 +51,8 @@ without new code.
   changed `pr` fields; real-store first-green and repeated-green tests run in normal gates.
   The owner clarified on 2026-12-11 that keys are sorted, top-level, and include additions/removals;
   pure state/reason changes and deletes use `[]`, while no-op writes produce no callback. Previous
-  values are unavailable; C10 dedupes via `ctx.record` and `(entity,id,state,since)` instead.
+  values are unavailable; C10 persists the last CI outcome via `ctx.record`; a changed green/failed outcome uses
+  its state-row version as an event discriminator. Identical observations retain the prior key.
 
 ### D2. Item kinds are answerable or navigational
 - `approval` and `question` are answerable: `attention.answer` resolves them. `review`, `merge`,

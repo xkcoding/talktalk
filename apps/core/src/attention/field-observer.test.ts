@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 
+import { NotificationWorker } from "./candidate.ts";
+import { FakeNotificationPoster } from "./poster.ts";
 import { verifyFirstGreen } from "./testing/ci-first-green.ts";
 import { enter, move, observedFixture, originFields } from "./testing/observed.ts";
+import { fakePermission } from "./testing/permission.ts";
 
 test("INV-NOTIFY-001: CI first green while awaiting_merge notifies once through the real store", verifyFirstGreen);
 
@@ -29,4 +32,44 @@ test("INV-NOTIFY-003: CI first green waits through unrelated fields and FieldPat
   } finally {
     store.close();
   }
+});
+
+test.each([
+  ["green", "failed"],
+  ["failed", "green"],
+] as const)("INV-NOTIFY-001: CI outcome changes %s to %s notify each event, repeats dedupe", async (first, second) => {
+  const fixture = observedFixture(),
+    store = fixture.open();
+  const poster = new FakeNotificationPoster();
+  const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
+  await enter(
+    store,
+    "task",
+    "task_outcomes",
+    "awaiting_merge",
+    {
+      ...originFields(store),
+      pr: { number: 1, ci: first },
+    },
+    first === "failed" ? "ci_failed" : undefined,
+  );
+  await worker.runOnce();
+  for (const ci of [second, second, first]) {
+    expect(
+      (
+        await move(store, "task", "task_outcomes", "awaiting_merge", ci === "failed" ? "ci_failed" : undefined, {
+          pr: { number: 1, ci },
+        })
+      ).ok,
+    ).toBe(true);
+    await worker.runOnce();
+  }
+  expect(poster.calls).toHaveLength(3);
+  expect(new Set(poster.calls.map((c) => c.identifier)).size).toBe(3);
+  fixture.ports.time.advance(1);
+  await move(store, "task", "task_outcomes", "finalizing");
+  await move(store, "task", "task_outcomes", "awaiting_merge", first === "failed" ? "ci_failed" : undefined);
+  await worker.runOnce();
+  expect(poster.calls).toHaveLength(4);
+  store.close();
 });

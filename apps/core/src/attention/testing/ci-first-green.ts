@@ -2,8 +2,6 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
-import { notificationKey } from "@talktalk/protocol";
-
 import { readCandidate } from "../candidate-records.ts";
 import { NotificationWorker } from "../candidate.ts";
 import { FakeNotificationPoster } from "../poster.ts";
@@ -42,7 +40,8 @@ export async function verifyFirstGreen(): Promise<void> {
     );
     const record = store.snapshot(["notification_candidates"]).records[0];
     assert.ok(record);
-    assert.equal(readCandidate(record).key, notificationKey("task", "task_merge", "awaiting_merge", since));
+    assert.equal(readCandidate(record).since, since);
+    assert.match(readCandidate(record).key, /:ci:2$/);
     assert.ok(store.auditTrail(record.kind, record.id).every((entry) => entry.seq <= (outcome.receipt?.seq ?? -1)));
     const poster = new FakeNotificationPoster();
     const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
