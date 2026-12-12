@@ -223,7 +223,7 @@ pub(crate) mod fake {
         pub fn new() -> Self {
             Self {
                 job: Job::new(
-                    "dev.talktalk",
+                    "dev.talktalk.shell",
                     true,
                     Path::new("/App.app"),
                     Path::new("/home"),
