@@ -16,7 +16,7 @@ export interface Runner {
   spawn(argv: string[], env: Record<string, string>): Child;
 }
 
-const nativeRunner: Runner = {
+export const nativeRunner: Runner = {
   fingerprint(files) {
     return files
       .map((file) => {

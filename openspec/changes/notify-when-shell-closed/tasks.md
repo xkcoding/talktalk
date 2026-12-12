@@ -72,3 +72,15 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 - [ ] 6.1 Name INV-CLOSED-001..003 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
 - [ ] 6.2 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
+
+### Owner procedure for 5.1 and 5.2
+
+After 1.1 and 1.2, use the same signed build, keep Focus off, and return to the terminal.
+Run `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` interactively.
+Quit the shell for the first phase. For the second, reopen the same app and switch back to the
+terminal. Keep the terminal frontmost during each series. Each phase separates one initial post
+from 20 warm posts, then repeats the last identifier 20 times. Capture screenshots of the
+attribution, grouped entries and System Settings row. Enter actual counts at the prompts.
+Save both summaries and record whether onboarding prompted exactly once. Missing delivery
+timestamps fail the run. The first post follows a status check and cannot establish a cold
+launch after rebuilding. No trial results are claimed until the owner completes this run.
