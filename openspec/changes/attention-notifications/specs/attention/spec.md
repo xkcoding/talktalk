@@ -184,7 +184,7 @@ A candidate SHALL be `pending`, then `claimed` by the core's notification worker
 
 #### Scenario: Posting failures are bounded and recorded
 - **WHEN** the port returns `failed`, `poster_timeout` or `poster_unavailable` three times for one candidate
-- **THEN** no fourth attempt is made automatically, the candidate keeps its last reason, and the item stays in the needs-you count
+- **THEN** retries use exponential backoff (1 second then 2 seconds), no fourth attempt is made automatically, and the candidate becomes `exhausted` with its last reason. The needs-you committed view exposes a delivery issue and annotates the item with code-owned failure wording. `poster_unavailable` candidates wait durably until C15 signals poster availability, which resets the attempt budget
 
 #### Scenario: Handled before posting
 - **WHEN** the owner accepts a task through another surface before the candidate is claimed

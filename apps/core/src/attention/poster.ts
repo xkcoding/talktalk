@@ -8,6 +8,8 @@ export type PostResult =
   | "poster_timeout"
   | "failed";
 export interface NotificationPoster {
+  /** C15 signals installation/recovery; this explicitly resumes unavailable candidates. */
+  subscribeAvailable?(listener: () => void): () => void;
   post(content: { readonly identifier: string; readonly title: string; readonly body: string }): Promise<PostResult>;
 }
 export type NotificationPermission = Extract<Row, { entity: "settings" }>["notificationPermission"];
@@ -20,6 +22,16 @@ export interface PermissionSource {
 export class FakeNotificationPoster implements NotificationPoster {
   readonly calls: { readonly identifier: string; readonly title: string; readonly body: string }[] = [];
   result: PostResult = "posted";
+  readonly #available = new Set<() => void>();
+  subscribeAvailable(listener: () => void): () => void {
+    this.#available.add(listener);
+    return () => {
+      this.#available.delete(listener);
+    };
+  }
+  available(): void {
+    for (const listener of this.#available) listener();
+  }
   async post(content: {
     readonly identifier: string;
     readonly title: string;

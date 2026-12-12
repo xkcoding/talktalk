@@ -70,7 +70,13 @@ export class NotificationWorker {
     if (this.#stop) return;
     const changed = this.#store.subscribe(["notification_candidates"], () => this.wake());
     const permission = this.#options.permission.subscribe(() => this.wake());
+    const available = this.#options.poster.subscribeAvailable?.(() => {
+      this.#pending = this.#resumeUnavailable().catch((error) => {
+        this.failures.push(error);
+      });
+    });
     this.#stop = () => {
+      available?.();
       changed();
       permission();
     };
@@ -133,6 +139,20 @@ export class NotificationWorker {
       }
     }
   }
+  async #resumeUnavailable(): Promise<void> {
+    await this.#store.transact("notification.available", "module:attention", (_scope, ctx) => ({
+      value: null,
+      writes: {
+        records: ctx.records(CANDIDATE_KIND).flatMap((row) => {
+          const candidate = readCandidate(row);
+          return candidate.status === "exhausted" && candidate.result === "poster_unavailable"
+            ? [update(row, { ...candidate, status: "pending", attempts: 0, nextAt: ctx.nowMs }, "available")]
+            : [];
+        }),
+      },
+    }));
+    this.wake();
+  }
   async runOnce(): Promise<boolean> {
     const permission = this.#options.permission.get();
     const claimed = await this.#store.transact<Claim>("notification.claim", "module:attention", (_scope, ctx) => {
@@ -152,7 +172,7 @@ export class NotificationWorker {
               records: [
                 update(
                   row,
-                  { ...candidate, status: "pending", leaseUntil: 0, result: "poster_timeout" },
+                  { ...candidate, status: "exhausted", leaseUntil: 0, result: "poster_timeout" },
                   "lease_exhausted",
                 ),
               ],
@@ -242,12 +262,12 @@ export class NotificationWorker {
       const denied = permissionResult(result);
       const next: Candidate = {
         ...current,
-        status: result === "posted" ? "posted" : "pending",
+        status: result === "posted" ? "posted" : !denied && current.attempts >= 3 ? "exhausted" : "pending",
         result,
         leaseUntil: 0,
         attempts: denied ? current.attempts - 1 : current.attempts,
         ...(denied ? { permissionRevision: permission.revision, permissionEpoch: permission.epoch } : {}),
-        nextAt: denied ? ctx.nowMs : ctx.nowMs + (this.#options.backoffMs ?? 1000),
+        nextAt: denied ? ctx.nowMs : ctx.nowMs + (this.#options.backoffMs ?? 1000) * 2 ** (current.attempts - 1),
       };
       return { value: null, writes: { records: [update(row, next, "result")] } };
     });

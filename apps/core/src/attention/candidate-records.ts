@@ -17,7 +17,7 @@ const schema = s.object({
   outcome: s.optional(s.string({ max: 32 })),
   reason: s.optional(s.string({ max: 128 })),
   displayName: s.string({ max: 4000 }),
-  status: s.enum(["pending", "claimed", "posted", "suppressed", "expired"]),
+  status: s.enum(["pending", "claimed", "posted", "suppressed", "expired", "exhausted"]),
   attempts: s.int({ min: 0, max: 3 }),
   epoch: s.int({ min: 0 }),
   leaseUntil: s.int({ min: 0 }),

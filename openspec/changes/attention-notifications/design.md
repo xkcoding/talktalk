@@ -91,6 +91,10 @@ without new code.
   avoids relying on wall time and survives delete/re-insert. Candidate keys include the episode.
 - One poster: S5 makes the notifier helper the only poster, also while the shell is open, so there is
   no shell-side claimant and no claim command on the wire.
+- Unavailable candidates wait durably in `exhausted` after the bounded attempts; C15 signals
+  `subscribeAvailable` on installation/recovery to resume them. The needs-you view exposes
+  `deliveryIssues` and annotates affected item context, including failures with no item.
+  Retry delays grow exponentially (1 second, 2 seconds); availability resets the budget.
 - Attempts: at most 3 for `failed` / `poster_timeout` / `poster_unavailable`; permission results do not
   consume attempts, the candidate stays `pending` until `notificationPermission` becomes `authorized`
   or `provisional`, then it is posted once if still relevant. Permission observations carry a

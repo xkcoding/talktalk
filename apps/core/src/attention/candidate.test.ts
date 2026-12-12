@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { CANDIDATE_KIND, readCandidate } from "./candidate-records.ts";
 import { NotificationWorker } from "./candidate.ts";
+import { needsYouCount } from "./count.ts";
 import { FakeNotificationPoster, type PostResult } from "./poster.ts";
 import { jsonFields } from "./records.ts";
 import { enter, move, observedFixture } from "./testing/observed.ts";
@@ -224,5 +225,34 @@ test("INV-NOTIFY-005: permission source restart with a lower revision can post p
   await restarted.runOnce();
   await restarted.runOnce();
   expect(poster.calls).toHaveLength(1);
+  store.close();
+});
+
+test("INV-NOTIFY-005: unavailable poster backs off exponentially and exposes exhausted delivery", async () => {
+  const fixture = observedFixture(),
+    store = fixture.open(),
+    poster = new FakeNotificationPoster();
+  poster.result = "poster_unavailable";
+  await enter(store, "question", "question_unavailable", "pending");
+  const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
+  await worker.runOnce();
+  fixture.ports.time.advance(1000);
+  await worker.runOnce();
+  fixture.ports.time.advance(1000);
+  await worker.runOnce();
+  expect(poster.calls).toHaveLength(2);
+  fixture.ports.time.advance(1000);
+  await worker.runOnce();
+  expect(store.snapshot(["notification_candidates"]).records.map(readCandidate)[0]?.status).toBe("exhausted");
+  expect(needsYouCount(store).items[0]?.context.text).toContain("系统通知暂不可用");
+  worker.start();
+  poster.result = "posted";
+  poster.available();
+  await worker.idle();
+  fixture.ports.time.advance(0);
+  await worker.idle();
+  expect(poster.calls).toHaveLength(4);
+  expect(needsYouCount(store).items[0]?.context.text).not.toContain("系统通知暂不可用");
+  worker.stop();
   store.close();
 });
