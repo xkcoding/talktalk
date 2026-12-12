@@ -30,5 +30,5 @@ real `launchctl`, and only with `TT_REAL_LAUNCHD=1`.
 ## 4. Integration
 
 - [x] 4.1 End-to-end of the owner-visible loop with the compiled core and fake ports: install, kill core, shell sees disconnect and reconnect with a fresh snapshot, update with a new `coreVersion`. Verify: `bun test apps/core/src/daemon/e2e-lifecycle.test.ts` (compiled binary built by `bun run --cwd=apps/core build`).
-- [ ] 4.2 Acceptance test that prints the six metrics of the spec (plist writes over 40 cycles, serving processes over 20 starts, lane stand-ins alive, repaired exits, foreign environment keys, automatic updates per pair) using the fake port. Verify: `bun test apps/core/src/daemon/acceptance.test.ts` passes and its output lists the six numbers; the PR description quotes them.
+- [x] 4.2 Acceptance test that prints the six metrics of the spec (plist writes over 40 cycles, serving processes over 20 starts, lane stand-ins alive, repaired exits, foreign environment keys, automatic updates per pair) using the fake port. Verify: `bun test apps/core/src/daemon/acceptance.test.ts` passes and its output lists the six numbers; the PR description quotes them.
 - [ ] 4.3 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.

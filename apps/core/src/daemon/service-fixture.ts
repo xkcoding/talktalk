@@ -23,14 +23,14 @@ export function shortRoot() {
   return fs.mkdtempSync(path.join(base, "d"));
 }
 
-function launch(root: string, program: string) {
+export function launch(root: string, program: string) {
   const ready = Promise.withResolvers<void>();
   const child = Bun.spawn([program, "serve"], {
     env: { HOME: root, TALKTALK_CONTROL_DIR: root, PATH: "/usr/bin:/bin" },
     ipc(message) {
       if (isPlainObject(message) && message["type"] === "ready") ready.resolve();
     },
-    stderr: "inherit",
+    stderr: "ignore",
     onExit(_proc, code) {
       ready.reject(new Error("early exit " + String(code)));
     },
@@ -47,9 +47,9 @@ export class Service {
   #repair = Promise.withResolvers<void>();
   async install() {
     fs.linkSync(binary, this.program);
-    await this.#start();
+    await this.restart();
   }
-  async #start() {
+  async restart() {
     const boot = launch(this.root, this.program);
     this.#current = boot;
     await boot.ready;
@@ -58,7 +58,7 @@ export class Service {
     void boot.child.exited.then((code) => {
       if (!this.#running || code === 0 || this.#current !== boot) return undefined;
       this.#repair = Promise.withResolvers<void>();
-      return this.#start().then(repair.resolve, repair.reject);
+      return this.restart().then(repair.resolve, repair.reject);
     });
   }
   get pid() {
@@ -94,7 +94,7 @@ export class Service {
     if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     fs.renameSync(next, this.program);
     await this.stop();
-    await this.#start();
+    await this.restart();
   }
   async close() {
     this.#running = false;
