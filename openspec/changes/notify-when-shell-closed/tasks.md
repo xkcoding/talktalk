@@ -60,7 +60,7 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 ## 4. Shell permission request (`apps/shell/src-tauri/src/notifier/**`)
 
-- [ ] 4.1 Tauri command `notifier_request`: resolve the nested helper from the shell's bundle, run `request` asynchronously, return the state word; registered with one line in `main.rs` (declared exception). Verify: `cargo nextest run --profile ci -p talktalk-shell notifier::` (path resolution and output parsing as pure logic) and `cargo clippy --all-targets --locked -- -D warnings`.
+- [x] 4.1 Tauri command `notifier_request`: resolve the nested helper from the shell's bundle, run `request` asynchronously, return the state word; registered with one line in `main.rs` (declared exception). Verify: `cargo nextest run --profile ci -p talktalk-shell notifier::` (path resolution and output parsing as pure logic) and `cargo clippy --all-targets --locked -- -D warnings`.
 
 ## 5. Acceptance run on a built bundle
 

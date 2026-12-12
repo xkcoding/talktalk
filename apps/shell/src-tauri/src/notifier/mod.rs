@@ -8,6 +8,9 @@ fn helper_path(shell: &Path) -> Option<PathBuf> {
     let macos = shell.parent()?;
     let contents = macos.parent()?;
     if !shell.is_absolute()
+        || shell
+            .components()
+            .any(|part| part == std::path::Component::ParentDir)
         || !macos.ends_with("MacOS")
         || !contents.ends_with("Contents")
         || contents.parent()?.extension()? != "app"
@@ -55,4 +58,46 @@ pub async fn notifier_request(window: tauri::WebviewWindow) -> Result<String, &'
     tauri::async_runtime::spawn_blocking(request)
         .await
         .map_err(|_| UNAVAILABLE)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_only_the_enclosing_product_bundle() {
+        let app = Path::new("/Applications/本地 测试.app");
+        assert_eq!(
+            helper_path(&app.join("Contents/MacOS/talktalk-shell")),
+            Some(app.join("Contents/Helpers/Notifier.app/Contents/MacOS/notifier"))
+        );
+        for invalid in [
+            "A.app/Contents/MacOS/shell",
+            "/bin/shell",
+            "/A.app/MacOS/shell",
+            "/A/Contents/MacOS/shell",
+            "/A.app/Contents/Resources/shell",
+            "/A.app/Contents/MacOS/..",
+        ] {
+            assert_eq!(helper_path(Path::new(invalid)), None);
+        }
+    }
+
+    #[test]
+    fn accepts_only_one_known_permission_word() {
+        for state in ["authorized", "provisional", "denied", "not_determined"] {
+            assert_eq!(parse_state(state.as_bytes()), Some(state));
+            assert_eq!(parse_state(format!("{state}\n").as_bytes()), Some(state));
+        }
+        for invalid in [
+            "",
+            "unknown",
+            " authorized",
+            "denied\n\n",
+            "denied\nauthorized",
+        ] {
+            assert_eq!(parse_state(invalid.as_bytes()), None);
+        }
+        assert_eq!(parse_state(&[0xff]), None);
+    }
 }
