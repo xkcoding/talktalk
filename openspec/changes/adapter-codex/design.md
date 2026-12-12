@@ -360,11 +360,9 @@ for live checks without disclosing the original payload.
 Round-5 approval correction: RUN-PLAN.md now requests the Codex-owned ~/.codex read/write exception
 as one explicit item, including persistent test history and in-process-tool/model disclosure (S4
 residual). Untrusted policy can auto-run known-safe read-only commands before the strict harness
-rejects them, so unexpected-command detection is observational, not prevention. Owner preconditions
-cover denying Keychain dialogs, default OpenAI routing without custom providers/base URLs or required
-upstream proxy, and empty owner skills. The -c recipe still needs measurement on 0.177.3. C7 currently
-grants /dev/ttys[0-9]+; its lead-owned narrowing fix is outside C8 and will require updated profile
-and import hashes after integration. No owner approval, native run or fixed C7 profile is claimed.
+rejects them, so unexpected-command detection is observational. Deny Keychain dialogs and stop.
+The revised -c recipe still needs measurement on 0.177.3. Native execution requires the C7
+own-tty fix and fresh owner approval. The previous one-run F4 exception is superseded.
 
 ## Owner environment revision (2026-12-12)
 

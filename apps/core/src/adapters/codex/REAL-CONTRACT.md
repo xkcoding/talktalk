@@ -79,7 +79,7 @@ Each connection confirms account readiness. Before and after thread start/resume
 page must pass the existing isolation checks. Runtime hooks/MCP activity aborts the run. RPC acceptance and model prose never
 replace item/exit/host evidence. Missing file approvals, mismatched command shapes, missing markers,
 wrong identities or unobserved outcomes are failures; there is no automatic retry or acceptance
-fallback. The 120-second phase bound is a harness failure bound, not an approval-expiration deadline.
+fallback. Each phase has a configurable failure bound (default 120 s). Approvals have no inferred expiry.
 
 On success the CLI emits only fixed outcomes, protocol IDs, approved hashes and measured durations.
 Command text is represented by its SHA-256 in public output; arbitrary model text, raw tool output,
@@ -155,7 +155,7 @@ real C7 host and fresh explicit owner authorization; this checklist does not app
   resumed turn. A pre-receipt externalSandbox notification is not an authorized transition;
   record the observed refusal and do not infer ordering from model text or RPC acceptance.
 - **R4-4 — Startup skill evidence:** under the exact approved -c isolation recipe and actual
-  lane cwd, run the production forced skills/list checks before and after thread start/resume.
+  lane cwd, run forced skills/list before and after thread start/resume and before every turn.
   Require exactly one matching cwd entry with empty skills and errors. Record the actual counts
   and outcome; a non-empty, missing, ambiguous or failed result means startup isolation fails
   for that lane. Do not replace the result with synthetic empty evidence or bypass the gate.
@@ -178,15 +178,22 @@ changed inputs, symlink/target escapes, stale/reused effects or existing run sta
 
 Before approval, the owner reviews RUN-PLAN.md's single Codex-owned ~/.codex access/disclosure item,
 including persistent owner history and the S4 in-process tool disclosure residual. Deny any Keychain
-dialog and stop; require default OpenAI routing without an upstream proxy, no custom provider/base URL
-and empty owner skills plus the existing strict lane-cwd skills check. The initial 0.177.3 run also
-re-measures the -c recipe; schema compatibility alone cannot prove it.
+dialog and stop. The lead waits for low machine load. Check C7 CONNECT via the explicit loopback
+upstream on port 10080, with only chatgpt.com and auth.openai.com on 443. No inherited bypasses.
+Keep installed skills in place. Verify the skill-tree read denial and the empty lane-cwd rule.
+The initial 0.177.3 run also measures the revised -c recipe.
+
+After initialize in each epoch, verify one lane-cwd config/read with includeLayers=false, the
+observed provider field names and verdict, ChatGPT login and both thread provider matches.
+The custom OpenAI Responses provider can use default routing. Refuse a base URL override,
+off-list endpoint, competing auth or unverifiable selection. Configuration passes through host
+memory only. Inspect counts and verdicts without recording raw config or instruction paths.
 
 Under untrusted policy, known-safe read-only commands can execute automatically. Record any such
 command and the strict contract failure: its output may already have reached model and journal
 before the harness rejects the run. Do not describe exact-command checks as preventing this exposure.
-C7 still permits owner terminal devices under /dev/ttys[0-9]+; the lead-owned follow-up must be
-integrated and profile/closure hashes regenerated before claiming that limitation is fixed.
+The owner withdrew the previous F4 exception. The broad terminal grant must be absent from
+the regenerated and approved C7 profile before any native run.
 
 Discovery replies now persist counts/flags only, excluding URLs, names, commands, paths, descriptions
 and diagnostic strings. Live predicate evidence and opaque page cursors use a bounded one-shot cache;

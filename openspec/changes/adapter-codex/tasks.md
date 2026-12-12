@@ -124,9 +124,8 @@ Task 1.3 may now be satisfied by local regeneration; CI wiring remains an integr
 ## 10. Owner-requested fifth cross-review (2026-12-12)
 
 Task 9.4 was reopened because the prior plan omitted required disclosures/preconditions; task 10.2 revalidates it after correction.
-Task 4.2 remains unchecked. The lead accepts F4 for one supervised run on the current hashed
-profile, pending owner approval. A later regeneration with the C7 own-tty fix needs new owner
-approval. No native run or push is authorized.
+Task 4.2 remains unchecked. Section 11 supersedes the earlier one-run F4 decision.
+No native run or push is authorized.
 
 - [x] 10.1 F3: reduce discovery responses to nonsecret counts/flags before C7 journaling, preserving live isolation checks and pagination without persisting endpoint/path metadata. Verify: `bun test apps/core/src/adapters/codex/real-host-discovery.test.ts --rerun-each 10`; quote the red-first failure in the commit.
 - [x] 10.2 F1/F2/F4-F7: repair RUN-PLAN approval scope, disclosures, owner preconditions and known C7 limitation; regenerate the import/profile attestation. Verify: `bun apps/core/src/adapters/codex/run-plan.ts --write`, `bun apps/core/src/adapters/codex/run-plan.ts --check` and `openspec validate --all --strict`. These commands never launch Codex.
@@ -147,3 +146,7 @@ The owner superseded the temporary F4 exception. Run 4.2 only after the C7 merge
 - [x] 11.3 Isolate installed skills without owner edits. The owner-directed profile denial also touches `apps/core/src/lanes/profile/{input,render}.ts` to opt this contract into the rule on every launch. Verify: `bun test apps/core/src/adapters/codex/{contract,contract-network,isolation,real-host-discovery}.test.ts apps/core/src/lanes/profile/profile.test.ts` and `bun run typecheck apps/core/tsconfig.json`.
 
 - [x] 11.4 Owner-approved contract-only effective provider check (2026-12-12). Once per epoch, lane cwd, includeLayers=false. Persist only allowlisted field names and verdicts, replace instruction paths with counts, keep ordinary config/read forbidden. Verify: `bun test apps/core/src/adapters/codex/{contract-provider,contract,transport,isolation}.test.ts` and `bun run typecheck apps/core/tsconfig.json`.
+
+- [x] 11.5 Update the owner-environment approval plan and regenerate interim evidence. Verify: `bun apps/core/src/adapters/codex/run-plan.ts --write`, `bun apps/core/src/adapters/codex/run-plan.ts --check` and `openspec validate adapter-codex --strict`. All exit 0. The interim profile is not eligible for execution.
+
+- [ ] 11.6 Once origin/main contains the C7 own-tty fix, merge origin/main locally (no rebase), bind the contract to the narrower profile, remove F4 from the execution scope and regenerate the final approval artifacts. Verify: `git merge-base --is-ancestor origin/main HEAD`, `bun test apps/core/src/adapters/codex/contract-network.test.ts apps/core/src/lanes/profile/profile.test.ts` and `bun apps/core/src/adapters/codex/run-plan.ts --check`. Remote main still at e8fe3bd at interim verification.

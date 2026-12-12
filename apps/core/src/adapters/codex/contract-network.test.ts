@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 
 import { contractLayout } from "./real-host-layout.ts";
+
+test("approval evidence lists each permitted CONNECT authority with its port", () => {
+  const saved = JSON.parse(readFileSync(new URL("./RUN-ATTESTATION.json", import.meta.url), "utf8"));
+  expect(saved.plan.network.allow).toEqual([
+    { host: "chatgpt.com", port: 443 },
+    { host: "auth.openai.com", port: 443 },
+  ]);
+});
 
 test("the reviewed profile denies even the pinned process access to owner skills", () => {
   const layout = contractLayout("/workspace", "/owner", "/approved/codex");

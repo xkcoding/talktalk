@@ -212,7 +212,7 @@ Every start/resume/turn SHALL send the mandate's approvalPolicy and approvalsRev
 
 ### Requirement: Unknown requests and forbidden methods fail closed
 
-Unknown notifications SHALL produce bounded redacted diagnostics. Unknown requests SHALL receive a JSON-RPC error or supported deny response within 1 second of injected scheduler time and surface session.error. The adapter SHALL not call config/value/write, config/batchWrite, externalAgentConfig/import or thread/shellCommand. Ordinary transport SHALL forbid config/read. Only the explicitly approved real contract MAY make the bounded provider check below. Invariants: INV-ADAPTER-001, INV-CRED-001.
+Unknown notifications SHALL produce bounded redacted diagnostics. Unknown requests SHALL receive a JSON-RPC error or deny response within 1 injected scheduler second and surface session.error. The adapter SHALL forbid config/value/write, config/batchWrite, externalAgentConfig/import and thread/shellCommand. Only the approved real contract MAY use config/read for the provider check below. Invariants: INV-ADAPTER-001, INV-CRED-001.
 
 #### Scenario: Owner-approved contract provider inspection (2026-12-12)
 

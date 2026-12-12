@@ -57,7 +57,13 @@ function currentRunAttestation() {
       version: manifest.version,
       profileSha256: layout.profileSha256,
       imports: { files: Object.keys(imports), sha256: Object.values(imports) },
-      plan: layout.plan,
+      plan: {
+        ...layout.plan,
+        network: {
+          ...layout.plan.network,
+          allow: layout.plan.network.allow.map((host) => ({ host, port: 443 })),
+        },
+      },
     },
   };
 }

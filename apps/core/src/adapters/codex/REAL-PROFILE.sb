@@ -93,6 +93,7 @@
 (allow network-outbound (remote ip "localhost:39877"))
 ; ---- Codex home (OD7): usable only by the pinned codex binary; trust config never writable
 (allow file-read* file-write* (subpath "/Users/yangkai.shen/.codex"))
+(deny file-read* (subpath "/Users/yangkai.shen/.codex/skills"))
 (deny file-read* file-write* (require-all (subpath "/Users/yangkai.shen/.codex") (require-not (process-path "/opt/homebrew/Caskroom/codex/0.177.3/bin/codex"))))
 (deny process-exec (require-all (literal "/opt/homebrew/Caskroom/codex/0.177.3/bin/codex") (require-not (process-path "/usr/bin/sandbox-exec")) (require-not (process-path "/opt/homebrew/Caskroom/codex/0.177.3/bin/codex"))))
 (deny file-write*
