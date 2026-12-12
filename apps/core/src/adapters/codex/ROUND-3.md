@@ -31,3 +31,20 @@ fixtures are not proof of native compatibility. No default or first-notice basel
 Task 1.3's integration-owned manual check and task 4.2's native acceptance remain unchecked.
 The latter still requires C7 and fresh explicit owner authorization. No Codex executable was
 run or downloaded in this round. No push, merge or pull request was performed.
+
+## Repository gates
+
+`openspec validate --all --strict`: exit 0, 17 passed, 0 failed.
+
+`bun run check:fast`: exit 0.
+
+| step                  | status | time  | note                                                                             |
+| --------------------- | ------ | ----- | -------------------------------------------------------------------------------- |
+| format                | PASS   | 0.2s  | 1241 changed file(s)                                                             |
+| lint                  | PASS   | 3.9s  | lint config changed: whole repo                                                  |
+| css-motion            | SKIP   | 0.0s  | no changed CSS                                                                   |
+| typecheck             | PASS   | 1.4s  | 6 project(s)                                                                     |
+| tests                 | PASS   | 34.7s | talktalk, @talktalk/core, @talktalk/shell, @talktalk/protocol, @talktalk/testkit |
+| tests --rerun-each 10 | PASS   | 4.3s  | 32 new/changed test file(s)                                                      |
+
+check:fast: all green
