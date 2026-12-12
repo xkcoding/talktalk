@@ -69,9 +69,12 @@ sleeping Mac.
 - Exec by absolute path derived from `process.execPath` (the core's executable inside `Contents/MacOS`),
   with `env` passed explicitly (LESSONS: pass `env` to `Bun.spawn`), no shell. System tools by absolute
   path (S5 gotcha 6). Identity check once per process: `/usr/bin/codesign -dv` on the helper must report
-  the expected identifier and the app's team or self-signed identity; mismatch → `poster_unavailable`.
-- Bound: a fixed constant above S5's cold start (680–800 ms) with margin; recorded in the acceptance
-  report. On expiry: kill, `poster_timeout`.
+  the expected identifier and the app's team or signing identity. For the owner-approved ad hoc
+  build, verify the enclosing app's deep seal, both identifiers and both ad hoc signatures.
+  An ad hoc signature establishes no publisher identity. Reject symlinks and cache the verdict
+  only for unchanged files. A mismatch returns `poster_unavailable`.
+- Bound: 3,000 ms including identity verification, above S5's cold start (680–800 ms) and
+  below C10's 5,000 ms worker timeout. On expiry kill the process and return `poster_timeout`.
 - Alternative: `open -n -g -j` on the helper (S5: 239–267 ms to usernoted). Rejected: slower, and the
   core cannot read the helper's exit code through `open`.
 
