@@ -215,7 +215,8 @@ test("INV-ADAPTER-001: unknown request cannot wait behind a skills refresh", asy
   const h = await recoveryFixture();
   await activeRecovery(h);
   const release = Promise.withResolvers<boolean>();
-  h.isolation.observe = (frame) => (frame.method === "skills/changed" ? release.promise : Promise.resolve(false));
+  h.isolation.observe = (frame) =>
+    frame.kind === "notification" && frame.method === "skills/changed" ? release.promise : Promise.resolve(false);
   const refreshing = h.receive({ method: "skills/changed", params: {} });
   const rejected = h.receive({ id: 62, method: "unsupported", params: {} });
   try {
