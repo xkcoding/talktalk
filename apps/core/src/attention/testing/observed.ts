@@ -2,7 +2,7 @@ import type { EntityId } from "@talktalk/protocol";
 
 import type { StoreHooks } from "../../store/sql.ts";
 import type { Store } from "../../store/store.ts";
-import type { JsonObject } from "../../store/types.ts";
+import type { FieldPatch, JsonObject } from "../../store/types.ts";
 import { registerCandidates } from "../candidate-records.ts";
 import { attentionStates } from "../catalogue.ts";
 import { registerAttentionObserver } from "../observer.ts";
@@ -55,7 +55,7 @@ export async function move(
   id: string,
   state: string,
   reason?: string,
-  fields: JsonObject = {},
+  fields: FieldPatch = {},
   decider = "code:test",
 ) {
   return store.commit({ commandId: store.ports.ids.id("cmd"), name: "test.move", actor: decider, args: {} }, (ctx) => {

@@ -10,8 +10,6 @@ import { itemUpdate, raiseItem } from "./dedupe.ts";
 import { reduceItem, type Item } from "./item.ts";
 import { ITEM_KIND, jsonFields, readItem } from "./records.ts";
 
-/** Optional only until store-observer-field-updates lands; that store change makes it required. */
-type ObservedTransition = Transition & { readonly fieldsChanged?: readonly string[] };
 const prSchema = s.object({ ci: s.string({ max: 32 }) });
 function shouldNotify(spec: AttentionState, row: StateRow): { notify: boolean; unknown: readonly string[] } {
   if (typeof spec.notify === "string") return { notify: spec.notify === "always", unknown: [] };
@@ -57,15 +55,15 @@ function peersFor(
     .toSorted((a, b) => a.entity.localeCompare(b.entity) || a.id.localeCompare(b.id));
 }
 
-export function observeAttention(
+function observeAttention(
   ctx: ReadContext,
-  t: ObservedTransition,
+  t: Transition,
   redactor: Redactor,
   states: readonly AttentionState[] = attentionStates,
   registered: (entity: EntityId) => boolean = (entity) => entity === t.entity,
 ): Writes {
   // A field-only PR observation matters even though from/to/reason are unchanged.
-  if (t.from === t.to && t.fromReason === t.reason && !(t.fieldsChanged ?? []).includes("pr")) return {};
+  if (t.from === t.to && t.fromReason === t.reason && !t.fieldsChanged.includes("pr")) return {};
   const row = ctx.get(t.entity, t.id);
   const spec = states.find((entry) => entry.entity === t.entity && entry.state === t.to);
   const notification = row && spec ? shouldNotify(spec, row) : { notify: false, unknown: [] };

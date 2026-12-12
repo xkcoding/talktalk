@@ -1,42 +1,32 @@
 import { expect, test } from "bun:test";
 
-import { Redactor } from "../secrets/redaction.ts";
-import { observeAttention } from "./observer.ts";
 import { verifyFirstGreen } from "./testing/ci-first-green.ts";
+import { enter, move, observedFixture, originFields } from "./testing/observed.ts";
 
-// Explicit opt-in dependency acceptance, selected by testing/ci-first-green.ts. It is deliberately
-// absent from normal gate discovery until store-observer-field-updates merges; task 1.3a stays open.
-if (process.env["TT_ATTENTION_FIELD_ACCEPTANCE"] === "1")
-  test("store-field-update-acceptance: CI first green creates one candidate", () => verifyFirstGreen());
+test("INV-NOTIFY-001: CI first green while awaiting_merge notifies once through the real store", verifyFirstGreen);
 
-test("INV-NOTIFY-001: anticipated fieldsChanged callback derives CI first-green writes (store delivery pending)", async () => {
-  await verifyFirstGreen(async (store, entity, id, state, reason, fields = {}, decider = "code:test") =>
-    store.commit({ commandId: store.ports.ids.id("cmd"), name: "test.futureHook", actor: decider, args: {} }, (ctx) => {
-      const before = ctx.get(entity, id);
-      if (!before) throw new Error("missing origin");
-      const projected = { ...before, fields: { ...before.fields, ...fields }, version: before.version + 1 };
-      // Explicitly model the agreed future callback. This does not verify store delivery of it.
-      const writes = observeAttention(
-        { ...ctx, get: (e, key) => (e === entity && key === id ? projected : ctx.get(e, key)) },
-        {
-          entity,
-          id,
-          from: state,
-          to: state,
-          fromReason: before.reason ?? null,
-          reason: reason ?? null,
-          version: projected.version,
-          decider,
-          fieldsChanged: ["pr"],
-        },
-        new Redactor(),
-      );
-      expect(writes.changes).toBeUndefined();
-      return {
-        ...writes,
-        result: null,
-        changes: [{ op: "update", entity, id, state, fields, expectedVersion: before.version, decider }],
-      };
-    }),
-  );
+test("INV-NOTIFY-003: CI first green waits through unrelated fields and FieldPatch removal", async () => {
+  const store = observedFixture().open();
+  try {
+    await enter(store, "task", "task_fields", "awaiting_merge", {
+      ...originFields(store),
+      pr: { number: 1, ci: "pending" },
+    });
+    for (const fields of [{ title: "Updated title" }, { pr: undefined }]) {
+      expect((await move(store, "task", "task_fields", "awaiting_merge", undefined, fields)).ok).toBe(true);
+      expect(store.snapshot(["notification_candidates"]).records).toHaveLength(0);
+    }
+    expect(Object.hasOwn(store.snapshot(["tasks"]).rows[0]?.fields ?? {}, "pr")).toBe(false);
+    expect(
+      (await move(store, "task", "task_fields", "awaiting_merge", undefined, { pr: { number: 1, ci: "green" } })).ok,
+    ).toBe(true);
+    expect(store.snapshot(["notification_candidates"]).records).toHaveLength(1);
+    // No old value is needed: remove and re-add green while preserving (entity,id,state,since).
+    await move(store, "task", "task_fields", "awaiting_merge", undefined, { pr: undefined });
+    await move(store, "task", "task_fields", "awaiting_merge", undefined, { pr: { number: 1, ci: "green" } });
+    expect(store.snapshot(["notification_candidates"]).records).toHaveLength(1);
+    expect(store.snapshot(["attention"]).records).toHaveLength(1);
+  } finally {
+    store.close();
+  }
 });

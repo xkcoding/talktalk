@@ -45,9 +45,9 @@ without new code.
   preferring the explicit approval over its task mirror. If an old request closes while a successor
   for the same key is present, the old subject's callback closes and re-raises together. This keeps
   the unique-key constraint and re-ask link independent of callback order.
-- Field-only observations are a separate dependency, `store-observer-field-updates`: callbacks add
-  `fieldsChanged: readonly string[]` and fire even when state/reason are unchanged. C10 handles a
-  changed `pr` field now, but real-store first-green acceptance stays pending until that change lands.
+- Field-only observations use merged `store-observer-field-updates` (PR #18): callbacks expose
+  `fieldsChanged: readonly string[]` and fire even when state/reason are unchanged. C10 handles
+  changed `pr` fields; real-store first-green and repeated-green tests run in normal gates.
   The owner clarified on 2026-12-11 that keys are sorted, top-level, and include additions/removals;
   pure state/reason changes and deletes use `[]`, while no-op writes produce no callback. Previous
   values are unavailable; C10 dedupes via `ctx.record` and `(entity,id,state,since)` instead.

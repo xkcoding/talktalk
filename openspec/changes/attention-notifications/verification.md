@@ -3,7 +3,7 @@
 Verified locally on 2026-12-11. C10 exposes integration ports for C15/C16; this is not native notifier
 or assembled application acceptance. Store and protocol source files were not modified.
 
-`bun run check:fast` exited 0:
+Prior to the PR #18 rebase, `bun run check:fast` exited 0 (full gates are being revalidated):
 
 | step | status | time | note |
 | --- | --- | --- | --- |
@@ -36,9 +36,9 @@ old item's closure with its successor creation. Both write orders pass for both 
 
 Follow-up verification found one unused corpus type export and a pre-existing boundary violation
 from the standalone CI acceptance script importing testkit. The type is now private, and that
-command invokes the isolated Bun test runner with `TT_ATTENTION_FIELD_ACCEPTANCE=1`. Its actual
-store assertion still fails (0 candidates instead of 1); normal gates run the anticipated callback
-contract only. No store implementation was changed to make that dependency acceptance pass.
+command invokes the isolated Bun test runner. Following PR #18, the opt-in switch and simulated
+callback test are removed: normal gates execute the real-store first-green regression. No store
+implementation was changed in this branch.
 
 One full repeated-test run hit the existing suppression property's 5-second test deadline
 (`100 randomized presence/candidate sequences`, 5111.93ms; gate seed 2496790853). The suppression
@@ -51,10 +51,17 @@ result above includes these changes; no assertions or total sequence counts were
 
 ## Acceptance status
 
-- **1.3a:** `bun apps/core/src/attention/testing/ci-first-green.ts` still exits 1 with
-  `CI first green must create one candidate in its commit`, actual 0, expected 1. The agreed
-  `fieldsChanged` callback contract is tested, but actual field-only delivery awaits
-  `store-observer-field-updates`. This dependency does not block other C10 work.
+Task **1.3a**: completed after the owner-authorized local rebase onto `origin/main` at PR #18,
+`990ef98`. Before rebase, the existing real-store acceptance command exited **1**:
+`CI first green must create one candidate in its commit`, actual **0**, expected **1**. After rebase,
+it exited **0**, using the previously prepared field handling. The observer now consumes mandatory
+`Transition.fieldsChanged` directly; update fixtures accept `FieldPatch` (`undefined` removes a key).
+
+`bun test apps/core/src/attention/field-observer.test.ts` and the standalone command both exit **0**.
+The normal suite verifies same-commit candidate visibility and receipt sequence, exactly one post,
+a second genuinely changed green PR, a JSON-equivalent no-op, unrelated fields, and PR removal and
+re-addition. Dedupe uses `ctx.record` with `(entity,id,state,since)`; no old field value is needed.
+
 Task **2.5**: owner authorized an aggregate-only synthetic corpus on 2026-12-11.
 `bun test apps/core/src/attention/u2-replay.test.ts` passes 4 tests and 1320 assertions. Each of
 three schedules (current, stale-before-answer, stale-before-send) reports 27/27 same-commit items,
@@ -67,4 +74,4 @@ transcripts are used.
 Task **3.3**: owner approved 2026-12-11, as-is, for all 19 states in
 `apps/core/src/attention/wording-catalogue.md`. The completeness test passes.
 
-Only task 1.3a remains unticked. No push, merge, PR or archive was performed.
+Only task 4.3 remains unticked while full post-rebase gates run. No push, merge, PR or archive was performed.

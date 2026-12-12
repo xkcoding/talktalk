@@ -1,9 +1,16 @@
-// Explicit dependency acceptance command; not a passing substitute or a quarantined unit test.
+// Real-store regression, run by normal gates and by this standalone acceptance command.
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
+import { notificationKey } from "@talktalk/protocol";
+
+import { readCandidate } from "../candidate-records.ts";
+import { NotificationWorker } from "../candidate.ts";
+import { FakeNotificationPoster } from "../poster.ts";
 import { enter, move, observedFixture, originFields } from "./observed.ts";
-export async function verifyFirstGreen(update: typeof move = move): Promise<void> {
+import { fakePermission } from "./permission.ts";
+
+export async function verifyFirstGreen(): Promise<void> {
   const store = observedFixture().open();
   try {
     assert.equal(
@@ -16,17 +23,42 @@ export async function verifyFirstGreen(update: typeof move = move): Promise<void
       true,
     );
     assert.equal(store.snapshot(["notification_candidates"]).records.length, 0);
-    assert.equal(
-      (await update(store, "task", "task_merge", "awaiting_merge", undefined, { pr: { number: 1, ci: "green" } })).ok,
-      true,
-    );
+    const since = store.snapshot(["tasks"]).rows[0]?.since;
+    assert.ok(since);
+    const atPublication: number[] = [];
+    const unsubscribe = store.subscribe(["tasks"], () => {
+      atPublication.push(store.snapshot(["notification_candidates"]).records.length);
+    });
+    const outcome = await move(store, "task", "task_merge", "awaiting_merge", undefined, {
+      pr: { number: 1, ci: "green" },
+    });
+    unsubscribe();
+    assert.equal(outcome.ok, true);
+    assert.deepEqual(atPublication, [1], "candidate must exist when the origin commit is published");
     assert.equal(
       store.snapshot(["notification_candidates"]).records.length,
       1,
       "CI first green must create one candidate in its commit",
     );
-    await update(store, "task", "task_merge", "awaiting_merge", undefined, { pr: { number: 1, ci: "green" } });
+    const record = store.snapshot(["notification_candidates"]).records[0];
+    assert.ok(record);
+    assert.equal(readCandidate(record).key, notificationKey("task", "task_merge", "awaiting_merge", since));
+    assert.ok(store.auditTrail(record.kind, record.id).every((entry) => entry.seq <= (outcome.receipt?.seq ?? -1)));
+    const poster = new FakeNotificationPoster();
+    const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
+    await worker.runOnce();
+    assert.equal(poster.calls.length, 1);
+    // Actual changed PR field (not a no-op) calls the observer again while CI remains green.
+    for (const pr of [
+      { number: 1, ci: "green", title: "Updated" },
+      { title: "Updated", ci: "green", number: 1 },
+    ]) {
+      assert.equal((await move(store, "task", "task_merge", "awaiting_merge", undefined, { pr })).ok, true);
+      await worker.runOnce();
+      assert.equal(poster.calls.length, 1, "a second green update must not renotify");
+    }
     assert.equal(store.snapshot(["notification_candidates"]).records.length, 1);
+    assert.equal(store.snapshot(["attention"]).records.length, 1);
   } finally {
     store.close();
   }
@@ -38,13 +70,13 @@ if (import.meta.main) {
       "bun",
       "test",
       fileURLToPath(new URL("../field-observer.test.ts", import.meta.url)),
-      "--test-name-pattern=store-field-update-acceptance",
+      "--test-name-pattern=CI first green",
     ],
     {
       stdin: "inherit",
       stdout: "inherit",
       stderr: "inherit",
-      env: { ...process.env, TT_ATTENTION_FIELD_ACCEPTANCE: "1" },
+      env: process.env,
     },
   );
   process.exit(result.exitCode);
