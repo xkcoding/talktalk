@@ -41,7 +41,12 @@ function refusal(laneId: LaneId, error: ProtocolError, ref?: AttemptRef) {
 }
 export type InboundHooks = {
   event?: (ctx: HandlerContext, t: Current, event: AgentEvent) => Writes | undefined;
-  ask?: (ctx: HandlerContext, t: Current, id: CallId, args: Extract<DecodedTtCall, { op: "ask" }>["args"]) => Writes;
+  ask?: (
+    ctx: HandlerContext,
+    t: Current,
+    id: CallId,
+    args: Extract<DecodedTtCall, { op: "ask" }>["args"],
+  ) => Writes | undefined;
 };
 
 function eventWrites(t: Current, event: AgentEvent): Writes {
@@ -142,8 +147,9 @@ export function ttHandler(store: Store, controlDir: string, hooks: InboundHooks 
         if (!parsed.ok) return refusal(lane, parsed.error, call);
         const input = parsed.call;
         if (input.op === "ask") {
-          if (!hooks.ask) return refusal(lane, errorFrom("unavailable", "No owner relay"), call);
-          return { ...hooks.ask(ctx, t, call.callId, input.args), result: { deferred: true } };
+          const writes = hooks.ask?.(ctx, t, call.callId, input.args);
+          if (!writes) return refusal(lane, errorFrom("unavailable", "No owner relay"), call);
+          return { ...writes, result: { deferred: true } };
         }
         if (input.op === "artifact.add") {
           // C7 has already copied a contained, single-link file. Never reopen an agent path.
