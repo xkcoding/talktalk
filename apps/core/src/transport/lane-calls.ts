@@ -1,20 +1,25 @@
-import { errorFrom, type ErrorCode, type LaneHostFrame } from "@talktalk/protocol";
+import { errorFrom, type CoreToLaneFrame, type ErrorCode, type LaneHostFrame } from "@talktalk/protocol";
 
 import type { Ports } from "../kernel/ports.ts";
-import type { IngressHooks } from "./ingress.ts";
+import type { HelperPrincipal, LaneHooks } from "./lane-port.ts";
 
 type Call = Extract<LaneHostFrame, { type: "lane.tt" }>;
-type Actor = Parameters<IngressHooks["lane"]>[0];
+type Actor = HelperPrincipal;
 
 /** Long owner decisions run independently of ordered journal/write/exit delivery. */
 export class LaneCalls {
   readonly #pending = new Map<string, { active: boolean; cancel: () => void }>();
   #closed = false;
   readonly #ports: Ports;
-  readonly #hook: IngressHooks["lane"];
-  readonly #send: IngressHooks["send"];
+  readonly #hook: LaneHooks["lane"];
+  readonly #send: (frame: CoreToLaneFrame) => void;
   readonly #valid: () => Promise<boolean>;
-  constructor(ports: Ports, hook: IngressHooks["lane"], send: IngressHooks["send"], valid: () => Promise<boolean>) {
+  constructor(
+    ports: Ports,
+    hook: LaneHooks["lane"],
+    send: (frame: CoreToLaneFrame) => void,
+    valid: () => Promise<boolean>,
+  ) {
     this.#ports = ports;
     this.#hook = hook;
     this.#send = send;

@@ -24,6 +24,7 @@ Owner authentication SHALL require kernel-derived peer UID/PID, a successful non
 - **THEN** the connection receives no application rows and invokes no command handler, even if hello claims to be the owner
 - **AND** diagnostics omit token bytes and direct the authenticated shell/startup caller to owner repair rather than relaxing checks
 - **AND** a failed native startup self-probe raises typed `unsupported_peer_check` to the startup caller and closes its binding
+- **AND** concurrent foreign connections cannot overwrite the self-probe result; the production API cannot replace native peer inspection
 
 ### Requirement: Lane-helper ingress is a separate authority
 
@@ -98,6 +99,12 @@ The transport SHALL bound frame size, handshake duration and subscription queues
 - **WHEN** a peer exceeds the pre-hello 64 KiB limit or the post-hello C0 frame limit (owner 1 MiB, lane-helper 16 MiB, including the encoded envelope), fails hello within 5 seconds of injected monotonic time, or exceeds a 1024-frame/8 MiB change queue
 - **THEN** that connection closes with the applicable typed error, no raw payload is logged, and other clients continue
 - **AND** the slow client can recover only through a new full snapshot, not an incomplete continuation
+
+#### Scenario: Owner decision waits while lane observations continue
+- **WHEN** a validated lane.tt ask waits for an owner response
+- **THEN** following journal, write-result and exit observations remain deliverable in order, including journal acknowledgements
+- **AND** at most 32 unsettled calls are tracked by callId; duplicate active IDs receive conflict and excess calls receive unavailable with tt_inflight_limit
+- **AND** ask timeoutMs, or a 24-hour default, fences late work and replies; timing out does not free a still-unsettled hook slot
 
 ### Requirement: Critical errors
 

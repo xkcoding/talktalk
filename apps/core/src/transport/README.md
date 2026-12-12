@@ -75,7 +75,8 @@ Slow consumers exceeding 1024 changes or 8 MiB receive `unavailable` with
 
 Ingress accepts one read at a time; producers must await `receive`. The native
 server pauses reads until that promise settles. Decoding proceeds in 64 KiB pieces
-and awaits each handler in order, so a coalesced read is never treated as a flood
+and awaits ordered observation handlers. Validated tt calls run independently,
+keyed by callId with at most 32 unsettled hooks and bounded deadlines. A coalesced read is never treated as a flood
 merely because it contains more than 64 valid frames. A producer that ignores
 backpressure receives `ingress_backpressure` before its extra read is accepted.
 

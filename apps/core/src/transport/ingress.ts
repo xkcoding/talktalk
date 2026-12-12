@@ -27,17 +27,18 @@ import type { Ports } from "../kernel/ports.ts";
 import { Authenticator, type Principal, type Session } from "./auth.ts";
 import type { HelperConnection } from "./helper-fences.ts";
 import { LaneCalls } from "./lane-calls.ts";
+import type { HelperPrincipal, LaneHooks } from "./lane-port.ts";
 import type { Peer } from "./peer.ts";
 import type { PresenceSink } from "./presence.ts";
 import { RejectionLog } from "./rejections.ts";
 
 export type WireFrame = CoreFrame | Infer<typeof CoreToLaneFrame>;
 type Owner = Extract<Principal, { kind: "owner" }>;
-type Helper = Extract<Principal, { kind: "helper" }> & { readonly connection: HelperConnection };
+type Helper = HelperPrincipal;
 type Client = ClientFrame;
 type Lane = Infer<typeof LaneHostFrame>;
 
-export interface IngressHooks {
+export interface IngressHooks extends LaneHooks {
   /** C3/C16 must supply a refs-only/redaction check; false or exceptions fail closed. */
   safe(value: unknown): boolean;
   send(frame: WireFrame): void;
@@ -45,8 +46,6 @@ export interface IngressHooks {
   command(actor: Owner, commandId: CommandId, command: DecodedCommand): Promise<CoreFrame>;
   subscribe(frame: Extract<Client, { type: "subscribe" }>): void;
   unsubscribe(subscriptionId: SubscriptionId): void;
-  laneWelcome(actor: Helper, hello: Omit<Extract<Lane, { type: "lane.hello" }>, "laneToken">): Promise<number>;
-  lane(actor: Helper, frame: Exclude<Lane, { type: "lane.hello" }>): Promise<Infer<typeof CoreToLaneFrame> | undefined>;
   disconnected(): void;
 }
 

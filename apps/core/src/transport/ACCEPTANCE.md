@@ -1,5 +1,7 @@
 # Core transport acceptance
 
+Current round-two evidence: [ROUND2.md](ROUND2.md). Earlier counts below are historical.
+
 The final cross-review result and current gate counts are in [REVIEW.md](REVIEW.md).
 The initial delivery results below are historical evidence.
 

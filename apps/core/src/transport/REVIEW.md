@@ -1,5 +1,7 @@
 # Core transport cross-review verification
 
+Current round-two evidence: [ROUND2.md](ROUND2.md). Earlier counts below are historical.
+
 This report supersedes the initial counts in ACCEPTANCE.md. The original native
 S4 evidence boundary remains unchanged: reviewed S4 results are not a fresh
 sandbox or C7/C16 deployment acceptance. All work stays in this checkout;
