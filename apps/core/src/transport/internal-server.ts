@@ -1,4 +1,4 @@
-import net from "node:net";
+import type net from "node:net";
 
 import { encodeFrame, type BootId } from "@talktalk/protocol";
 
@@ -15,6 +15,7 @@ import type { PresenceSink } from "./presence.ts";
 import type { CommandReceipts } from "./receipts.ts";
 import { RejectionLog } from "./rejections.ts";
 import type { Projection } from "./snapshot.ts";
+import { StartupProbe } from "./startup-probe.ts";
 import { Subscriptions } from "./subscriptions.ts";
 
 // Shared by owner and helper listeners; count sockets until the OS close event.
@@ -56,7 +57,7 @@ export function createServer(peerInspection?: (socket: net.Socket) => Peer | und
       throw new BindError("unsupported_peer_check");
     }
     let starting = true;
-    let probeSucceeded = false;
+    const probe = new StartupProbe(options.ports, options.uid);
     let binding: Awaited<ReturnType<typeof bindEndpoint>> | undefined;
     const connections = new Set<Ingress>();
     const rejections = new RejectionLog();
@@ -74,8 +75,7 @@ export function createServer(peerInspection?: (socket: net.Socket) => Peer | und
         peer = undefined;
       }
       if (starting) {
-        probeSucceeded = peer?.uid === options.uid && peer.pid === process.pid && peer.sandbox === "clear";
-        socket.destroy();
+        probe.accept(socket, peer);
         return;
       }
       if (!peer || peer.uid !== options.uid || peer.sandbox !== "clear" || liveSockets.size >= CONNECTION_CAP) {
@@ -187,23 +187,7 @@ export function createServer(peerInspection?: (socket: net.Socket) => Peer | und
         throw new BindError("bind_failed");
       }
       const endpoint = binding;
-      await new Promise<void>((resolve, reject) => {
-        const probe = net.connect(endpoint.file);
-        const rejectProbe = () => reject(new BindError("unsupported_peer_check"));
-        const cancel = options.ports.scheduler.after(5000, () => {
-          probe.destroy();
-          rejectProbe();
-        });
-        probe.on("error", () => {
-          cancel();
-          rejectProbe();
-        });
-        probe.once("close", () => {
-          cancel();
-          if (probeSucceeded) resolve();
-          else rejectProbe();
-        });
-      });
+      await probe.run(endpoint.file);
       starting = false;
       let closed = false;
       return {

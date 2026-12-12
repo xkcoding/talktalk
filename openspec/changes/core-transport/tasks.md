@@ -34,7 +34,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 - [x] 4.3 Honor C0 endpoint frame limits (owner 1 MiB, helper 16 MiB) and correct the spec/design. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [x] 4.4 Remove raw helper tokens before invoking any lane hook. Verify: `bun test apps/core/src/transport/ingress.test.ts`.
 - [x] 4.5 Use committed read-only helper snapshots, preserve authentication in read_only mode, and close revoked live sessions. Verify: `bun test apps/core/src/transport/auth.test.ts`.
-- [ ] 4.6 Self-test native peer inspection at startup and expose a typed owner repair condition when unavailable. Verify: `bun test apps/core/src/transport/native.test.ts`.
+- [x] 4.6 Self-test native peer inspection at startup and expose a typed owner repair condition when unavailable. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [x] 4.7 Cap all accepted connections and reject failed peer inspections before hello. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [x] 4.8 Contain throwing presence/disconnect callbacks without preventing cleanup or other clients. Verify: `bun test apps/core/src/transport/presence.test.ts`.
 - [ ] 4.9 Distinguish permanent subscription/row limits from retryable resnapshot overflow. Verify: `bun test apps/core/src/transport/reconnect.test.ts`.
@@ -52,7 +52,7 @@ The reopened original tasks are rechecked after their regression coverage passes
 
 - [x] 6.1 N1: Dispatch bounded, callId-keyed tt work without blocking ordered lane observations; fence late results and enforce call deadlines. Verify: `bun test apps/core/src/transport/lane-calls.test.ts`.
 - [x] 6.2 N5: Remove peer inspection overrides from the production API; retain only an internal test factory. Verify: `bun test apps/core/src/transport/native.test.ts` and `bun run typecheck`.
-- [ ] 6.3 N2: Identify only the startup probe's own connection; concurrent clients cannot alter its result. Verify: `bun test apps/core/src/transport/native.test.ts`.
+- [x] 6.3 N2: Identify only the startup probe's own connection; concurrent clients cannot alter its result. Verify: `bun test apps/core/src/transport/native.test.ts`.
 - [ ] 6.4 N3: Limit pre-hello frames to 64 KiB and switch limits only after authentication, including coalesced reads. Verify: `bun test apps/core/src/transport/handshake-limit.test.ts`.
 - [ ] 6.5 N4: Persist redacted rejection audits with bounded rate handling and distinct connection_limit diagnostics. Verify: `bun test apps/core/src/transport/rejections.test.ts apps/core/src/transport/native.test.ts`.
 - [ ] 6.6 F9: Fail oversized projections only within their subscription; retain the connection and other subscriptions. Verify: `bun test apps/core/src/transport/reconnect.test.ts apps/core/src/transport/native.test.ts`.

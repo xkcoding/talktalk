@@ -16,6 +16,7 @@ import { serveEndpoint, type ServerOptions } from "../server.ts";
 import { UnixClient } from "./client.ts";
 import { harness } from "./harness.ts";
 import { extraCheck } from "./native-extra.ts";
+import { startupRace } from "./startup-race.ts";
 import { transportStore } from "./store.ts";
 
 async function exchange(file: string, frames: unknown[], count: number): Promise<unknown[]> {
@@ -86,6 +87,15 @@ async function serverCheck(root: string, scenario = "server") {
     },
   };
   let owner: Awaited<ReturnType<typeof serveEndpoint>> | undefined, helper: typeof owner;
+  if (scenario === "startup-race") {
+    try {
+      await startupRace(base);
+    } finally {
+      wire.connection.close();
+      h.store.close();
+    }
+    return;
+  }
   if (scenario === "public-options") {
     let called = false;
     const options = Object.assign({}, base, {
@@ -242,7 +252,7 @@ assert(root && path.dirname(root) === process.cwd() && path.basename(root).start
 if (process.argv[3] === "server") await serverCheck(root);
 else if (process.argv[3] === "unsupported") await serverCheck(root, "unsupported");
 else if (
-  ["admission", "rejected-peer", "inet", "stale", "revocation", "pressure", "public-options"].includes(
+  ["admission", "rejected-peer", "inet", "stale", "revocation", "pressure", "public-options", "startup-race"].includes(
     process.argv[3] ?? "",
   )
 )

@@ -177,3 +177,14 @@ slot remains reserved until the hook settles. Disconnect cancels deadlines and
 suppresses late output. C7 checks the guard before durable work after awaits.
 No idle disconnect is added: bounded call deadlines preserve long owner decisions
 without starving journals, results, or exits.
+
+
+## Round-two correction: startup probe identity
+
+Unix streams have no local/remote port pairing. The startup self-connection sends
+an unpredictable 32-byte challenge generated before bind, checked together with
+kernel owner UID and this process PID. Only that challenge's connection can set
+the result; other startup clients cannot overwrite it. Startup holds at most 32
+pending challenge readers, each bounded to 32 bytes, and closes them all when the
+five-second probe finishes. Production ServerOptions cannot supply an inspector;
+only the non-reexported internal factory accepts test adapters.
