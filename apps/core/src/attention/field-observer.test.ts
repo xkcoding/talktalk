@@ -91,11 +91,11 @@ test("INV-NOTIFY-001: same-millisecond state re-entry creates a fresh candidate"
   const store = observedFixture().open(),
     poster = new FakeNotificationPoster();
   const worker = new NotificationWorker(store, { poster, permission: fakePermission() });
-  await enter(store, "task", "task_same_ms", "done");
+  await enter(store, "task", "task_same_ms", "failed");
   await worker.runOnce();
   const since = store.snapshot(["tasks"]).rows[0]?.since;
-  await move(store, "task", "task_same_ms", "running");
-  await move(store, "task", "task_same_ms", "done");
+  expect(await move(store, "task", "task_same_ms", "queued")).toMatchObject({ ok: true });
+  expect(await move(store, "task", "task_same_ms", "failed")).toMatchObject({ ok: true });
   expect(store.snapshot(["tasks"]).rows[0]?.since).toBe(since);
   await worker.runOnce();
   expect(poster.calls).toHaveLength(2);
