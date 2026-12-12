@@ -1,2 +1,2 @@
-{"formatVersion":1,"agent":"codex","cliVersion":"0.177.3","protocolFingerprint":"23f51e34ed4a5098ff7a9dcc50dc2016105bcb151bc2932f885d0ad306c9f551","scenario":"matrix-isolation-elicitation","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":false}}
+{"formatVersion":1,"agent":"codex","cliVersion":"0.177.3","protocolFingerprint":"daabf42f9e0f156f04879ddf431826b89f3365597e52a785febe23e9c72d322c","scenario":"matrix-isolation-elicitation","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":false}}
 {"ordinal":1,"connEpoch":1,"direction":"agent-to-client","frame":{"id":"0","method":"mcpServer/elicitation/request","params":{}}}
