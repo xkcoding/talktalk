@@ -94,7 +94,7 @@ export const CODEX_PROBES: readonly Probe[] = [
  */
 export const TTY_PROBES: readonly Probe[] = [
   allowed("tty.own-terminal"),
-  ...denied("tty.other-terminal-read", "tty.other-terminal-write"),
+  ...denied("tty.other-terminal-read", "tty.other-terminal-ioctl", "tty.other-terminal-write"),
 ];
 
 export interface ProbeResult {
