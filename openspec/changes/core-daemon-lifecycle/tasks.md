@@ -53,6 +53,8 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [x] 5.10 Record lead-approved C4 deviations in the task descriptions. Verify: `rg 'Lead-approved' openspec/changes/core-daemon-lifecycle/tasks.md`.
 - [x] 5.11 Describe fixture provenance and prove a registered process survives SIGTERM with a live PID check. Verify: `bun test ./apps/core/src/daemon/acceptance.test.ts`.
 
+- [x] 5.12 Use explanatory daemon messages without duplicating registry status labels. Verify: `bun run --cwd=design verify` and `bun test ./apps/shell/test/daemon-banner.test.ts`.
+
 ## Final delivery
 
 - [ ] 4.3 Final gates. Verify: `openspec validate --all --strict`, `bun run check:fast`, `bun run check` with design installed and `committed --config committed.toml origin/main..HEAD` all exit 0.
