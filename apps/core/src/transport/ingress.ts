@@ -26,6 +26,7 @@ import {
 import type { Ports } from "../kernel/ports.ts";
 import { Authenticator, type Principal, type Session } from "./auth.ts";
 import type { HelperConnection } from "./helper-fences.ts";
+import { LaneCalls } from "./lane-calls.ts";
 import type { Peer } from "./peer.ts";
 import type { PresenceSink } from "./presence.ts";
 import { RejectionLog } from "./rejections.ts";
@@ -67,6 +68,7 @@ export class Ingress {
   readonly #options: IngressOptions;
   readonly #rejections: Pick<RejectionLog, "record">;
   readonly #decoder: FrameDecoder;
+  readonly #calls: LaneCalls;
   readonly #cancelHello: () => void;
   #draining: Promise<void> | undefined;
   #session: Session | undefined;
@@ -78,6 +80,12 @@ export class Ingress {
 
   constructor(options: IngressOptions) {
     this.#options = options;
+    this.#calls = new LaneCalls(
+      options.ports,
+      (actor, frame) => options.hooks.lane(actor, frame),
+      (frame) => this.send(frame),
+      async () => (await this.#session?.valid()) ?? false,
+    );
     this.#rejections = options.rejections ?? new RejectionLog();
     this.#decoder = new FrameDecoder(options.endpoint === "owner" ? FRAME_LIMITS.owner : FRAME_LIMITS.lane);
     this.#cancelHello = options.ports.scheduler.after(5000, () => this.fail("timeout", true));
@@ -92,6 +100,7 @@ export class Ingress {
     this.#closed = true;
     const cleanup = [
       () => this.#cancelHello(),
+      () => this.#calls.close(),
       () => this.#session?.close(),
       () => this.#helperConnection?.close(),
       () => {
@@ -367,7 +376,8 @@ export class Ingress {
         this.send({ type: "lane.ttReply", callId: frame.callId, ok: false, error: errorFrom(code, code) });
         return;
       }
-      frame = { ...frame, args: decoded.call.args };
+      this.#calls.start(actor, { ...frame, args: decoded.call.args });
+      return;
     }
     const response = await this.#options.hooks.lane(actor, frame);
     if (response && (await this.#session?.valid())) this.send(response);

@@ -1,0 +1,81 @@
+import { errorFrom, type ErrorCode, type LaneHostFrame } from "@talktalk/protocol";
+
+import type { Ports } from "../kernel/ports.ts";
+import type { IngressHooks } from "./ingress.ts";
+
+type Call = Extract<LaneHostFrame, { type: "lane.tt" }>;
+type Actor = Parameters<IngressHooks["lane"]>[0];
+
+/** Long owner decisions run independently of ordered journal/write/exit delivery. */
+export class LaneCalls {
+  readonly #pending = new Map<string, { active: boolean; cancel: () => void }>();
+  #closed = false;
+  readonly #ports: Ports;
+  readonly #hook: IngressHooks["lane"];
+  readonly #send: IngressHooks["send"];
+  readonly #valid: () => Promise<boolean>;
+  constructor(ports: Ports, hook: IngressHooks["lane"], send: IngressHooks["send"], valid: () => Promise<boolean>) {
+    this.#ports = ports;
+    this.#hook = hook;
+    this.#send = send;
+    this.#valid = valid;
+  }
+
+  start(actor: Actor, frame: Call): void {
+    const refuse = (code: ErrorCode, message: string = code) =>
+      this.#send({ type: "lane.ttReply", callId: frame.callId, ok: false, error: errorFrom(code, message) });
+    if (this.#pending.has(frame.callId)) {
+      refuse("conflict");
+      return;
+    }
+    if (this.#pending.size >= 32) {
+      refuse("unavailable", "tt_inflight_limit");
+      return;
+    }
+    const args = frame.args;
+    const timeout =
+      args && typeof args === "object" && "timeoutMs" in args && typeof args.timeoutMs === "number"
+        ? args.timeoutMs
+        : 86_400_000;
+    const pending = { active: true, cancel: () => {} };
+    this.#pending.set(frame.callId, pending);
+    pending.cancel = this.#ports.scheduler.after(timeout, () => {
+      pending.active = false;
+      refuse("timeout");
+      // Keep the slot until the hook settles: timing out must not permit unbounded dangling work.
+    });
+    const connection = { ...actor.connection, current: () => pending.active && actor.connection.current() };
+    void this.#run({ ...actor, connection }, frame, pending);
+  }
+
+  async #run(actor: Actor, frame: Call, pending: { active: boolean; cancel: () => void }): Promise<void> {
+    try {
+      const reply = await this.#hook(actor, frame);
+      if (
+        reply &&
+        reply.type === "lane.ttReply" &&
+        reply.callId === frame.callId &&
+        (await this.#valid()) &&
+        !this.#closed &&
+        actor.connection.current()
+      )
+        this.#send(reply);
+    } catch {
+      if (!this.#closed && actor.connection.current())
+        this.#send({ type: "lane.ttReply", callId: frame.callId, ok: false, error: errorFrom("internal", "internal") });
+    } finally {
+      pending.active = false;
+      pending.cancel();
+      this.#pending.delete(frame.callId);
+    }
+  }
+
+  close(): void {
+    this.#closed = true;
+    for (const pending of this.#pending.values()) {
+      pending.active = false;
+      pending.cancel();
+    }
+    this.#pending.clear();
+  }
+}

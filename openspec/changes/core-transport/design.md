@@ -165,3 +165,15 @@ client-chosen connEpoch. Both lane hooks receive an opaque server connection ID
 and `connection.current()` guard. C7 must check that guard immediately before a
 durable mutation after an await; transport suppresses late output from superseded
 connections. The five-second hello deadline includes asynchronous laneWelcome.
+
+## Round-two correction: independent tt calls
+
+Journal, write-result and exit observations remain ordered. Validated `lane.tt`
+calls run independently, keyed by callId, with at most 32 unsettled hooks per
+connection. Duplicates receive conflict; saturation receives unavailable with
+`tt_inflight_limit`. Ask timeoutMs applies; absent a timeout, the cap is 24 hours.
+Timeout fences the call's supplied connection guard and emits timeout, but the
+slot remains reserved until the hook settles. Disconnect cancels deadlines and
+suppresses late output. C7 checks the guard before durable work after awaits.
+No idle disconnect is added: bounded call deadlines preserve long owner decisions
+without starving journals, results, or exits.
