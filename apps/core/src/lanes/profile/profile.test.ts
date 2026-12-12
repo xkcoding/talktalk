@@ -37,6 +37,8 @@ export const INPUT: ProfileInput = {
   ],
 };
 const identity = (p: string) => p;
+/** Real paths for `/dev` (the live file system), the fixture's own paths as given. */
+const realDevices = (p: string) => (p.startsWith("/dev") ? fs.realpathSync(p) : p);
 
 function render(overrides: Partial<ProfileInput> = {}, realpath = identity): string {
   const result = renderProfile({ ...INPUT, ...overrides }, realpath);
@@ -161,6 +163,10 @@ describe("INV-LANE-003 invalid inputs fail generation", () => {
       "readPath overlaps another lane's path",
     ],
     ["/ as the owner's home", { ownerHome: "/" }, "ownerHome must not be /"],
+    ["/dev as a read path", { readPaths: ["/dev"] }, "readPath is in /dev"],
+    ["a terminal device as a read path", { readPaths: ["/dev/ttys003"] }, "readPath is in /dev"],
+    ["/dev as the lane tmp dir", { laneTmp: "/dev" }, "laneTmp is in /dev"],
+    ["a /dev subtree as an exec path", { execPaths: ["/dev/fd"] }, "execPath is in /dev"],
     ["a non-terminal device as the own terminal", { ownTty: "/dev/null" }, "ownTty is not a terminal device"],
     ["/dev/tty as the own terminal", { ownTty: "/dev/tty" }, "ownTty is not a terminal device"],
     ["a non-canonical own terminal", { ownTty: "/dev/ttys004/../ttys005" }, "ownTty is not a terminal device"],
@@ -194,5 +200,12 @@ describeOnMacOS("INV-LANE-003 invalid inputs fail generation on macOS", () => {
   test("/tmp instead of /private/tmp fails on macOS", () => {
     const result = renderProfile({ ...INPUT, laneTmp: "/tmp" }, (p) => (p === "/tmp" ? fs.realpathSync(p) : p));
     expect(result.ok ? "rendered" : result.error.path).toBe("/tmp");
+  });
+
+  test("INV-SEC-001 /dev and every device under it fail as grants with real paths too", () => {
+    for (const overrides of [{ readPaths: ["/dev"] }, { readPaths: ["/dev/fd"] }, { laneTmp: "/dev" }]) {
+      const result = renderProfile({ ...INPUT, ...overrides }, realDevices);
+      expect(result.ok ? "rendered" : result.error.reason).toMatch(/ is in \/dev$/);
+    }
   });
 });

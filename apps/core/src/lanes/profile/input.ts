@@ -74,6 +74,12 @@ const FORBIDDEN_ROOTS = [
   "/private/var/folders",
 ] as const;
 
+/**
+ * Devices: no grant may be `/dev` or anything under it. The profile names the devices a lane may use
+ * itself (the lane's own terminal among them); a grant there would reopen every terminal of the owner.
+ */
+const DEVICES = "/dev";
+
 /** Every path the profile names, with the label used in errors. */
 function namedPaths(input: ProfileInput): [string, string][] {
   return [
@@ -165,6 +171,7 @@ export function validateProfileInput(input: ProfileInput, realpath: (p: string) 
   for (const [label, p] of grantedPaths(input)) {
     if (inside(input.controlDir, p)) return { reason: `${label} covers the control directory`, path: p };
     if (inside(p, input.controlDir)) return { reason: `${label} is inside the control directory`, path: p };
+    if (inside(p, DEVICES)) return { reason: `${label} is in /dev`, path: p };
     const root = forbidden.find((entry) => inside(entry, p));
     if (root !== undefined) return { reason: `${label} covers a forbidden root (${root})`, path: p };
     if (overlapsOtherLane(input, label, p)) return { reason: `${label} overlaps another lane's path`, path: p };
