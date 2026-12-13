@@ -61,6 +61,7 @@ export function prepare(
     payload: jsonFields({
       origin,
       conditions,
+      decider: "owner",
       ...(key
         ? { answer: { kind: "answers", requestKey: key, answers: Object.fromEntries(entries) } }
         : { callId: r.id, value }),

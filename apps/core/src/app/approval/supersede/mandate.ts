@@ -61,6 +61,7 @@ function redecide(ctx: ReadContext, registry: Registry, row: OutboxRow, redactor
       redactor,
     );
   }
+  const decider = a ? (a.state === "expired" ? "timer" : "owner") : audit.decider;
   const effect = queue(
     ctx,
     task,
@@ -68,13 +69,14 @@ function redecide(ctx: ReadContext, registry: Registry, row: OutboxRow, redactor
     key,
     mandate.version,
     reply,
+    decider,
     a?.id,
     a?.state === "expired" ? "expired" : "sending",
   );
   return {
     records: [updateRequest(r, { effectId: effect.id, decision: reply }, "code:relay.redecide")],
     effects: [effect],
-    audit: [a ? { ...audit, decider: a.state === "expired" ? "timer" : "owner", to: reply } : audit],
+    audit: [a ? { ...audit, decider, to: reply } : audit],
   };
 }
 

@@ -86,7 +86,7 @@ export function answer(
           : undefined;
       if (grant && !grant.ok) return { reject: failure("not_permitted", "Grant unavailable"), record: grant.writes };
 
-      const effect = queue(ctx, task, o, key, grant?.mandate.version ?? mandate.version, reply, approval.id);
+      const effect = queue(ctx, task, o, key, grant?.mandate.version ?? mandate.version, reply, "owner", approval.id);
       return {
         result: {},
         ...grant?.writes,

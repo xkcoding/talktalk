@@ -54,6 +54,7 @@ export function queue(
   key: RequestKey,
   version: number,
   decision: AgentDecision,
+  decider: string,
   approvalId?: string,
   approvalState: "sending" | "expired" = "sending",
 ) {
@@ -71,7 +72,7 @@ export function queue(
     subject: approvalId ?? key,
     serialKey: "attempt:" + o.attemptId,
     dedupeKey: "reply:" + id,
-    payload: jsonFields({ origin: o, conditions, answer: { requestKey: key, kind: "decision", decision } }),
+    payload: jsonFields({ origin: o, conditions, decider, answer: { requestKey: key, kind: "decision", decision } }),
     preconditions: [
       { kind: "relay.current", ref: key, expected: conditions },
       { kind: MANDATE_VERSION_PRECONDITION, ref: o.taskId, expected: version },

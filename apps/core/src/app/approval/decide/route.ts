@@ -75,7 +75,7 @@ export function receive(
       escalate(ctx, task, event.origin, key, { ...record, fields }, decision, audit, redactor),
     );
   }
-  const effect = queue(ctx, task, event.origin, key, mandate.version, reply);
+  const effect = queue(ctx, task, event.origin, key, mandate.version, reply, audit.decider);
   return replace(ctx, event, {
     records: [{ ...record, fields: { ...fields, effectId: effect.id, decision: reply } }],
     effects: [effect],

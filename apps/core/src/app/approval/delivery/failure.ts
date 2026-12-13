@@ -127,7 +127,7 @@ export function resend(
       return stale;
     const decision = mapDecision(a.fields["decision"], record.fields["availableDecisions"]);
     if (!decision) return stale;
-    const effect = queue(ctx, task, o, key, mandate.version, decision, approvalId);
+    const effect = queue(ctx, task, o, key, mandate.version, decision, "owner", approvalId);
     return {
       result: {},
       changes: [move(a, "sending", "owner")],

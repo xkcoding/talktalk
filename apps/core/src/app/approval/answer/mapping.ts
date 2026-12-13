@@ -21,6 +21,7 @@ function answers(value: unknown): value is Record<string, string[]> {
 export const payload = s.object({
   origin: sessionSchema,
   conditions: SendPreconditions,
+  decider: s.string({ max: 4096 }),
   answer: s.oneOf([
     s.object({
       kind: s.literal("answers"),

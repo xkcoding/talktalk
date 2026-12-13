@@ -30,7 +30,7 @@ export function registerExpiry(registry: Registry) {
       !mapDecision("deny", r.fields["availableDecisions"])
     )
       return { changes };
-    const effect = queue(ctx, task, o, key, mandate.version, "decline", a.id, "expired");
+    const effect = queue(ctx, task, o, key, mandate.version, "decline", "timer", a.id, "expired");
     return {
       changes,
       records: [updateRequest(r, { effectId: effect.id, decision: "decline" }, "timer")],
