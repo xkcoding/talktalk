@@ -182,10 +182,12 @@ export function ttHandler(store: Store, controlDir: string, hooks: InboundHooks 
         }
         const { kind, summary } = input.args;
         const next = kind === "blocked" && t.a.state === "running" ? move(t.a, "blocked", "owner_input") : t.a;
+        const turn = t.row.fields["turnId"];
         const patch = kind === "ready" ? { ready: true } : kind === "blocked" ? { blockedReport: call.callId } : {};
         return {
           result: { applied: true },
           ...update(t, next, "rule:dispatch.report", { ...patch, lastProgress: summary }),
+          ...(kind === "ready" && typeof turn === "string" && !t.row.fields["turnPending"] ? trigger(t, turn) : {}),
         };
       },
     );

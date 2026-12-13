@@ -4,9 +4,11 @@ import * as fc from "fast-check";
 
 import { AT, tid } from "../authz/testing/builders.ts";
 import { applyLaneRecord } from "../lanes/endpoint/apply.ts";
+import { count } from "../store/testing/fixture.ts";
 import { active } from "./active-fixture.ts";
 import { initial } from "./domain/task-machine.ts";
 import { checkInbound, journalSink, ttHandler } from "./inbound.ts";
+import { registerSampling } from "./quiescence.ts";
 test("INV-DISPATCH-002 10000 fuzzed tuples and terminal timings", () => {
   const a = initial(tid("task", 1), tid("attempt", 1), tid("lane", 1));
   const n = fc.integer({ min: 1, max: 3 });
@@ -102,3 +104,57 @@ test("INV-DISPATCH-002 only the authenticated lane snapshot is attached, repeate
     store.close();
   }
 });
+
+test.each([true, false])(
+  "INV-DISPATCH-005 ready and turn completion share one check, ready first %s",
+  async (readyFirst) => {
+    const { store, ports, registry, origin, path, read } = await active();
+    try {
+      registerSampling(registry, () => ({}), 50);
+      const tt = ttHandler(store, "/control");
+      const ready = () =>
+        tt(origin.laneId, {
+          ...origin,
+          type: "lane.tt",
+          op: "report",
+          args: { kind: "ready", summary: "review" },
+          callId: ports.ids.id("call"),
+        });
+      const sink = journalSink((laneId, _line, journalOffset) => ({
+        type: "turn.completed",
+        status: "completed",
+        turnId: "turn1",
+        origin,
+        observedAt: AT,
+        source: { kind: "journal", connEpoch: 1, laneId, journalOffset },
+      }));
+      const end = () =>
+        applyLaneRecord(
+          store,
+          origin.laneId,
+          { offset: 0, connEpoch: 1, dir: "in", line: "done", at: { wallMs: 0, monoMs: 0 } },
+          sink,
+        );
+      const pending = () => count(path, "timers", "kind = 'dispatch.sample' AND armed = 1");
+      if (readyFirst) {
+        await ready();
+        await ready();
+        expect(pending()).toBe(1);
+        ports.time.advance(1);
+        await store.settled();
+        expect(read()?.fields["turnComplete"]).toBe(false);
+        expect(store.outbox.claimable()).toHaveLength(0);
+      }
+      await end();
+      await ready();
+      expect(pending()).toBe(1);
+      ports.time.advance(51);
+      await store.settled();
+      expect(store.outbox.claimable().map((r) => r.type)).toEqual(["dispatch.sample"]);
+      await ready();
+      expect(pending()).toBe(0);
+    } finally {
+      store.close();
+    }
+  },
+);

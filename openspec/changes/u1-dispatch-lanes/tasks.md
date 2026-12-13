@@ -78,3 +78,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 10.2 LOW Reject FIFO and symlink swaps when sampling worktree contents. Verify: `bun test ./apps/core/src/dispatch/quiescence.test.ts`
 - [x] 10.3 HIGH-1 Pin Git directories and reject metadata substitution, hooks and attribute drivers. Verify: `bun test ./apps/core/src/dispatch/candidate.test.ts`
 - [x] 10.4 MED-3 Block duplicate dispatch and conflicting unknown review in the writer. Verify: `bun test ./apps/core/src/dispatch/unknown.test.ts`
+- [x] 10.5 MED-4 Start a single quiescence check from either completion trigger and wait for the turn to end. Verify: `bun test ./apps/core/src/dispatch/inbound.test.ts`

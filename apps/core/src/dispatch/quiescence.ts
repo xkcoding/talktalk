@@ -12,7 +12,13 @@ const kind = "dispatch.sample";
 const decider = "rule:dispatch.quiescence";
 export function trigger(t: Current, turn: string, dueAt = 0): Writes {
   const id = kind + ":" + t.a.attemptId + ":" + t.row.version;
-  if (t.row.fields["turnComplete"] && t.row.fields["turnId"] === turn && t.a.state !== "outcome_unknown") return {};
+  if (
+    turn &&
+    (t.row.fields["ready"] || t.row.fields["turnComplete"]) &&
+    t.row.fields["turnId"] === turn &&
+    t.a.state !== "outcome_unknown"
+  )
+    return {};
   return { timers: [{ op: "arm", id, kind, subject: t.a.taskId, dueAt }] };
 }
 export function available(t: Current) {
@@ -38,7 +44,8 @@ export function registerSampling(registry: Registry, stable: Stable, interval = 
     const t = current(ctx, timer.subject);
     if (!t || !timer.id.startsWith(kind + ":" + t.a.attemptId + ":")) return {};
     if (!available(t))
-      return ["running", "blocked", "waiting_approval"].includes(t.a.state) && t.row.fields["turnComplete"]
+      return ["running", "blocked", "waiting_approval"].includes(t.a.state) &&
+        (t.row.fields["turnComplete"] || t.row.fields["ready"])
         ? { ...repeat(ctx, t), ...update(t, t.a, decider, { sample: undefined }) }
         : {};
     return {
