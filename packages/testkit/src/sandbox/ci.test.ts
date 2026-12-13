@@ -17,7 +17,11 @@ function job(name: string): string {
 
 describe("INV-SEC-001 the macOS CI job runs the real-sandbox suites", () => {
   test("the macos job runs bun test on the lanes and the sandbox harness", () => {
-    expect(job("macos")).toContain("run: bun test apps/core/src/lanes packages/testkit/src/sandbox");
+    // The step may wrap the command (hang diagnostics), so look for it as an executed line: the
+    // `run:` value itself or a line of its script, never a comment.
+    expect(job("macos")).toMatch(
+      /\n {8}(?:run: | {2})bun test apps\/core\/src\/lanes packages\/testkit\/src\/sandbox(?: |\n)/,
+    );
   });
 
   test("a change to the lanes or the sandbox harness triggers the macos job", () => {

@@ -107,10 +107,30 @@ jobs:
       - run: bun install --frozen-lockfile
       # The real-sandbox suites (sandbox-exec, Seatbelt) are skipped on Linux; this is where they run.
       - name: Lane and sandbox escalation suites (real Seatbelt)
-        # These suites finish in about a minute. An intermittent hang has run into the job timeout,
-        # which cancels the job and discards its log; a step timeout fails the step and keeps it.
-        timeout-minutes: 8
-        run: bun test apps/core/src/lanes packages/testkit/src/sandbox
+        # These suites finish in about a minute, but on macos-15 the step has hung past both the job
+        # and the step timeout, which suggests a leftover process holding the step's output. The
+        # suites write to a file instead, run under a hard limit, and the step lists what is still
+        # alive afterwards, so a hang fails with a log instead of being cancelled without one.
+        timeout-minutes: 12
+        run: |
+          set +e
+          log="$RUNNER_TEMP/seatbelt.log"
+          bun test apps/core/src/lanes packages/testkit/src/sandbox >"$log" 2>&1 </dev/null &
+          pid=$!
+          for _ in $(seq 1 480); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "::error::bun test was still running after 480 s"
+            ps -axo pid,ppid,pgid,etime,comm
+            kill -9 "$pid"
+            status=124
+          else
+            wait "$pid"
+            status=$?
+          fi
+          cat "$log"
+          echo "--- processes still alive after the suites"
+          ps -axo pid,ppid,pgid,etime,comm | awk 'NR == 1 { print; next } { n = $NF; sub(/.*\//, "", n) } n ~ /^(bun|sandbox-exec|zsh|bash|sh|sleep)$/'
+          exit "$status"
       - name: Design dependencies and WebKit
         run: |
           bun install --cwd=design --frozen-lockfile
