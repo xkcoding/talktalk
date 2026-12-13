@@ -1,12 +1,12 @@
-import { expect, test } from "bun:test";
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { expect, test, spyOn } from "bun:test";
+import { existsSync, unlinkSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { runRecovery } from "../store/recovery.ts";
 import { OutboxWorker } from "../store/worker.ts";
 import { naming } from "./dispatch-txn.ts";
 import { fixture } from "./fixture.ts";
-import { git } from "./git.ts";
+import { git, tryGit } from "./git.ts";
 import { discard } from "./termination.ts";
 import { repository } from "./testing.ts";
 import { verifying } from "./verification-fixture.ts";
@@ -122,3 +122,41 @@ test("INV-DISPATCH-008 a fresh dispatch after review discard keeps the prior lan
     store.close();
   }
 }, 30000);
+
+test.each(["index.lock", "locked"])("INV-OUTBOX-002 a checkout with %s cannot be confirmed", async (file) => {
+  const { repo, baseSha } = await repository();
+  const tree = { repo, baseSha, ...naming(repo, "example", 1) };
+  expect((await createTree(tree)).kind).toBe("completed");
+  writeFileSync(join(tree.worktreeAdminDir, file), "");
+  expect(await probeTree(tree)).toBe(false);
+});
+test("INV-DISPATCH-008 checkout has time for large trees within its effect deadline", async () => {
+  const { repo, baseSha } = await repository();
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    await createTree({ repo, baseSha, ...naming(repo, "example", 1) });
+    const call = spawn.mock.calls.find(
+      ([args]) => Array.isArray(args) && args.includes("worktree") && args.includes("add"),
+    );
+    const timeout = call?.[1]?.timeout ?? 0;
+    expect(timeout).toBeGreaterThanOrEqual(60000);
+    expect(timeout).toBeLessThan(120000);
+  } finally {
+    spawn.mockRestore();
+  }
+});
+test("INV-DISPATCH-008 interrupted checkout removes only the newly created partial tree and branch", async () => {
+  const { repo, baseSha } = await repository();
+  const tree = { repo, baseSha, ...naming(repo, "example", 1) };
+  const interrupted = async (...args: Parameters<typeof tryGit>) => {
+    const added = await tryGit(...args);
+    unlinkSync(join(tree.worktreePath, "openspec/changes/example/tasks.md"));
+    for (const file of ["index.lock", "locked"]) writeFileSync(join(tree.worktreeAdminDir, file), "");
+    return { ...added, ok: false, interrupted: true };
+  };
+  expect((await createTree(tree, interrupted)).kind).toBe("failed");
+  expect(existsSync(tree.worktreePath)).toBe(false);
+  expect(existsSync(tree.worktreeAdminDir)).toBe(false);
+  expect((await tryGit(repo, ["show-ref", "--verify", "refs/heads/" + tree.branch])).ok).toBe(false);
+  expect((await git(repo, ["rev-parse", "HEAD"])).toString().trim()).toBe(baseSha);
+});

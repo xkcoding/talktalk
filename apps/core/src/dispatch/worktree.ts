@@ -1,4 +1,5 @@
 import { lstatSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 
 import { fields, s } from "@talktalk/protocol";
 
@@ -43,6 +44,8 @@ async function checkTree(payload: unknown) {
   try {
     const lane = tree(payload);
     const { repo, worktreePath: path, branch, baseSha } = lane;
+    const at = (name: string) => lstatSync(join(lane.worktreeAdminDir, name), { throwIfNoEntry: false });
+    if (at("index.lock") || at("locked") || !at("index")?.isFile()) return false;
 
     return (
       realpathSync(path) === path &&
@@ -57,13 +60,26 @@ async function checkTree(payload: unknown) {
   }
 }
 export const createTree = gitOperation(addTree);
-async function addTree(payload: unknown): Promise<ExecutorResult> {
-  const { repo, worktreePath: path, branch, baseSha } = tree(payload);
+async function addTree(payload: unknown, add = tryGit): Promise<ExecutorResult> {
+  const lane = tree(payload);
+  const { repo, worktreePath: path, branch, baseSha } = lane;
   if (lstatSync(path, { throwIfNoEntry: false })) return { kind: "failed", error: path };
   const ref = "refs/heads/" + branch;
   if ((await git(repo, ["for-each-ref", "--format=%(refname)", ref])).toString().split("\n").includes(ref))
     return { kind: "failed", error: branch };
-  const added = await tryGit(repo, ["worktree", "add", "-b", branch, path, baseSha]);
+  const added = await add(repo, ["worktree", "add", "-b", branch, path, baseSha]);
+  if (added.interrupted) {
+    // Only this live executor knows it started the checkout. A crash probe never deletes anything.
+    try {
+      if (lane.gitCommonDir !== join(repo, ".git") || (await rev(lane, "HEAD")) !== baseSha)
+        throw new Error("Identity changed");
+      await git(repo, ["worktree", "remove", "--force", "--force", "--", path]);
+      await git(repo, ["update-ref", "-d", ref, baseSha]);
+    } catch {
+      return { kind: "failed", error: "签出中断，未能安全清理工作区。请检查 " + path };
+    }
+    return { kind: "failed", error: "签出中断，已清理未完成的工作区。" };
+  }
   if (!added.ok) return { kind: "failed", error: path + " (" + branch + ")" };
   return (await probeTree(payload)) ? { kind: "completed" } : { kind: "ambiguous" };
 }

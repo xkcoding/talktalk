@@ -86,14 +86,15 @@ async function invokeGit(root: GitRoot, args: string[], env?: Record<string, str
   const index = ["status", "ls-files", "add", "checkout", "update-index", "write-tree"].includes(args[0] ?? "")
     ? { GIT_INDEX_FILE: checkedIndex(identity.GIT_DIR, env?.["GIT_INDEX_FILE"]) }
     : {};
+  const checkout = args[0] === "worktree" && args[1] === "add";
   const result = await run(
     identity.GIT_WORK_TREE,
     [...options, ...flags, ...args],
     { ...env, ...identity, ...index, GIT_NO_REPLACE_OBJECTS: "1", GIT_ALLOW_PROTOCOL: "https:ssh:file" },
     input,
-    args[0] === "fetch" ? 30000 : 5000,
+    checkout ? 90000 : args[0] === "fetch" ? 30000 : 5000,
   );
-  if (result.interrupted) throw new Error("Git command interrupted");
+  if (result.interrupted && !checkout) throw new Error("Git command interrupted");
   return result;
 }
 
