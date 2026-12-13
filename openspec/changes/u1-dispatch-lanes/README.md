@@ -2,7 +2,7 @@
 
 Task/attempt state machine, worktrees, lane lifecycle, fencing, cancel/send serialization, quiescence + candidate, fix rounds, unknown outcomes, recovery, credential injection
 
-## 7.2 Measurement definitions awaiting lead confirmation
+## 7.2 Measurement definitions confirmed by the lead
 
 The [dispatch README](../../../apps/core/src/dispatch/README.md) defines the seven step 07
 measures, their denominators, and the audit transitions used to count returns. Compare them
@@ -22,12 +22,23 @@ The six values were `0.55 6.92 137 0.52 16 0.87`. The fault-free unknown count h
 historical comparator. The three attention measures require runner-written audit entries. The lead accepts this dependency.
 The step 07 evaluation has not run.
 
-## 7.3 Real agent run deferred
+## 7.3 Real agent run blocked on C12
 
-The real Codex contract run waits for C8 and C12. The lead still needs to verify candidate-bound
-evidence at review, cancellation without later sends, and agent survival during a core restart.
+C8 is present at `5dd67034`. Its [turn tracker](../../../apps/core/src/adapters/codex/turn-tracker.ts#L36)
+reports turn completion. The [dispatch handoff](../../../apps/core/src/dispatch/verification-port.ts#L46)
+queues a verification request. Completing the request only acknowledges delivery to the
+[registered verifier](../../../apps/core/src/dispatch/verification-port.ts#L67).
 
-## 7.4 Automated evidence awaiting lead confirmation
+The [C12 verifier](../u1-verify-finalize/tasks.md#L17) must run the independent checks,
+bind the evidence bundle to the candidate and report the result as `module:verification`.
+The [result handler](../../../apps/core/src/dispatch/verification-port.ts#L169) needs a pass
+for the current attempt and candidate to enter `awaiting_review`. The synthetic pass in the
+[durability test](../../../apps/core/src/dispatch/durability.ts#L142) cannot establish this.
+
+The owner delegated execution to the lead on 2026-12-13. The run plan remains deferred
+until the verifier is available. Scope changes require owner approval.
+
+## 7.4 Automated evidence confirmed by the lead
 
 Run these commands from the repository root with `TT_SEED` unset. To reproduce a
 single failing schedule use `TT_SEED=<seed>` with the interleavings command.
@@ -88,4 +99,4 @@ found zero exact matches for either synthetic Keychain value across its persiste
 core log sink, verifier child environment and evidence. That child exercises the C11 port
 while C12 is pending.
 
-The lead still needs to review the revised results before checking 7.4.
+The lead confirmed the mechanism counts and all eight matrix cases in `fa2e3c25`.
