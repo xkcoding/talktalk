@@ -104,3 +104,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 10.28 O Pin alternates or absence at the first owner dispatch and check persisted attempts before Git and in the writer. Verify: `bun test ./apps/core/src/dispatch/dispatch-txn.test.ts ./apps/core/src/dispatch/gate.test.ts`
 - [x] 10.29 P Kill Git's dedicated process group at the deadline and return without waiting on inherited output pipes. Verify: `bun test ./apps/core/src/dispatch/git-safety.test.ts ./apps/core/src/dispatch/worktree.test.ts`
 - [x] 10.30 Q Classify presentFact outcomes by code so only store environment failures stop boot. Verify: `bun test ./apps/core/src/dispatch/recovery-facts.test.ts ./apps/core/src/dispatch/recovery.test.ts ./apps/core/src/dispatch/unknown.test.ts`
+- [x] 10.31 R Verify scheduler progress while a real Git config read is blocked on a FIFO. Verify: `bun test ./apps/core/src/dispatch/git-safety.test.ts -t 'timer ticks' --rerun-each 10`

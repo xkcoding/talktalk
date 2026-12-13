@@ -89,3 +89,23 @@ test("INV-DISPATCH-012 a helper holding both Git pipes cannot extend the process
   await child.exited;
   expect(state === "" || state.startsWith("Z")).toBe(true);
 });
+
+test("INV-DISPATCH-012 timer ticks while Git waits on a FIFO", async () => {
+  const { repo } = await repository();
+  const fifo = join(repo, "config.pipe");
+  expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
+  const { scheduler } = systemPorts();
+  let ticks = 0;
+  const tick = () => {
+    ticks++;
+    cancel = scheduler.after(20, tick);
+  };
+  let cancel = scheduler.after(20, tick);
+  try {
+    const result = await run(repo, ["git", "config", "--file", fifo, "--list"], {}, undefined, 400);
+    expect(result.interrupted).toBe(true);
+    expect(ticks).toBeGreaterThanOrEqual(3);
+  } finally {
+    cancel();
+  }
+});
