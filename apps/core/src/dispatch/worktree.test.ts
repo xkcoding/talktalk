@@ -1,11 +1,12 @@
 import { expect, test, spyOn } from "bun:test";
-import { existsSync, unlinkSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, renameSync, symlinkSync, unlinkSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { runRecovery } from "../store/recovery.ts";
 import { OutboxWorker } from "../store/worker.ts";
 import { naming } from "./dispatch-txn.ts";
 import { fixture } from "./fixture.ts";
+import { verifyRemoval } from "./git-identity.ts";
 import { git, tryGit } from "./git.ts";
 import { projectLane } from "./projection.ts";
 import { discard } from "./termination.ts";
@@ -209,3 +210,29 @@ test.each(["duplicate", "mismatch"])(
     }
   },
 );
+
+test("INV-DISPATCH-008 a stale sibling target does not block lane removal", async () => {
+  const { repo, baseSha } = await repository();
+  const lane = naming(repo, "example", 1);
+  expect((await createTree({ ...lane, repo, baseSha })).kind).toBe("completed");
+  const old = join(repo + ".manual", "old");
+  await git(repo, ["worktree", "add", "--detach", old, baseSha]);
+  const verify = () => verifyRemoval(lane.gitCommonDir, lane.worktreePath);
+  expect(verify).not.toThrow();
+  // Leave the registration in Git, just as a manual removal without prune would.
+  renameSync(old, old + "-moved");
+  const reverse = join(lane.gitCommonDir, "worktrees", "old", "gitdir");
+  const original = readFileSync(reverse);
+  writeFileSync(reverse, join(lane.worktreePath, ".git") + "\n");
+  expect(verify).toThrow("Ambiguous worktree owner");
+  unlinkSync(reverse);
+  expect(verify).toThrow("ENOENT");
+  writeFileSync(reverse, original);
+  symlinkSync(old, old);
+  expect(verify).toThrow("ELOOP");
+  unlinkSync(old);
+  expect(verify).not.toThrow();
+  await git(repo, ["worktree", "remove", "--", lane.worktreePath]);
+  expect(existsSync(lane.worktreePath)).toBe(false);
+  expect(readFileSync(reverse)).toEqual(original);
+});

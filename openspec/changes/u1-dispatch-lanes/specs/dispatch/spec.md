@@ -118,6 +118,11 @@ local to each task.
 - **AND** a mismatched or duplicate admin claim SHALL leave both checkout and branch intact with an owner-visible warning
 - **AND** recovery SHALL never confirm a worktree with an index lock, a worktree lock or a missing index
 
+#### Scenario: A sibling worktree was removed without pruning its registration
+- **WHEN** the core verifies removal and a sibling's readable gitdir file points to a missing target
+- **THEN** the core SHALL ignore that stale target and leave its registration untouched
+- **AND** a live duplicate claim, unreadable metadata or any other resolution error SHALL still prevent removal
+
 #### Scenario: Crash during worktree creation
 - **GIVEN** the core crashed with the worktree effect `in_flight`
 - **WHEN** recovery runs the probe and finds the path on the expected branch at the base commit

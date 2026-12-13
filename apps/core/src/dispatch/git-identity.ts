@@ -64,7 +64,16 @@ export function verifyRemoval(common: string, path: string) {
     if (other === owner || entry.isFile()) continue;
     if (!entry.isDirectory()) throw new Error("Untrusted worktree directory");
     const target = metadata(join(other, "gitdir")).trimEnd();
-    if (!target || realpathSync(resolve(other, target)) === gitfile) throw new Error("Ambiguous worktree owner");
+    if (!target) throw new Error("Ambiguous worktree owner");
+    let sibling: string;
+    try {
+      sibling = realpathSync(resolve(other, target));
+    } catch (error) {
+      // An unpruned registration can outlive its checkout. The gitdir record itself must be readable.
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") continue;
+      throw error;
+    }
+    if (sibling === gitfile) throw new Error("Ambiguous worktree owner");
   }
 }
 

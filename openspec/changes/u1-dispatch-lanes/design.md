@@ -137,8 +137,10 @@ and fetch after thirty seconds. Worktree add has a 90-second bound inside its 12
 effect deadline, leaving time for probes and cleanup. An interrupted executor verifies
 the recorded identity before cleanup and reports any unsafe remainder to the owner.
 Before removal the new admin directory must point back to the recorded worktree
-and no sibling may claim the same path. Unreadable or ambiguous ownership leaves
-both the checkout and the branch for owner inspection.
+and no sibling may claim the same path. Ignore an unpruned sibling only when
+resolving the target named by its readable gitdir file returns `ENOENT`. Missing
+metadata, other lookup errors and ambiguous ownership leave both the checkout
+and the branch for owner inspection.
 A crash probe is read-only and rejects both lock markers and a missing index. Discard interrupted output even when probing for a missing ref. The transport allowlist is HTTPS, SSH and file for local remotes.
 
 Hash the tracked and non-ignored bytes with `git hash-object --no-filters --stdin`, build a private
