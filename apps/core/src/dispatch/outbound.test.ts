@@ -9,7 +9,9 @@ import { OutboxWorker } from "../store/worker.ts";
 import { active } from "./active-fixture.ts";
 import { move } from "./domain/task-machine.ts";
 import { registerOutbound, enqueueAgentSend } from "./outbound.ts";
+import { review } from "./review-actions.ts";
 import { current, update } from "./rows.ts";
+import { verifying, sampleCandidate } from "./verification-fixture.ts";
 
 test("INV-DISPATCH-010 only registered dispatch executors perform adapter writes", async () => {
   const sources = new Bun.Glob("**/*.ts");
@@ -103,6 +105,50 @@ test("INV-DISPATCH-010 prior generation rejected even with same control and mand
     const epoch = await store.outbox.claim(row.id, "w", 1000);
     expect(await store.outbox.markInFlight(row.id, epoch ?? 0, "w")).toEqual({ ok: false, reason: "superseded" });
   } finally {
+    store.close();
+  }
+});
+
+test.each(["fix", "sendBack"])("INV-DISPATCH-006 definitive %s turn refusal clears the pending turn", async (mode) => {
+  const { store, registry, report, command, a, read } = await verifying();
+  const worker = new OutboxWorker(store, { id: "turn-failure" });
+  try {
+    registerOutbound(
+      registry,
+      {
+        redactor: new Redactor(),
+        live: new Map(),
+        start: async () => {
+          throw new Error("unexpected");
+        },
+      },
+      { deliver: async () => "no_waiter" },
+      { unknown: () => ({}), result: () => ({}) },
+    );
+    if (mode === "fix") await report("code_fail");
+    else {
+      await report("pass");
+      expect(
+        (await store.commit(command("task.sendBack"), review(a.taskId, { type: "sendBack", note: "revise" }))).ok,
+      ).toBe(true);
+    }
+    expect(read()?.fields["turnPending"]).toBe(true);
+    worker.start();
+    await worker.idle();
+    expect(
+      store.outbox
+        .rows()
+        .filter((r) => r.type === "agent.turn")
+        .map((r) => r.status),
+    ).toEqual(["failed"]);
+    expect(read()).toMatchObject({
+      state: "failed",
+      reason: "agent_exit",
+      fields: { turnPending: false, sessionEnded: true, evidence: { candidate: sampleCandidate } },
+    });
+    expect(store.outbox.rows().filter((r) => r.type === "dispatch.stop")).toHaveLength(1);
+  } finally {
+    worker.stop();
     store.close();
   }
 });

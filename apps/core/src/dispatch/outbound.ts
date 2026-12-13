@@ -5,9 +5,11 @@ import type { LaneEndpoint } from "../lanes/endpoint/endpoint.ts";
 import { isRecord } from "../store/record.ts";
 import type { Registry, OutboxHook, ResultHook, EffectView, ExecutorResult } from "../store/registry.ts";
 import type { EffectSpec, Precondition } from "../store/types.ts";
-import { fence, ended } from "./domain/task-machine.ts";
-import { type Current } from "./rows.ts";
+import { mergeWrites } from "../store/writes.ts";
+import { fence, ended, matches, move } from "./domain/task-machine.ts";
+import { current, update, type Current } from "./rows.ts";
 import { sendContext, type Sessions } from "./session-start.ts";
+import { fenceSchema } from "./worktree.ts";
 
 type Payloads = {
   turn: { key: string; text: string };
@@ -105,7 +107,21 @@ export function registerOutbound(
       class: type === "agent.interrupt" ? "idempotent" : "once",
       deadlineMs: 30000,
       onUnknown: hooks.unknown,
-      onResult: hooks.result,
+      onResult(ctx, row, result) {
+        const other = hooks.result(ctx, row, result);
+        if (type !== "agent.turn" || result.kind !== "failed" || !row.subject) return other;
+        const t = current(ctx, row.subject),
+          proof = fenceSchema.decode(row.payload);
+        if (!t || !proof.ok || !matches(t.a, proof.value) || t.a.state !== "running" || !t.row.fields["turnPending"])
+          return other;
+        return mergeWrites(
+          update(t, move(t.a, "failed", "agent_exit"), "rule:dispatch.turn_failed", {
+            turnPending: false,
+            sessionEnded: true,
+          }),
+          other,
+        );
+      },
       ...(hooks.inFlight ? { onInFlight: hooks.inFlight } : {}),
     });
     registry.registerExecutor(type, async (e): Promise<ExecutorResult> => {
