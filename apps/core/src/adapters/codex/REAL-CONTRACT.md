@@ -26,6 +26,15 @@ The initial command item reported `/bin/zsh -lc 'printf TT_CODEX_INITIAL_1773'`,
 one unknown action for the exact inner script, agent source and null pluginId/scriptPath.
 The host recorded `contract_close` 1.2 ms later. The matching approval arrived after
 the stop. This proves neither approval nor execution. Task 4.2 remains open.
+
+In `20261213-7`, the lead observed the verified agent start for
+`/bin/zsh -c 'printf TT_CODEX_INITIAL_1773'`, the matching approval, our accept
+and serverRequest/resolved. The command completed with exit 0, output
+`TT_CODEX_INITIAL_1773`, process ID `90370` and source `unifiedExecStartup`.
+The host stopped with `contract_close` 0.8 ms later. This establishes initial
+execution only. The [pinned source and offline replay](CONTRACT-FRAMES.md#remaining-supervised-probes-after-20261213-7)
+cover the source transition and the remaining probes. No later phase was accepted.
+
 For the next supervised run verify the [four fixed non-login forms](RUN-PLAN.md)
 on both items and approvals, including provenance through the prior item. Require
 the pending sleep request to clear without acceptance and retain the original execution,

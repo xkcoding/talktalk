@@ -211,4 +211,4 @@ Lead correction to 11.6: the merge was replaced by eight cherry-picks to meet th
 
 - [x] 19.1 Bind unifiedExecStartup completion to the verified agent start. Replay run 7 and negative controls with `bun test apps/core/src/adapters/codex/{contract-completion,contract-commands}.test.ts`.
 - [x] 19.2 Trace remaining probes against pinned sources and exercise predicted frames with `bun test apps/core/src/adapters/codex/{contract-remaining,contract-settings-stack,contract}.test.ts`.
-- [ ] 19.3 Refresh review artifacts and verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Leave native acceptance with the lead.
+- [x] 19.3 Refresh review artifacts and verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Leave native acceptance with the lead.

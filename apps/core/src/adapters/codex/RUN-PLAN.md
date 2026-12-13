@@ -12,8 +12,11 @@ The [pinned server](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/
 adds `emittedAtMs` outside params. Validate and discard this timestamp before checking
 the actual settings. The [frame audit](CONTRACT-FRAMES.md) covers expected and optional
 traffic, including MCP stream and login notices that now stop work. In [20261213-6](REAL-CONTRACT.md) settings passed. The host stopped at the initial
-login-shell item before its approval arrived. Preserve evidence, review the hashes and use a
-fresh run ID at low load.
+login-shell item before its approval arrived. In [20261213-7](REAL-CONTRACT.md)
+the approved initial command executed with the expected output and exit 0. The host
+stopped on the completion source. See the [remaining probe audit](CONTRACT-FRAMES.md#remaining-supervised-probes-after-20261213-7)
+for file changes, pending cancellation, restored usage and denial checks.
+Preserve evidence, review the hashes and use a fresh run ID at low load.
 
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,9 +50,13 @@ command displays, with no alternatives, combinations or retries. Send only the i
 script to the tool. The [contract checks](contract-commands.ts) compare the entire
 display and require one [unknown action with the exact inner script](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/shell-command/src/parse_command.rs#L54-L84)
 and the lane cwd on both frames. Require [agent source and null pluginId/scriptPath](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/item.rs#L379-L417)
-on the item. The [approval](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L762-L779)
+at start. The [approval](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L762-L779)
 omits provenance, so bind it to the verified item by thread, turn and item ID.
 Decline mismatched approvals and stop. Never unwrap or normalize text.
+Only a matched completion may report [unifiedExecStartup](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/unified_exec/async_watcher.rs#L339-L347)
+or agent. Require the same exact command, action, cwd, thread, turn and item ID,
+with null pluginId and scriptPath. A process ID may appear at completion.
+The command list and profile are unchanged.
 
 1. Initial command `/bin/zsh -c 'printf TT_CODEX_INITIAL_1773'` → `TT_CODEX_INITIAL_1773`.
 2. File-edit tool writes `/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/node_modules/.real-contract/lane/approved.txt` to literal `TT_CODEX_FILE_1773` plus newline.
@@ -165,8 +172,8 @@ Updated `real-host-connection.ts` SHA-256 `ed6179714884f075bdf2063a4a1536474537b
 Reviewed `contract-provider.ts` SHA-256 `fcd490db940cd73028872d73f7a3b9a9ecd5d7e687e7a8149f72e57ef4c3646c`.
 Updated `real-host-settings.ts` SHA-256 `1488e84213ae8d9231aa3d5e841475611804c4de0b6944e7c2fb9cb3de694ba4`.
 Updated `isolation-gate.ts` SHA-256 `dd5f8991c91ac3d2c02711bb68c8156b18bd282c0c96576fce923a95f1efc911`.
-Reviewed `contract-commands.ts` SHA-256 `dcbbe4dfc61e5f2a2679f56d37ae1663972bfd31a9e798ea73ef7f2b6c38d01d`.
-Attestation SHA-256 `fa65fb1e28dea34c613eb80a617fa5d7a55db0944a981e8b621b8d1e6f9620b6`.
+Reviewed `contract-commands.ts` SHA-256 `109864a2e34c55023d64cb4b7f0eb422d32a96c35d5af0911ea3f5b94894c542`.
+Attestation SHA-256 `0d3cd530be2bb432c7a83e5080f2e0714ee9884d410d865bd20da67dcad42ca7`.
 
 The delegated lead uses this exact worktree and a fresh approved run ID in place of the placeholder.
 
