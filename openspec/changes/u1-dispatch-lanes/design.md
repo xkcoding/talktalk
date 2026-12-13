@@ -127,7 +127,9 @@ including creation or removal, fails with owner instructions. The first owner di
 any lane can run. All subsequent dispatches compare the file against stored attempts
 by repository id or checkout path, including retired and terminal attempts. The same
 check runs in the writer to serialize competing first dispatches. A different baseline
-requires owner intervention. Dispatch never refreshes it from the checkout. Use asynchronous subprocesses with concurrent output drains. Pin the index for index
+requires owner intervention. Dispatch never refreshes it from the checkout. Run asynchronous commands in dedicated process groups with concurrent output drains.
+The deadline covers exit and both drains. Kill the group and discard partial output
+without waiting for helper-held pipes after expiration. Pin the index for index
 operations, disable split-index creation and refuse existing split-index links before
 Git can open a shared index. Kill local Git commands after five seconds
 and fetch after thirty seconds. Worktree add has a 90-second bound inside its 120-second

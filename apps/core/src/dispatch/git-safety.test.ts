@@ -1,7 +1,8 @@
 import { test, expect } from "bun:test";
-import { mkdirSync, writeFileSync, symlinkSync, unlinkSync, readdirSync } from "node:fs";
+import { readFileSync, mkdirSync, writeFileSync, symlinkSync, unlinkSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { systemPorts } from "../kernel/ports.ts";
 import { naming } from "./dispatch-txn.ts";
 import { git, run } from "./git.ts";
 import { repository } from "./testing.ts";
@@ -65,4 +66,26 @@ test("INV-DISPATCH-012 disable split-index creation for core Git", async () => {
   const { repo } = await repository();
   await git(repo, ["config", "core.splitIndex", "true"]);
   expect((await git(repo, ["config", "--get", "core.splitIndex"])).toString().trim()).toBe("false");
+});
+
+test("INV-DISPATCH-012 a helper holding both Git pipes cannot extend the process group deadline", async () => {
+  const { repo } = await repository();
+  const { clock } = systemPorts();
+  const start = clock.monotonicMs();
+  const result = await run(
+    repo,
+    ["/bin/sh", "-c", "/bin/sleep 2 & echo $! > child.pid; echo partial; wait"],
+    {},
+    undefined,
+    300,
+  );
+  const elapsed = clock.monotonicMs() - start;
+  expect(elapsed).toBeLessThan(1500);
+  expect(result).toMatchObject({ ok: false, interrupted: true, output: "" });
+  const pid = Number(readFileSync(join(repo, "child.pid"), "utf8"));
+  expect(pid).toBeGreaterThan(1);
+  const child = Bun.spawn(["/bin/ps", "-o", "state=", "-p", String(pid)], { stdout: "pipe" });
+  const state = (await new Response(child.stdout).text()).trim();
+  await child.exited;
+  expect(state === "" || state.startsWith("Z")).toBe(true);
 });

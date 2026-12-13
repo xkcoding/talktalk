@@ -1,6 +1,17 @@
 import { tmpdir } from "node:os";
+import type { ReadableStreamDefaultReader } from "node:stream/web";
 
+import { systemPorts } from "../kernel/ports.ts";
 import { checkedIndex, gitOperation, pinned, type GitRoot } from "./git-identity.ts";
+
+async function drain(reader: ReadableStreamDefaultReader<Uint8Array>) {
+  const chunks: Uint8Array[] = [];
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) return Buffer.concat(chunks);
+    chunks.push(chunk.value);
+  }
+}
 
 export async function run(
   cwd: string,
@@ -11,6 +22,7 @@ export async function run(
 ) {
   const r = Bun.spawn(cmd, {
     cwd,
+    detached: true,
     timeout: timeoutMs,
     killSignal: "SIGKILL",
     env: {
@@ -27,13 +39,31 @@ export async function run(
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [exitCode, bytes, errors] = await Promise.all([
-    r.exited,
-    new Response(r.stdout).arrayBuffer().then((b) => Buffer.from(b)),
-    new Response(r.stderr).text(),
-  ]);
-  if (r.signalCode) return { ok: false, interrupted: true, bytes: Buffer.alloc(0), output: "" };
-  return { ok: exitCode === 0, bytes, output: bytes.toString() + errors };
+  const stdout = r.stdout.getReader(),
+    stderr = r.stderr.getReader();
+  const deadline = Promise.withResolvers<null>();
+  // The direct child can exit first while a helper still owns both pipes.
+  // Include the drains in the deadline and never wait for EOF after it.
+  const cancel = systemPorts().scheduler.after(timeoutMs, () => deadline.resolve(null));
+  try {
+    const finished = Promise.all([r.exited, drain(stdout), drain(stderr)] as const);
+    const result = await Promise.race([finished, deadline.promise]);
+    if (result && !r.signalCode) {
+      const [exitCode, bytes, errors] = result;
+      return { ok: exitCode === 0, bytes, output: bytes.toString() + errors.toString() };
+    }
+    try {
+      if (r.pid > 1) process.kill(-r.pid, "SIGKILL");
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+    } finally {
+      void stdout.cancel();
+      void stderr.cancel();
+    }
+    return { ok: false, interrupted: true, bytes: Buffer.alloc(0), output: "" };
+  } finally {
+    cancel();
+  }
 }
 
 const options = [
