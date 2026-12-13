@@ -51,6 +51,18 @@ export function review(id: string, action: Action): Handler<JsonObject> {
   };
 }
 
+function ownerConflict(t: Current, expired: boolean) {
+  const text = expired
+    ? "自动修复已超时。请检查合并冲突，取消任务后重新派发。"
+    : "自动修复次数已用完。请检查合并冲突，取消任务后重新派发。";
+  const blocked = t.a.reason === "merge_conflict" ? t.a : move(t.a, "blocked", "merge_conflict");
+  return update(t, blocked, expired ? "rule:dispatch.rebase_deadline" : "rule:dispatch.rebase_limit", {
+    reviewItemsOpen: 1,
+    lastProgress: text,
+    text,
+  });
+}
+
 const payload = s.object({ attempt: fenceSchema, candidate: fields.candidate, evidenceRef: s.id("evidence") });
 export function registerFinalize(
   registry: Registry,
@@ -70,11 +82,11 @@ export function registerFinalize(
     const t = current(ctx, timer.subject);
     if (
       !t ||
-      timer.id !== "rebase:" + t.a.attemptId + ":" + t.row.version ||
       t.a.reason !== "merge_conflict" ||
-      pastDeadline(t, ctx.nowMs)
+      timer.id !== (t.row.fields["rebaseTimer"] ?? "rebase:" + t.a.attemptId + ":" + t.row.version)
     )
       return {};
+    if (pastDeadline(t, ctx.nowMs)) return ownerConflict(t, true);
     return repairTurn(
       t,
       repair(t.a, "rebase", t.mandate.budget.maxFixRounds, !t.row.fields["sessionEnded"]),
@@ -107,23 +119,28 @@ export function finalize(id: string, attempt: AttemptId, candidate: Candidate, r
         return { result: {}, ...update(t, a, rule, { finalizeStarted: true }) };
       case "prOpened":
         return { result: {}, ...update(t, move(a, "awaiting_merge"), rule) };
-      case "blocked":
+      case "blocked": {
+        const conflict = report.reason === "merge_conflict";
+        const expired = pastDeadline(t, ctx.nowMs);
+        if (conflict && (expired || a.fixRounds >= t.mandate.budget.maxFixRounds))
+          return { result: {}, ...ownerConflict(t, expired) };
+        const rebaseTimer = "rebase:" + attempt + ":" + (t.row.version + 1);
         return {
           result: {},
-          ...update(t, move(a, "blocked", report.reason), rule),
-          timers:
-            report.reason === "merge_conflict"
-              ? [
-                  {
-                    op: "arm",
-                    kind: "dispatch.rebase",
-                    subject: id,
-                    id: "rebase:" + attempt + ":" + (t.row.version + 1),
-                    dueAt: ctx.nowMs,
-                  },
-                ]
-              : [],
+          ...update(t, move(a, "blocked", report.reason), rule, conflict ? { rebaseTimer } : {}),
+          timers: conflict
+            ? [
+                {
+                  op: "arm",
+                  kind: "dispatch.rebase",
+                  subject: id,
+                  id: rebaseTimer,
+                  dueAt: ctx.nowMs,
+                },
+              ]
+            : [],
         };
+      }
       case "unknown":
         return { result: {}, ...update(t, move(a, "outcome_unknown", report.reason), rule) };
       case "reverifyFailed":

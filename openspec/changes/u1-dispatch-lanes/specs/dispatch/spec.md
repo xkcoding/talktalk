@@ -437,6 +437,10 @@ The wall-clock limit applies to setup, agent work, agent input waits and verific
 pass, expiry SHALL preserve review and finalize states including merge conflicts and divergence.
 An expired attempt SHALL NOT start a send-back or an automatic rebase turn.
 
+#### Scenario: Deadline before an automatic rebase
+- **WHEN** the budget has expired when a merge conflict is reported or before its rebase timer fires
+- **THEN** the task stays `blocked(merge_conflict)` with passing evidence, an open owner item and instructions to inspect, cancel and dispatch again, without a new turn or fix round
+
 #### Scenario: Deadline while waiting for review
 - **WHEN** the deadline passes in `awaiting_review`
 - **THEN** the passing evidence remains available to accept or discard and no interrupt is sent

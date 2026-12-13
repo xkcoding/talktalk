@@ -179,6 +179,11 @@ prevents new turns after a wait. During active work exhaustion enqueues an inter
 G-6). Fix rounds use `min(budget.maxFixRounds, 2)` persisted on the attempt.
 - Source: overview §2.7 mandate `budget`, OD5, INV-DISPATCH-006, §12.3 G-6.
 
+After the deadline a merge conflict stays `blocked(merge_conflict)` with the passing evidence.
+The lane shows one open owner item and explains that the owner can inspect the worktree,
+cancel and dispatch again. Check the deadline at both the finalize report and rebase timer.
+The timer is bound to the conflict episode so a progress update cannot silently suppress it.
+
 ### D12. Transitions are published; attention is wired later
 
 The reducer emits typed transitions with origin data; C10 turns needs-owner and unknown states into
