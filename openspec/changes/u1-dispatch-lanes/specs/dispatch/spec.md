@@ -493,7 +493,7 @@ journal, and continue each task from its persisted state (references INV-DISPATC
 
 #### Scenario: A host stays alive but does not reconnect
 - **GIVEN** two running attempts, one with a live host that stops responding
-- **WHEN** the reconnect probes or journal catch-up reach their deadline
+- **WHEN** the reconnect probes, journal catch-up, attachment or send resolution time out or reject, or the lane recovery write is refused
 - **THEN** the core SHALL keep that agent, mark its lane pending reconnection, open one owner attention item, and continue recovery of the other lane and later hooks
 - **AND** another recovery SHALL reuse the open item until the lane reconnects, then clear it without re-sending a turn
 

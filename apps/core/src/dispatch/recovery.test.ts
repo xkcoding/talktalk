@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
 
 import { PROTOCOL_VERSION } from "@talktalk/protocol";
 
@@ -10,9 +10,11 @@ import { runRecovery } from "../store/recovery.ts";
 import { Store } from "../store/store.ts";
 import { active } from "./active-fixture.ts";
 import { move } from "./domain/task-machine.ts";
+import { enqueueAgentSend } from "./outbound.ts";
 import { projectLane } from "./projection.ts";
 import { registerRecovery, waitForReplay } from "./recovery.ts";
 import { current, decodeTask, update } from "./rows.ts";
+import { registerUnknown } from "./unknown.ts";
 
 test.each(["live", "slow-live", "lost", "exited", "waiting", "waiting-live", "verifying"] as const)(
   "INV-DISPATCH-007 recovery %s",
@@ -122,7 +124,17 @@ test("INV-DISPATCH-007 stalled replay expires and removes its listener", async (
   }
 });
 
-test.each(["probe", "replay", "probe rejection", "disconnect", "attach rejection"])(
+const recoveryFailures = [
+  "probe",
+  "replay",
+  "probe rejection",
+  "disconnect",
+  "attach rejection",
+  "attach timeout",
+  "resolve timeout",
+  "commit refusal",
+];
+test.each(recoveryFailures)(
   "INV-DISPATCH-007 a stuck host does not block later lanes or recovery hooks during %s",
   async (mode) => {
     const { store, path, registry, ports, command, start } = await active();
@@ -150,8 +162,27 @@ test.each(["probe", "replay", "probe rejection", "disconnect", "attach rejection
       let stuck = true;
       let waiting = Promise.withResolvers<void>();
       const steps: string[] = [];
+      if (mode === "commit refusal")
+        registry.registerPersistFilter((value) => stuck && value.includes("exact-value redaction unavailable"));
+      if (mode === "resolve timeout") {
+        const onUnknown = registerUnknown(registry, 120000);
+        registry.registerEffect({ type: "agent.turn", class: "once", deadlineMs: 500, onUnknown });
+        await core.commit(command("fixture.turn"), (ctx) => {
+          const t = current(ctx, first.a.taskId);
+          if (!t) throw new Error("missing");
+          return { result: {}, effects: [enqueueAgentSend(t, "turn", { key: "fix", text: "fix" })] };
+        });
+        const effect = core.outbox.claimable()[0];
+        if (!effect) throw new Error("missing turn");
+        const epoch = (await core.outbox.claim(effect.id, "w", 500)) ?? 0;
+        await core.outbox.markInFlight(effect.id, epoch, "w");
+        spyOn(core, "presentFact").mockImplementation(async () => {
+          waiting.resolve();
+          return new Promise<never>(() => {});
+        });
+      }
       const watch = registerRecovery(core, {
-        restore: () => true,
+        restore: (task) => !(mode === "commit refusal" && stuck && task.a.laneId === first.a.laneId),
         probe: async (laneId) => {
           if (stuck && laneId === first.a.laneId && mode === "probe rejection") throw new Error("Probe rejected");
           return mode === "probe" && stuck && laneId === first.a.laneId
@@ -208,6 +239,10 @@ test.each(["probe", "replay", "probe rejection", "disconnect", "attach rejection
         attach: async (task) => {
           if (stuck && task.a.laneId === first.a.laneId && mode === "attach rejection")
             throw new Error("Attach rejected");
+          if (stuck && task.a.laneId === first.a.laneId && mode === "attach timeout") {
+            waiting.resolve();
+            return new Promise<void>(() => {});
+          }
           steps.push("attach:" + task.a.laneId);
         },
       });
@@ -223,7 +258,7 @@ test.each(["probe", "replay", "probe rejection", "disconnect", "attach rejection
       const boot = async () => {
         waiting = Promise.withResolvers<void>();
         const result = runRecovery(core);
-        if (mode === "replay" && stuck) {
+        if ((mode === "replay" || mode.endsWith("timeout")) && stuck) {
           await waiting.promise;
           ports.time.advance(30000);
         }
@@ -231,7 +266,10 @@ test.each(["probe", "replay", "probe rejection", "disconnect", "attach rejection
       };
       await boot();
       expect(steps).toEqual([
-        ...(mode === "attach rejection" ? ["replay:" + first.a.laneId] : []),
+        ...(mode.startsWith("attach") || mode === "resolve timeout" || mode === "commit refusal"
+          ? ["replay:" + first.a.laneId]
+          : []),
+        ...(mode === "resolve timeout" || mode === "commit refusal" ? ["attach:" + first.a.laneId] : []),
         "replay:" + second.a.laneId,
         "attach:" + second.a.laneId,
         "later",
@@ -245,7 +283,16 @@ test.each(["probe", "replay", "probe rejection", "disconnect", "attach rejection
         expect(open()).toMatchObject([
           { kind: "blocked", origin: { taskId: first.a.taskId, attemptId: first.a.attemptId } },
         ]);
+        if (mode === "commit refusal")
+          expect(core.auditTrail("task", first.a.taskId).some((a) => a.reason === "recovery_commit_refused")).toBe(
+            true,
+          );
+        if (mode.endsWith("timeout")) expect(row.fields["reconnectReason"]).toBe(mode.replace(" ", "_"));
         await boot();
+        if (mode === "resolve timeout") {
+          expect(core.outbox.rows().find((r) => r.type === "agent.turn")?.status).toBe("unknown");
+          return;
+        }
         expect(open()).toHaveLength(1);
         expect(core.outbox.rows().some((r) => r.type === "dispatch.stop" || r.type.startsWith("agent."))).toBe(false);
         stuck = false;

@@ -52,24 +52,26 @@ export function lossHandler(store: Store, clear?: Relay) {
     return classify(t, hostLost, uncertain, clear);
   };
 }
-class ReplayTimeout extends Error {
-  readonly code = "replay_timeout";
+type Deadline = "replay_timeout" | "attach_timeout" | "resolve_timeout";
+class RecoveryTimeout extends Error {
+  readonly code: Deadline;
   readonly laneId: LaneId;
   readonly head: number;
-  constructor(laneId: LaneId, head: number) {
-    super("Lane journal replay deadline exceeded");
+  constructor(laneId: LaneId, head: number, code: Deadline) {
+    super(code);
+    this.code = code;
     this.laneId = laneId;
     this.head = head;
   }
 }
 
-function boundedReplay(store: Store, lane: LaneId, head: number, replay: Promise<void>, cleanup?: () => void) {
+function bounded(store: Store, lane: LaneId, code: Deadline, work: Promise<void>, head = 0, cleanup?: () => void) {
   const timeout = Promise.withResolvers<void>();
   const cancel = store.ports.scheduler.after(30000, () => {
     cleanup?.();
-    timeout.reject(new ReplayTimeout(lane, head));
+    timeout.reject(new RecoveryTimeout(lane, head, code));
   });
-  return Promise.race([replay, timeout.promise]).finally(cancel);
+  return Promise.race([work, timeout.promise]).finally(cancel);
 }
 
 export function waitForReplay(
@@ -93,7 +95,7 @@ export function waitForReplay(
       pending.resolve();
     }
   });
-  return boundedReplay(store, lane, head, pending.promise, off);
+  return bounded(store, lane, "replay_timeout", pending.promise, head, off);
 }
 
 type Ports = {
@@ -117,18 +119,20 @@ async function reconnect(ports: Ports, lane: LaneId) {
   }
   return undefined;
 }
-function pendingReconnect(t: Current): Writes {
+function pendingReconnect(t: Current, reason = "reconnect_pending"): Writes {
   if (t.row.fields["reconnectPending"]) return {};
   // C10 observes a blocked transition. Do not replace a pending approval or review.
   const pause = t.a.state === "running";
   return update(t, pause ? move(t.a, "blocked", "owner_input") : t.a, "rule:dispatch.reconnect_pending", {
     reconnectPending: true,
+    reconnectReason: reason,
     ...(pause ? { reconnectBlocked: true, text: reconnectMessage } : {}),
   });
 }
 
 export function registerRecovery(store: Store, ports: Ports) {
   const loss = lossHandler(store, ports.clear);
+  const failures: unknown[] = [];
   const command = (laneId: LaneId) => ({
     name: "dispatch.recover",
     commandId: store.ports.ids.id("cmd"),
@@ -151,21 +155,21 @@ export function registerRecovery(store: Store, ports: Ports) {
       const protectedValues = ports.restore(task);
       const probe = await reconnect(ports, lane);
       const status = probe?.state === "live" ? probe.status : undefined;
-      let deferred = !probe;
-      if (status) {
-        try {
-          await boundedReplay(store, lane, status.journalHead, ports.replay(lane, status.journalHead));
-          if (status.agentRunning && a.state !== "queued") await ports.attach(task);
-        } catch {
-          // A disconnect can race either replay or attachment. Keep the attempt for retry.
-          deferred = true;
+      let deferred = probe ? undefined : "probe_pending";
+      try {
+        if (status) {
+          await bounded(store, lane, "replay_timeout", ports.replay(lane, status.journalHead), status.journalHead);
+          if (status.agentRunning && a.state !== "queued")
+            await bounded(store, lane, "attach_timeout", ports.attach(task));
         }
+        if (probe) await bounded(store, lane, "resolve_timeout", resolveSends(store, a.attemptId));
+      } catch (error) {
+        deferred = error instanceof RecoveryTimeout ? error.code : "reconnect_pending";
       }
-      if (!deferred) await resolveSends(store);
       const result = await store.commit(command(lane), (ctx) => {
         const t = current(ctx, a.taskId);
         if (!t || t.a.attemptId !== a.attemptId || ended(t.a.state)) return { result: {} };
-        if (deferred) return { result: {}, ...pendingReconnect(t) };
+        if (deferred) return { result: {}, ...pendingReconnect(t, deferred) };
         let writes: Writes = {};
         if (!status?.agentRunning || (row.fields["connEpoch"] && status.connEpoch !== row.fields["connEpoch"]))
           writes = loss(ctx, lane, !status);
@@ -186,7 +190,28 @@ export function registerRecovery(store: Store, ports: Ports) {
           );
         return { result: {}, ...writes };
       });
-      if (!result.ok) throw new Error(result.error.message);
+      if (!result.ok) {
+        // Use a fresh receipt and re-read the attempt. Never persist the refused payload.
+        const refused = result.error.code;
+        const fallback = await store.commit({ ...command(lane), name: "dispatch.defer" }, (ctx) => {
+          const t = current(ctx, a.taskId);
+          if (!t || t.a.attemptId !== a.attemptId || ended(t.a.state)) return { result: {} };
+          return {
+            result: {},
+            ...pendingReconnect(t, "recovery_commit_refused"),
+            audit: [
+              {
+                entity: "task",
+                id: a.taskId,
+                decider: rule,
+                reason: "recovery_commit_refused",
+                refs: { attemptId: a.attemptId, refused },
+              },
+            ],
+          };
+        });
+        if (!fallback.ok) failures.push({ lane, refused, code: fallback.error.code });
+      }
     }
   });
   // C1 confirms probeable effects without re-running their result hooks.
@@ -211,7 +236,6 @@ export function registerRecovery(store: Store, ports: Ports) {
       return (t) =>
         status ? sessionReady(t, status.connEpoch) : update(t, move(t.a, "outcome_unknown", "setup_unconfirmed"), rule);
     });
-    const failures: unknown[] = [];
     const close = store.subscribe(["dispatch", "outbox"], (event) => {
       if (
         (event.kind === "record" && event.record.kind === "dispatch.offset") ||

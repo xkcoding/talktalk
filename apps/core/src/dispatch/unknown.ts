@@ -61,8 +61,9 @@ export function registerUnknown(registry: Registry, windowMs = 30000): OutboxHoo
     };
   };
 }
-export async function resolveSends(store: Store) {
+export async function resolveSends(store: Store, attemptId?: string) {
   for (const row of store.outbox.rows()) {
+    if (attemptId && row.serialKey !== "attempt:" + attemptId) continue;
     if (row.status !== "unknown" || !["agent.start", "agent.turn"].includes(row.type)) continue;
     const r = await store.presentFact(store.ports.ids.id("cmd"), "module:dispatch", row.id, { source: "journal" });
     if (!r.ok && r.error.code !== "conflict" && r.error.code !== "invalid_transition") throw new Error(r.error.code);

@@ -120,6 +120,7 @@ export function update(t: Current, next: Attempt, decider: string, patch: FieldP
           ...(clearPending
             ? {
                 reconnectPending: undefined,
+                reconnectReason: undefined,
                 ...(t.row.fields["reconnectBlocked"] ? { reconnectBlocked: undefined, text: undefined } : {}),
               }
             : {}),
