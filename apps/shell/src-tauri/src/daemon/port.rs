@@ -1,3 +1,4 @@
+mod logs;
 use super::plist::Job;
 use serde::Serialize;
 use std::{
@@ -59,6 +60,9 @@ pub trait LaunchctlPort {
     fn wait_tick(&self);
     fn installed(&self) -> Result<Option<Vec<u8>>>;
     fn install_guard(&self) -> Result<Option<fs::File>>;
+    fn prepare_logs(&self) -> Result<()> {
+        Ok(())
+    }
     fn replace(&mut self, bytes: &[u8]) -> Result<()>;
     fn remove(&mut self) -> Result<()>;
 }
@@ -66,6 +70,7 @@ pub trait LaunchctlPort {
 pub struct Launchctl {
     job: Job,
     domain: String,
+    uid: u32,
 }
 impl Launchctl {
     pub fn new(job: Job) -> Result<Self> {
@@ -76,6 +81,7 @@ impl Launchctl {
             .map_err(|_| "invalid_uid")?;
         Ok(Self {
             job,
+            uid,
             domain: format!("gui/{uid}"),
         })
     }
@@ -178,6 +184,12 @@ impl LaunchctlPort for Launchctl {
         parse_print(&String::from_utf8_lossy(&raw.stdout), &target).map(Some)
     }
     fn act(&mut self, action: Action) -> Result<()> {
+        if matches!(
+            action,
+            Action::Bootstrap | Action::Kickstart | Action::Force
+        ) {
+            logs::prepare(&self.job.logs, self.uid)?;
+        }
         let mut cmd = Command::new("/bin/launchctl");
         let target = self.target();
         match action {
@@ -218,8 +230,11 @@ impl LaunchctlPort for Launchctl {
             Err(e) => Err(e.into()),
         }
     }
+    fn prepare_logs(&self) -> Result<()> {
+        logs::prepare(&self.job.logs, self.uid)
+    }
     fn replace(&mut self, bytes: &[u8]) -> Result<()> {
-        fs::create_dir_all(&self.job.logs)?;
+        logs::prepare(&self.job.logs, self.uid)?;
         atomic_write(&self.job.plist, bytes)
     }
     fn remove(&mut self) -> Result<()> {
@@ -337,4 +352,30 @@ mod tests {
         assert!(!format!("{status:?}").contains("foreign"));
         Ok(())
     }
+}
+
+#[test]
+fn private_logs_are_ready_before_the_plist_and_reject_links() -> Result<()> {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let home = std::env::temp_dir().join(format!("logs-{}", std::process::id()));
+    let job = Job::new("dev.talktalk.shell", true, &home, &home);
+    let dir = job.logs.clone();
+    let file = dir.join("launchd.log");
+    let mut p = Launchctl::new(job)?;
+    fs::create_dir_all(&dir)?;
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755))?;
+    p.replace(b"plist")?;
+    assert_eq!(fs::metadata(&dir)?.permissions().mode() & 0o777, 0o700);
+    assert_eq!(fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
+    fs::write(&file, "keep")?;
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644))?;
+    p.replace(b"plist")?;
+    assert_eq!(fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
+    assert_eq!(fs::read(&file)?, b"keep");
+    fs::remove_file(&file)?;
+    symlink(&p.job.plist, &file)?;
+    assert!(p.replace(b"unsafe").is_err());
+    assert_eq!(fs::read(&p.job.plist)?, b"plist");
+    fs::remove_dir_all(home)?;
+    Ok(())
 }

@@ -261,6 +261,10 @@ After connecting, the shell SHALL compare the running core's `coreVersion` and p
 ### Requirement: Logs are bounded and redacted
 The core SHALL write structured logs to `~/Library/Logs/<app>/core.log` with size-based rotation and a fixed total cap, and SHALL pass free-text fields through the credential redaction filter. Log lines SHALL NOT contain the owner token or any credential value (INV-CRED-001). Launchd's own stdout/stderr file SHALL be capped at start.
 
+#### Scenario: Private launchd logs
+- **WHEN** the shell installs, repairs or starts the job
+- **THEN** the owner log directory has mode 0700 and launchd.log has mode 0600 before launch. Existing contents are preserved and unsafe paths refused.
+
 #### Scenario: Rotation
 - **WHEN** the log reaches the per-file cap
 - **THEN** it rotates and the total size of the log files stays under the total cap

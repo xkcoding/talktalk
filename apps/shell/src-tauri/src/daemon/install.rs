@@ -32,6 +32,7 @@ pub(crate) fn bootout(port: &mut impl LaunchctlPort) -> Result<()> {
 pub fn install_or_repair(port: &mut impl LaunchctlPort) -> Result<()> {
     owned(port)?;
     let _guard = port.install_guard()?;
+    port.prepare_logs()?;
     let bytes = port.job().render()?;
     let changed = port.installed()?.as_ref() != Some(&bytes);
     let loaded = port.print()?;

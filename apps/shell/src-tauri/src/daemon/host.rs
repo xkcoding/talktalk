@@ -73,6 +73,7 @@ pub(super) fn on_launch(port: &mut impl super::port::LaunchctlPort, has_root: bo
         }
         return install::install_or_repair(port);
     }
+    port.prepare_logs()?;
     let state = ops::status(port)?;
     if !state.plist_in_sync
         || (state.loaded && state.process.program_path.as_ref() != Some(&port.job().program))

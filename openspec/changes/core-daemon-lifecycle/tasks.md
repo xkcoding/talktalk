@@ -64,7 +64,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [x] 6.2 Graceful shutdown. Accept signals during startup and exit cleanly on drain errors. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts`.
 - [x] 6.3 Install and repair. Offer owner repair after a move and manual retry after bootout timeout. Verify with `cargo test --locked -p talktalk-shell --lib shell_repair` and `bun test ./apps/shell/test/daemon-banner.test.ts`.
 - [x] 6.4 Single instance per control directory. Distinguish a launchd lock holder from a manual instance. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts ./apps/core/src/daemon/acceptance.test.ts`.
-- [ ] 6.5 Logs are bounded and redacted. Secure the log directory and launchd output before launch. Verify with `cargo test --locked -p talktalk-shell --lib private_logs`.
+- [x] 6.5 Logs are bounded and redacted. Secure the log directory and launchd output before launch. Verify with `cargo test --locked -p talktalk-shell --lib private_logs`.
 - [ ] 6.6 Update replaces the binary and restarts gracefully. Verify staged code and version and recover on failure. Verify with `cargo test --locked -p talktalk-shell --lib staged`.
 - [ ] 6.7 Update replaces the binary and restarts gracefully. Include print latency in the drain deadline. Verify with `cargo test --locked -p talktalk-shell --lib close_margin`.
 - [ ] 6.8 Uninstall. Serialize removal with installation across processes. Verify with `cargo test --locked -p talktalk-shell --lib uninstall`.
