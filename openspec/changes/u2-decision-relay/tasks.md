@@ -30,7 +30,7 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 - [x] 3.3 Expiry timers (arm, persist, re-arm on restart, fire once, decline when open, no-op after answer, answer after expiry rejected); verify with `bun test apps/core/src/app/approval/expiry --test-name-pattern "INV-APPROVAL-005"`.
 - [x] 3.4 Attempt end supersedes open decisions, cancel supersedes queued answers before `turn/interrupt`, and the consistency query finds nothing open after a terminal attempt; verify with `bun test apps/core/src/app/approval/supersede --test-name-pattern "INV-APPROVAL-006"`.
 - [x] 3.5 Newer request for the same item re-points the item without a second notification; re-decision after a mandate change sends exactly one answer; verify with `bun test apps/core/src/app/approval/supersede --test-name-pattern "newer|re-decide"`.
-- [ ] 3.6 Model-based test with the deterministic scheduler over interleavings of {owner answer, owner cancel, agent clears, agent exit, lane host lost, core restart, timer fire, grant commit}: at most one owner item per key, no write to a cleared request or ended attempt, no automatic resend, no open decision after attempt end; verify with `bun test apps/core/src/app/approval --test-name-pattern "model"`.
+- [x] 3.6 Model-based test with the deterministic scheduler over interleavings of {owner answer, owner cancel, agent clears, agent exit, lane host lost, core restart, timer fire, grant commit}: at most one owner item per key, no write to a cleared request or ended attempt, no automatic resend, no open decision after attempt end; verify with `bun test apps/core/src/app/approval --test-name-pattern "model"`.
 
 ## 4. Questions and secrets
 

@@ -53,8 +53,8 @@ export function setupRelay(connection: Connection = () => undefined) {
   registerDelivery(setup.registry, connection);
   return setup;
 }
-export async function fixture(connection?: Connection, path?: string) {
-  const h = fakeStore(23, { fixture: setupRelay(connection), ...(path ? { path } : {}) });
+export async function fixture(connection?: Connection, path?: string, volatile = false) {
+  const h = fakeStore(23, { volatile, fixture: setupRelay(connection), ...(path ? { path } : {}) });
   await apply(h.store, () => ({
     changes: [
       {
