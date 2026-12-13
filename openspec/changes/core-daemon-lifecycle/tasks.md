@@ -33,6 +33,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
   2. Run `TT_REAL_LAUNCHD=1 bun test apps/core/src/daemon/real-launchd.test.ts`. Keep the opt-in scoped to this command.
   3. Require exit 0 and the real contract test to pass. Record the reported graceful and forced update counts (sum 20). Confirm SIGKILL recovery, requested SIGTERM exit 0, zero plist writes and the setsid lane stopped after bootout. The default opt-in refusal test does not count.
 - [ ] 3.2 Login-time start. manual: the owner checks one fresh login with the bundled app installed.
+  - Pending as of 2026-12-13. The owner delegated verification to the lead, but a real logout and login would end the owner's active session. The lead left the session running. Task 3.1 does not exercise login-time start.
   1. Launch the installed app once to install its LaunchAgent. Quit the shell without stopping or uninstalling the core. Log out with automatic reopening of windows disabled, then log back in.
   2. Before opening talktalk, set `label=dev.talktalk.shell.core` for release or `label=dev.talktalk.shell.dev.core` for debug. Run `launchctl print "gui/$UID/$label" | grep -E '^[[:space:]]*state = running$'` in Terminal.
   3. Require a matching `state = running` line. Record the build, label, observed state and number of talktalk background-item notifications during login (including zero). Keep the task open on failure. Do not share unfiltered launchctl output.
