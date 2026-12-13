@@ -127,7 +127,7 @@ export async function createContractHost(approvalId: string): Promise<ContractHo
       const result = await collectInventory(containedLauncher(layout, command), ports);
       if (args === '["mcp","list","--json"]' && result.exitCode === 0) {
         const inventory: unknown = JSON.parse(result.stdout);
-        const recipe = isolationArguments(inventory);
+        const recipe = isolationArguments(inventory, "contract");
         if (!recipe.ok) throw new Error("contract_inventory_recipe_invalid");
         launchArguments = JSON.stringify(["app-server", ...recipe.value]);
       }

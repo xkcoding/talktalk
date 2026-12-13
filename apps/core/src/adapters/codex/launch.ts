@@ -47,7 +47,10 @@ function tomlKey(name: string): string | undefined {
 }
 
 /** Called with an in-memory CLI result; only names and transport kinds survive into the argv. */
-export function isolationArguments(inventory: unknown): OpResult<readonly string[]> {
+export function isolationArguments(
+  inventory: unknown,
+  mode: "standard" | "contract" = "standard",
+): OpResult<readonly string[]> {
   if (!Array.isArray(inventory) || inventory.length > 1024) return refuse("not_ready", "invalid_mcp_inventory");
   const names = new Set<string>();
   const simple: string[] = [];
@@ -71,6 +74,7 @@ export function isolationArguments(inventory: unknown): OpResult<readonly string
   // 0.177.3 config/src/overrides.rs splits paths on every dot, without TOML quoting.
   // Only the RHS parses TOML. Set the parent once, before adding simple child keys.
   const overrides: string[] = [...OVERRIDES];
+  if (mode === "contract") overrides.push("allow_login_shell=false");
   if (quoted.length) overrides.push(`mcp_servers={${quoted.join(", ")}}`);
   overrides.push(...simple);
   return { ok: true, value: overrides.flatMap((value) => ["-c", value]) };
@@ -81,6 +85,7 @@ export async function prepareLaunch(
   context: LaunchContext,
   inspect: (command: CodexLaunch) => Promise<{ readonly exitCode: number; readonly stdout: string }>,
   readiness: DriverReadiness,
+  mode: "standard" | "contract" = "standard",
 ): Promise<OpResult<CodexLaunch>> {
   if (!readinessForLaunch(readiness, context)) return refuse("not_ready", "driver_version_proof_required");
   const { identity, profile, env, cwd } = context;
@@ -107,7 +112,7 @@ export async function prepareLaunch(
     const list = await inspect({ ...base, argv: ["mcp", "list", "--json"] });
     if (list.exitCode !== 0 || list.stdout.length > 4 * 1024 * 1024) return refuse("not_ready", "mcp_inventory_failed");
     const inventory: unknown = JSON.parse(list.stdout);
-    const args = isolationArguments(inventory);
+    const args = isolationArguments(inventory, mode);
     return args.ok ? { ok: true, value: { ...base, argv: ["app-server", ...args.value] } } : args;
   } catch {
     return refuse("not_ready", "mcp_inventory_failed");

@@ -59,6 +59,7 @@ export function contractLayout(
     agentKind: "codex",
     agentHome: path.join(ownerHome, ".codex"),
     denyCodexSkills: true,
+    denyZshEnv: true,
     agentRealPath: binary,
     proxyPort: CONTRACT_PORT,
     ownTty,

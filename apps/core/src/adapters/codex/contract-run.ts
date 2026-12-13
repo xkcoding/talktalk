@@ -103,7 +103,7 @@ export async function runContract(host: ContractHost, authorization: ContractAut
   )
     throw new Error("contract_pin_or_profile_failed");
   const readiness = await verifyContractDriver(host, host.context);
-  const launch = await prepareLaunch(host.context, (command) => host.inspectInventory(command), readiness);
+  const launch = await prepareLaunch(host.context, (command) => host.inspectInventory(command), readiness, "contract");
   if (!launch.ok) throw new Error("contract_launch_isolation_failed");
   const first = await host.open(launch.value, host.context.identity.connEpoch);
   if (
@@ -163,6 +163,7 @@ export async function runContract(host: ContractHost, authorization: ContractAut
       resumedContext,
       (command) => host.inspectInventory(command),
       resumedReadiness,
+      "contract",
     );
     if (!launchAgain.ok) throw new Error("contract_resume_launch_failed");
     const second = await host.open(launchAgain.value, epoch);

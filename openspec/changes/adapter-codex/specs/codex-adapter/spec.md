@@ -171,6 +171,10 @@ Every Codex launch SHALL use the S4-measured `-c` recipe (design "Launch isolati
 - **THEN** no sentinel executes, hooks/list shows zero effective hooks, and after thread/start every entry of every page of mcpServerStatus/list has no tools and `serverInfo` null (configured servers stay listed; `-c` disables them but cannot remove them, S4) before turn/start
 - **AND** the same checks run for the started/resumed thread; `account/read` still confirms the CLI's own login without talktalk opening auth files
 
+#### Scenario: Contract shell startup isolation
+- **WHEN** the supervised contract prepares either app-server epoch
+- **THEN** require `-c allow_login_shell=false` and deny reads of zshenv, .zshenv and their compiled .zwc variants even under broader profile read grants. Ordinary launches retain their existing defaults.
+
 #### Scenario: Per-server override shape
 - **WHEN** the configured MCP servers are one stdio server `a` and one HTTP server `b`
 - **THEN** the argv contains `-c mcp_servers.a={enabled=false, command="/usr/bin/false"}` and `-c mcp_servers.b={enabled=false, url="http://127.0.0.1:9/"}`, never a bare `mcp_servers.<n>.enabled=false` (which breaks config loading for some transports, S4)
