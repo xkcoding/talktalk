@@ -36,7 +36,8 @@ sleeping Mac.
 - **Only poster, also while the shell is open** (S5 recommendation 2): one permission row (if the main
   app also posted, a second row appears, S5 table "First permission"), one code path, one identifier
   space. Suppression therefore moves from the shell to the core (C10), using the shell's `presence`.
-- Nested placement verification is pending owner confirmation of delivery. On 2026-12-12
+- Nested placement delivered to Notification Center. Desktop banner acceptance remains open.
+  On 2026-12-12
   `VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh` placed `dev.talktalk.shell.notifier`
   at `Contents/Helpers/Notifier.app` in the product bundle. The staged and bundled executables
   compared byte-for-byte equal. `codesign --verify --strict --deep` exited 0 and the nested
@@ -46,13 +47,70 @@ sleeping Mac.
   `bash apps/notifier/owner-check.sh --status` verified both ad hoc signatures, identifiers,
   display name, agent flag and icon file. It returned `not_determined` in the command sandbox
   and `authorized` outside it. Neither observation proves a first-use prompt or a displayed
-  banner. Use the unchanged build and collect the owner's observations before deciding D1.
+  banner.
   S5b used its own identifier and a placeholder icon. For the product run, check the banner icon
   against the shell icon and the name 躬行 in the Notification Center group header if the banner
   omits it (`spikes/s5-closed-shell-notify/s5b/REPORT.md`, owner attribution check).
 - Alternatives rejected: (b) as primary (slower, Dock tile, extra startup mode; kept as fallback, D7);
   `osascript display notification` (attributed to Script Editor); third-party notifier binaries (SEC
   S3/N5); a resident accessory process (P6).
+
+#### Desktop banner investigation (macOS 26, 2026-12-13)
+
+**Observed.** The owner delegated the GUI checks to the lead. With the shell closed,
+`bash apps/notifier/owner-check.sh --status` verified the deep seal, both ad hoc signatures,
+`dev.talktalk.shell` and `dev.talktalk.shell.notifier`. The helper reported `authorized`.
+No first-use prompt appeared. Three `--banner` calls returned “Request accepted”. Screenshots
+at one-second intervals for five seconds after posting captured zero banners. The owner
+confirmed all three notifications in Notification Center. This establishes delivery with the
+nested ad hoc helper. It leaves the desktop presentation cause, banner attribution and click
+unverified. There is no evidence here for requiring a certificate or switching to D7.
+
+**What controls presentation.**
+
+- The sender is the helper. In `apps/notifier/Info.plist`,
+  [LSUIElement](https://developer.apple.com/documentation/bundleresources/information-property-list/lsuielement)
+  makes it a background agent without a Dock icon. The plist omits `NSUserNotificationAlertStyle`.
+  [Apple's archived key reference](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CocoaKeys.html)
+  gives `banner` as the default for that key. It gives no guarantee about a newly registered
+  helper's effective Desktop selection on macOS 26. Adding the default cannot override a
+  [user-selected alert style](https://developer.apple.com/documentation/usernotifications/unnotificationsettings/alertstyle).
+- `apps/notifier/src/main.rs` requests access only while undetermined. In
+  `apps/notifier/src/native.rs`, `request()` asks for alerts and `status()` reads only
+  `authorizationStatus`. [Authorization](https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications)
+  was already granted, so this run cannot verify the first prompt. Apple exposes
+  `alertSetting`, `alertStyle` and `notificationCenterSetting` separately in
+  [UNNotificationSettings](https://developer.apple.com/documentation/usernotifications/unnotificationsettings).
+  A read-only XML conversion of `~/Library/Preferences/com.apple.ncprefs.plist` found zero
+  `dev.talktalk` matches, including both IDs. That file cannot determine the effective settings
+  in this case. Leave it untouched.
+- `add()` sets title and body and schedules immediately. It leaves `interruptionLevel` at
+  [active](https://developer.apple.com/documentation/usernotifications/unnotificationinterruptionlevel/active),
+  which respects system controls. Escalating routine posts to time-sensitive or critical
+  would change their meaning. The helper only installs a delegate on the no-argument click
+  launch. [willPresent](https://developer.apple.com/documentation/usernotifications/unusernotificationcenterdelegate/usernotificationcenter%28_%3Awillpresent%3Awithcompletionhandler%3A%29)
+  governs the foreground sender. For a background post macOS handles presentation. Adding
+  a foreground callback to the click path cannot force a desktop banner.
+
+**Next check on the same build.** Record the existing settings before changing anything.
+
+1. In [Notification Center](https://support.apple.com/en-gb/guide/mac-help/mchl2fb1258f/mac)
+   expand one delivered 躬行 group and choose More → Notification Settings. This identifies
+   the actual sender even if the shell and helper share a name. Alternatively use System
+   Settings → Notifications → 躬行. Check Allow Notifications and select **Desktop** in
+   Alert Style. Notification Center is a separate destination. Use Temporary for a banner
+   or Persistent for a diagnostic that stays visible. Check that the sender is unmuted.
+2. Test locally with the screen unlocked, Notification Center closed, [Focus](https://support.apple.com/en-euro/guide/mac-help/mchl613dc43f/mac)
+   off and sharing or mirroring stopped. The [macOS 26 notification settings](https://support.apple.com/en-gb/guide/mac-help/mh40583/26/mac/26)
+   can pause alerts during mirroring or sharing. If sharing is necessary, inspect Show
+   Notifications → When mirroring or sharing the display. Allow Notifications there only
+   if the owner wants notifications visible to viewers. Screenshots alone do not establish
+   that sharing was active.
+3. With the shell quit, run `bash apps/notifier/owner-check.sh --banner` once. Watch the
+   desktop directly and record name, icon, settings and outcome before testing the click.
+   Change one factor per repeat. If delivery remains center-only, the next code diagnostic
+   is to read the three presentation fields above in the helper's existing settings
+   callback, preserving the one-word stdout contract. Keep authorization and signing intact.
 
 ### D2. Helper app layout and language
 - `Contents/Helpers/Notifier.app` or `Contents/Library/…` (task 1.1 picks the one that registers its

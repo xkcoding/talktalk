@@ -15,6 +15,11 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 ### Owner procedure for 1.1 and 1.2
 
+**2026-12-13 follow-up.** The lead verified the existing grant and the owner confirmed
+three Notification Center entries. No desktop banner was captured. On this build skip the
+first-use steps below. Follow [D1's desktop checks](design.md#desktop-banner-investigation-macos-26-2026-12-13)
+and resume at step 3 with the shell quit. Keep the first-use prompt and click checks open.
+
 1. Quit any earlier talktalk shell with Command-Q. Unlock the screen, turn off Focus and
    open the already verified onboarding build from this worktree. Keep it unchanged throughout.
 
@@ -41,7 +46,7 @@ following manual checks remain open. Do not count an accepted request as a displ
    clicking. Check the 躬行 group header in Notification Center if the banner omits the source.
    Record this evidence for D1. On error, stop and report the state, exit code and any error
    domain/code. Do not switch signing identities.
-4. After the command exits, click the banner. Confirm the enclosing app opens and
+4. If a desktop banner appeared, click it after the command exits. Confirm the enclosing app opens and
    `pgrep -f Notifier.app` has no output. Record the landing screen for D6. Confirm no item
    was answered or resolved. The onboarding build has no queue routing signal. In the assembled
    shell, also check oldest-open-item selection if the activation is recognized.
