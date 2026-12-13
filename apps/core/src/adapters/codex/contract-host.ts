@@ -40,7 +40,11 @@ export interface ContractConnection {
   /** All effect contexts must be real, current host-fenced effects, including protocol denials. */
   effect(requestId?: RpcId): EffectContext;
   /** Complete lines from the current contained process only. Subscribe before its first stdout line. */
-  subscribe(line: (text: string, source: SourceRef) => void, end: () => void): () => void;
+  subscribe(
+    line: (text: string, source: SourceRef) => void,
+    end: () => void,
+    settingsChecks?: (params: unknown) => Record<string, boolean>,
+  ): () => void;
   stop(): Promise<void>;
 }
 export interface ContractHost {

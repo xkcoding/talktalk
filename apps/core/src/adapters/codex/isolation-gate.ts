@@ -90,6 +90,10 @@ export class IsolationGate {
     this.#settings.expectTurn(threadId);
   }
 
+  settingsChecks(params: unknown): Record<string, boolean> {
+    return this.#settings.checks(params);
+  }
+
   /** State is fenced synchronously, before the first await. No event payload enters diagnostics. */
   async observe(envelope: Envelope): Promise<boolean> {
     if (envelope.kind === "notification" && envelope.method === "skills/changed") {

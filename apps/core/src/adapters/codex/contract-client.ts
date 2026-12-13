@@ -136,6 +136,7 @@ export class ContractClient {
         runtime.session.eof();
         this.#fail();
       },
+      runtime.settingsChecks,
     );
     const initialized = await runtime.initialize("0.177.3");
     if (initialized.ok && !(await this.#provider.verify(connection, this.#plan.cwd))) {

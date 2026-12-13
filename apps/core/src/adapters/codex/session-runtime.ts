@@ -146,6 +146,7 @@ export async function createCodexRuntime(options: RuntimeOptions) {
     ok: true as const,
     value: {
       session: live,
+      settingsChecks: isolation.settingsChecks.bind(isolation),
       requests,
       resolution,
       recovery,

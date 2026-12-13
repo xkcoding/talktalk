@@ -179,8 +179,9 @@ export function contractConnection(options: ConnectionOptions): ContractConnecti
         return { killed: pids.length, pids };
       },
     },
-    subscribe: (line, end) =>
-      channel.subscribe((record) => {
+    subscribe: (line, end, settingsChecks) => {
+      options.redact.settingsVerifier(settingsChecks);
+      return channel.subscribe((record) => {
         if (record.connEpoch !== identity.connEpoch) return;
         if (record.dir === "in")
           line(options.redact.delivery(record.line), {
@@ -190,7 +191,8 @@ export function contractConnection(options: ConnectionOptions): ContractConnecti
             journalOffset: record.offset,
           });
         if (record.dir === "meta" && record.event === "process.exited") end();
-      }),
+      });
+    },
     async stop() {
       stopped = true;
       await options.stop();

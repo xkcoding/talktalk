@@ -186,5 +186,5 @@ Lead correction to 11.6: the merge was replaced by eight cherry-picks to meet th
 ## 16. Settings verification after run 20261213-4
 
 - [x] 16.1 Verify complete settings snapshots against the current thread, response, pinned defaults and written policy. Cover drift and restore with `bun test apps/core/src/adapters/codex/{settings-fence,settings-snapshot,isolation-updates,lifecycle}.test.ts`.
-- [ ] 16.2 Journal only settings match flags through the contract host. Verify with `bun test apps/core/src/adapters/codex/{real-host-settings,real-host,contract}.test.ts`.
+- [x] 16.2 Journal only settings match flags through the contract host. Verify with `bun test apps/core/src/adapters/codex/{real-host-settings,real-host,contract}.test.ts`.
 - [ ] 16.3 Document MCP startup filtering, refresh the run plan and hashes. Verify with `bun test apps/core/src/adapters/codex/isolation.test.ts`, `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Leave native acceptance to the lead.

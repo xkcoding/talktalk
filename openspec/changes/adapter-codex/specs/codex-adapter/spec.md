@@ -317,6 +317,11 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 - **THEN** retain unknown markers, validate unattested summary and personality against their pinned nullable enums, and require the default collaboration mode with the verified model and effort and null developer instructions
 - **AND** reject missing or unknown fields, a different thread, environment outside the lane, altered reviewer, approval policy, sandbox including network or writable roots, permission profile, provider, or any other drift. Never learn a baseline from a notification.
 
+#### Scenario: Settings evidence in the real contract journal
+- **WHEN** the C7 contract host receives thread/settings/updated
+- **THEN** use the live isolation gate and verified provider identity before persistence and journal only fixed boolean match flags for this notification
+- **AND** deliver a matching snapshot from epoch memory for live revalidation only once. Replayed flags or missing evidence cannot authorize a transition.
+
 #### Scenario: Unknown request cannot erase earlier terminal evidence
 - **WHEN** turn/completed is queued behind a held store commit and an unknown request then arrives
 - **THEN** its rejection reply still starts at arrival with the one-second bound, and the host is stopped without waiting for persistence

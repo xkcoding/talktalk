@@ -6,11 +6,13 @@ import { StreamRedactor } from "../../secrets/stream-redaction.ts";
 import type { Redact } from "./content-events.ts";
 import { ProviderProjection } from "./contract-provider.ts";
 import { ContractDiscovery } from "./real-host-discovery.ts";
+import { ContractSettings } from "./real-host-settings.ts";
 
 /** Registered before launch. No secret files, environment inheritance, or credential discovery. */
 export function contractRedaction(values: readonly string[], cwd = "") {
   const discovery = new ContractDiscovery(cwd);
   const provider = new ProviderProjection();
+  const settings = new ContractSettings(provider);
   const scanner = new Redactor();
   for (const value of values) {
     const secret = SecretValue.fromText(value);
@@ -24,13 +26,19 @@ export function contractRedaction(values: readonly string[], cwd = "") {
     redact,
     expectPage: discovery.expectPage.bind(discovery),
     contains: (text: string) => scanner.spans(text).length !== 0,
-    delivery: (text: string) => discovery.deliver(text),
+    settingsVerifier: settings.install.bind(settings),
+    delivery: (text: string) => settings.deliver(text) ?? discovery.deliver(text),
     line(text: string): string {
       let frame: unknown;
       try {
         frame = JSON.parse(text);
       } catch {
         return JSON.stringify({ contractGap: "malformed_frame" });
+      }
+      if (isPlainObject(frame) && frame["method"] === "thread/settings/updated") {
+        if (!Object.hasOwn(frame, "id")) return settings.project(frame);
+        // A request with this method must still take the unsupported-request reply path.
+        frame = { method: frame["method"], id: frame["id"], params: {} };
       }
       if (isPlainObject(frame)) {
         const summary = provider.project(frame);
