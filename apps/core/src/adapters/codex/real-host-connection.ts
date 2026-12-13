@@ -95,6 +95,8 @@ export function contractConnection(options: ConnectionOptions): ContractConnecti
         // C7 accepts a single payload and adds its own LF at agent stdin.
         const line = wire.endsWith("\n") ? wire.slice(0, -1) : wire;
         if (!line || /[\r\n]/.test(line)) return { written: false, reason: "superseded" };
+        const frame = decodeEnvelope(line);
+        if (!frame) return { written: false, reason: "superseded" };
         const handshake = line === '{"method":"initialized"}' && initialized.has(ctx.outboxId);
         const writeKey = handshake ? `${ctx.outboxId}:initialized` : ctx.outboxId;
         if (!matches(ctx) || consumed.has(writeKey)) return { written: false, reason: "superseded" };
@@ -104,10 +106,9 @@ export function contractConnection(options: ConnectionOptions): ContractConnecti
         if (!matches(ctx)) return { written: false, reason: "superseded" };
         const requestKey = ctx.preconditions.requestKey;
         if (requestKey !== undefined) {
-          const response = decodeEnvelope(line);
           if (
-            (response?.kind !== "response" && response?.kind !== "error") ||
-            encodeRequestKey(identity.laneId, identity.connEpoch, response.id) !== requestKey
+            (frame.kind !== "response" && frame.kind !== "error") ||
+            encodeRequestKey(identity.laneId, identity.connEpoch, frame.id) !== requestKey
           )
             return { written: false, reason: "superseded" };
           const saved = await requests.load(identity);
@@ -121,6 +122,7 @@ export function contractConnection(options: ConnectionOptions): ContractConnecti
         const bound = ports.scheduler.after(1000, () => channel.close());
         let written: boolean;
         try {
+          if (frame.kind === "request" && frame.method === "mcpServerStatus/list") options.redact.expectPage(frame.id);
           written = await channel.write(ctx.outboxId, ctx.claimEpoch, line);
         } finally {
           bound();
@@ -146,9 +148,7 @@ export function contractConnection(options: ConnectionOptions): ContractConnecti
         )
           throw new Error("contract_receipt_unknown");
         accepted.set(ctx.outboxId, source);
-        const frame: unknown = JSON.parse(line);
-        if (typeof frame === "object" && frame !== null && Reflect.get(frame, "method") === "initialize")
-          initialized.add(ctx.outboxId);
+        if (frame.kind === "request" && frame.method === "initialize") initialized.add(ctx.outboxId);
         return { written: true };
       },
     },

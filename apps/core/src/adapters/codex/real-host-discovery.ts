@@ -1,4 +1,4 @@
-import { isPlainObject } from "@talktalk/protocol";
+import { isPlainObject, type RpcId } from "@talktalk/protocol";
 
 import { validId } from "./envelope.ts";
 
@@ -60,11 +60,16 @@ function entryEvidence(value: unknown, cwd: string) {
  * Opaque pagination cursors stay in memory; missing/evicted/restored evidence fails closed.
  * These summaries deliberately cannot be used as recorded native replay fixtures. */
 export class ContractDiscovery {
+  readonly #pages = new Set<RpcId>();
   readonly #pending = new Map<number, { journal: string; wire: string }>();
   #next = 0;
   readonly #cwd: string;
   constructor(cwd: string) {
     this.#cwd = cwd;
+  }
+  // Only a client MCP request can authorize a cursor, including on an empty page.
+  expectPage(id: RpcId): void {
+    if (this.#pages.size < 64) this.#pages.add(id);
   }
   project(frame: Record<string, unknown>): Record<string, unknown> {
     const result = frame["result"];
@@ -73,7 +78,8 @@ export class ContractDiscovery {
       return { contractGap: "malformed_discovery_frame" };
     const data = result["data"];
     const entries = Array.isArray(data) ? data.map((entry) => entryEvidence(entry, this.#cwd)) : undefined;
-    const cursor = result["nextCursor"];
+    const paged = this.#pages.delete(frame["id"]);
+    const cursor = paged ? result["nextCursor"] : undefined;
     const ref = ++this.#next;
     const projected = {
       id: frame["id"],
@@ -82,9 +88,13 @@ export class ContractDiscovery {
           ref,
           valid: entries !== undefined,
           entries: entries?.map((entry) => entry.summary) ?? [],
-          cursorNull: cursor === null,
-          cursorString: typeof cursor === "string",
-          cursorEmpty: cursor === "",
+          ...(paged
+            ? {
+                cursorNull: cursor === null,
+                cursorString: typeof cursor === "string",
+                cursorEmpty: cursor === "",
+              }
+            : {}),
         },
       },
     };
@@ -92,8 +102,8 @@ export class ContractDiscovery {
       id: frame["id"],
       result: {
         data: entries?.map((entry) => entry.wire) ?? null,
-        // Invalid cursors retain a failing shape, never arbitrary owner-controlled content.
-        nextCursor: cursor === null || typeof cursor === "string" ? cursor : false,
+        // Missing or malformed MCP cursors stay absent and fail the isolation page check.
+        ...(cursor === null || typeof cursor === "string" ? { nextCursor: cursor } : {}),
       },
     };
     // Do not evict evidence that may already be waiting on durable C7 persistence.

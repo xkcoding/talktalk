@@ -34,6 +34,11 @@ test("C7 discovery journal excludes unregistered path secrets while live isolati
   const delivered: unknown[] = [];
   try {
     for (const [id, result] of payloads.entries()) {
+      const method = id === 0 ? "hooks/list" : id === 1 ? "skills/list" : "mcpServerStatus/list";
+      const params = id < 2 ? { cwds: [h.layout.plan.cwd] } : { cursor: id === 2 ? null : marker };
+      expect(await h.connection.write.write(JSON.stringify({ id, method, params }), h.connection.effect())).toEqual({
+        written: true,
+      });
       const received = Promise.withResolvers<string>();
       const unsubscribe = h.connection.subscribe(
         (line) => received.resolve(line),
@@ -48,12 +53,9 @@ test("C7 discovery journal excludes unregistered path secrets while live isolati
     expect(journal).not.toContain(marker);
     expect(journal).not.toContain("httpUrl");
     expect(journal).toContain("contractDiscovery");
-    expect(
-      await h.connection.write.write(
-        JSON.stringify({ id: 20, method: "mcpServerStatus/list", params: { cursor: marker } }),
-        h.connection.effect(),
-      ),
-    ).toEqual({ written: true });
+    for (const reply of delivered.slice(0, 2)) expect(reply).not.toHaveProperty("nextCursor");
+    expect(delivered[2]).toHaveProperty("nextCursor", marker);
+    expect(delivered[3]).toHaveProperty("nextCursor", null);
     expect(h.writes.at(-1)).toContain(marker);
     expect(readFileSync(path.join(h.layout.profile.controlDir, "journal.ndjson"), "utf8")).not.toContain(marker);
     let index = 0;
@@ -74,6 +76,45 @@ test("C7 discovery journal excludes unregistered path secrets while live isolati
 });
 
 const secret = "synthetic-private-discovery-path";
+
+test("unpaged discovery never retains injected cursors, even for empty results", async () => {
+  const h = await realBridgeFixture();
+  try {
+    for (const method of ["skills/list", "hooks/list"]) {
+      const id = method;
+      await h.connection.write.write(JSON.stringify({ method, id, params: {} }), h.connection.effect());
+      const received = Promise.withResolvers<string>();
+      const unsubscribe = h.connection.subscribe(received.resolve, () => {});
+      h.emit({ id, result: { data: [], nextCursor: secret } });
+      expect(JSON.parse(await received.promise).result).toEqual({ data: [] });
+      unsubscribe();
+    }
+  } finally {
+    await h.close();
+  }
+});
+
+test("only MCP requires explicit pagination evidence", async () => {
+  const result = await checkIsolation(
+    {
+      request: async (method) => ({
+        ok: true,
+        value: {
+          data:
+            method === "mcpServerStatus/list"
+              ? []
+              : [
+                  method === "skills/list"
+                    ? { cwd: "/lane", skills: [], errors: [] }
+                    : { cwd: "/lane", hooks: [], warnings: [], errors: [] },
+                ],
+        },
+      }),
+    },
+    "/lane",
+  );
+  expect(result).toMatchObject({ ok: false, refusal: { reason: "mcp_pagination_invalid" } });
+});
 const safeServer = { tools: {}, serverInfo: null, resources: [], resourceTemplates: [] };
 const invalid = [
   { hooks: [{ cwd: "/lane", hooks: [{ command: secret }], errors: [], warnings: [] }] },
@@ -112,6 +153,7 @@ test.each(invalid)("discovery minimization preserves isolation refusal %#", asyn
   const result = await checkIsolation(
     {
       request: async (method) => {
+        if (method === "mcpServerStatus/list") r.expectPage(1);
         const journal = r.line(JSON.stringify({ id: 1, result: results[method] }));
         expect(journal).not.toContain(secret);
         return { ok: true, value: JSON.parse(r.delivery(journal)).result };
@@ -124,6 +166,7 @@ test.each(invalid)("discovery minimization preserves isolation refusal %#", asyn
 
 test("summary replay, mismatched ids and bounded cache loss cannot invent discovery evidence", () => {
   const r = contractRedaction([], "/lane");
+  r.expectPage(0);
   const line = r.line('{"id":0,"result":{"data":[],"nextCursor":null}}');
   const mismatch = JSON.parse(line);
   mismatch.id = "0";

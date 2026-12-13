@@ -22,6 +22,7 @@ export function contractRedaction(values: readonly string[], cwd = "") {
   });
   return {
     redact,
+    expectPage: discovery.expectPage.bind(discovery),
     contains: (text: string) => scanner.spans(text).length !== 0,
     delivery: (text: string) => discovery.deliver(text),
     line(text: string): string {
