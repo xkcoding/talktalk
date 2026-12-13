@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { RequestEntry } from "../../../adapters/codex/request-state.ts";
+import { requestKeyOf } from "../../../adapters/contract.ts";
 import type { EventOf, SessionIdentity } from "../../../adapters/contract.ts";
 import { jsonFields } from "../../../attention/records.ts";
 import { Redactor } from "../../../secrets/redaction.ts";
@@ -30,11 +31,61 @@ function itemKey(o: SessionIdentity, turn: string | undefined, item: string) {
     .digest("hex");
 }
 
+export function currentTask(ctx: ReadContext, o: SessionIdentity) {
+  const row = ctx.get("task", o.taskId);
+  if (!row || !["running", "waiting_approval", "blocked"].includes(row.state)) return undefined;
+  const f = row.fields;
+  return f["attemptId"] === o.attemptId &&
+    f["laneId"] === o.laneId &&
+    f["generation"] === o.generation &&
+    f["connEpoch"] === o.connEpoch &&
+    f["instanceId"] === o.instanceId
+    ? row
+    : undefined;
+}
+
+export function validOrigin(ctx: ReadContext, event: EventOf<"item.started" | "request.opened" | "question.asked">) {
+  const o = event.origin;
+  if (!currentTask(ctx, o) || event.source.laneId !== o.laneId || event.source.connEpoch !== o.connEpoch) return false;
+  if (event.type === "item.started") return true;
+  const key = requestKeyOf(event.request);
+  return (
+    key.ok &&
+    key.value === event.requestKey &&
+    event.request.laneId === o.laneId &&
+    event.request.connEpoch === o.connEpoch
+  );
+}
 type Intake = EventOf<"item.started" | "request.opened">;
 export function intake(ctx: ReadContext, event: Intake, entry?: RequestEntry, redactor = new Redactor()): Writes {
   if (event.historical || event.source.kind !== "journal") return {};
   const origin = event.origin,
     offset = event.source.journalOffset;
+  if (
+    !validOrigin(ctx, event) ||
+    (entry &&
+      (event.type !== "request.opened" ||
+        entry.requestKey !== event.requestKey ||
+        entry.itemId !== event.itemId ||
+        entry.turnId !== event.turnId ||
+        entry.threadId !== event.threadId ||
+        entry.method !== event.method ||
+        entry.openedAt.kind !== "journal" ||
+        entry.openedAt.journalOffset !== offset))
+  ) {
+    return {
+      audit: [
+        {
+          entity: "relay",
+          id: origin.taskId,
+          to: "rejected",
+          reason: "stale_origin",
+          decider: "code:relay.intake",
+          refs: { attemptId: origin.attemptId, generation: origin.generation, offset },
+        },
+      ],
+    };
+  }
   const id = event.itemId === undefined ? undefined : itemKey(origin, event.turnId, event.itemId);
   if (event.type === "item.started") {
     if (!id || ctx.record(ITEM, id)) return {};

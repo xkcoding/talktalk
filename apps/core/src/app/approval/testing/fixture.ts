@@ -32,10 +32,23 @@ export function opened(rpcId: number | string = 41, o = origin): EventOf<"reques
     action: { kind: "exec" },
   };
 }
-export function fixture() {
+export async function fixture() {
   const setup = fixtureRegistry();
   registerRequests(setup.registry);
-  return fakeStore(23, { fixture: setup });
+  const h = fakeStore(23, { fixture: setup });
+  await apply(h.store, () => ({
+    changes: [
+      {
+        op: "insert",
+        entity: "task",
+        id: origin.taskId,
+        state: "running",
+        fields: { ...origin, controlVersion: 1, changeId: "sample", agent: "Codex" },
+        decider: "owner",
+      },
+    ],
+  }));
+  return h;
 }
 export async function apply(store: Store, handler: (ctx: ReadContext) => Writes) {
   const result = await store.commit(
