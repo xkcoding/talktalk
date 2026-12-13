@@ -106,9 +106,14 @@ type Ports = {
 // C7 distinguishes a slow, still-live process from a confirmed host loss.
 // Exhausting the boot budget leaves the persisted lane intact for retry.
 async function reconnect(ports: Ports, lane: LaneId) {
-  for (let i = 0; i < 5; i++) {
-    const result = await ports.probe(lane, 3000);
-    if (result.state === "lost" || (result.state === "live" && result.status.laneId === lane)) return result;
+  try {
+    for (let i = 0; i < 5; i++) {
+      const result = await ports.probe(lane, 3000);
+      if (result.state === "lost" || (result.state === "live" && result.status.laneId === lane)) return result;
+    }
+  } catch {
+    // A failed transport cannot establish host loss.
+    return undefined;
   }
   return undefined;
 }
@@ -150,11 +155,11 @@ export function registerRecovery(store: Store, ports: Ports) {
       if (status) {
         try {
           await boundedReplay(store, lane, status.journalHead, ports.replay(lane, status.journalHead));
-        } catch (error) {
-          if (!(error instanceof ReplayTimeout)) throw error;
+          if (status.agentRunning && a.state !== "queued") await ports.attach(task);
+        } catch {
+          // A disconnect can race either replay or attachment. Keep the attempt for retry.
           deferred = true;
         }
-        if (!deferred && status.agentRunning && a.state !== "queued") await ports.attach(task);
       }
       if (!deferred) await resolveSends(store);
       const result = await store.commit(command(lane), (ctx) => {

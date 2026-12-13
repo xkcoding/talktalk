@@ -156,7 +156,8 @@ recovery") following overview §8.2; then re-arm quiescence and budget timers (C
 A confirmed probeable host resolves its epoch through a fresh liveness probe even outside
 boot. The continuation rechecks the attempt fence in the transaction. A replay that
 does not reach the host head in 30 seconds fails with `replay_timeout` and releases
-the listener. Five unanswered C7 probes or a replay timeout defer only that lane. Store errors
+the listener. Five unanswered C7 probes, a replay timeout or a rejected probe, replay or attachment
+defer only that lane. Store errors
 still propagate. Dispatch records `reconnectPending` and publishes the reason and owner item
 count. For running work it enters `blocked(owner_input)` so C10 opens an attention item. Other
 states keep their existing review or approval and expose the reconnect warning on the lane.

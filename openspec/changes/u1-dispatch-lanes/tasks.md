@@ -87,3 +87,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 10.11 HARDENING Disable the commit graph and multi-pack index on every core Git invocation. Verify: `bun test ./apps/core/src/dispatch/candidate.test.ts`
 - [x] 10.12 LOW Keep passing evidence and show an actionable merge conflict when the rebase budget expires. Verify: `bun test ./apps/core/src/dispatch/budget.test.ts`
 - [x] 10.13 MED Defer only a stalled lane, preserve the agent, surface owner attention and resume on successful recovery. Verify: `bun test ./apps/core/src/dispatch/recovery.test.ts`
+- [x] 10.14 A Isolate rejected probes, replay disconnects and failed attachments from later recovery hooks. Verify: `bun test ./apps/core/src/dispatch/recovery.test.ts`

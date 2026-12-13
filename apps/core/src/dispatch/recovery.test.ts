@@ -1,8 +1,11 @@
 import { test, expect } from "bun:test";
 
+import { PROTOCOL_VERSION } from "@talktalk/protocol";
+
 import { registerCandidates } from "../attention/candidate-records.ts";
 import { registerAttentionObserver } from "../attention/observer.ts";
 import { registerItems, readItem } from "../attention/records.ts";
+import { TOKEN_A } from "../lanes/testing/host.ts";
 import { runRecovery } from "../store/recovery.ts";
 import { Store } from "../store/store.ts";
 import { active } from "./active-fixture.ts";
@@ -119,7 +122,7 @@ test("INV-DISPATCH-007 stalled replay expires and removes its listener", async (
   }
 });
 
-test.each(["probe", "replay"])(
+test.each(["probe", "replay", "probe rejection", "disconnect", "attach rejection"])(
   "INV-DISPATCH-007 a stuck host does not block later lanes or recovery hooks during %s",
   async (mode) => {
     const { store, path, registry, ports, command, start } = await active();
@@ -149,8 +152,9 @@ test.each(["probe", "replay"])(
       const steps: string[] = [];
       const watch = registerRecovery(core, {
         restore: () => true,
-        probe: async (laneId) =>
-          mode === "probe" && stuck && laneId === first.a.laneId
+        probe: async (laneId) => {
+          if (stuck && laneId === first.a.laneId && mode === "probe rejection") throw new Error("Probe rejected");
+          return mode === "probe" && stuck && laneId === first.a.laneId
             ? { state: "unresponsive", journalHead: 12 }
             : {
                 state: "live",
@@ -164,8 +168,37 @@ test.each(["probe", "replay"])(
                   nonce: 0,
                   journalAvailable: true,
                 },
-              },
+              };
+        },
         replay: async (lane) => {
+          if (mode === "disconnect" && stuck && lane === first.a.laneId)
+            return waitForReplay(
+              core,
+              {
+                acked: () => 0,
+                onEvent: (fn) => {
+                  queueMicrotask(() =>
+                    fn({
+                      kind: "closed",
+                      laneId: lane,
+                      hello: {
+                        type: "lane.hello",
+                        laneId: lane,
+                        laneToken: TOKEN_A,
+                        protocolVersion: PROTOCOL_VERSION,
+                        hostPid: 42,
+                        agentPid: 2,
+                        connEpoch: 1,
+                        journalHead: 20,
+                      },
+                    }),
+                  );
+                  return () => {};
+                },
+              },
+              lane,
+              20,
+            );
           if (mode === "replay" && stuck && lane === first.a.laneId) {
             waiting.resolve();
             return new Promise<void>(() => {});
@@ -173,6 +206,8 @@ test.each(["probe", "replay"])(
           steps.push("replay:" + lane);
         },
         attach: async (task) => {
+          if (stuck && task.a.laneId === first.a.laneId && mode === "attach rejection")
+            throw new Error("Attach rejected");
           steps.push("attach:" + task.a.laneId);
         },
       });
@@ -195,7 +230,12 @@ test.each(["probe", "replay"])(
         await result;
       };
       await boot();
-      expect(steps).toEqual(["replay:" + second.a.laneId, "attach:" + second.a.laneId, "later"]);
+      expect(steps).toEqual([
+        ...(mode === "attach rejection" ? ["replay:" + first.a.laneId] : []),
+        "replay:" + second.a.laneId,
+        "attach:" + second.a.laneId,
+        "later",
+      ]);
       const hooks = await watch();
       try {
         const row = lane();
