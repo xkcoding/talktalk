@@ -11,9 +11,10 @@ import type { OutboxRow, ReadContext, Writes } from "../../../store/types.ts";
 import { mergeWrites } from "../../../store/writes.ts";
 import { updateRequest } from "../ack/journal.ts";
 import { mapDecision } from "../answer/mapping.ts";
+import { failed } from "../answer/move.ts";
 import { identity, queue, ANSWER } from "../decide/gate.ts";
 import { escalate } from "../decide/owner.ts";
-import { failed } from "../delivery/failure.ts";
+import { WAIT, TT, prepare } from "../questions/routes.ts";
 import { REQUEST, currentTask } from "../requests/intake.ts";
 
 function redecide(ctx: ReadContext, registry: Registry, row: OutboxRow, redactor: Redactor): Writes {
@@ -83,14 +84,36 @@ export function registerMandates(registry: Registry, redactor: Redactor) {
   registry.registerTransitionObserver("relay.mandate", (ctx, t) => {
     if (t.entity !== "task" || !t.from || !t.fieldsChanged.includes("mandate")) return {};
     const writes: Writes[] = [];
-    for (const r of ctx.records(REQUEST)) {
+    for (const r of [...ctx.records(REQUEST), ...ctx.records(WAIT)]) {
       const id = r.fields["effectId"];
       if (typeof id !== "string" || r.fields["taskId"] !== t.id || r.fields["state"] !== "open") continue;
       const row = ctx.outbox(id);
-      if (!row || row.type !== ANSWER || !["pending", "claimed"].includes(row.status)) continue;
+      if (!row || (row.type !== ANSWER && row.type !== TT) || !["pending", "claimed"].includes(row.status)) continue;
       const p = row.preconditions.find((check) => check.kind === MANDATE_VERSION_PRECONDITION);
-      if (p && registry.precondition(p.kind)?.(ctx, p.ref, p.expected).ok === false)
+      if (!p || registry.precondition(p.kind)?.(ctx, p.ref, p.expected).ok !== false) continue;
+      if (!r.fields["parts"]) {
         writes.push(redecide(ctx, registry, row, redactor));
+        continue;
+      }
+      const gate = row.preconditions[0],
+        task = currentTask(ctx, identity(r));
+      if (gate && task && registry.precondition(gate.kind)?.(ctx, gate.ref, gate.expected).ok) {
+        const effect = prepare(ctx, r, task);
+        if (effect)
+          writes.push({
+            records: [
+              {
+                op: "update",
+                kind: r.kind,
+                id: r.id,
+                expectedVersion: r.version,
+                fields: { effectId: effect.id },
+                decider: "code:relay.rebind",
+              },
+            ],
+            effects: [effect],
+          });
+      }
     }
     return mergeWrites(...writes);
   });

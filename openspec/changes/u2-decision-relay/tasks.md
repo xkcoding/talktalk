@@ -34,7 +34,7 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 
 ## 4. Questions and secrets
 
-- [ ] 4.1 Questions from `tt.ask` and `requestUserInput`: one question (G-18 states) and one item per (attempt, normalized question), `blocked(owner_input)`, answer to the same lane and generation with `questionState` preconditions, pickup when no waiter, cleared → `superseded(cleared)`, old generation → `superseded(task_ended)`, lost lane → `delivery_failed(agent_disconnected)`, owner-only `question.resend`; verify with `bun test apps/core/src/app/approval/questions`.
+- [x] 4.1 Questions from `tt.ask` and `requestUserInput`: one question (G-18 states) and one item per (attempt, normalized question), `blocked(owner_input)`, answer to the same lane and generation with `questionState` preconditions, pickup when no waiter, cleared → `superseded(cleared)`, old generation → `superseded(task_ended)`, lost lane → `delivery_failed(agent_disconnected)`, owner-only `question.resend`; verify with `bun test apps/core/src/app/approval/questions`.
 - [ ] 4.2 Redact owner answers and notes; block sending when a secret is found and keep the item open with the credential-ref message; verify with `bun test apps/core/src/app/approval/answer --test-name-pattern "secret"`.
 - [ ] 4.3 Audit rows for every decision with the decider; verify with `bun test apps/core/src/app/approval --test-name-pattern "INV-APPROVAL-004"`.
 

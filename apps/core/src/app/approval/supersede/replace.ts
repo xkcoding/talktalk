@@ -4,7 +4,7 @@ import { itemUpdate } from "../../../attention/dedupe.ts";
 import { ITEM_KIND, jsonFields, readItem } from "../../../attention/records.ts";
 import type { ReadContext, RecordOp, Writes, Change } from "../../../store/types.ts";
 import { updateRequest, resume } from "../ack/journal.ts";
-import { move } from "../answer/handle.ts";
+import { move } from "../answer/move.ts";
 import { REQUEST } from "../requests/intake.ts";
 
 export function replace(ctx: ReadContext, event: EventOf<"request.opened">, next: Writes): Writes {

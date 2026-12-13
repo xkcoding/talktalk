@@ -5,34 +5,19 @@ import { appendGrant } from "../../../authz/grants/append.ts";
 import { mandateOf } from "../../../authz/mandate/persist.ts";
 import { failure } from "../../../store/errors.ts";
 import type { Store } from "../../../store/store.ts";
-import type { StateRow, Change } from "../../../store/types.ts";
 import { identity, queue } from "../decide/gate.ts";
+import { answerQuestion } from "../questions/answer.ts";
 import { REQUEST, currentTask } from "../requests/intake.ts";
 import { mapDecision } from "./mapping.ts";
+import { move } from "./move.ts";
 
-export function move(
-  row: StateRow,
-  state: string,
-  decider: string,
-  reason: string | null = null,
-): Extract<Change, { op: "update" }> {
-  return {
-    op: "update",
-    entity: row.entity,
-    id: row.id,
-    expectedVersion: row.version,
-    state,
-    reason,
-    decider,
-    refs: { action: row.fields["action"] ?? null },
-  };
-}
 export function answer(store: Store, commandId: CommandId, actor: string, args: CommandArgs<"attention.answer">) {
   return store.commitInternal({ commandId, name: "attention.answer", actor, args }, (ctx) => {
     if (actor !== "owner") return { reject: failure("not_permitted", "Only the owner may answer") };
     const link = ctx.record(ITEM_KIND, args.attentionId);
     const item = link && readItem(link);
     const stale = failure("stale_origin", "This request is no longer pending");
+    if (item?.kind === "question" && item.state === "open") return answerQuestion(ctx, item, args.answer);
     if (!item || item.state !== "open" || item.kind !== "approval" || !("attemptId" in item.origin))
       return { reject: stale };
     const approval = ctx.get("approval", item.subject.id);

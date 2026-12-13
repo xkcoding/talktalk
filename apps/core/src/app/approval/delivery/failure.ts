@@ -6,28 +6,27 @@ import { mandateOf } from "../../../authz/mandate/persist.ts";
 import { failure } from "../../../store/errors.ts";
 import type { Registry } from "../../../store/registry.ts";
 import type { Store } from "../../../store/store.ts";
-import type { ReadContext, Writes, StateRow, OutboxRow } from "../../../store/types.ts";
+import type { ReadContext, Writes, OutboxRow } from "../../../store/types.ts";
 import { updateRequest } from "../ack/journal.ts";
-import { move } from "../answer/handle.ts";
 import { deliver, mapDecision } from "../answer/mapping.ts";
+import { move, failed } from "../answer/move.ts";
 import { ANSWER, identity, queue, sessionSchema } from "../decide/gate.ts";
+import { failQuestions } from "../questions/register.ts";
 import { REQUEST, currentTask } from "../requests/intake.ts";
 
 export type Connection = (
   origin: SessionIdentity,
 ) => Pick<AgentSession, "identity" | "respond" | "snapshot"> | undefined;
-export function failed(row: StateRow, reason: string) {
-  return move(row, "delivery_failed", "code:relay." + reason, "agent_disconnected");
-}
 export function lost(ctx: ReadContext, o: SessionIdentity): Writes {
   return {
-    changes: ctx
-      .list("approval")
+    changes: [...ctx.list("approval"), ...ctx.list("question")]
       .filter((a) => a.state === "sending" && sameSession(identity(a), o))
       .map((a) => failed(a, "disconnected")),
   };
 }
 export function failEffect(ctx: ReadContext, row: OutboxRow, reason: string): Writes {
+  if (isRequestKey(row.subject) && ctx.record(REQUEST, row.subject)?.fields["parts"])
+    return failQuestions(ctx, row, reason);
   const approval = row.subject ? ctx.get("approval", row.subject) : undefined;
   if (!approval)
     return { audit: [{ entity: "relay", id: row.id, to: "delivery_failed", decider: "code:relay." + reason }] };

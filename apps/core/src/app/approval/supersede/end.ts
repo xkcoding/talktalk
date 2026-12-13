@@ -4,7 +4,8 @@ import { reduceItem } from "../../../attention/item.ts";
 import { ITEM_KIND, readItem } from "../../../attention/records.ts";
 import type { ReadContext, Change, TimerOp, RecordOp, Writes } from "../../../store/types.ts";
 import { updateRequest } from "../ack/journal.ts";
-import { move } from "../answer/handle.ts";
+import { move } from "../answer/move.ts";
+import { WAIT } from "../questions/routes.ts";
 import { REQUEST } from "../requests/intake.ts";
 
 // Include these writes in dispatch's terminal transaction. C1 applies supersede before enqueue.
@@ -53,6 +54,37 @@ export function endAttempt(ctx: ReadContext, o: SessionIdentity, cancel = false)
         );
     }
   }
+  for (const r of ctx.records(WAIT))
+    if (r.fields["attemptId"] === o.attemptId && r.fields["state"] === "open")
+      records.push({
+        op: "update",
+        kind: WAIT,
+        id: r.id,
+        expectedVersion: r.version,
+        fields: { state: "resolved", reason: "task_ended" },
+        decider,
+      });
+  for (const q of ctx.list("question")) {
+    if (q.fields["attemptId"] === o.attemptId && q.state === "delivery_failed") {
+      const id = q.fields["attentionId"];
+      const item = typeof id === "string" ? ctx.record(ITEM_KIND, id) : undefined;
+      if (item)
+        records.push(
+          itemUpdate(
+            item,
+            reduceItem(readItem(item), {
+              type: "origin_closed",
+              at: ctx.at,
+              state: "delivery_failed",
+              resolvedByOwner: false,
+              reason: "task_ended",
+            }),
+          ),
+        );
+    }
+    if (q.fields["attemptId"] === o.attemptId && ["pending", "sending"].includes(q.state))
+      changes.push(move(q, "superseded", decider, "task_ended"));
+  }
   return {
     changes,
     records,
@@ -65,8 +97,7 @@ export function endAttempt(ctx: ReadContext, o: SessionIdentity, cancel = false)
 }
 export function lingering(ctx: ReadContext, attemptId: string) {
   return [
-    ...ctx
-      .list("approval")
+    ...[...ctx.list("approval"), ...ctx.list("question")]
       .filter((a) => a.fields["attemptId"] === attemptId && ["pending", "sending"].includes(a.state))
       .map((a) => a.id),
     ...ctx

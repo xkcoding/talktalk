@@ -2,8 +2,9 @@ import { sameSession } from "../../../adapters/codex/request-state.ts";
 import type { EventOf, SessionIdentity } from "../../../adapters/contract.ts";
 import type { JournalRecord } from "../../../lanes/journal/record.ts";
 import type { AuditEntry, Change, ReadContext, RecordOp, RecordRow, Writes } from "../../../store/types.ts";
-import { move } from "../answer/handle.ts";
+import { move } from "../answer/move.ts";
 import { identity } from "../decide/gate.ts";
+import { settle, resumeQuestions } from "../questions/routes.ts";
 import { currentTask, REQUEST } from "../requests/intake.ts";
 
 export function updateRequest(
@@ -108,6 +109,10 @@ export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "i
     records.push(
       updateRequest(r, { ...detail, state: "resolved", resolvedAt: ctx.at, resolvedOffset: source.journalOffset }),
     );
+    if (f["parts"]) {
+      settle(ctx, r, !before, changes);
+      continue;
+    }
     const id = f["approvalId"];
     const approval = typeof id === "string" ? ctx.get("approval", id) : undefined;
     if (!before) {
@@ -119,7 +124,10 @@ export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "i
       changes.push(move(approval, outcome, "agent"));
     }
   }
-  if (changes.length) resume(ctx, o, changes);
+  if (changes.length) {
+    resume(ctx, o, changes);
+    resumeQuestions(ctx, o, changes);
+  }
   const timers = changes
     .filter((c) => c.entity === "approval" && ctx.timer(c.id)?.armed)
     .map((c) => ({ op: "disarm" as const, id: c.id }));

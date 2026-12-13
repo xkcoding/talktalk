@@ -4,8 +4,8 @@ import { mandateOf } from "../../../authz/mandate/persist.ts";
 import type { Registry } from "../../../store/registry.ts";
 import type { Change } from "../../../store/types.ts";
 import { resume, updateRequest } from "../ack/journal.ts";
-import { move } from "../answer/handle.ts";
 import { mapDecision } from "../answer/mapping.ts";
+import { move } from "../answer/move.ts";
 import { identity, queue } from "../decide/gate.ts";
 import { REQUEST, currentTask } from "../requests/intake.ts";
 

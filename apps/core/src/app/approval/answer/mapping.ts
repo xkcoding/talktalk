@@ -11,14 +11,28 @@ export function mapDecision(choice: unknown, available: unknown): AgentDecision 
   return available === undefined || (Array.isArray(available) && available.includes(wire)) ? wire : undefined;
 }
 
+import { isRecord } from "../../../store/record.ts";
+function answers(value: unknown): value is Record<string, string[]> {
+  return (
+    isRecord(value) &&
+    Object.values(value).every((v) => Array.isArray(v) && v.length && v.every((x) => typeof x === "string"))
+  );
+}
 const payload = s.object({
   origin: sessionSchema,
   conditions: SendPreconditions,
-  answer: s.object({
-    kind: s.literal("decision"),
-    requestKey: s.string({ max: 4096 }),
-    decision: s.enum(["accept", "decline"]),
-  }),
+  answer: s.oneOf([
+    s.object({
+      kind: s.literal("answers"),
+      requestKey: s.string({ max: 512 }),
+      answers: s.guard(s.unknown(), answers, "expected answer map"),
+    }),
+    s.object({
+      kind: s.literal("decision"),
+      requestKey: s.string({ max: 4096 }),
+      decision: s.enum(["accept", "decline"]),
+    }),
+  ]),
 });
 export async function deliver(
   effect: EffectView,
@@ -40,7 +54,7 @@ export async function deliver(
     attempt: origin,
     laneId: origin.laneId,
     connEpoch: origin.connEpoch,
-    preconditions: { ...conditions, approvalState: "sending" },
+    preconditions: answer.kind === "answers" ? conditions : { ...conditions, approvalState: "sending" },
   };
   const result = await session.respond({ ...answer, requestKey: answer.requestKey }, context);
   return result.ok && result.value.outboxId === effect.id

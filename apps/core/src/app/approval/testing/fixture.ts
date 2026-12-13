@@ -3,6 +3,7 @@ import { encodeRequestKey } from "@talktalk/protocol";
 import type { EventOf, SessionIdentity } from "../../../adapters/contract.ts";
 import { registerAuthz } from "../../../authz/register.ts";
 import { mandateWith, tid } from "../../../authz/testing/builders.ts";
+import type { LaneEndpoint } from "../../../lanes/endpoint/endpoint.ts";
 import { Redactor } from "../../../secrets/redaction.ts";
 import type { Store } from "../../../store/store.ts";
 import { fakeStore, fixtureRegistry } from "../../../store/testing/fixture.ts";
@@ -12,6 +13,7 @@ import { registerGate } from "../decide/gate.ts";
 import { registerApprovals } from "../decide/owner.ts";
 import { registerDelivery, type Connection } from "../delivery/failure.ts";
 import { registerExpiry } from "../expiry/timer.ts";
+import { registerQuestions } from "../questions/register.ts";
 import { registerRequests } from "../requests/intake.ts";
 import { registerMandates } from "../supersede/mandate.ts";
 
@@ -40,12 +42,20 @@ export function opened(rpcId: number | string = 41, o = origin): EventOf<"reques
     action: { kind: "exec" },
   };
 }
-export function setupRelay(connection: Connection = () => undefined) {
+export function setupRelay(
+  connection: Connection = () => undefined,
+  endpoint: Pick<LaneEndpoint, "deliver"> = {
+    async deliver() {
+      return "no_waiter";
+    },
+  },
+) {
   const setup = fixtureRegistry();
   setup.registry.registerEffect({ type: "agent.interrupt", class: "idempotent", deadlineMs: 15000 });
   registerRequests(setup.registry);
   registerApprovals(setup.registry);
   registerExpiry(setup.registry);
+  registerQuestions(setup.registry, endpoint);
   registerInbox(setup.registry, new Redactor());
   registerGate(setup.registry);
   registerMandates(setup.registry, new Redactor());
@@ -53,8 +63,13 @@ export function setupRelay(connection: Connection = () => undefined) {
   registerDelivery(setup.registry, connection);
   return setup;
 }
-export async function fixture(connection?: Connection, path?: string, volatile = false) {
-  const h = fakeStore(23, { volatile, fixture: setupRelay(connection), ...(path ? { path } : {}) });
+export async function fixture(
+  connection?: Connection,
+  path?: string,
+  volatile = false,
+  endpoint?: Pick<LaneEndpoint, "deliver">,
+) {
+  const h = fakeStore(23, { volatile, fixture: setupRelay(connection, endpoint), ...(path ? { path } : {}) });
   await apply(h.store, () => ({
     changes: [
       {
