@@ -25,13 +25,14 @@ function classify(t: Current, hostLost: boolean, uncertain: boolean, clear?: Rel
     a.reason === "merge_conflict" ||
     a.reason === "remote_diverged"
   )
-    return update(t, a, rule, { sessionEnded: true });
+    return update(t, a, rule, { sessionEnded: true, reconnectPending: undefined });
   const items = row.fields["openItems"];
   const incomplete =
     !row.fields["turnComplete"] || row.fields["turnPending"] || (Array.isArray(items) && items.length > 0);
   if (!uncertain && !incomplete) {
     const resumed = resumeReconnect(t);
-    if (resumed.state === "running") return update(t, resumed, rule, { sessionEnded: true });
+    if (resumed.state === "running")
+      return update(t, resumed, rule, { sessionEnded: true, reconnectPending: undefined });
   }
   const writes =
     incomplete || uncertain
@@ -129,7 +130,11 @@ function checkStore(error: Failure) {
     throw new StoreError(error.code, error.message);
 }
 function pendingReconnect(t: Current, reason = "reconnect_pending"): Writes {
-  if (t.row.fields["reconnectPending"]) return {};
+  if (t.row.fields["reconnectPending"]) {
+    // Never downgrade an incomplete attachment to a probe-only warning.
+    if (reason === "probe_pending" || t.row.fields["reconnectReason"] === reason) return {};
+    return update(t, t.a, "rule:dispatch.reconnect_pending", { reconnectReason: reason });
+  }
   // C10 observes a blocked transition. Do not replace a pending approval or review.
   const pause = t.a.state === "running";
   return update(t, pause ? move(t.a, "blocked", "owner_input") : t.a, "rule:dispatch.reconnect_pending", {

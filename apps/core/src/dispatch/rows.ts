@@ -93,6 +93,12 @@ export function controlFields(a: Attempt, max: number) {
 }
 export const reconnectMessage = "工作区进程仍在运行，尚未重新连接。请检查进程状态后重启核心以重试。";
 
+// A bound session can settle an unanswered probe. Once recovery itself
+// stalled, queued traffic can still arrive without a successful attachment.
+export function awaitingAttachment(t: Current) {
+  return t.row.fields["reconnectPending"] === true && t.row.fields["reconnectReason"] !== "probe_pending";
+}
+
 export function resumeReconnect(t: Current) {
   const values = t.row.fields;
   return t.a.state === "blocked" &&
@@ -110,7 +116,7 @@ export function update(t: Current, next: Attempt, decider: string, patch: FieldP
   const clearPending =
     t.row.fields["reconnectPending"] &&
     (Object.hasOwn(patch, "reconnectPending") ||
-      patch["sessionEnded"] ||
+      (patch["sessionEnded"] && !awaitingAttachment(t)) ||
       next.state !== t.a.state ||
       next.reason !== t.a.reason);
   return {

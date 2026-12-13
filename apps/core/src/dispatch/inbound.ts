@@ -23,7 +23,7 @@ import type { HandlerContext, Writes, JsonObject } from "../store/types.ts";
 import { ended, move, type Attempt } from "./domain/task-machine.ts";
 import { journalFacts } from "./journal-facts.ts";
 import { trigger } from "./quiescence.ts";
-import { current, resumeReconnect, update, type Current } from "./rows.ts";
+import { awaitingAttachment, current, resumeReconnect, update, type Current } from "./rows.ts";
 
 export function checkInbound(a: Attempt, lane: LaneId, ref: AttemptRef) {
   if (a.taskId !== ref.taskId) return "lane_mismatch";
@@ -54,7 +54,9 @@ export type InboundHooks = {
 function eventWrites(t: Current, event: AgentEvent): Writes {
   const { row } = t;
   const patch = (fields: JsonObject) =>
-    update(t, resumeReconnect(t), "rule:dispatch.event", { ...fields, reconnectPending: undefined });
+    awaitingAttachment(t)
+      ? update(t, t.a, "rule:dispatch.event", fields)
+      : update(t, resumeReconnect(t), "rule:dispatch.event", { ...fields, reconnectPending: undefined });
   switch (event.type) {
     case "turn.started":
       return patch({ turnId: event.turnId, turnPending: false, turnComplete: false, ready: false });
@@ -182,8 +184,10 @@ export function ttHandler(store: Store, controlDir: string, hooks: InboundHooks 
           };
         }
         const { kind, summary } = input.args;
-        const next =
-          kind === "blocked"
+        const held = awaitingAttachment(t);
+        const next = held
+          ? t.a
+          : kind === "blocked"
             ? t.a.state === "running"
               ? move(t.a, "blocked", "owner_input")
               : t.a
@@ -192,7 +196,11 @@ export function ttHandler(store: Store, controlDir: string, hooks: InboundHooks 
         const patch = kind === "ready" ? { ready: true } : kind === "blocked" ? { blockedReport: call.callId } : {};
         return {
           result: { applied: true },
-          ...update(t, next, "rule:dispatch.report", { ...patch, reconnectPending: undefined, lastProgress: summary }),
+          ...update(t, next, "rule:dispatch.report", {
+            ...patch,
+            ...(held ? {} : { reconnectPending: undefined }),
+            lastProgress: summary,
+          }),
           ...(kind === "ready" && typeof turn === "string" && !t.row.fields["turnPending"] ? trigger(t, turn) : {}),
         };
       },

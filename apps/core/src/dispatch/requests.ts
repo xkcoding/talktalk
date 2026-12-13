@@ -18,7 +18,7 @@ import { mergeWrites } from "../store/writes.ts";
 import { move } from "./domain/task-machine.ts";
 import type { InboundHooks } from "./inbound.ts";
 import { enqueueAgentSend } from "./outbound.ts";
-import { current, update, type Current } from "./rows.ts";
+import { awaitingAttachment, current, update, type Current } from "./rows.ts";
 
 type Request = EventOf<"request.opened"> | EventOf<"question.asked">;
 type Ask = Extract<DecodedTtCall, { op: "ask" }>["args"];
@@ -49,7 +49,14 @@ function waiting(t: Current, list: ReturnType<typeof requests>): Writes {
   const blocked = t.row.fields["blockedReport"];
   const first = owners.find((r) => r.kind === "approval") ?? owners[0];
   const { a } = t;
-  const desired = first?.kind === "approval" ? "waiting_approval" : first || blocked ? "blocked" : "running";
+  const desired =
+    awaitingAttachment(t) && t.row.fields["reconnectBlocked"]
+      ? "blocked"
+      : first?.kind === "approval"
+        ? "waiting_approval"
+        : first || blocked
+          ? "blocked"
+          : "running";
   const next =
     a.state === desired
       ? a

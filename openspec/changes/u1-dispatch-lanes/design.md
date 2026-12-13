@@ -176,6 +176,9 @@ commit is refused, a separate command records the refusal code and defers the sa
 attempt. A second refusal goes to the recovery error list. Dispatch records `reconnectPending` and publishes the reason and owner item
 count. For running work it enters `blocked(owner_input)` so C10 opens an attention item. Other
 states keep their existing review or approval and expose the reconnect warning on the lane.
+After a replay or attachment failure, late traffic still advances the journal cursor
+and records turn facts. It cannot by itself confirm an attached session or release
+the reconnect block. A later unanswered probe cannot downgrade that requirement.
 The next recovery retries the same lane. After replay and attachment it clears the marker and
 resumes only a block created by recovery, leaving unrelated owner requests intact.
 C12's hook (re-verify `verifying` attempts) runs after dispatch's.

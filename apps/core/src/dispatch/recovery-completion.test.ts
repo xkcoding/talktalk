@@ -178,3 +178,108 @@ test("INV-DISPATCH-007 classification resumes an already persisted completion wi
     store.close();
   }
 });
+
+test.each(["replay", "attach"])(
+  "INV-DISPATCH-007 late journal after %s timeout cannot confirm attachment",
+  async (mode) => {
+    const { store, origin, read, ports } = await active();
+    const waiting = Promise.withResolvers<void>();
+    const stalled = Promise.withResolvers<void>();
+    let retry = false;
+    let attached = false;
+    registerSampling(store.registry, () => ({}));
+    registerRecovery(store, {
+      restore: () => true,
+      probe: async (laneId) => ({
+        state: "live",
+        status: {
+          type: "lane.status",
+          laneId,
+          connEpoch: 1,
+          agentRunning: !(retry && mode === "replay"),
+          agentPid: retry && mode === "replay" ? null : 2,
+          journalHead: retry && mode === "replay" ? 2 : 1,
+          nonce: 0,
+          journalAvailable: true,
+        },
+      }),
+      replay: async () => {
+        if (mode === "replay" && !retry) {
+          waiting.resolve();
+          await stalled.promise;
+        }
+      },
+      attach: async () => {
+        if (mode === "attach" && !retry) {
+          waiting.resolve();
+          await stalled.promise;
+        } else attached = true;
+      },
+    });
+    try {
+      const boot = runRecovery(store);
+      await waiting.promise;
+      ports.time.advance(30000);
+      await boot;
+      expect(read()?.fields["reconnectReason"]).toBe(mode + "_timeout");
+      const sink = journalSink((laneId, _text, journalOffset) => ({
+        type: "turn.completed",
+        status: "completed",
+        turnId: "turn1",
+        origin,
+        observedAt: AT,
+        source: { kind: "journal", connEpoch: 1, laneId, journalOffset },
+      }));
+      await applyLaneRecord(
+        store,
+        origin.laneId,
+        { offset: 1, connEpoch: 1, dir: "in", line: "completed", at: { wallMs: 0, monoMs: 0 } },
+        sink,
+      );
+      const late = read();
+      if (!late) throw new Error("missing row");
+      expect(attached).toBe(false);
+      expect(late.fields["turnComplete"]).toBe(true);
+      expect(late.state).toBe("blocked");
+      expect(late.fields["reconnectPending"]).toBe(true);
+      expect(projectLane(late)).toMatchObject({ reviewItemsOpen: 1, lastProgress: expect.stringContaining("重启") });
+      const report = ttHandler(store, "/control");
+      expect(
+        await report(origin.laneId, {
+          ...origin,
+          type: "lane.tt",
+          op: "report",
+          args: { kind: "ready", summary: "completed" },
+          callId: ports.ids.id("call"),
+        }),
+      ).toMatchObject({ ok: true });
+      expect(read()?.fields["reconnectPending"]).toBe(true);
+      if (mode === "replay") {
+        await applyLaneRecord(
+          store,
+          origin.laneId,
+          { offset: 2, connEpoch: 1, dir: "in", line: "exited", at: { wallMs: 0, monoMs: 0 } },
+          journalSink((laneId, _text, journalOffset) => ({
+            type: "process.exited",
+            code: 0,
+            signal: null,
+            openItems: [],
+            origin,
+            observedAt: AT,
+            source: { kind: "journal", connEpoch: 1, laneId, journalOffset },
+          })),
+        );
+        expect(read()?.fields["sessionEnded"]).toBe(true);
+        expect(read()?.fields["reconnectPending"]).toBe(true);
+      }
+      retry = true;
+      await runRecovery(store);
+      expect(attached).toBe(mode === "attach");
+      expect(read()?.state).toBe("running");
+      expect(read()?.fields["reconnectPending"]).toBeUndefined();
+    } finally {
+      stalled.resolve();
+      store.close();
+    }
+  },
+);

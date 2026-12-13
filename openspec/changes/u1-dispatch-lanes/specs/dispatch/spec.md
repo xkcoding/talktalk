@@ -520,8 +520,12 @@ journal, and continue each task from its persisted state (references INV-DISPATC
 - **WHEN** a recovery write, fallback or send resolution encounters an unavailable or persistently busy store
 - **THEN** recovery SHALL stop before later hooks run
 
+#### Scenario: Late journal traffic after a timeout
+- **WHEN** journal entries arrive after catch-up or attachment timed out
+- **THEN** the core SHALL record the entries and keep the warning until successful attachment or exit classification
+
 #### Scenario: The lane makes progress in the same core process
-- **WHEN** a pending lane advances its task or reports current progress through its bound session
+- **WHEN** a lane pending only a probe advances its task or reports current progress through its bound session
 - **THEN** the projection SHALL clear the restart warning and its extra attention count while preserving unrelated owner requests
 
 #### Scenario: A completed turn is recovered after a deferred reconnect
