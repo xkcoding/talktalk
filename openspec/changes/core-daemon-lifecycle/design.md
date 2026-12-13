@@ -45,6 +45,13 @@ the wire protocol, UI.
   environment, which is also the safer behaviour.
 
 ### D3. Update is stop, then start; `kickstart -k` is the fallback
+- A staged update verifies both signatures with codesign before reading versions. Identity-signed
+  builds enforce the installed designated requirement. Ad-hoc development builds have no stable
+  signer identity (ADR 0001 §4), so signature validation checks integrity only. The owner must
+  initiate promotion. Require a newer semantic version and a compatible protocol major.
+- Keep the old inode under a non-overwriting rollback link and leave the candidate in place
+  until launchctl reports the bundled program running. A failed transition restores the old path.
+  Only the opt-in harness repeats a byte-identical signed probe to measure restart cycles.
 - ADR 0001 §4 names `kickstart -k` as the update step, verified in S3b to serve the new build.
   `launchctl(1)` documents `-k` only as "kill the running instance before restarting" and does not
   name the signal. A kill that does not run the core's shutdown path would leave `once` effects

@@ -77,6 +77,14 @@ Install-or-repair SHALL leave the system in this state: plist in sync, job loade
 ### Requirement: Update replaces the binary and restarts gracefully
 Update SHALL replace the core binary atomically, then stop the running core with a graceful signal, wait for it to exit within the drain bound and start it with `launchctl kickstart`. If the core does not exit within the bound, update SHALL fall back to `launchctl kickstart -k`. Update SHALL NOT write the plist.
 
+#### Scenario: Stage validation
+- **WHEN** the owner chooses a staged update
+- **THEN** the shell verifies the code signature before executing the candidate and requires a newer semantic version with the same protocol major. Failure leaves the service and files untouched.
+
+#### Scenario: Staged restart fails
+- **WHEN** signaling, restart or confirmation of the running program fails after promotion
+- **THEN** the shell restores the old file, retains the candidate for diagnosis, attempts to restart a previously running service observed stopped, and reports failure
+
 #### Scenario: Graceful update
 - **WHEN** a new core binary is in place and the running core exits on SIGTERM within the bound
 - **THEN** the job is started again from the new binary, `welcome` reports the new `coreVersion`, and the plist is untouched

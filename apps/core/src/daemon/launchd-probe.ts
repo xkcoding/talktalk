@@ -15,6 +15,10 @@ async function main() {
   const root = path.resolve(path.dirname(process.execPath), "../..");
   if (!fs.existsSync(path.join(root, "contract.marker"))) throw new Error("missing_fixture");
   const ports = systemPorts();
+  if (process.argv[2] === "--version") {
+    console.log(JSON.stringify({ coreVersion: "0.1.0", protocolMajor: 1 }));
+    return;
+  }
   if (process.argv[2] === "stand-in") {
     const ffi = dlopen("/usr/lib/libSystem.B.dylib", { getsid: { args: ["i32"], returns: "i32" } });
     const detached = ffi.symbols.getsid(0) === process.pid;

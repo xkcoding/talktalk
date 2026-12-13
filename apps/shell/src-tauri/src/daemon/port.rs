@@ -255,6 +255,7 @@ pub(crate) mod fake {
         pub waits: std::cell::Cell<u32>,
         pub sibling: bool,
         pub fail_terminate: bool,
+        pub fail_restart_once: bool,
     }
     impl Fake {
         pub fn new() -> Self {
@@ -273,6 +274,7 @@ pub(crate) mod fake {
                 waits: std::cell::Cell::new(0),
                 sibling: false,
                 fail_terminate: false,
+                fail_restart_once: false,
             }
         }
     }
@@ -285,6 +287,10 @@ pub(crate) mod fake {
         }
         fn act(&mut self, action: Action) -> Result<()> {
             self.actions.push(action);
+            if self.fail_restart_once && matches!(action, Action::Kickstart | Action::Force) {
+                self.fail_restart_once = false;
+                return Err("launchctl_failed".into());
+            }
             if self.fail_terminate && action == Action::Terminate {
                 return Err("launchctl_failed".into());
             }

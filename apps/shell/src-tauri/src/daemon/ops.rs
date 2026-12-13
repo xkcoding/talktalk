@@ -1,7 +1,9 @@
 use super::install::{bootout, owned};
 use super::port::{Action, LaunchctlPort, Print, Result};
 use serde::{Deserialize, Serialize};
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+use std::{path::Path, process::Command};
+
+mod staged;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,24 +88,28 @@ pub struct Updated {
 /// restart uses only the binary already installed inside the new bundle.
 pub fn update(port: &mut impl LaunchctlPort, staged: bool) -> Result<Updated> {
     owned(port)?;
-    update_owned(port, staged)
+    let _guard = port.install_guard()?;
+    update_owned(port, staged, staged::verify)
 }
 
-fn update_owned(port: &mut impl LaunchctlPort, staged: bool) -> Result<Updated> {
+fn update_owned(
+    port: &mut impl LaunchctlPort,
+    staged: bool,
+    verify: fn(&Path, &Path) -> Result<()>,
+) -> Result<Updated> {
     let state = read_status(port)?;
     let program = &port.job().program;
     if !state.plist_in_sync || state.process.program_path.as_ref() != Some(program) {
         return Err("repair_required".into());
     }
     if staged {
-        let next = program.with_extension("next");
-        let meta = next.symlink_metadata()?;
-        if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
-            return Err("invalid_binary".into());
-        }
-        fs::rename(next, program)?;
+        return staged::promote(port, state.process.running, verify);
     }
-    let forced = state.process.running && !graceful(port)?;
+    restart(port, state.process.running)
+}
+
+fn restart(port: &mut impl LaunchctlPort, running: bool) -> Result<Updated> {
+    let forced = running && !graceful(port)?;
     port.act(if forced {
         Action::Force
     } else {

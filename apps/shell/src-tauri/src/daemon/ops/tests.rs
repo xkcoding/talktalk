@@ -1,7 +1,7 @@
 use super::*;
 use crate::daemon::install::install_or_repair;
 use crate::daemon::port::{fake::Fake, parse_print};
-use std::path::PathBuf;
+use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
 
 fn installed() -> Result<Fake> {
     let mut p = Fake::new();
@@ -47,7 +47,21 @@ fn launchd_contract() -> Result<()> {
         assert_eq!(root.canonicalize()?, root);
         assert_eq!(root.parent(), Some(target.as_path()));
         assert_eq!(fs::read_to_string(root.join("contract.marker"))?, job.label);
-        let result = update_owned(&mut Launchctl::new(job)?, true)?;
+        // The opt-in probe repeatedly copies the identical build. Only this
+        // test permits a replay, and only for a byte-identical signed probe.
+        let result = update_owned(&mut Launchctl::new(job)?, true, |program, next| {
+            staged::signed_builds(program, next)?;
+            if !Command::new("/usr/bin/cmp")
+                .arg("-s")
+                .arg(program)
+                .arg(next)
+                .status()?
+                .success()
+            {
+                return Err("unexpected_probe".into());
+            }
+            Ok(())
+        })?;
         println!("forced={}", result.forced);
     } else {
         let xml = String::from_utf8(job.render()?).map_err(|_| "invalid_xml")?;
@@ -160,7 +174,7 @@ fn replaces_staged_binary_before_restart() -> Result<()> {
     let next = p.job.program.with_extension("next");
     fs::write(&next, "new")?;
     fs::set_permissions(&next, fs::Permissions::from_mode(0o700))?;
-    update(&mut p, true)?;
+    update_owned(&mut p, true, |_, _| Ok(()))?;
     assert!(!next.exists());
     assert_eq!(fs::read_to_string(&p.job.program)?, "new");
     fs::remove_dir_all(root)?;
@@ -230,5 +244,67 @@ fn stop_during_backoff_cancels_scheduled_spawn() -> Result<()> {
     start(&mut p)?;
     assert_eq!(p.actions, [Action::Bootout, Action::Bootstrap]);
     assert_eq!(p.writes, 1);
+    Ok(())
+}
+
+fn candidate(id: usize) -> Result<(Fake, PathBuf)> {
+    let (p, root) = fake_core(id)?;
+    let next = p.job.program.with_extension("next");
+    fs::write(&next, "#!/bin/sh\nexit 0\n")?;
+    fs::set_permissions(next, fs::Permissions::from_mode(0o700))?;
+    Ok((p, root))
+}
+
+#[test]
+fn staged_unsigned_binary_is_rejected_before_signalling() -> Result<()> {
+    let (mut p, root) = candidate(40)?;
+    let result = update(&mut p, true);
+    assert_eq!(
+        result.expect_err("unsigned stage was promoted").code,
+        "invalid_signature"
+    );
+    assert!(p.actions.is_empty());
+    assert!(p.job.program.with_extension("next").exists());
+    fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+#[test]
+fn staged_terminate_failure_preserves_both_binaries() -> Result<()> {
+    let (mut p, root) = candidate(41)?;
+    let old = fs::read(&p.job.program)?;
+    let next = p.job.program.with_extension("next");
+    let staged = fs::read(&next)?;
+    p.fail_terminate = true;
+    assert_eq!(
+        update_owned(&mut p, true, |_, _| Ok(()))
+            .expect_err("signal")
+            .code,
+        "launchctl_failed"
+    );
+    assert_eq!(p.actions, [Action::Terminate]);
+    assert!(next.exists(), "lost staged binary on failed stop");
+    assert_eq!(fs::read(next)?, staged);
+    assert_eq!(fs::read(&p.job.program)?, old);
+    fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+#[test]
+fn staged_kickstart_failure_restores_old_build_and_service() -> Result<()> {
+    let (mut p, root) = candidate(42)?;
+    let old = fs::read(&p.job.program)?;
+    p.fail_restart_once = true;
+    let error = update_owned(&mut p, true, |_, _| Ok(())).expect_err("restart");
+    assert_eq!(error.code, "launchctl_failed");
+    assert_eq!(
+        p.actions,
+        [Action::Terminate, Action::Kickstart, Action::Kickstart]
+    );
+    assert!(p.state.is_some_and(|s| s.running));
+    assert_eq!(fs::read(&p.job.program)?, old);
+    assert!(p.job.program.with_extension("next").exists());
+    assert!(!p.job.program.with_extension("rollback").exists());
+    fs::remove_dir_all(root)?;
     Ok(())
 }
