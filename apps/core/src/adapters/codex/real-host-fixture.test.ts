@@ -80,6 +80,7 @@ export async function realBridgeFixture() {
     ports,
     writes,
     firstWrite: firstWrite.promise,
+    exited: exit.promise,
     rows,
     store,
     processTable,

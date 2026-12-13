@@ -321,6 +321,7 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 #### Scenario: Settings evidence in the real contract journal
 - **WHEN** the C7 contract host receives thread/settings/updated
 - **THEN** use the live isolation gate and verified provider identity before persistence and journal only fixed boolean match flags for this notification
+- **AND** accept the pinned optional emittedAtMs envelope field only as nonnegative safe integer metadata, discard it before persistence and reject unknown envelope fields. Neither server time nor a pending response substitutes for the local write receipt.
 - **AND** deliver a matching snapshot from epoch memory for live revalidation only once. Replayed flags or missing evidence cannot authorize a transition.
 
 #### Scenario: Unknown request cannot erase earlier terminal evidence

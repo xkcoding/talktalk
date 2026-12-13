@@ -72,6 +72,25 @@ test.each([
   );
 });
 
+test.each([
+  { emittedAtMs: "123" },
+  { emittedAtMs: -1 },
+  { emittedAtMs: 0.5 },
+  { emittedAtMs: Number.MAX_SAFE_INTEGER + 1 },
+  { emittedAtMs: null },
+  { emittedAtMs: 123, extra: true },
+])("malformed timestamps and unknown envelope fields fail closed %j", async (extra) => {
+  const gate = await verifier();
+  const r = contractRedaction([]);
+  r.line(JSON.stringify(config));
+  r.settingsVerifier((input) => gate.settingsChecks(input));
+  const journal = r.line(JSON.stringify({ method, params, ...extra }));
+  expect(JSON.parse(journal).params.contractSettings).toEqual({ shape: false });
+  expect(await gate.observe({ kind: "notification", method, params: JSON.parse(r.delivery(journal)).params })).toBe(
+    true,
+  );
+});
+
 test("unbound, forged or replayed match flags cannot grant permission", async () => {
   const gate = await verifier();
   const r = contractRedaction([]);

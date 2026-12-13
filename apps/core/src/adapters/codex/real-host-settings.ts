@@ -27,9 +27,13 @@ export class ContractSettings {
       isPlainObject(input) &&
       isPlainObject(input["threadSettings"]) &&
       this.#pending.length < 64 &&
-      Object.keys(frame).every(
-        (key) => key === "method" || key === "params" || (key === "jsonrpc" && frame[key] === "2.0"),
-      )
+      Object.keys(frame).every((key) => {
+        // ServerNotificationEnvelope flattens this timestamp alongside method and params.
+        // It grants no authority. Only the local write receipt orders policy transitions.
+        const value = frame[key];
+        if (key === "emittedAtMs") return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+        return key === "method" || key === "params" || (key === "jsonrpc" && value === "2.0");
+      })
     ) {
       // The thread response projects this same provider comparison to a boolean.
       const settings = input["threadSettings"];

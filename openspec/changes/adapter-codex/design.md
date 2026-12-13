@@ -313,6 +313,18 @@ First-hand evidence: raw generated tree diff against the pre-bump tree (972 → 
   The updated verification below handles summary, personality and start collaborationMode.
   Sandbox switches only on a written receipt.
 
+### Pinned notification envelope after 20261213-5
+
+The [server stamps every notification](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/outgoing_message.rs#L1197-L1202).
+The [flattened envelope](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/common.rs#L2258-L2271)
+puts optional `emittedAtMs` alongside method and params. The old host rejected this key
+before invoking the verifier. The real C7 fixture produced the lone false shape flag
+on both start and resume, while identical untimestamped controls passed. The existing
+session runtime passes the policy to the gate and openThread binds the response before
+post-thread discovery on both paths. Preserve that wiring. Drop the validated timestamp
+before checking the snapshot and keep only the existing boolean journal flags. The host
+receipt remains authoritative even if the notification precedes the turn/start response.
+
 ### Lead revision after 20261213-4
 
 The [pinned snapshot builder](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/thread_summary.rs#L51-L96)
