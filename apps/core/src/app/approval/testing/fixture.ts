@@ -8,8 +8,9 @@ import type { Store } from "../../../store/store.ts";
 import { fakeStore, fixtureRegistry } from "../../../store/testing/fixture.ts";
 import type { ReadContext, Writes } from "../../../store/types.ts";
 import { registerInbox } from "../decide/attention.ts";
-import { registerGate, ANSWER } from "../decide/gate.ts";
+import { registerGate } from "../decide/gate.ts";
 import { registerApprovals } from "../decide/owner.ts";
+import { registerDelivery, type Connection } from "../delivery/failure.ts";
 import { registerRequests } from "../requests/intake.ts";
 
 export const origin: SessionIdentity = {
@@ -37,14 +38,14 @@ export function opened(rpcId: number | string = 41, o = origin): EventOf<"reques
     action: { kind: "exec" },
   };
 }
-export async function fixture() {
+export async function fixture(connection: Connection = () => undefined) {
   const setup = fixtureRegistry();
   registerRequests(setup.registry);
   registerApprovals(setup.registry);
   registerInbox(setup.registry, new Redactor());
   registerGate(setup.registry);
   registerAuthz(setup.registry);
-  setup.registry.registerEffect({ type: ANSWER, class: "once", deadlineMs: 15000 });
+  registerDelivery(setup.registry, connection);
   const h = fakeStore(23, { fixture: setup });
   await apply(h.store, () => ({
     changes: [

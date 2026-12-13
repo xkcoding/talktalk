@@ -22,6 +22,9 @@ export function identity(row: { fields: unknown }): SessionIdentity {
 }
 export const ANSWER = "relay.answer";
 export function registerGate(registry: Registry) {
+  registry.registerPrecondition("relay.effect", (ctx, key, id) =>
+    ctx.record(REQUEST, key)?.fields["effectId"] === id ? { ok: true } : { ok: false, detail: "effect replaced" },
+  );
   registry.registerPrecondition("relay.current", (ctx, key, expected) => {
     const row = ctx.record(REQUEST, key),
       conditions = SendPreconditions.decode(expected);
@@ -70,6 +73,7 @@ export function queue(
     payload: jsonFields({ origin: o, conditions, answer: { requestKey: key, kind: "decision", decision } }),
     preconditions: [
       { kind: "relay.current", ref: key, expected: conditions },
+      { kind: "relay.effect", ref: key, expected: id },
       { kind: MANDATE_VERSION_PRECONDITION, ref: o.taskId, expected: version },
     ],
   };
