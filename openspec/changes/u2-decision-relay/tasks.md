@@ -40,7 +40,7 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 
 ## 5. Acceptance replay
 
-- [ ] 5.1 Build U2 replay fixtures in `apps/core/src/app/approval/acceptance/fixtures/` from the baseline's question and grant classes (27 answered lane questions, 11 grants) as synthetic, redacted fake-Codex transcripts with no data from `scripts/baseline/out/private/`; verify with `bun test apps/core/src/app/approval/acceptance`, which prints the counts from the spec's "Acceptance metrics" requirement with their baseline fields and fails on a miss.
+- [x] 5.1 Build U2 replay fixtures in `apps/core/src/app/approval/acceptance/fixtures/` from the baseline's question and grant classes (27 answered lane questions, 11 grants) as synthetic, redacted fake-Codex transcripts with no data from `scripts/baseline/out/private/`; verify with `bun test apps/core/src/app/approval/acceptance`, which prints the counts from the spec's "Acceptance metrics" requirement with their baseline fields and fails on a miss.
 - [ ] 5.2 manual: the owner checks that the replay fixtures represent the question and grant classes they recognise from the baseline, and that each owner item in the replay names agent, lane, change and exact action.
 
 ## 6. Integration checks
