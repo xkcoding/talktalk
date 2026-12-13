@@ -63,6 +63,25 @@ codex app-server
 
 Results with this recipe (S4 criteria 2–3): login kept (`account/read` → chatgpt), `hooks/list` 0 entries (17 without the overrides), `mcpServerStatus/list` still lists the 13 configured servers, but after `thread/start` every entry has 0 tools and `serverInfo` null, no codex child processes and no MCP network.
 
+**0.177.3 MCP audit after run 20261213-4.** The [inventory command](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/cli/src/mcp_cmd.rs#L697-L745)
+enumerates configured servers and checks auth. The host validates the exact disabled recipe
+before launching each epoch. [Status discovery](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/mcp_processor.rs#L550-L564)
+can request eager connections. It [retains all server keys](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/codex-mcp/src/mcp/mod.rs#L613-L629).
+The connection manager [collects disabled keys](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/codex-mcp/src/connection_manager.rs#L474-L482)
+and [filters for enabled servers before constructing clients](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/codex-mcp/src/connection_manager.rs#L532-L538).
+Thus an effectively disabled server cannot spawn through discovery or thread startup.
+The eight safe entries reported by the lead are consistent with this. Counts and runtime
+flags alone cannot establish which overrides actually applied to that earlier invocation.
+
+Tightening for literal names. The [CLI parser](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/utils/cli/src/config_override.rs#L74-L103)
+splits on the first equals sign and parses TOML only on the right. The [layer builder](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/config/src/overrides.rs#L17-L65)
+splits every dot on the left and inserts literal segments. A quoted left-side name could
+therefore leave its original server enabled. Group all names needing quotes into one
+`-c mcp_servers={"a.b"={enabled=false, command="/usr/bin/false"}, ...}` argument first,
+then apply ordinary paths as above. Each table keeps its transport-specific inert target.
+No names or config values enter the journal. Inventory and effective configuration must
+remain stable between inspection and launch.
+
 The owner/home context remains the CLI's existing login context; no alternate CODEX_HOME, auth-file copy or config/value/write. talktalk never reads `~/.codex` itself (the lane profile allows `CODEX_HOME` only to the codex binary, `lane-host`). The host builds an explicit environment (lane-host design D5b) plus C3-authorized secret values; no spreading process.env. `account/read {refreshToken:false}` supplies readiness facts; token refresh/login itself remains CLI-owned.
 
 Isolation check (replaces "`mcpServerStatus/list` empty", S4 finding 4): after initialize/initialized and before work, `hooks/list` must attest the queried cwd (empty data or only other cwds is failure), with no hooks or unresolved errors; after `thread/start` or `thread/resume`, `hooks/list` with threadId is empty again and every entry of every page of `mcpServerStatus/list` has no tools and `serverInfo == null`; only then `turn/start`. MCP entries must also have no plugin binding, resources or resource templates and no starting/connected runtime. Runtime hook events or hookPrompt items, MCP startup/tool activity or elicitation, autoApprovalReview events raise isolation_broken, block further work and request host stop. Settings updates require the complete response-attested baseline; skill invalidations require a fresh empty cwd-scoped scan, as detailed below; an elicitation is answered `decline`. Ordinary transport forbids `config/read`. The contract-only exception below requires projection before journaling.

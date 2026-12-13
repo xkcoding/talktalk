@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import { isPlainObject } from "@talktalk/protocol";
+
 import {
   effectContext,
   RecordingWritePort,
@@ -104,11 +106,34 @@ test("INV-ADAPTER-003: all user/project/plugin sentinels are neutered before lau
   expect(launch.value.env).toEqual(ctx.env);
 });
 
-test.each(["a.b", 'quote"name', "back\\slash", "中文"])("TOML name %s stays a single quoted key", (name) => {
-  const result = isolationArguments([{ name, transport: { type: "stdio" } }]);
+test("all eight MCP overrides address literal names under the pinned CLI path splitter", () => {
+  const names = ["simple", "a.b", 'quote"name', "back\\slash", "中文", "x=y", "b.c", "last-server"];
+  const result = isolationArguments(
+    names.map((name, index) => ({
+      name,
+      transport: { type: index % 2 ? "streamable_http" : "stdio" },
+    })),
+  );
   expect(result.ok).toBe(true);
-  if (result.ok)
-    expect(result.value.at(-1)).toBe(`mcp_servers.${JSON.stringify(name)}={enabled=false, command="/usr/bin/false"}`);
+  if (!result.ok) return;
+  let servers: Record<string, unknown> = {};
+  for (const arg of result.value.filter((value) => value.startsWith("mcp_servers"))) {
+    // rust-v0.177.3 splits the first '=' and treats every dot in the left side literally.
+    const split = arg.indexOf("=");
+    const keys = arg.slice(0, split).split(".");
+    const parsed = Bun.TOML.parse("value = " + arg.slice(split + 1));
+    if (!isPlainObject(parsed) || !isPlainObject(parsed["value"])) throw new Error("invalid_mcp_override");
+    if (keys.length === 1) servers = { ...parsed["value"] };
+    else {
+      expect(keys).toHaveLength(2);
+      servers[keys[1]!] = parsed["value"];
+    }
+  }
+  expect(Object.keys(servers).toSorted()).toEqual(names.toSorted());
+  for (const [index, name] of names.entries())
+    expect(servers[name]).toEqual(
+      index % 2 ? { enabled: false, url: "http://127.0.0.1:9/" } : { enabled: false, command: "/usr/bin/false" },
+    );
 });
 
 test.each([

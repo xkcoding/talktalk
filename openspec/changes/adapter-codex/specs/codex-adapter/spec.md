@@ -174,6 +174,7 @@ Every Codex launch SHALL use the S4-measured `-c` recipe (design "Launch isolati
 #### Scenario: Per-server override shape
 - **WHEN** the configured MCP servers are one stdio server `a` and one HTTP server `b`
 - **THEN** the argv contains `-c mcp_servers.a={enabled=false, command="/usr/bin/false"}` and `-c mcp_servers.b={enabled=false, url="http://127.0.0.1:9/"}`, never a bare `mcp_servers.<n>.enabled=false` (which breaks config loading for some transports, S4)
+- **AND** any names needing quoting appear as literal keys inside a single TOML value for `mcp_servers` before those simple paths. The pinned CLI splits every dot on the left of the first equals sign.
 
 #### Scenario: Isolation drift at startup or runtime
 - **WHEN** isolation queries fail, return a hook, return an MCP entry with tools or a non-null serverInfo, or hook/started or mcpServer/elicitation/request occurs

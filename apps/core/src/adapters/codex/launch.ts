@@ -50,7 +50,8 @@ function tomlKey(name: string): string | undefined {
 export function isolationArguments(inventory: unknown): OpResult<readonly string[]> {
   if (!Array.isArray(inventory) || inventory.length > 1024) return refuse("not_ready", "invalid_mcp_inventory");
   const names = new Set<string>();
-  const overrides: string[] = [...OVERRIDES];
+  const simple: string[] = [];
+  const quoted: string[] = [];
   for (const value of inventory) {
     if (!isPlainObject(value)) return refuse("not_ready", "invalid_mcp_inventory");
     const name = value["name"];
@@ -60,11 +61,18 @@ export function isolationArguments(inventory: unknown): OpResult<readonly string
     const key = tomlKey(name);
     if (key === undefined) return refuse("not_ready", "invalid_mcp_name");
     names.add(name);
-    if (transport["type"] === "stdio") overrides.push(`mcp_servers.${key}={enabled=false, command="/usr/bin/false"}`);
-    else if (transport["type"] === "streamable_http")
-      overrides.push(`mcp_servers.${key}={enabled=false, url="http://127.0.0.1:9/"}`);
+    let table: string;
+    if (transport["type"] === "stdio") table = '{enabled=false, command="/usr/bin/false"}';
+    else if (transport["type"] === "streamable_http") table = '{enabled=false, url="http://127.0.0.1:9/"}';
     else return refuse("not_ready", "unknown_mcp_transport");
+    if (key === name) simple.push(`mcp_servers.${key}=${table}`);
+    else quoted.push(`${key}=${table}`);
   }
+  // 0.177.3 config/src/overrides.rs splits paths on every dot, without TOML quoting.
+  // Only the RHS parses TOML. Set the parent once, before adding simple child keys.
+  const overrides: string[] = [...OVERRIDES];
+  if (quoted.length) overrides.push(`mcp_servers={${quoted.join(", ")}}`);
+  overrides.push(...simple);
   return { ok: true, value: overrides.flatMap((value) => ["-c", value]) };
 }
 
