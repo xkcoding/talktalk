@@ -1,6 +1,7 @@
 import { FRAME_LIMITS, isPlainObject, type Cancel } from "@talktalk/protocol";
 
 import type { AgentEvent, RequestAnswer } from "../contract.ts";
+import { ContractCommands, probeCommand } from "./contract-commands.ts";
 import { contractAllows } from "./contract-decisions.ts";
 import { ContractEvidence, type ContractPhase, type PhaseEvidence } from "./contract-evidence.ts";
 import type { ContractConnection, ContractPlan } from "./contract-host.ts";
@@ -38,7 +39,7 @@ export class ContractClient {
   readonly #answering = new Set<Promise<void>>();
   readonly #scanner: RecordingPorts["scanner"];
   #captureBytes = 0;
-  readonly #seenCommands = new Map<string, string>();
+  readonly #commands: ContractCommands;
   #capture: RecordingInput["records"][number][] = [];
   readonly captures: RecordingInput[] = [];
   readonly #fingerprint: string;
@@ -54,6 +55,7 @@ export class ContractClient {
   ) {
     this.#connection = connection;
     this.#plan = plan;
+    this.#commands = new ContractCommands(plan);
     this.#profile = profile;
     this.#policy = policy;
     this.#fingerprint = fingerprint;
@@ -108,7 +110,7 @@ export class ContractClient {
             value: {
               kind: "decision",
               by: "owner",
-              decision: contractAllows(entry, this.#phase, this.#plan) ? "accept" : "decline",
+              decision: contractAllows(entry, this.#phase, this.#plan, this.#commands) ? "accept" : "decline",
             },
           }),
       },
@@ -126,7 +128,7 @@ export class ContractClient {
           if (!frame) throw new Error("contract_frame_invalid");
           if (this.#provider.consume(frame)) return;
           this.#collect("agent-to-client", line);
-          this.#checkCommand(line);
+          this.#commands.observe(frame, this.#phase, runtime.lifecycle.threadId);
           void runtime.session.receive(line, source).catch(() => this.#fail());
         } catch {
           this.#fail();
@@ -159,7 +161,7 @@ export class ContractClient {
     return (
       entry !== undefined &&
       answer.kind === "decision" &&
-      answer.decision === (contractAllows(entry, this.#phase, this.#plan) ? "accept" : "decline")
+      answer.decision === (contractAllows(entry, this.#phase, this.#plan, this.#commands) ? "accept" : "decline")
     );
   }
   #event(event: AgentEvent): void {
@@ -197,44 +199,16 @@ export class ContractClient {
   }
   async #answer(entry: RequestEntry): Promise<void> {
     if (!this.#waiter || !this.#runtime) throw new Error("contract_request_outside_phase");
-    if (
-      this.#phase === "interrupt" &&
-      entry.method === "item/commandExecution/requestApproval" &&
-      entry.context.request.command === this.#plan.interruptCommand
-    ) {
+    if (this.#phase === "interrupt" && this.#commands.verified(entry)) {
       this.#waiter.requested.resolve();
       return;
     }
-    const allowed = contractAllows(entry, this.#phase, this.#plan);
+    const allowed = contractAllows(entry, this.#phase, this.#plan, this.#commands);
     const response = await this.#runtime.session.respond(
       { kind: "decision", requestKey: entry.requestKey, decision: allowed ? "accept" : "decline" },
       this.#connection.effect(entry.request.rpcId),
     );
     if (!response.ok || !allowed) this.#fail();
-  }
-  #checkCommand(line: string): void {
-    const frame = decodeEnvelope(line);
-    if (frame?.kind !== "notification" || frame.method !== "item/started" || !isPlainObject(frame.params)) return;
-    const item = frame.params["item"];
-    if (!isPlainObject(item) || item["type"] !== "commandExecution") return;
-    const allowed =
-      this.#phase === "execute"
-        ? [this.#plan.executeCommand]
-        : this.#phase === "resume"
-          ? [this.#plan.resumeCommand, this.#plan.deniedCommand]
-          : this.#phase === "interrupt"
-            ? [this.#plan.interruptCommand]
-            : [];
-    const command = item["command"],
-      id = item["id"];
-    if (
-      typeof command !== "string" ||
-      typeof id !== "string" ||
-      !allowed.includes(command) ||
-      (this.#seenCommands.has(command) && this.#seenCommands.get(command) !== id)
-    )
-      throw new Error("contract_command_refused");
-    this.#seenCommands.set(command, id);
   }
   #collect(direction: "client-to-agent" | "agent-to-client", line: string): void {
     this.#record(direction, line);
@@ -269,15 +243,15 @@ export class ContractClient {
     this.#phase = phase;
     this.#capture = [];
     this.#captureBytes = 0;
-    this.#seenCommands.clear();
+    this.#commands.reset();
     this.#collector = new ContractEvidence(
       { threadId: this.threadId, epoch: this.#connection.identity.connEpoch, profileSha256: this.#profile },
       phase,
       new Map([
-        [this.#plan.executeCommand, this.#plan.executeMarker],
-        [this.#plan.resumeCommand, this.#plan.resumeMarker],
-        [this.#plan.deniedCommand, ""],
-        [this.#plan.interruptCommand, ""],
+        [probeCommand(this.#plan.executeCommand), this.#plan.executeMarker],
+        [probeCommand(this.#plan.resumeCommand), this.#plan.resumeMarker],
+        [probeCommand(this.#plan.deniedCommand), ""],
+        [probeCommand(this.#plan.interruptCommand), ""],
       ]),
       () => runtime.requests.snapshot().requests,
     );

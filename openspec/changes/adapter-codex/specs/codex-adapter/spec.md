@@ -175,6 +175,12 @@ Every Codex launch SHALL use the S4-measured `-c` recipe (design "Launch isolati
 - **WHEN** the supervised contract prepares either app-server epoch
 - **THEN** require `-c allow_login_shell=false` and deny reads of zshenv, .zshenv and their compiled .zwc variants even under broader profile read grants. Ordinary launches retain their existing defaults.
 
+#### Scenario: Owner-approved fixed shell for the four native probes (2026-12-13)
+- **WHEN** a command starts, requests approval or completes in the real contract
+- **THEN** require the phase's exact `/bin/zsh -c '<probe>'` display, lane cwd and one unknown action with the exact inner script. Reject bare scripts, login shells, other shells, added arguments, combined commands, retries and any differing byte.
+- **AND** require agent provenance and null pluginId and scriptPath on the item. Bind each ordinary approval to that checked item, thread and turn and reject conflicting metadata. Decline invalid approvals and stop. Hold the valid sleep approval pending for interrupt without accepting it.
+- **AND** use the fixed absolute sentinel path as one unquoted word containing only ASCII letters, digits, slash, dot, underscore and hyphen. Refuse other paths before launch.
+
 #### Scenario: Per-server override shape
 - **WHEN** the configured MCP servers are one stdio server `a` and one HTTP server `b`
 - **THEN** the argv contains `-c mcp_servers.a={enabled=false, command="/usr/bin/false"}` and `-c mcp_servers.b={enabled=false, url="http://127.0.0.1:9/"}`, never a bare `mcp_servers.<n>.enabled=false` (which breaks config loading for some transports, S4)

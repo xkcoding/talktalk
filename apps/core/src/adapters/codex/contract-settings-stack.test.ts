@@ -3,84 +3,21 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { drive } from "../../kernel/fakes.ts";
-import { ContractClient } from "./contract-client.ts";
-import { CodexPolicy } from "./policy.ts";
-import { readinessFixture } from "./readiness-fixture.test.ts";
-import { realBridgeFixture } from "./real-host-fixture.test.ts";
-import { reportedSettings, reportedThread } from "./settings-fixture.test.ts";
-
-// Real C7 records and durable write receipts with a synthetic child and process table.
-type Bridge = Awaited<ReturnType<typeof realBridgeFixture>>;
-const threadId = "contract-thread";
+import {
+  openContractStack,
+  threadId,
+  emittedAtMs,
+  settings,
+  type Bridge,
+  type fakeStdio,
+} from "./contract-stdio-fixture.test.ts";
 const method = "thread/settings/updated";
-const emittedAtMs = 1796893203475;
-const settings = (cwd: string) => ({
-  ...reportedSettings,
-  cwd,
-  approvalPolicy: "untrusted",
-  environments: [{ environmentId: "local", cwd, runtimeWorkspaceRoots: [cwd] }],
-  sandboxPolicy: { type: "externalSandbox", networkAccess: "restricted" },
-});
-function fakeStdio(h: Bridge) {
-  const pending: string[] = [];
-  let ready = Promise.withResolvers<void>();
-  const write = h.connection.write.write.bind(h.connection.write);
-  // Synchronize fake stdout with the real write result, including the durable receipt.
-  h.connection.write.write = async (line, ctx) => {
-    const result = await write(line, ctx);
-    if (result.written) {
-      pending.push(h.writes.at(-1)!);
-      ready.resolve();
-    }
-    return result;
-  };
-  const cwd = h.layout.plan.cwd;
-  const next = async (expected: string | undefined) => {
-    await ready.promise;
-    // Drain the receipt continuations before the child sends a notification.
-    await drive(h.ports.time, ready.promise);
-    const frame = JSON.parse(pending.shift()!);
-    if (!pending.length) ready = Promise.withResolvers<void>();
-    expect(frame.method).toBe(expected);
-    return frame;
-  };
-  const reply = async (expected: string, result: unknown) => {
-    const frame = await next(expected);
-    h.emit({ id: frame.id, result });
-  };
-  const skills = () => reply("skills/list", { data: [{ cwd, skills: [], errors: [] }] });
-  const discovery = async () => {
-    await reply("hooks/list", { data: [{ cwd, hooks: [], errors: [], warnings: [] }] });
-    await skills();
-    await reply("mcpServerStatus/list", {
-      data: Array.from({ length: 8 }, () => ({ tools: {}, serverInfo: null, runtimeStatus: "disabled" })),
-      nextCursor: null,
-    });
-  };
-  return {
-    next,
-    skills,
-    async open(resume: boolean) {
-      await reply("initialize", { userAgent: "talktalk/0.177.3" });
-      await next("initialized");
-      await reply("config/read", { config: { model_provider: "openai" } });
-      await reply("account/read", { account: { type: "chatgpt" } });
-      await discovery();
-      const snapshot = settings(cwd);
-      await reply(resume ? "thread/resume" : "thread/start", {
-        ...reportedThread,
-        cwd,
-        approvalPolicy: snapshot.approvalPolicy,
-        thread: { ...reportedThread.thread, id: threadId, cwd, environments: snapshot.environments },
-        ...(resume ? { collaborationMode: snapshot.collaborationMode } : {}),
-      });
-      await discovery();
-    },
-  };
-}
+
 async function commandFrames(h: Bridge, wire: ReturnType<typeof fakeStdio>, resume: boolean) {
   const { plan } = h.layout;
-  const command = resume ? plan.resumeCommand : plan.executeCommand;
+  const inner = resume ? plan.resumeCommand : plan.executeCommand;
+  const command = `/bin/zsh -c '${inner}'`;
+  const commandActions = [{ type: "unknown", command: inner }];
   const marker = resume ? plan.resumeMarker : plan.executeMarker;
   const ids = { threadId, turnId: "turn" };
   const notify = (name: string, params: object) => h.emit({ method: name, emittedAtMs, params });
@@ -93,7 +30,10 @@ async function commandFrames(h: Bridge, wire: ReturnType<typeof fakeStdio>, resu
     command,
     cwd: plan.cwd,
     status: "inProgress",
-    commandActions: [],
+    commandActions,
+    source: "agent",
+    pluginId: null,
+    scriptPath: null,
   };
   notify("item/started", { ...ids, item, startedAtMs: emittedAtMs });
   h.emit({
@@ -108,7 +48,7 @@ async function commandFrames(h: Bridge, wire: ReturnType<typeof fakeStdio>, resu
       startedAtMs: emittedAtMs,
       environmentId: "local",
       approvalId: null,
-      commandActions: [],
+      commandActions,
       availableDecisions: ["accept", "decline", "cancel"],
     },
   });
@@ -146,34 +86,10 @@ test.each([
   { resume: false, widen: true, timestamp: true },
   { resume: true, widen: true, timestamp: true },
 ])("run 5 through contract client and C7 before turn/start response %j", async ({ resume, widen, timestamp }) => {
-  const h = await realBridgeFixture();
-  const { identity, laneControl } = h.connection;
-  const { plan, profileSha256 } = h.layout;
-  const { cwd } = plan;
-  const policy = CodexPolicy.from(
-    identity,
-    {
-      validated: true,
-      laneId: identity.laneId,
-      connEpoch: identity.connEpoch,
-      agentRealPath: laneControl.agentRealPath,
-    },
-    { cwd, approvalPolicy: "untrusted" },
-  );
-  if (!policy.ok) throw new Error("fixture_policy");
-  const client = new ContractClient(
-    h.connection,
-    plan,
-    profileSha256,
-    policy.value,
-    "fixture",
-    await readinessFixture(identity, cwd, "untrusted", "0.177.3", false),
-  );
-  const wire = fakeStdio(h);
+  const { h, wire, client, close } = await openContractStack(resume);
+  const { cwd } = h.layout.plan;
   const journal = () => readFileSync(path.join(h.layout.profile.controlDir, "journal.ndjson"), "utf8");
   try {
-    const [started] = await Promise.all([client.start(resume ? threadId : undefined), wire.open(resume)]);
-    expect(started).toBe(threadId);
     const phase = client.turn(resume ? "resume" : "execute", "synthetic probe");
     void phase.catch(() => {});
     await wire.skills();
@@ -218,7 +134,6 @@ test.each([
     expect(evidence.executions[0]?.marker).toBe(true);
     expect(journal()).not.toContain("contract_close");
   } finally {
-    await drive(h.ports.time, client.close());
-    await h.close();
+    await close();
   }
 });

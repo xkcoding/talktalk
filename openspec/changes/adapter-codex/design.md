@@ -511,3 +511,22 @@ An empty array also fails. The effective `config` is required. Origins never ent
 - [Start](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L201-L207) and [resume](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L491-L497) require a thread and
   a provider string. The [nested provider](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs#L243-L247) is required too.
   Keep both equality checks on the projected flags.
+
+## Fixed command presentation for native probes (owner decision, 2026-12-13)
+
+Run 6 established the session shell path `/bin/zsh` on the reviewed host. Only the
+contract disables [login shell selection](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/handlers/unified_exec.rs#L158-L186)
+and denies zshenv reads in C7. [Codex builds argv](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/shell.rs#L24-L33)
+and [renders it with shlex](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/item_builders.rs#L54-L62).
+Compare the full wire string with a literal built from the reviewed plan.
+Never parse, unquote or execute it in the harness. Keep that string in completion evidence.
+The [run plan](../../../apps/core/src/adapters/codex/RUN-PLAN.md) pins each string and documents
+the restricted path alphabet for the redirection, shell selection and quoting sources.
+
+[Command items](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/item.rs#L379-L417)
+carry source and plugin fields. The [approval builder](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L731-L781)
+omits them. Check each frame's command, cwd and one exact unknown action independently.
+Bind approvals by thread, turn, item and RPC ID to the verified agent item. Any contradictory
+provenance fails. Only the interrupt phase holds a verified request open for cancellation.
+The [synthetic C7 matrix](../../../apps/core/src/adapters/codex/contract-commands.test.ts)
+exercises both gates without using a live agent.

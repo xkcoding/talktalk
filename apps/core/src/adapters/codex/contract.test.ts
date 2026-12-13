@@ -9,6 +9,8 @@ import {
   contractHash,
   contractPlan,
   evidenceFixture,
+  probeFields,
+  probeItem,
 } from "./contract-fixture.test.ts";
 import { validateContractPlan } from "./contract-run.ts";
 import { contractMain } from "./contract-runner.ts";
@@ -173,7 +175,7 @@ test("contained client emits explicit policies and waits for actual command comp
     params: {
       threadId: "thread",
       turnId: "turn",
-      item: { id: "item", type: "commandExecution", command: contractPlan.executeCommand },
+      item: probeItem(contractPlan.executeCommand),
     },
   });
   h.emit({
@@ -183,8 +185,8 @@ test("contained client emits explicit policies and waits for actual command comp
       threadId: "thread",
       turnId: "turn",
       itemId: "item",
-      cwd: contractPlan.cwd,
-      command: contractPlan.executeCommand,
+      kind: "command",
+      ...probeFields(contractPlan.executeCommand),
     },
   });
   await h.waitAnswer("approval");
@@ -197,9 +199,7 @@ test("contained client emits explicit policies and waits for actual command comp
       threadId: "thread",
       turnId: "turn",
       item: {
-        id: "item",
-        type: "commandExecution",
-        command: contractPlan.executeCommand,
+        ...probeItem(contractPlan.executeCommand),
         exitCode: 0,
         status: "completed",
         aggregatedOutput: contractPlan.executeMarker,
@@ -258,7 +258,11 @@ test.each(["unexpected-command", "invalid-decisions", "hook", "file-move"])(
         },
       });
     else if (variant === "hook") h.emit({ method: "hook/started", params: {} });
-    else if (variant === "invalid-decisions")
+    else if (variant === "invalid-decisions") {
+      h.emit({
+        method: "item/started",
+        params: { threadId: "thread", turnId: "turn", item: probeItem(contractPlan.executeCommand) },
+      });
       h.emit({
         id: 0,
         method: "item/commandExecution/requestApproval",
@@ -266,12 +270,12 @@ test.each(["unexpected-command", "invalid-decisions", "hook", "file-move"])(
           threadId: "thread",
           turnId: "turn",
           itemId: "item",
-          command: contractPlan.executeCommand,
-          cwd: contractPlan.cwd,
+          kind: "command",
+          ...probeFields(contractPlan.executeCommand),
           availableDecisions: ["accept", "unexpected"],
         },
       });
-    else {
+    } else {
       h.emit({
         method: "item/started",
         params: {
@@ -360,7 +364,7 @@ test("contract cancellation uses production supersede, interrupted item mapping 
     params: {
       threadId: "thread",
       turnId: "turn",
-      item: { id: "item", type: "commandExecution", command: contractPlan.interruptCommand, cwd: contractPlan.cwd },
+      item: probeItem(contractPlan.interruptCommand),
     },
   });
   h.emit({
@@ -370,8 +374,8 @@ test("contract cancellation uses production supersede, interrupted item mapping 
       threadId: "thread",
       turnId: "turn",
       itemId: "item",
-      command: contractPlan.interruptCommand,
-      cwd: contractPlan.cwd,
+      kind: "command",
+      ...probeFields(contractPlan.interruptCommand),
     },
   });
   const report = await turning;
@@ -389,14 +393,18 @@ test("contract obeys the production current-send gate and persists the refused r
   const turning = client.turn("execute", "approved probe").catch((error: unknown) => error);
   await h.accepted();
   h.emit({
+    method: "item/started",
+    params: { threadId: "thread", turnId: "turn", item: probeItem(contractPlan.executeCommand) },
+  });
+  h.emit({
     id: "refused",
     method: "item/commandExecution/requestApproval",
     params: {
       threadId: "thread",
       turnId: "turn",
       itemId: "item",
-      command: contractPlan.executeCommand,
-      cwd: contractPlan.cwd,
+      kind: "command",
+      ...probeFields(contractPlan.executeCommand),
     },
   });
   expect(await turning).toBeInstanceOf(Error);

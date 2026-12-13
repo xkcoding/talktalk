@@ -24,13 +24,30 @@ export const contractPlan: ContractPlan = {
   deniedCommand: "printf denied > /workspace/forbidden.txt",
   interruptCommand: "printf TT_HOLD_OK",
 };
+export function probeFields(inner: string) {
+  return {
+    command: `/bin/zsh -c '${inner}'`,
+    cwd: contractPlan.cwd,
+    commandActions: [{ type: "unknown", command: inner }],
+  };
+}
+export function probeItem(inner: string) {
+  return {
+    id: "item",
+    type: "commandExecution",
+    source: "agent",
+    pluginId: null,
+    scriptPath: null,
+    ...probeFields(inner),
+  };
+}
 export const contractHash = "a".repeat(64);
 export function evidenceFixture(phase: ContractPhase, epoch = 1) {
   const commands = new Map([
-    [contractPlan.executeCommand, contractPlan.executeMarker],
-    [contractPlan.resumeCommand, contractPlan.resumeMarker],
-    [contractPlan.deniedCommand, ""],
-    [contractPlan.interruptCommand, ""],
+    [probeFields(contractPlan.executeCommand).command, contractPlan.executeMarker],
+    [probeFields(contractPlan.resumeCommand).command, contractPlan.resumeMarker],
+    [probeFields(contractPlan.deniedCommand).command, ""],
+    [probeFields(contractPlan.interruptCommand).command, ""],
   ]);
   const evidence = new ContractEvidence({ threadId: "thread", epoch, profileSha256: contractHash }, phase, commands);
   let at = 0;
@@ -49,7 +66,7 @@ export function evidenceFixture(phase: ContractPhase, epoch = 1) {
         item: {
           id: "item",
           type: "commandExecution",
-          command,
+          command: probeFields(command).command,
           aggregatedOutput: output,
           exitCode,
           status: exitCode === 0 ? "completed" : "failed",

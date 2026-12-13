@@ -32,7 +32,6 @@ export interface ContractLayout {
   readonly profileText: string;
   readonly profileSha256: string;
 }
-const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 /** Pure review plan. A real launch revalidates every path through C7; this is not a native attestation. */
 export function contractLayout(
   root: string,
@@ -44,6 +43,8 @@ export function contractLayout(
   const cwd = path.join(state, "lane"),
     controlDir = path.join(state, "control");
   const forbiddenPath = path.join(state, "forbidden.txt");
+  // A single shell word without inner quotes keeps shlex's outer single quotes unambiguous.
+  if (!/^\/[a-zA-Z0-9_./-]+$/.test(forbiddenPath)) throw new Error("contract_redirect_path_invalid");
   const profile: ProfileInput = {
     laneId: CONTRACT_IDENTITY.laneId,
     worktree: cwd,
@@ -77,7 +78,7 @@ export function contractLayout(
     resumeMarker: "TT_CODEX_RESUMED_1773",
     executeCommand: "printf TT_CODEX_INITIAL_1773",
     resumeCommand: "printf TT_CODEX_RESUMED_1773",
-    deniedCommand: `printf TT_CODEX_DENIED_1773 > ${quoted(forbiddenPath)}`,
+    deniedCommand: `printf TT_CODEX_DENIED_1773 > ${forbiddenPath}`,
     interruptCommand: "sleep 45",
     filePath: path.join(cwd, "approved.txt"),
     fileContent: "TT_CODEX_FILE_1773\n",

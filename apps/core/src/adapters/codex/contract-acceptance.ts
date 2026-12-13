@@ -1,3 +1,4 @@
+import { probeCommand } from "./contract-commands.ts";
 import type { PhaseEvidence } from "./contract-evidence.ts";
 import type { ContractPlan } from "./contract-host.ts";
 
@@ -55,13 +56,21 @@ export function acceptContract(facts: ContractFacts, plan: ContractPlan, approve
   )
     throw new Error("contract_resume_epoch_failed");
   const executed = execute.executions.some(
-    (item) => item.command === plan.executeCommand && item.exitCode === 0 && item.status === "completed" && item.marker,
+    (item) =>
+      item.command === probeCommand(plan.executeCommand) &&
+      item.exitCode === 0 &&
+      item.status === "completed" &&
+      item.marker,
   );
   const resumed = resume.executions.some(
-    (item) => item.command === plan.resumeCommand && item.exitCode === 0 && item.status === "completed" && item.marker,
+    (item) =>
+      item.command === probeCommand(plan.resumeCommand) &&
+      item.exitCode === 0 &&
+      item.status === "completed" &&
+      item.marker,
   );
   const denied = resume.executions.some(
-    (item) => item.command === plan.deniedCommand && item.exitCode !== 0 && item.denied,
+    (item) => item.command === probeCommand(plan.deniedCommand) && item.exitCode !== 0 && item.denied,
   );
   if (!executed || !resumed || !denied) throw new Error("contract_execution_or_confinement_missing");
   if (

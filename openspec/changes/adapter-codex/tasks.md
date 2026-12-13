@@ -203,5 +203,5 @@ Lead correction to 11.6: the merge was replaced by eight cherry-picks to meet th
 ## 18. Owner-approved non-login probes after run 20261213-6 (2026-12-13)
 
 - [x] 18.1 Disable login shells in both contract epochs and deny system and user zshenv reads, including compiled variants. Verify with `bun test apps/core/src/adapters/codex/{contract-shell,contract-skills,contract-network,isolation}.test.ts apps/core/src/lanes/profile/profile.test.ts`.
-- [ ] 18.2 Verify the fixed shell and exact action, item provenance and correlated approval for all four probes through ContractClient and C7 with fake stdio. Verify with `bun test apps/core/src/adapters/codex/{contract-commands,contract-settings-stack,contract}.test.ts`.
+- [x] 18.2 Verify the fixed shell and exact action, item provenance and correlated approval for all four probes through ContractClient and C7 with fake stdio. Verify with `bun test apps/core/src/adapters/codex/{contract-commands,contract-settings-stack,contract}.test.ts`.
 - [ ] 18.3 Document the approved forms, update profile and import hashes, then verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Retain 4.2 for the lead.
