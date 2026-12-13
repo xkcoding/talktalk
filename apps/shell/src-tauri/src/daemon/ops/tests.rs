@@ -308,3 +308,17 @@ fn staged_kickstart_failure_restores_old_build_and_service() -> Result<()> {
     fs::remove_dir_all(root)?;
     Ok(())
 }
+
+#[test]
+fn uninstall_cannot_race_an_installer() -> Result<()> {
+    let (mut p, root) = fake_core(43)?;
+    p.busy = true;
+    let result = uninstall(&mut p, &root, Some(&["lane_a".into(), "lane_b".into()]));
+    assert_eq!(
+        result.expect_err("uninstall bypassed install lock").code,
+        "daemon_busy"
+    );
+    assert!(p.bytes.is_some() && p.actions.is_empty() && !root.join("calls").exists());
+    fs::remove_dir_all(root)?;
+    Ok(())
+}

@@ -10,6 +10,7 @@ pub struct Fake {
     pub print_ms: u32,
     start: Instant,
     pub sibling: bool,
+    pub busy: bool,
     pub fail_terminate: bool,
     pub fail_restart_once: bool,
 }
@@ -31,6 +32,7 @@ impl Fake {
             print_ms: 0,
             start: Instant::now(),
             sibling: false,
+            busy: false,
             fail_terminate: false,
             fail_restart_once: false,
         }
@@ -91,6 +93,9 @@ impl LaunchctlPort for Fake {
         self.print()
     }
     fn install_guard(&self) -> Result<Option<fs::File>> {
+        if self.busy {
+            return Err("daemon_busy".into());
+        }
         if self.sibling {
             return Err("sibling_installed".into());
         }

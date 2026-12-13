@@ -177,6 +177,7 @@ pub fn uninstall(
     confirmed: Option<&[String]>,
 ) -> Result<Removal> {
     owned(port)?;
+    let _guard = port.install_guard()?;
     let installed = port.installed()?.is_some();
     let loaded = port.print()?.is_some();
     let program = port.job().program.clone();
