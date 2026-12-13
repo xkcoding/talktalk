@@ -105,4 +105,7 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
   delivered accept and shows the actual outcome. The approval retains the owner's
   choice separately.
 
-- [ ] 8.2 manual: Record the owner's D4 sign-off for the additional approval and question transitions from `delivery_failed` in `7407239c`. The lead has requested confirmation.
+- [x] 8.2 manual: Record the owner's D4 sign-off for the additional approval and question transitions from `delivery_failed` in `7407239c`.
+
+  On 2026-12-13 the owner approved these transitions in chat with the lead. Design D4
+  and the protocol delta record the scope and the journal proof required for delivery.
