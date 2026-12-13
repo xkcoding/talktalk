@@ -6,6 +6,15 @@ import type { Redactor } from "../secrets/redaction.ts";
 
 const defaults = { file: 5_000_000, total: 25_000_000, launchd: 5_000_000 };
 
+// Resolve aliases above the app directory (e.g. macOS /var), retaining
+// the last component for a no-follow check.
+export function checkedLogDirectory(directory: string) {
+  const resolved = path.join(fs.realpathSync(path.dirname(directory)), path.basename(directory));
+  const dir = fs.lstatSync(resolved);
+  if (!dir.isDirectory() || dir.uid !== process.getuid?.() || dir.mode & 0o022) throw new Error("unsafe_log");
+  return resolved;
+}
+
 // A contender never opens the rotating core log. Limit its diagnostic on
 // the already-open launchd descriptor, never truncate a redirected stderr.
 export function logBeforeReady(directory: string, code: string, message?: string) {
@@ -14,14 +23,15 @@ export function logBeforeReady(directory: string, code: string, message?: string
     const fd = process.stderr.fd;
     const output = fs.fstatSync(fd);
     if (output.isFile() && output.size + Buffer.byteLength(line) > defaults.launchd) {
-      const expected = fs.lstatSync(path.join(directory, "launchd.log"), { throwIfNoEntry: false });
+      const expected = fs.lstatSync(path.join(checkedLogDirectory(directory), "launchd.log"), {
+        throwIfNoEntry: false,
+      });
       if (
         expected?.isFile() &&
         expected.dev === output.dev &&
         expected.ino === output.ino &&
         output.nlink === 1 &&
-        output.uid === process.getuid?.() &&
-        fs.realpathSync(directory) === directory
+        output.uid === process.getuid?.()
       ) {
         fs.ftruncateSync(fd, 0);
         // A non-append descriptor can still be positioned at the old EOF.
@@ -42,8 +52,9 @@ function size(file: string) {
   return stat.size;
 }
 
-export function openLog(directory: string, clock: Clock, redactor: Redactor, caps = defaults) {
-  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+export function openLog(input: string, clock: Clock, redactor: Redactor, caps = defaults) {
+  fs.mkdirSync(input, { recursive: true, mode: 0o700 });
+  const directory = checkedLogDirectory(input);
   const crash = path.join(directory, "launchd.log");
   if (size(crash) > caps.launchd) fs.truncateSync(crash, 0);
   const active = path.join(directory, "core.log");

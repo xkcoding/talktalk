@@ -1,22 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { checkedLogDirectory } from "./log.ts";
+
 const limit = 3;
 
 // The control directory itself can be the fault. Keep this bounded record
 // next to core.log. Only a typed code and the consecutive count cross IPC.
 export function startupRecord(directory: string, code?: string) {
-  const file = path.join(directory, "last-failure.json");
   try {
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    const dir = fs.lstatSync(directory);
-    if (
-      !dir.isDirectory() ||
-      dir.uid !== process.getuid?.() ||
-      dir.mode & 0o022 ||
-      fs.realpathSync(directory) !== directory
-    )
-      return 0;
+    const file = path.join(checkedLogDirectory(directory), "last-failure.json");
     if (!code) {
       fs.rmSync(file, { force: true });
       return 0;

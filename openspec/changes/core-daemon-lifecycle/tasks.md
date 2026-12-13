@@ -78,7 +78,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [x] 7.4 Bound launchd output on repeated lock contention. Verify with `bun test ./apps/core/src/daemon/log.test.ts`.
 
 - [x] 7.5 Allow symlinked ancestors of the private log directory in the shell while rejecting a linked directory or launchd.log. Verify with `cargo nextest run --workspace --profile ci -E 'test(inv_daemon_001_atomic_replacement_preserves_open_reader) | test(private_logs)'` under the macOS default TMPDIR.
-- [ ] 7.6 Apply the same log path rule to the core's startup records and pre-ready output cap. Verify with `bun test ./apps/core/src/daemon/log.test.ts ./apps/core/src/daemon/startup.test.ts`.
+- [x] 7.6 Apply the same log path rule to the core's startup records and pre-ready output cap. Verify with `bun test ./apps/core/src/daemon/log.test.ts ./apps/core/src/daemon/startup.test.ts`.
 
 ## Final delivery
 

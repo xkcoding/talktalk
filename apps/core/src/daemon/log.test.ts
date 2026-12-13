@@ -9,6 +9,7 @@ import { Redactor } from "../secrets/redaction.ts";
 import { SecretValue } from "../secrets/secret-value.ts";
 import { acquire } from "./instance.ts";
 import { openLog } from "./log.ts";
+import { startupRecord } from "./startup.ts";
 
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), "logs-"));
 
@@ -54,9 +55,34 @@ test("INV-CRED-001 free text and owner token are redacted", () => {
   expect(text.match(/\[redacted\]/g)).toHaveLength(2);
 });
 
-test("a lock loser bounds launchd.log without touching the serving core's log", () => {
+test("startup records and core logs allow a linked ancestor but reject a linked log directory", () => {
   const root = fs.realpathSync(scratch());
-  const dir = path.join(root, "Library/Logs/talktalk");
+  const home = path.join(root, "home");
+  const alias = path.join(root, "alias");
+  fs.mkdirSync(home, { mode: 0o700 });
+  fs.symlinkSync(home, alias);
+  const dir = path.join(alias, "talktalk");
+  expect(startupRecord(dir, "bind_failed")).toBe(1);
+  expect(JSON.parse(fs.readFileSync(path.join(home, "talktalk/last-failure.json"), "utf8"))).toEqual({
+    code: "bind_failed",
+    count: 1,
+  });
+  const { clock } = fakePorts(1);
+  const open = (p: string) => openLog(p, clock, new Redactor());
+  open(dir)("ready");
+  const linked = path.join(root, "linked");
+  fs.symlinkSync(dir, linked);
+  expect(startupRecord(linked, "bind_failed")).toBe(0);
+  expect(() => open(linked)).toThrow("unsafe_log");
+  fs.symlinkSync(path.join(dir, "core.log"), path.join(dir, "launchd.log"));
+  expect(() => open(dir)).toThrow("unsafe_log");
+});
+
+test("a lock loser bounds launchd.log under a linked home without touching the serving core's log", () => {
+  const root = fs.realpathSync(scratch());
+  const home = path.join(root, "home");
+  fs.symlinkSync(home, path.join(root, "alias"));
+  const dir = path.join(home, "Library/Logs/talktalk");
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const holder = acquire(root);
   if ("running" in holder) throw new Error("expected fixture lock");
@@ -69,7 +95,7 @@ test("a lock loser bounds launchd.log without touching the serving core's log", 
     const script = `
       import {serve} from "${import.meta.resolveSync("./serve.ts")}";
       const root=process.argv.at(-1);
-      process.exit(await serve(root,[],"0.1.0",root));
+      process.exit(await serve(root,[],"0.1.0",root+"/alias"));
     `;
     for (let i = 0; i < 2; i++) {
       const child = Bun.spawnSync([process.execPath, "-e", script, root], { env: { ...process.env }, stderr: fd });
