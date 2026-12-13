@@ -10,10 +10,13 @@ The corrected check accepts omission or null only. The third attempt (`20261213-
 passed the handshake and provider check. An invalidation rescan found 17 skills and
 0 errors for the lane cwd before an account reply was observed. The lane stopped with
 `contract_close` before any turn. The count does not establish which roots contributed.
-The revised profile and plugin override need fresh live evidence of zero skills.
+In `20261213-4`, the lead observed provider and account success, zero hooks, three empty
+skill checks and eight inert MCP status entries. Thread start succeeded. The first
+settings notice arrived 3 ms after outbound turn/start, followed 1 ms later by
+`contract_close`. The response came after the stop. No item or command was observed.
 Only MCP status pages use pagination. The absence of a skills cursor is expected.
 See **RUN-PLAN.md** and **RUN-ATTESTATION.json** for the revised scope and hashes.
-Any retry requires fresh owner approval and preservation of the prior evidence.
+The owner delegated supervised retries to the lead. Preserve all prior evidence.
 
 ## Host handoff and approval
 
@@ -130,27 +133,26 @@ prepareLaunch can execute mcp list. The existing inspectInventory host port must
 `--version` and `mcp list --json`, confined to agentRealPath and the same lane profile. The client
 receives that opaque proof instead of fabricating tested/ready; initialize must match its version.
 
-Third-review required payload evidence: record sanitized actual thread/settings/updated and
-skills/changed payload shapes, and compare every settings field with the start/resume response.
-The pinned start response omits summary, personality and collaborationMode; resume omits the
-first two. Owner-approved fail-closed handling keeps these unknown and rejects unverifiable
-notifications, including after restore. Explicitly report if this stops the first native turn;
-do not accept a first notification as its own baseline or call that run passed. Confirm the
+Record only boolean match flags for thread/settings/updated and counts for skill checks.
+The pinned start response omits summary, personality and collaborationMode. Resume omits the
+first two. Require pinned nullable presentation enums and the default collaboration shape
+bound to the attested model and effort, without developer instructions. Match all returned
+fields and retain unknown markers across restore. Never learn a baseline from a notice. Confirm the
 sandbox reported by the thread and the ordering against the positive turn/start host receipt.
 Confirm startup and post-thread skills/list use the same empty/error-free cwd rule as invalidation.
 
 ## Fourth-review mandatory native checklist (task 4.2, pending)
 
 Record these independently for initial execution and post-resume execution. All require the
-real C7 host and fresh explicit owner authorization; this checklist does not approve a run.
+real C7 host and the delegated lead supervising the approved scope.
 
 - **R4-2 — Notification occurrence and fields:** establish whether thread/settings/updated
   actually arrives during each phase. Record the count, thread/epoch, journal positions and
-  sanitized field names/presence, including summary, personality and collaborationMode.
+  fixed field match flags, including summary, personality and collaborationMode. Associate
+  the thread via existing epoch evidence without persisting notification values.
   Report zero observed notifications explicitly rather than assuming the adapter accepted one.
-  With the current pinned start/resume responses, every real full settings notification fails
-  closed by design because some fields lack response attestations. Record that stop as a native
-  compatibility failure, never as successful execution or proof that the settings were safe.
+  Any unknown key or failed match stops execution. Verify both the durable flags and live
+  gate outcome. A matching notice alone does not prove command execution.
 - **R4-3 — Write-receipt ordering:** compare each settings notification's host journal position
   with the durable turn/start write evidence and the receipt delivery used by the adapter.
   Record whether it arrives before or after the positive write receipt, for both the first and

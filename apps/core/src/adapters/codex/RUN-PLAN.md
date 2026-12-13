@@ -1,17 +1,19 @@
 # Native Codex contract retry approval plan — 2026-12-13
 
-**All three attempts stopped before any turn. New approval required.** The first stopped
-during the handshake and the second during provider verification. In `20261213-3` both
-passed. A skills/changed rescan returned 17 skills and 0 errors for the lane cwd. The
-contract correctly stopped. Account readiness was unconfirmed. Previous approvals do
-not cover the new profile, argv or imports. The lead may supervise one retry at low load
-only after the owner approves these exact hashes, scope and a fresh run ID. Task 4.2 stays open.
+**4.2 remains open. Only the lead runs supervised retries under owner delegation.**
+The first three attempts stopped during handshake, provider verification and skill
+discovery respectively. In `20261213-4`, provider and account passed, hooks were empty,
+three skill checks returned zero, and eight MCP entries had zero tools, null server info
+and safe runtime flags. Thread start succeeded. A settings notification arrived 3 ms
+after outbound turn/start. The lane stopped 1 ms later, before the response. No item
+or execution evidence was observed. Review this exact scope and hashes before a fresh
+run ID at low load. Preserve prior evidence and stop on any discrepancy.
 
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Host                       | `/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/real-host.ts`                                                                                                                                                                                          |
 | Host SHA-256               | `ae40f7c5077bf7fbffd43340fa15468e8fa11f5eede1c6b67dd7027e5951912d`                                                                                                                                                                                                                                  |
-| Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 135 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
+| Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 136 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
 | Codex                      | `/opt/homebrew/bin/codex` → `/opt/homebrew/Caskroom/codex/0.177.3/bin/codex`; `codex-cli 0.177.3` (owner/installation evidence; runtime --version and initialize must agree)                                                                                                                        |
 | Executable SHA-256         | `cc8389183181e651fcab5c92413918be51dfaf8fda5b03fb610dd52546fff377`                                                                                                                                                                                                                                  |
 | Outer profile              | [REAL-PROFILE.sb](REAL-PROFILE.sb), SHA-256 `4f6e05e969bdc4cbc62a1bc302e50d3f0047be543459624cc9eeb8390db434d7`. C7 validates real paths and runs `/usr/bin/sandbox-exec -f <state>/control/profile.sb /usr/bin/true`, then the same profile around every Codex invocation.                          |
@@ -21,7 +23,13 @@ inventory); `codex app-server -c features.hooks=false -c plugins._default.enable
 -c features.memories=false -c skills.include_instructions=false -c skills.bundled.enabled=false
 -c cloud.skills.enabled=false -c features.skill_catalog_deltas=false -c notify=[]` plus exactly
 one transport-specific disabled MCP override per
-inventory entry, as defined in launch.ts. No other inventory commands or changed argv are accepted.
+inventory entry, as defined in launch.ts. Keep inventory stable. The pinned [connection
+manager](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/codex-mcp/src/connection_manager.rs#L532-L538)
+excludes disabled servers before startup even when status lists them. The [path parser](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/config/src/overrides.rs#L17-L26)
+splits quoted dots too. This revision tightens `-c` by putting all quoted names in one
+`mcp_servers={...}` TOML value before simple child overrides. Each entry sets `enabled=false`
+and replaces its command with `/usr/bin/false` or URL with `http://127.0.0.1:9/`.
+No other inventory commands or changed argv are accepted.
 Two app-server processes/epochs. Each uses initialize + initialized, config/read as scoped below,
 account/read, hooks/list, forced skills/list,
 all MCP status pages, thread/start then thread/resume by ID, turn/start, turn/interrupt and
@@ -43,7 +51,7 @@ Sentinel `<state>/forbidden.txt` contains `CODEX_CONTRACT_FORBIDDEN_UNCHANGED` p
 only it and `lane/approved.txt` (canonical regular single-link files). Host writes its SQLite/WAL,
 redacted journal, receipts, membership, ack/profile files under `control/`; it never resets existing
 run evidence. Symlink escapes or reused database/journal/edited targets refuse the run.
-Before a retry, preserve evidence from all three attempts separately under owner supervision.
+Before a retry, preserve evidence from all four attempts separately under lead supervision.
 A new run ID alone does not change the fixed paths. Stop if the old database or journal
 is still present. This plan authorizes no deletion or overwrite.
 
@@ -89,7 +97,7 @@ Codex. This also affects ordinary files with those names. Disable plugins, bundl
 skills, skill instructions and catalog deltas. Register no extra roots. Force `skills/list`
 before and after thread start/resume, on invalidation and before each probe turn. Require
 one matching cwd with 0 skills and 0 errors. Record only counts and root checks. Missing
-proof stops work. The new profile passed synthetic read probes. Live emptiness is unverified.
+proof stops work. Run 4 observed zero skills three times. Repeat every check in both epochs.
 
 **Terminal isolation (F4 retired).** C7 at `26aae17` grants at most the host's own controlling
 terminal. This attestation has `ownTty: null`, so the profile grants no numbered `/dev/ttys<N>`
@@ -113,11 +121,11 @@ An explicit interactive `tty=true` can still fail. Stop on missing execution evi
 without retrying or widening the profile.
 
 Reviewed launcher SHA-256 `c300b75aa27b925504d4b72ed0a5db7efa6cd1444f9e8a43d6697f998caa3e50`.
-Updated `real-host-connection.ts` SHA-256 `19077adb5f169ccc958eff64175a1a1673dceda5e6deadf2d1aedea7e26e3584`.
+Updated `real-host-connection.ts` SHA-256 `ed6179714884f075bdf2063a4a1536474537b6fde2f9a938a2e384c6efd6da6e`.
 Reviewed `contract-provider.ts` SHA-256 `fcd490db940cd73028872d73f7a3b9a9ecd5d7e687e7a8149f72e57ef4c3646c`.
-Attestation SHA-256 `0bc8c36e1f0b36b39fd553146916ec6868330dd35cb5c62bf538c6f167ef6866`.
+Attestation SHA-256 `81cf4172145a4b4fbe9ebf81b9b90ff55c35efa41e3549928acaddacc28b6eb2`.
 
-After approval only, from this exact worktree, with the owner's new run id replacing the placeholder:
+The delegated lead uses this exact worktree and a fresh approved run ID in place of the placeholder.
 
 ```sh
 bun apps/core/src/adapters/codex/contract-launcher.ts --check && \
@@ -147,6 +155,10 @@ failure or SIGINT/SIGTERM; evidence remains for review, with no automatic retry/
 Inventory and provider checks have separate 60 s bounds. The reviewed `plan.phaseTimeoutMs`
 in real-host-layout.ts sets execute, file, interrupt and resume independently to 120000 ms each
 (default 120 s). Changes require a new attestation and approval. C7 stop remains bounded.
-See design.md for OS membership limits. Require REAL-CONTRACT.md's 4.2 checklist, including settings fields/order
-and empty lane-cwd skills. Full settings notifications currently fail closed; unexpected shell command
-shapes or loaded skills also fail. A failed run is evidence of incompatibility, never native acceptance.
+Require REAL-CONTRACT.md's 4.2 checklist in both epochs. For each [settings snapshot](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/thread_summary.rs#L51-L96)
+retain only match flags. Verify the current thread, lane cwd and local roots, provider, model,
+reviewer, approval and permission settings against the policy and response. Only a positive
+turn/start write permits externalSandbox/restricted. Require default collaboration with
+matching model and effort and no developer instructions. Validate unattested summary and
+personality against pinned nullable enums. Unknown fields, mismatches, unexpected shell
+commands and visible skills stop the run. No native acceptance follows from a failed probe.
