@@ -90,3 +90,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 10.14 A Isolate rejected probes, replay disconnects and failed attachments from later recovery hooks. Verify: `bun test ./apps/core/src/dispatch/recovery.test.ts`
 - [x] 10.15 B Bound attachment and attempt-local send resolution, audit refused recovery writes and continue boot. Verify: `bun test ./apps/core/src/dispatch/recovery.test.ts ./apps/core/src/dispatch/unknown.test.ts`
 - [x] 10.16 C Resume a recovery-only block on a clean exit and verify the completed turn after replay. Verify: `bun test ./apps/core/src/dispatch/recovery-completion.test.ts`
+- [x] 10.18 E Clear stale reconnect markers on live progress, retaining genuine owner requests and resuming recovery-only blocks. Verify: `bun test ./apps/core/src/dispatch/recovery-completion.test.ts ./apps/core/src/dispatch/recovery.test.ts ./apps/core/src/dispatch/inbound.test.ts`

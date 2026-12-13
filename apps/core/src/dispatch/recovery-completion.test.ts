@@ -6,9 +6,13 @@ import { runRecovery } from "../store/recovery.ts";
 import { OutboxWorker } from "../store/worker.ts";
 import { active } from "./active-fixture.ts";
 import { naming } from "./dispatch-txn.ts";
+import { move } from "./domain/task-machine.ts";
 import { git } from "./git.ts";
-import { journalSink } from "./inbound.ts";
+import { journalSink, ttHandler } from "./inbound.ts";
+import { projectLane } from "./projection.ts";
+import { registerSampling } from "./quiescence.ts";
 import { registerRecovery } from "./recovery.ts";
+import { current, update } from "./rows.ts";
 import { repository } from "./testing.ts";
 import { registerVerification } from "./verification-port.ts";
 import { createTree } from "./worktree.ts";
@@ -87,3 +91,90 @@ test("INV-DISPATCH-007 a deferred lane verifies work completed while the core wa
     store.close();
   }
 }, 30000);
+
+test.each(["state", "report", "journal"])(
+  "INV-DISPATCH-007 same-run %s progress clears the reconnect warning",
+  async (mode) => {
+    const { store, origin, read, ports, command } = await active();
+    registerSampling(store.registry, () => ({}));
+    registerRecovery(store, {
+      restore: () => true,
+      probe: async () => ({ state: "unresponsive", journalHead: 0 }),
+      replay: async () => {},
+      attach: async () => {},
+    });
+    try {
+      await runRecovery(store);
+      expect(read()?.fields["reconnectPending"]).toBe(true);
+      if (mode === "state") {
+        await store.commit(command("fixture.advance"), (ctx) => {
+          const t = current(ctx, origin.taskId);
+          if (!t) throw new Error("missing");
+          return { result: {}, ...update(t, move(t.a, "running"), "fixture", { lastProgress: "resumed" }) };
+        });
+      } else if (mode === "report") {
+        const report = ttHandler(store, "/control");
+        expect(
+          await report(origin.laneId, {
+            ...origin,
+            type: "lane.tt",
+            op: "report",
+            args: { kind: "ready", summary: "resumed" },
+            callId: ports.ids.id("call"),
+          }),
+        ).toMatchObject({ ok: true });
+      } else {
+        await applyLaneRecord(
+          store,
+          origin.laneId,
+          { offset: 1, connEpoch: 1, dir: "in", line: "completed", at: { wallMs: 0, monoMs: 0 } },
+          journalSink((laneId, _text, journalOffset) => ({
+            type: "turn.completed",
+            status: "completed",
+            turnId: "turn1",
+            origin,
+            observedAt: AT,
+            source: { kind: "journal", connEpoch: 1, laneId, journalOffset },
+          })),
+        );
+      }
+      const row = read();
+      if (!row) throw new Error("missing");
+      expect(row.fields["reconnectPending"]).toBeUndefined();
+      expect(row.fields["reconnectBlocked"]).toBeUndefined();
+      expect(row.state).toBe("running");
+      expect(projectLane(row)).toMatchObject({
+        reviewItemsOpen: 0,
+        lastProgress: mode === "journal" ? null : "resumed",
+      });
+    } finally {
+      store.close();
+    }
+  },
+);
+
+test("INV-DISPATCH-007 classification resumes an already persisted completion without a fresh event", async () => {
+  const { store, command, origin, read } = await active();
+  try {
+    await store.commit(command("completed"), (ctx) => {
+      const t = current(ctx, origin.taskId);
+      if (!t) throw new Error("missing");
+      return { result: {}, ...update(t, t.a, "fixture", { turnComplete: true }) };
+    });
+    let retry = false;
+    registerRecovery(store, {
+      restore: () => true,
+      probe: async () => (retry ? { state: "lost", journalHead: 1 } : { state: "unresponsive", journalHead: 1 }),
+      replay: async () => {},
+      attach: async () => {},
+    });
+    await runRecovery(store);
+    expect(read()?.fields["reconnectBlocked"]).toBe(true);
+    retry = true;
+    await runRecovery(store);
+    expect(read()?.state).toBe("running");
+    expect(read()?.fields["sessionEnded"]).toBe(true);
+  } finally {
+    store.close();
+  }
+});

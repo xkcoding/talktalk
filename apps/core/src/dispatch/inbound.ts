@@ -52,8 +52,9 @@ export type InboundHooks = {
 };
 
 function eventWrites(t: Current, event: AgentEvent): Writes {
-  const { a, row } = t;
-  const patch = (fields: JsonObject) => update(t, a, "rule:dispatch.event", fields);
+  const { row } = t;
+  const patch = (fields: JsonObject) =>
+    update(t, resumeReconnect(t), "rule:dispatch.event", { ...fields, reconnectPending: undefined });
   switch (event.type) {
     case "turn.started":
       return patch({ turnId: event.turnId, turnPending: false, turnComplete: false, ready: false });
@@ -73,7 +74,7 @@ function eventWrites(t: Current, event: AgentEvent): Writes {
     case "message.completed":
       return patch({ lastMessage: event.text });
     case "process.exited":
-      return update(t, resumeReconnect(t), "rule:dispatch.event", { sessionEnded: true });
+      return patch({ sessionEnded: true });
     default:
       return {};
   }
@@ -181,12 +182,17 @@ export function ttHandler(store: Store, controlDir: string, hooks: InboundHooks 
           };
         }
         const { kind, summary } = input.args;
-        const next = kind === "blocked" && t.a.state === "running" ? move(t.a, "blocked", "owner_input") : t.a;
+        const next =
+          kind === "blocked"
+            ? t.a.state === "running"
+              ? move(t.a, "blocked", "owner_input")
+              : t.a
+            : resumeReconnect(t);
         const turn = t.row.fields["turnId"];
         const patch = kind === "ready" ? { ready: true } : kind === "blocked" ? { blockedReport: call.callId } : {};
         return {
           result: { applied: true },
-          ...update(t, next, "rule:dispatch.report", { ...patch, lastProgress: summary }),
+          ...update(t, next, "rule:dispatch.report", { ...patch, reconnectPending: undefined, lastProgress: summary }),
           ...(kind === "ready" && typeof turn === "string" && !t.row.fields["turnPending"] ? trigger(t, turn) : {}),
         };
       },

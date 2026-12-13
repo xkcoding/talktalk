@@ -497,6 +497,10 @@ journal, and continue each task from its persisted state (references INV-DISPATC
 - **THEN** the core SHALL keep that agent, mark its lane pending reconnection, open one owner attention item, and continue recovery of the other lane and later hooks
 - **AND** another recovery SHALL reuse the open item until the lane reconnects, then clear it without re-sending a turn
 
+#### Scenario: The lane makes progress in the same core process
+- **WHEN** a pending lane advances its task or reports current progress through its bound session
+- **THEN** the projection SHALL clear the restart warning and its extra attention count while preserving unrelated owner requests
+
 #### Scenario: A completed turn is recovered after a deferred reconnect
 - **GIVEN** only reconnection blocks a running attempt and its agent finishes while the core is down
 - **WHEN** the next recovery replays the completed turn with no outstanding items or uncertain sends
