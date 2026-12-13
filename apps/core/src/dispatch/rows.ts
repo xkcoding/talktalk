@@ -4,7 +4,7 @@ import { mandateOf } from "../authz/mandate/persist.ts";
 import type { Registry } from "../store/registry.ts";
 import { entityTableSql, recordTableSql } from "../store/schema.ts";
 import type { FieldPatch, ReadContext, StateRow, Writes } from "../store/types.ts";
-import type { Attempt } from "./domain/task-machine.ts";
+import { move, type Attempt } from "./domain/task-machine.ts";
 import { laneFields } from "./git-identity.ts";
 import { stopEffect } from "./stop.ts";
 
@@ -92,6 +92,17 @@ export function controlFields(a: Attempt, max: number) {
   };
 }
 export const reconnectMessage = "工作区进程仍在运行，尚未重新连接。请检查进程状态后重启核心以重试。";
+
+export function resumeReconnect(t: Current) {
+  const values = t.row;
+  return t.a.state === "blocked" &&
+    t.a.reason === "owner_input" &&
+    values["reconnectBlocked"] &&
+    !values["blockedReport"] &&
+    !values["questionId"]
+    ? move(t.a, "running")
+    : t.a;
+}
 
 export function update(t: Current, next: Attempt, decider: string, patch: FieldPatch = {}): Writes {
   if (t.a.attemptId !== next.attemptId) throw new RangeError("Attempt changed");

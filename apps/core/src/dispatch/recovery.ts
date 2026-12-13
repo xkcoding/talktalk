@@ -6,7 +6,7 @@ import type { Store } from "../store/store.ts";
 import type { Writes, ReadContext } from "../store/types.ts";
 import { mergeWrites } from "../store/writes.ts";
 import { ended, move } from "./domain/task-machine.ts";
-import { reconnectMessage, current, decodeTask, update, type Current } from "./rows.ts";
+import { resumeReconnect, reconnectMessage, current, decodeTask, update, type Current } from "./rows.ts";
 import { sessionReady } from "./session-start.ts";
 import { lostContact, resolveSends } from "./unknown.ts";
 import { followSetup } from "./worktree.ts";
@@ -28,7 +28,10 @@ function classify(t: Current, hostLost: boolean, uncertain: boolean, clear?: Rel
   const items = row.fields["openItems"];
   const incomplete =
     !row.fields["turnComplete"] || row.fields["turnPending"] || (Array.isArray(items) && items.length > 0);
-  if (!uncertain && !incomplete && a.state === "running") return update(t, a, rule, { sessionEnded: true });
+  if (!uncertain && !incomplete) {
+    const resumed = resumeReconnect(t);
+    if (resumed.state === "running") return update(t, resumed, rule, { sessionEnded: true });
+  }
   const writes =
     incomplete || uncertain
       ? lostContact(t, hostLost)
@@ -174,20 +177,10 @@ export function registerRecovery(store: Store, ports: Ports) {
         if (!status?.agentRunning || (row.fields["connEpoch"] && status.connEpoch !== row.fields["connEpoch"]))
           writes = loss(ctx, lane, !status);
         else if (!protectedValues || t.row.fields["reconnectPending"])
-          writes = update(
-            t,
-            t.row.fields["reconnectBlocked"] &&
-              t.a.reason === "owner_input" &&
-              !t.row.fields["blockedReport"] &&
-              !t.row.fields["questionId"]
-              ? move(t.a, "running")
-              : t.a,
-            rule,
-            {
-              reconnectPending: undefined,
-              ...(!protectedValues ? { redactionWarning: "exact-value redaction unavailable" } : {}),
-            },
-          );
+          writes = update(t, resumeReconnect(t), rule, {
+            reconnectPending: undefined,
+            ...(!protectedValues ? { redactionWarning: "exact-value redaction unavailable" } : {}),
+          });
         return { result: {}, ...writes };
       });
       if (!result.ok) {

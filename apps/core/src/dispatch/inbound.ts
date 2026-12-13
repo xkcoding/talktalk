@@ -23,7 +23,7 @@ import type { HandlerContext, Writes, JsonObject } from "../store/types.ts";
 import { ended, move, type Attempt } from "./domain/task-machine.ts";
 import { journalFacts } from "./journal-facts.ts";
 import { trigger } from "./quiescence.ts";
-import { current, update, type Current } from "./rows.ts";
+import { current, resumeReconnect, update, type Current } from "./rows.ts";
 
 export function checkInbound(a: Attempt, lane: LaneId, ref: AttemptRef) {
   if (a.taskId !== ref.taskId) return "lane_mismatch";
@@ -73,7 +73,7 @@ function eventWrites(t: Current, event: AgentEvent): Writes {
     case "message.completed":
       return patch({ lastMessage: event.text });
     case "process.exited":
-      return patch({ sessionEnded: true });
+      return update(t, resumeReconnect(t), "rule:dispatch.event", { sessionEnded: true });
     default:
       return {};
   }
