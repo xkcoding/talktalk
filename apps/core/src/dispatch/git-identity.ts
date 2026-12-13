@@ -12,7 +12,7 @@ export const laneFields = {
   branch: s.string({ min: 1, max: 255 }),
 };
 export const laneIdentity = s.object(laneFields);
-export type GitLane = Infer<typeof laneIdentity>;
+type GitLane = Infer<typeof laneIdentity>;
 export type GitRoot = string | GitLane;
 
 function check(file: string, expected: string) {
