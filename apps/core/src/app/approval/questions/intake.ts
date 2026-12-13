@@ -3,14 +3,15 @@ import { createHash } from "node:crypto";
 import { TT_OPS, normalizeQuestion, dedupeKey, type RequestKey, type Infer, type QuestionId } from "@talktalk/protocol";
 
 import type { SessionIdentity, EventOf } from "../../../adapters/contract.ts";
-import { raiseItem } from "../../../attention/dedupe.ts";
-import { createItem } from "../../../attention/item.ts";
-import { jsonFields } from "../../../attention/records.ts";
+import { redactItem } from "../../../attention/content.ts";
+import { itemUpdate, raiseItem } from "../../../attention/dedupe.ts";
+import { createItem, type Item } from "../../../attention/item.ts";
+import { jsonFields, ITEM_KIND, readItem } from "../../../attention/records.ts";
 import type { TtFrame } from "../../../lanes/endpoint/endpoint.ts";
 import { Redactor } from "../../../secrets/redaction.ts";
 import type { ReadContext, Change, RecordOp, Writes } from "../../../store/types.ts";
 import { currentTask, validOrigin, REQUEST } from "../requests/intake.ts";
-import { WAIT, prepare } from "./routes.ts";
+import { WAIT, prepare, routeParts } from "./routes.ts";
 
 type Ask = Infer<typeof TT_OPS.ask.args>;
 type Input = { id: string; question: string; options: NonNullable<Ask["options"]> };
@@ -31,6 +32,21 @@ function rejected(o: SessionIdentity): Writes {
   };
 }
 
+// A failed delivery still has its own resend command. Keep its answer and failure
+// visible in history, but give the new request a distinct, unanswered card.
+function raiseQuestion(ctx: ReadContext, proposed: Item, redactor: Redactor) {
+  const raised = raiseItem(ctx, proposed, redactor);
+  if (raised.item.displayState !== "delivery_failed") return raised;
+  const previous = ctx.record(ITEM_KIND, raised.item.id);
+  if (!previous) throw Error("missing failed item");
+  const item = { ...redactItem(proposed, redactor), previousItemId: raised.item.id };
+  const records: RecordOp[] = [
+    itemUpdate(previous, { ...readItem(previous), state: "answered", decider: "code:relay.new_question" }),
+    { op: "insert", kind: ITEM_KIND, id: item.id, fields: jsonFields({ item }), decider: item.decider },
+  ];
+  return { item, writes: { records } };
+}
+
 function open(
   ctx: ReadContext,
   o: SessionIdentity,
@@ -49,10 +65,33 @@ function open(
   const ids = new Map<string, string>();
   const parts = inputs.map((input) => {
     const hash = digest(o, input);
-    const existing = ctx
+    const matching = ctx
       .list("question")
-      .find((q) => q.fields["hash"] === hash && q.fields["generation"] === o.generation);
-    let questionId = existing?.id ?? ids.get(hash);
+      .filter((q) => q.fields["hash"] === hash && q.fields["generation"] === o.generation);
+    let questionId = ids.get(hash) ?? matching.find((q) => q.state === "pending")?.id;
+    // A waiter that timed out leaves one pickup ticket. Reserve it in the same
+    // transaction as the new call. Another no_waiter result creates a new ticket.
+    if (!key && !questionId) {
+      const pickup = ctx
+        .records(WAIT)
+        .find(
+          (w) =>
+            w.fields["delivery"] === "no_waiter" &&
+            !w.fields["pickedUpBy"] &&
+            routeParts(w).some((p) => matching.some((q) => q.id === p.questionId && q.state === "answered")),
+        );
+      if (pickup) {
+        questionId = routeParts(pickup)[0]?.questionId;
+        records.push({
+          op: "update",
+          kind: WAIT,
+          id: pickup.id,
+          expectedVersion: pickup.version,
+          fields: { pickedUpBy: route },
+          decider: "code:relay.pickup",
+        });
+      }
+    }
     if (!questionId) {
       const id: QuestionId = ctx.newId("question");
       questionId = id;
@@ -67,7 +106,7 @@ function open(
         changeId: typeof change === "string" ? change : o.taskId,
         text,
       };
-      const { item, writes } = raiseItem(
+      const { item, writes } = raiseQuestion(
         ctx,
         createItem({
           kind: "question",

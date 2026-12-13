@@ -166,3 +166,82 @@ test("INV-APPROVAL-002: multiple Codex questions emit one response keyed by orig
   expect(items(s).map((i) => i.displayState)).toEqual(["answered", "answered"]);
   s.close();
 });
+
+test.each(["cleared", "answered", "delivery_failed", "sending"])(
+  "INV-APPROVAL-001: fresh Codex question after %s needs a fresh owner choice",
+  async (previous) => {
+    const replies: unknown[] = [];
+    const h = await fixture(() => ({
+        identity: origin,
+        snapshot() {
+          throw Error();
+        },
+        async respond(response, ctx) {
+          replies.push(response);
+          return { ok: true, value: { delivery: "accepted_locally", outboxId: ctx.outboxId } };
+        },
+      })),
+      s = h.store;
+    try {
+      await apply(s, (ctx) => questionAsked(ctx, event));
+      if (previous === "cleared") await ack(s);
+      else {
+        expect((await reply(s)).ok).toBe(true);
+        if (previous === "delivery_failed") await apply(s, (ctx) => lost(ctx, origin));
+        if (previous === "answered") {
+          await send(s);
+          const row = effects(h)[0];
+          if (!row) throw Error();
+          await out(s, row);
+          await ack(s);
+        }
+      }
+      const again = { ...event, ...opened(42), type: "question.asked" as const, questions: event.questions };
+      const before = effects(h).length;
+      for (let i = 0; i < 2; i++) await apply(s, (ctx) => questionAsked(ctx, again));
+      expect(effects(h).length - before).toBe(0);
+      const open = items(s).filter((i) => i.state === "open");
+      expect(open.map((i) => i.displayState)).toEqual(["pending"]);
+      const card = open[0];
+      if (!card) throw Error();
+      expect(card.origin).toMatchObject({ requestKey: again.requestKey });
+      expect(s.snapshot(["tasks"]).rows[0]?.state).toBe("blocked");
+      expect(
+        (await answer(s, h.ports.ids.id("cmd"), "owner", { attentionId: card.id, answer: { optionId: "option1" } })).ok,
+      ).toBe(true);
+      await send(s);
+      await send(s);
+      expect(replies.at(-1)).toEqual({ kind: "answers", requestKey: again.requestKey, answers: { q1: ["no"] } });
+      const sent = effects(h).at(-1);
+      if (!sent) throw Error();
+      await out(s, sent);
+      await ack(s, 42);
+      expect(items(s).find((i) => i.id === card.id)?.displayState).toBe("answered");
+    } finally {
+      s.close();
+    }
+  },
+);
+test.each(["delivered", "no_waiter"] as const)(
+  "INV-APPROVAL-001: tt pickup after %s is consumed once",
+  async (first) => {
+    const { store: s } = await fixture(undefined, undefined, false, {
+      async deliver(_lane, id) {
+        return id === tid("call", 1) ? first : "delivered";
+      },
+    });
+    try {
+      await call(s, 1);
+      await reply(s);
+      await send(s);
+      if (first === "no_waiter") {
+        await call(s, 2);
+        await send(s);
+      }
+      await call(s, 3);
+      expect(items(s).filter((i) => i.state === "open")).toHaveLength(1);
+    } finally {
+      s.close();
+    }
+  },
+);

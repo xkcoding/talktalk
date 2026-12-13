@@ -68,3 +68,7 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
   “A repeat is judged by the stored call” took 5153 ms against a 5 s limit while a real
   launchd test was running. This change left the file untouched. All eight tests in that
   file passed in each of three isolated runs.
+
+## 7. Adversarial review follow-up
+
+- [x] 7.1 Restrict deduplication to pending questions and timed-out tt pickup. Verify with `bun test apps/core/src/app/approval/questions`.

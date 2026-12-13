@@ -47,7 +47,16 @@ export function registerInbox(registry: Registry, redactor: Redactor) {
                   ...(t.reason ? { reason: t.reason } : {}),
                 },
         );
-        if (next !== item) records.push(itemUpdate(record, next));
+        if (next !== item) {
+          const occupied =
+            next.kind === "question" &&
+            next.state === "open" &&
+            ctx
+              .records(ITEM_KIND)
+              .map(readItem)
+              .some((other) => other.id !== next.id && other.state === "open" && other.dedupeKey === next.dedupeKey);
+          records.push(itemUpdate(record, occupied ? { ...next, state: "answered" } : next));
+        }
       }
       if (t.to === "pending" || (t.to === "delivery_failed" && !ended)) {
         const key = "item:" + item.id + ":" + (t.to === "pending" ? "request" : "failure:" + t.version);
