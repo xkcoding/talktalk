@@ -1,0 +1,47 @@
+import { encodeRequestKey } from "@talktalk/protocol";
+
+import type { EventOf, SessionIdentity } from "../../../adapters/contract.ts";
+import { tid } from "../../../authz/testing/builders.ts";
+import type { Store } from "../../../store/store.ts";
+import { fakeStore, fixtureRegistry } from "../../../store/testing/fixture.ts";
+import type { ReadContext, Writes } from "../../../store/types.ts";
+import { registerRequests } from "../requests/intake.ts";
+
+export const origin: SessionIdentity = {
+  taskId: tid("task", 1),
+  attemptId: tid("attempt", 1),
+  laneId: tid("lane", 1),
+  instanceId: tid("agent", 1),
+  generation: 1,
+  connEpoch: 1,
+};
+export function opened(rpcId: number | string = 41, o = origin): EventOf<"request.opened"> {
+  const { laneId, connEpoch } = o;
+  return {
+    type: "request.opened",
+    origin: o,
+    source: { kind: "journal", laneId, connEpoch, journalOffset: 2 },
+    observedAt: "2026-12-10T12:00:00.000Z",
+    threadId: "thread",
+    turnId: "turn",
+    itemId: "item_" + rpcId,
+    requestKey: encodeRequestKey(laneId, connEpoch, rpcId),
+    request: { laneId, connEpoch, rpcId },
+    method: "item/commandExecution/requestApproval",
+    kind: "approval",
+    action: { kind: "exec" },
+  };
+}
+export function fixture() {
+  const setup = fixtureRegistry();
+  registerRequests(setup.registry);
+  return fakeStore(23, { fixture: setup });
+}
+export async function apply(store: Store, handler: (ctx: ReadContext) => Writes) {
+  const result = await store.commit(
+    { commandId: store.ports.ids.id("cmd"), name: "journal.apply", actor: "module:lanes", args: {} },
+    (ctx) => ({ result: null, ...handler(ctx) }),
+  );
+  if (!result.ok) throw Error(JSON.stringify(result.error));
+  return result.receipt;
+}
