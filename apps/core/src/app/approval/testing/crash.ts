@@ -5,6 +5,14 @@ import { ask, effects } from "./actions.ts";
 import { fixture } from "./fixture.ts";
 import { flight } from "./journal.ts";
 import { choose } from "./owner.ts";
+export function spawnCrash(path: string, step: string) {
+  return Bun.spawn({
+    cmd: [process.execPath, import.meta.path, path, step],
+    env: { ...process.env },
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+}
 if (import.meta.main) {
   const [, , path, step] = process.argv;
   if (!path) throw Error();

@@ -22,7 +22,7 @@ const replay = loadFixture(dir + "codex-u2-0.177.3.ndjson");
 const count = (values: unknown[]) =>
   Object.fromEntries([...new Set(values)].map((v) => [String(v), values.filter((x) => x === v).length]));
 
-test("U2 baseline decision replay across 16 lanes", async () => {
+test("INV-APPROVAL-001 INV-APPROVAL-002 INV-APPROVAL-005: U2 baseline decision replay across 16 lanes", async () => {
   const { expected, records } = replay;
   const questions = expected.filter((r) => r["kind"] === "question"),
     grants = expected.filter((r) => r["kind"] === "approval");
@@ -164,7 +164,7 @@ test("U2 baseline decision replay across 16 lanes", async () => {
   }
 });
 
-test("U2 Allow for task suppresses seven matching follow-up requests", async () => {
+test("INV-APPROVAL-004: U2 Allow for task suppresses seven matching follow-up requests", async () => {
   const { store: s } = await fixture(undefined, undefined, true);
   try {
     await network(s);
@@ -172,7 +172,10 @@ test("U2 Allow for task suppresses seven matching follow-up requests", async () 
     for (let i = 42; i < 49; i++) {
       await network(s, i);
       const key = encodeRequestKey(origin.laneId, 1, i);
-      expect(s.auditTrail("authz_decision", key)[0]?.to).toBe("allow");
+      expect(s.auditTrail("authz_decision", key)[0]).toMatchObject({
+        to: "allow",
+        decider: expect.stringMatching(/^grant:/),
+      });
     }
     const repeats = items(s).length - 1;
     console.log("U2 repeat items after Allow for task (repeatedQuestions.repeatAsksWithinSameLane 7)", repeats);

@@ -6,6 +6,7 @@ import { startStore } from "../../../store/recovery.ts";
 import { tempDb } from "../../../store/testing/fixture.ts";
 import { observe, written } from "../ack/journal.ts";
 import { effects } from "../testing/actions.ts";
+import { spawnCrash } from "../testing/crash.ts";
 import { origin, setupRelay } from "../testing/fixture.ts";
 import { resolved } from "../testing/journal.ts";
 import { registerRecovery } from "./recover.ts";
@@ -13,12 +14,7 @@ test.each(["none", "out", "ack"])(
   "INV-OUTBOX-002: recover SQLite after SIGKILL at %s without another send",
   async (step) => {
     const path = tempDb();
-    const child = Bun.spawn({
-      cmd: [process.execPath, import.meta.dir + "/../testing/crash.ts", path, step],
-      env: { ...process.env },
-      stdout: "ignore",
-      stderr: "pipe",
-    });
+    const child = spawnCrash(path, step);
     await child.exited;
     expect({ signal: child.signalCode, stderr: await new Response(child.stderr).text() }).toEqual({
       signal: "SIGKILL",
