@@ -1,6 +1,21 @@
-# Native Codex contract retry approval plan — 2026-12-13
+# Native Codex contract approval record — 2026-12-13
 
-**4.2 remains open. Only the lead runs supervised retries under owner delegation.**
+**Task 4.2 passed in supervised run `20261213-8`.** The lead used the executable,
+host, profile and attestation hashes recorded below. Four isolation checks passed,
+with zero violations in all four phases. The [acceptance record](REAL-CONTRACT.md#task-42-passed-on-2026-12-13)
+includes file digests and approval outcomes.
+
+| Process              | Result                                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Epoch 1, PID 46084   | Command and file approvals answered. Initial marker matched with exit 0. File change completed with verified bytes.               |
+| Interrupt in epoch 1 | Sleep approval cleared, item declined, turn interrupted, cleanup succeeded. C7 killed PID 46365.                                  |
+| Epoch 2, PID 47067   | Same thread and profile. Resumed marker matched with exit 0. OS denied the separate write with exit 1. Sentinel digest unchanged. |
+
+The lead confirmed all three PIDs were gone and the worktree stayed clean.
+The instructions below document the reviewed run. They confer no authorization to repeat it.
+
+## Earlier attempts and approved scope
+
 The first three attempts stopped during handshake, provider verification and skill
 discovery respectively. In `20261213-4`, provider and account passed, hooks were empty,
 three skill checks returned zero, and eight MCP entries had zero tools, null server info
@@ -16,7 +31,7 @@ login-shell item before its approval arrived. In [20261213-7](REAL-CONTRACT.md)
 the approved initial command executed with the expected output and exit 0. The host
 stopped on the completion source. See the [remaining probe audit](CONTRACT-FRAMES.md#remaining-supervised-probes-after-20261213-7)
 for file changes, pending cancellation, restored usage and denial checks.
-Preserve evidence, review the hashes and use a fresh run ID at low load.
+The lead preserved the earlier evidence and used a fresh run ID.
 
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
