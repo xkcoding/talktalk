@@ -10,6 +10,7 @@ import { Redactor } from "../../../secrets/redaction.ts";
 import type { ReadContext, Writes } from "../../../store/types.ts";
 import { intake, currentTask } from "../requests/intake.ts";
 import { queue } from "./gate.ts";
+import { escalate } from "./owner.ts";
 
 // C8 context is the authority for command, cwd and changes. A display summary is never executable.
 function input(entry: RequestEntry | undefined) {
@@ -62,7 +63,7 @@ export function receive(
     decision.outcome === "owner" ||
     (event.availableDecisions && !event.availableDecisions.includes(reply))
   ) {
-    return { records: [{ ...record, fields }], audit: [audit] };
+    return escalate(ctx, task, event.origin, key, { ...record, fields }, decision, audit, redactor);
   }
   const effect = queue(ctx, task, event.origin, key, mandate.version, reply);
   return {

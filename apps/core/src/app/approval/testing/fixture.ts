@@ -3,10 +3,13 @@ import { encodeRequestKey } from "@talktalk/protocol";
 import type { EventOf, SessionIdentity } from "../../../adapters/contract.ts";
 import { registerAuthz } from "../../../authz/register.ts";
 import { mandateWith, tid } from "../../../authz/testing/builders.ts";
+import { Redactor } from "../../../secrets/redaction.ts";
 import type { Store } from "../../../store/store.ts";
 import { fakeStore, fixtureRegistry } from "../../../store/testing/fixture.ts";
 import type { ReadContext, Writes } from "../../../store/types.ts";
+import { registerInbox } from "../decide/attention.ts";
 import { registerGate, ANSWER } from "../decide/gate.ts";
+import { registerApprovals } from "../decide/owner.ts";
 import { registerRequests } from "../requests/intake.ts";
 
 export const origin: SessionIdentity = {
@@ -37,6 +40,8 @@ export function opened(rpcId: number | string = 41, o = origin): EventOf<"reques
 export async function fixture() {
   const setup = fixtureRegistry();
   registerRequests(setup.registry);
+  registerApprovals(setup.registry);
+  registerInbox(setup.registry, new Redactor());
   registerGate(setup.registry);
   registerAuthz(setup.registry);
   setup.registry.registerEffect({ type: ANSWER, class: "once", deadlineMs: 15000 });
