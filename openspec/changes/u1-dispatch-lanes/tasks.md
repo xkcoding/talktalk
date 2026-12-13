@@ -54,9 +54,9 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 ## 7. Acceptance and review
 
 - [x] 7.1 Write the acceptance metrics suite including 1,000 full-durability writer kills, live-lane attachments and verification handoffs, printing every mechanism count of the "Acceptance metrics" requirement against its target and failing on a miss. Verify: `bun test apps/core/src/dispatch/acceptance.test.ts`
-- [ ] 7.2 Record the step-07 measurement definitions (owner progress asks, status turns read, human-relayed verification returns, rework returned to the owner, ≥ 3 returns, independent "done", unknown in fault-free runs) next to the baseline fields they compare with, in `apps/core/src/dispatch/README.md`. Verify: manual: the lead checks each step-07 target in the spec has a definition that step 07 can compute from talktalk's audit log
+- [x] 7.2 Record the step-07 measurement definitions (owner progress asks, status turns read, human-relayed verification returns, rework returned to the owner, ≥ 3 returns, independent "done", unknown in fault-free runs) next to the baseline fields they compare with, in `apps/core/src/dispatch/README.md`. Verify: manual: the lead checks each step-07 target in the spec has a definition that step 07 can compute from talktalk's audit log
 - [ ] 7.3 Run one real change end to end with the real Codex CLI in a sandboxed lane (opt-in contract run, `TT_REAL_AGENTS=1`). Verify: manual: the lead confirms the lane reached `awaiting_review` with evidence bound to the candidate, a cancel on a second run stopped the agent with no later send, and a core restart mid-run left the agent running
-- [ ] 7.4 Review the interleaving and crash-matrix outputs. Verify: manual: the lead reads the output of 4.5, 6.3 and 7.1 and confirms zero violations and that every crash point in the spec has a passing test
+- [x] 7.4 Review the interleaving and crash-matrix outputs. Verify: manual: the lead reads the output of 4.5, 6.3 and 7.1 and confirms zero violations and that every crash point in the spec has a passing test
 
 ## 8. Gates
 
