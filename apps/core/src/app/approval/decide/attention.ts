@@ -5,6 +5,7 @@ import { reduceItem } from "../../../attention/item.ts";
 import { registerAttentionObserver } from "../../../attention/observer.ts";
 import { registerItems, jsonFields, ITEM_KIND, readItem } from "../../../attention/records.ts";
 import type { Redactor } from "../../../secrets/redaction.ts";
+import { isRecord } from "../../../store/record.ts";
 import type { Registry } from "../../../store/registry.ts";
 import type { RecordOp } from "../../../store/types.ts";
 
@@ -48,6 +49,29 @@ export function registerInbox(registry: Registry, redactor: Redactor) {
                 },
         );
         if (next !== item) {
+          const fields = t.entity === "approval" ? ctx.get("approval", t.id)?.fields : undefined;
+          if (
+            fields &&
+            (fields["automaticOutcome"] || fields["automaticFailure"]) &&
+            t.to !== "sending" &&
+            t.to !== "delivery_failed"
+          ) {
+            const action = fields["action"];
+            const summary = isRecord(action) && typeof action["summary"] === "string" ? action["summary"] : "";
+            const outcome = fields["automaticOutcome"],
+              by = fields["decidedBy"];
+            const automatic = (outcome === "allowed_once" || outcome === "denied") && typeof by === "string";
+            const message = automatic ? (outcome === "allowed_once" ? "自动允许已送达。" : "自动拒绝已送达。") : "";
+            const text = redactor.text([message, summary].filter(Boolean).join(" · ")).slice(0, 4000);
+            const { reason: _reason, ...closed } = next;
+            records.push(
+              itemUpdate(record, {
+                ...(automatic ? { ...closed, state: "answered" as const, displayState: outcome, decider: by } : next),
+                context: { ...next.context, text },
+              }),
+            );
+            continue;
+          }
           const occupied =
             next.kind === "question" &&
             next.state === "open" &&

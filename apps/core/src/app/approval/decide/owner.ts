@@ -97,15 +97,12 @@ export function escalate(
     offers.includes("allow_once") && (action.host || (isRecord(request) && request["network"]))
       ? "仅允许一次也可能放行同一目标的其他请求。"
       : "";
-  const text = [
-    releaseWarning,
-    action.summary,
-    explanation,
-    fields["automaticFailure"] ? "自动回复未确认，请核实后决定。" : "",
-  ]
-    .filter(Boolean)
-    .join(" · ")
-    .slice(0, 4000);
+  const warning = fields["automaticFailure"]
+    ? fields["decision"] === "accept"
+      ? "自动允许未确认，拒绝无法撤回已送达的允许。"
+      : "自动拒绝未确认，请核实后决定。"
+    : "";
+  const text = [warning, releaseWarning, action.summary, explanation].filter(Boolean).join(" · ").slice(0, 4000);
   const proposed = createItem({
     id: ctx.newId("attention"),
     kind: "approval",
@@ -136,6 +133,7 @@ export function escalate(
           agent,
           changeId,
           action,
+          automaticFailure: fields["automaticFailure"],
           auditAction: fields["normalized"] ?? action,
           requestKey: key,
           attentionId: item.id,

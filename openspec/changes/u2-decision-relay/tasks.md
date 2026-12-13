@@ -55,6 +55,8 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 - [x] 6.1 Run the module suite with `--rerun-each 10`; verify with `bun test apps/core/src/app/approval --rerun-each 10`.
 - [ ] 6.2 Run `openspec validate --all --strict` and `bun run check:fast`. Both must exit 0. Record the results here as directed by the owner.
 
+  The lead will run `bun run check:fast` outside the sandbox for the 8.1 fix.
+
   **Post-review gate pending at `4f0b6594`.** The strict OpenSpec checks passed (18/18).
   `bun run check:fast` exited 1 with writes restricted to the worktree. The affected
   package suite passed 3310 tests and failed the same 101 tests as the restricted run
@@ -90,3 +92,17 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
   At `4f0b6594`, the module suite passed 79/79 and 790/790 over ten runs.
   `openspec validate u2-decision-relay --strict`, `openspec validate --all --strict`
   and `bun run ratchet` passed. The design registry and protocol agreed on all 146 transitions.
+
+## 8. Late automatic reply after an owner choice
+
+- [x] 8.1 Match the original automatic effect after an owner answer replaces it. Verify live acknowledgement and restart with `bun test apps/core/src/app/approval` and `openspec validate u2-decision-relay --strict` (INV-OUTBOX-002).
+
+  Before the fix, all four cases in `ack/automatic.test.ts` failed. Late accept and
+  restart reported `Expected: "done"` and `Received: "unknown"`. Owner write and
+  clear reported `Expected: "failed"` and `Received: "unknown"`.
+  After the fix, 83/83 approval tests passed. Strict validation passed for the change
+  and for all 18 OpenSpec items. The owner card warns that denying cannot undo a
+  delivered accept and shows the actual outcome. The approval retains the owner's
+  choice separately.
+
+- [ ] 8.2 manual: Record the owner's D4 sign-off for the additional approval and question transitions from `delivery_failed` in `7407239c`. The lead has requested confirmation.

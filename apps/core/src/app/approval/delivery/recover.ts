@@ -2,6 +2,7 @@ import type { CommandId } from "@talktalk/protocol";
 
 import { factHandler } from "../../../store/outbox-rules.ts";
 import type { Registry } from "../../../store/registry.ts";
+import { answerEffectIds } from "../ack/journal.ts";
 import { ANSWER } from "../decide/gate.ts";
 import { REQUEST } from "../requests/intake.ts";
 import { failEffect } from "./failure.ts";
@@ -12,7 +13,7 @@ export function registerRecovery(registry: Registry, next: () => CommandId) {
   registry.registerResolver(ANSWER, (ctx, row, key) => {
     if (typeof key !== "string") return { confirmed: false };
     const r = ctx.record(REQUEST, key);
-    if (!r || r.fields["effectId"] !== row.id) return { confirmed: false };
+    if (!r || !answerEffectIds(r).includes(row.id)) return { confirmed: false };
     const wrote = r.fields["answeredOutboxId"] === row.id && Number(r.fields["claimEpoch"]) + 1 === row.claimEpoch;
     if (!wrote && row.reason !== "crash" && r.fields["state"] !== "resolved") return { confirmed: false };
     return { confirmed: true, outcome: wrote ? "done" : "failed", ref: wrote ? "journal:out" : "journal:no_write" };
@@ -22,15 +23,16 @@ export function registerRecovery(registry: Registry, next: () => CommandId) {
     const snapshot = await recovery.commit(
       { actor, name: "relay.after_catchup", commandId: next(), args: {} },
       (ctx) => {
-        const pending = ctx.records(REQUEST).flatMap((r) => {
-          const id = r.fields["effectId"],
-            row = typeof id === "string" ? ctx.outbox(id) : undefined;
-          return row?.type === ANSWER &&
-            row.status === "unknown" &&
-            (row.reason === "crash" || r.fields["answeredOutboxId"] === id || r.fields["state"] === "resolved")
-            ? [{ key: r.id, id: row.id }]
-            : [];
-        });
+        const pending = ctx.records(REQUEST).flatMap((r) =>
+          answerEffectIds(r).flatMap((id) => {
+            const row = ctx.outbox(id);
+            return row?.type === ANSWER &&
+              row.status === "unknown" &&
+              (row.reason === "crash" || r.fields["answeredOutboxId"] === id || r.fields["state"] === "resolved")
+              ? [{ key: r.id, id: row.id }]
+              : [];
+          }),
+        );
         return { result: pending };
       },
     );
