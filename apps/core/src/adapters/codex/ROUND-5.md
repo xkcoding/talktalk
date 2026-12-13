@@ -39,7 +39,11 @@ method+result or error+result envelopes. Both new red assertions expected undefi
 `{ kind: "response", id: 1, result: { data: [], nextCursor: null } }`; both pass after rejection
 before projection. The failure is quoted in that commit.
 
-## Verification status — final repository gate remains incomplete
+## Verification history for this review
+
+The following failures are preserved for context. The [final 10.3 results](GATES.md)
+supersede this snapshot. The lead also [verified native acceptance](REAL-CONTRACT.md)
+in supervised run 20261213-8.
 
 - Final adapter repeats: `bun test adapters/codex --rerun-each 10`, exit 0, 4680 pass,
   0 fail, seed 2754193122 (142.33 s).

@@ -139,12 +139,12 @@ Task 1.3 may now be satisfied by local regeneration; CI wiring remains an integr
 ## 10. Owner-requested fifth cross-review (2026-12-12)
 
 Task 9.4 was reopened because the prior plan omitted required disclosures/preconditions; task 10.2 revalidates it after correction.
-Task 4.2 remains unchecked. Section 11 supersedes the earlier one-run F4 decision.
+At this review, task 4.2 was still pending. Run 8 later passed. Section 11 supersedes the earlier one-run F4 decision.
 No native run or push is authorized.
 
 - [x] 10.1 F3: reduce discovery responses to nonsecret counts/flags before C7 journaling, preserving live isolation checks and pagination without persisting endpoint/path metadata. Verify: `bun test apps/core/src/adapters/codex/real-host-discovery.test.ts --rerun-each 10`; quote the red-first failure in the commit.
 - [x] 10.2 F1/F2/F4-F7: repair RUN-PLAN approval scope, disclosures, owner preconditions and known C7 limitation; regenerate the import/profile attestation. Verify: `bun apps/core/src/adapters/codex/run-plan.ts --write`, `bun apps/core/src/adapters/codex/run-plan.ts --check` and `openspec validate --all --strict`. These commands never launch Codex.
-- [ ] 10.3 Run repeated adapter tests, strict OpenSpec, fast/full gates with design, and committed; record actual exits. Verify: `bun test adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`. Current evidence: adapter repeats 4680/4680, OpenSpec, committed, attestation and serial Rust pass (exit 0); both full checks exited 1 after their long test steps were terminated, with all 17 other steps including design passing. Independent unchanged roots.test.ts still exits 1 (11 pass, 2 filesystem timeouts) after scoped cache cleanup. Owner will release space outside this checkout; full/fast gates remain pending, not waived. See ROUND-5.md.
+- [x] 10.3 Run repeated adapter tests, strict OpenSpec, fast/full gates with design, and committed; record actual exits. Verify: `bun test adapters/codex --rerun-each 10`, `openspec validate --all --strict`, `bun run check:fast`, `bun run check`, `committed --config committed.toml origin/main..HEAD`. PASS on 2026-12-13 after the task 10.6 split. All five commands exited 0 in the listed order. Adapter repeats passed 7400/7400 (50 files, seed 1424811812). Strict OpenSpec passed 18/18. The fast gate repeated 56 changed test files and skipped only unchanged CSS. All 18 full steps passed, including Rust and design:verify. The first full attempt exited 1 solely on the file-length check. See `apps/core/src/adapters/codex/GATES.md` for both final tables and the first attempt. These results supersede the earlier resource-related failures in ROUND-5.md.
 
 - [x] 10.4 Preserve malformed RPC envelope rejection through discovery minimization; follow-up found that dropping method/error could otherwise manufacture a valid response. Verify: `bun test apps/core/src/adapters/codex/real-host-discovery.test.ts --rerun-each 10`; quote the red assertion in the commit.
 
@@ -154,7 +154,7 @@ No native run or push is authorized.
 
 ## 11. Owner environment revision (2026-12-12)
 
-The owner superseded the temporary F4 exception. Run 4.2 only after the C7 merge, fresh attestation and owner approval. No owner home edits. Task 10.3 remains open under the targeted-only instruction.
+The owner superseded the temporary F4 exception. Run 4.2 only after the C7 merge, fresh attestation and owner approval. No owner home edits. The lead subsequently requested the full 10.3 gate sequence after native acceptance.
 
 - [x] 11.1 Chain the C7 CONNECT proxy to the explicit upstream and verify the pinned WebSocket host. Verify: `bun test apps/core/src/adapters/codex/contract-network.test.ts apps/core/src/lanes/proxy/proxy.test.ts apps/core/src/lanes/host/env.test.ts`.
 
