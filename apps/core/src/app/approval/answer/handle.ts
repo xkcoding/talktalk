@@ -1,0 +1,111 @@
+import { isIdOf, isRequestKey, DECISIONS, type CommandArgs, type CommandId } from "@talktalk/protocol";
+
+import { ITEM_KIND, readItem } from "../../../attention/records.ts";
+import { appendGrant } from "../../../authz/grants/append.ts";
+import { mandateOf } from "../../../authz/mandate/persist.ts";
+import { failure } from "../../../store/errors.ts";
+import type { Store } from "../../../store/store.ts";
+import type { StateRow, Change } from "../../../store/types.ts";
+import { identity, queue } from "../decide/gate.ts";
+import { REQUEST, currentTask } from "../requests/intake.ts";
+
+export function move(
+  row: StateRow,
+  state: string,
+  decider: string,
+  reason: string | null = null,
+): Extract<Change, { op: "update" }> {
+  return {
+    op: "update",
+    entity: row.entity,
+    id: row.id,
+    expectedVersion: row.version,
+    state,
+    reason,
+    decider,
+    refs: { action: row.fields["action"] ?? null },
+  };
+}
+export function answer(store: Store, commandId: CommandId, actor: string, args: CommandArgs<"attention.answer">) {
+  return store.commitInternal({ commandId, name: "attention.answer", actor, args }, (ctx) => {
+    if (actor !== "owner") return { reject: failure("not_permitted", "Only the owner may answer") };
+    const link = ctx.record(ITEM_KIND, args.attentionId);
+    const item = link && readItem(link);
+    const stale = failure("stale_origin", "This request is no longer pending");
+    if (!item || item.state !== "open" || item.kind !== "approval" || !("attemptId" in item.origin))
+      return { reject: stale };
+    const approval = ctx.get("approval", item.subject.id);
+    if (!approval || approval.state !== "pending" || !isIdOf("approval", approval.id)) return { reject: stale };
+    const o = identity(approval),
+      task = currentTask(ctx, o),
+      key = approval.fields["requestKey"];
+    if (!isRequestKey(key)) return { reject: stale };
+    const record = ctx.record(REQUEST, key);
+    const timers = ctx.timer(approval.id)?.armed ? [{ op: "disarm" as const, id: approval.id }] : [];
+    if (
+      !task ||
+      !record ||
+      record.fields["state"] !== "open" ||
+      record.fields["approvalId"] !== approval.id ||
+      item.origin.requestKey !== key ||
+      item.origin.attemptId !== o.attemptId ||
+      item.origin.generation !== o.generation ||
+      item.origin.taskId !== o.taskId ||
+      !currentTask(ctx, identity(record))
+    ) {
+      return {
+        reject: stale,
+        record: {
+          changes: [move(approval, "superseded", "code:relay.origin", task ? "cleared" : "task_ended")],
+          timers,
+        },
+      };
+    }
+    const value = args.answer;
+    const selected = "decision" in value ? value.decision : "optionId" in value ? value.optionId : undefined;
+    const decision = DECISIONS.find((opt) => opt === selected);
+    if (!decision || !item.options.some((opt) => opt.id === decision))
+      return { reject: failure("not_permitted", "Decision is not offered") };
+    const mandate = mandateOf(task);
+    if (!mandate) return { reject: failure("gate_refused", "No current mandate") };
+    const grant =
+      decision === "allow_for_task"
+        ? appendGrant(ctx, {
+            taskId: o.taskId,
+            actor,
+            expectedVersion: mandate.version,
+            ref: commandId,
+            approvalId: approval.id,
+            grantId: ctx.newId("grant"),
+            at: ctx.at,
+            action: record.fields["normalized"],
+          })
+        : undefined;
+    if (grant && !grant.ok) return { reject: failure("not_permitted", "Grant unavailable"), record: grant.writes };
+    const reply = decision === "deny" ? "decline" : "accept";
+    const effect = queue(ctx, task, o, key, grant?.mandate.version ?? mandate.version, reply, approval.id);
+    return {
+      result: {},
+      ...grant?.writes,
+      changes: [
+        ...(grant?.writes.changes ?? []),
+        {
+          ...move(approval, "sending", "owner"),
+          fields: { decision, decidedBy: "owner", note: "note" in value ? value.note : undefined },
+        },
+      ],
+      records: [
+        {
+          op: "update",
+          kind: REQUEST,
+          id: key,
+          expectedVersion: record.version,
+          fields: { effectId: effect.id, decision: reply },
+          decider: "owner",
+        },
+      ],
+      effects: [effect],
+      timers,
+    };
+  });
+}
