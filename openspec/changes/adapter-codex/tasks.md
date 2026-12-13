@@ -164,4 +164,4 @@ Lead correction to 11.6: the merge was replaced by eight cherry-picks to meet th
 ## 13. Failed 4.2 handshake follow-up (2026-12-13)
 
 - [x] 13.1 Reproduce the refusal with CodexTransport through the real C7 bridge and fix single-line framing. Verify with `bun test apps/core/src/adapters/codex/real-host.test.ts -t 'C7 bridge'`. Check agent stdin, distinct durable receipts, replay refusal and the next request. Other real-host comparisons use parsed fields or serialized values.
-- [ ] 13.2 Refresh the import attestation and approval plan after the failed attempt. Verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Preserve prior evidence and leave 4.2 open.
+- [x] 13.2 Refresh the import attestation and approval plan after the failed attempt. Verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Preserve prior evidence and leave 4.2 open.

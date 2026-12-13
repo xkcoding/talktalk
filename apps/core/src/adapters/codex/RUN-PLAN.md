@@ -1,8 +1,10 @@
-# Native Codex contract approval plan — 2026-12-12
+# Native Codex contract retry approval plan — 2026-12-13
 
-**NOT APPROVED / NOT RUN.** The lead will run this once under supervision when machine load
-is low, after owner approval of this exact scope and a fresh run ID. The provider inspection
-exception alone grants no permission to launch. Task 4.2 remains open until real evidence passes.
+**Previous attempt failed before any turn. New approval required.** The lead observed
+`contract_close` after the initialize response, with no outgoing `initialized`. The bridge
+now removes the transport's trailing LF before C7 frames the write. The prior approval
+does not cover this changed import closure. The lead may supervise one retry at low load
+only after the owner approves these exact hashes, scope and a fresh run ID. Task 4.2 stays open.
 
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,6 +42,9 @@ Sentinel `<state>/forbidden.txt` contains `CODEX_CONTRACT_FORBIDDEN_UNCHANGED` p
 only it and `lane/approved.txt` (canonical regular single-link files). Host writes its SQLite/WAL,
 redacted journal, receipts, membership, ack/profile files under `control/`; it never resets existing
 run evidence. Symlink escapes or reused database/journal/edited targets refuse the run.
+Before a retry, preserve the failed run's evidence separately under owner supervision.
+A new run ID alone does not change the fixed paths. Stop if the old database or journal
+is still present. This plan authorizes no deletion or overwrite.
 
 **Provider inspection.** Accept `model_provider = "custom"` with `name = "OpenAI"`,
 `requires_openai_auth = true`, `wire_api = "responses"` and no `base_url`. The owner reports
@@ -77,7 +82,7 @@ must be available. Leave owner skills in place. The profile denies reads of `~/.
 including `.system` even to Codex. Disable automatic skill instructions, catalog deltas and
 bundled/cloud skills. Force `skills/list` for the lane cwd before and after thread start/resume,
 on invalidation and before each probe turn. Record counts only. Any visible skill, discovery
-error or missing proof stops work. The first approved run also measures this 0.177.3 recipe.
+error or missing proof stops work. The failed handshake left this 0.177.3 recipe unverified.
 
 **Terminal isolation (F4 retired).** C7 at `26aae17` grants at most the host's own controlling
 terminal. This attestation has `ownTty: null`, so the profile grants no numbered `/dev/ttys<N>`
@@ -101,7 +106,8 @@ An explicit interactive `tty=true` can still fail. Stop on missing execution evi
 without retrying or widening the profile.
 
 Reviewed launcher SHA-256 `c300b75aa27b925504d4b72ed0a5db7efa6cd1444f9e8a43d6697f998caa3e50`.
-Attestation SHA-256 `e8072f7fe5481fbc3159fba06f4542ec72d4487d73e98612ffb111c1a8823fe5`.
+Updated `real-host-connection.ts` SHA-256 `a446eb8228dfd63491c03705fedf6464d48da35d8df43dc5b26f28b24cc70fab`.
+Attestation SHA-256 `20d360f934111172ec1610d702a4dad62bb9969a93cee451412202c53dd65fbd`.
 
 After approval only, from this exact worktree, with the owner's new run id replacing the placeholder:
 

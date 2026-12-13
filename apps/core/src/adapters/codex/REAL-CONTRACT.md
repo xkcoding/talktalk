@@ -1,11 +1,12 @@
 # Opt-in real Codex contract
 
-Task 4.2 remains **UNRUN / incomplete**. C7 is merged on main at e8fe3bd (owner decision
-2026-12-12), and `real-host.ts` now provides the adapter-local bridge. See **RUN-PLAN.md** and
-**RUN-ATTESTATION.json** for exact approval scope and hashes. No real contract has run.
-The owner authorized only 0.177.3 schema generation so far; no --version, mcp list, login,
-agent launch, sandbox preflight or model call has occurred during this preparation.
-The earlier C7-unavailable deferral is superseded. Native execution still needs fresh owner approval.
+Task 4.2 remains **incomplete**. The lead reported that the first owner-approved 0.177.3
+attempt stopped with `contract_close` after the initialize response. The six journal records
+show no outbound `initialized` and no turn. Exit 0 establishes only process termination.
+The offline regression passes the real transport through the C7 bridge with a fake agent.
+The next run must show both outbound handshake records and reach the checks below.
+See **RUN-PLAN.md** and **RUN-ATTESTATION.json** for the revised scope and hashes.
+Any retry requires fresh owner approval and preservation of the prior evidence.
 
 ## Host handoff and approval
 
@@ -100,8 +101,8 @@ opt-in. A pure contained-client fixture checks actual outgoing thread/turn polic
 mapping; hostile commands, malformed choices, hooks and file moves never receive accept.
 
 These tests are synthetic. They are not the owner's required real command-execution or post-resume
-confinement evidence. Task 4.2 stays unchecked until a real host is supplied, its concrete run is
-approved, and every required observation passes. Task 1.3 is now satisfied by owner-authorized local 0.177.3 generation; root CI wiring remains C16-owned.
+confinement evidence. Task 4.2 stays unchecked until an approved run passes every required
+observation. Owner-authorized local 0.177.3 generation satisfies task 1.3. C16 owns root CI wiring.
 
 A negative control temporarily removed the required denial outcome; the denied-evidence test failed
 with `Received function did not throw`. The acceptance predicate was restored afterward.
@@ -109,9 +110,8 @@ with `Received function did not throw`. The acceptance predicate was restored af
 Cross-review verification (2026-12-11): the old harness failed the production-store regression with
 `Expected: > 0; Received: 0`. The revised fake-host suite verifies durable request commits, refused
 current-send gates, answered/cleared mapping, cancellation supersession and host kill fallback.
-The actual real-Codex run remains UNRUN and task 4.2 remains unchecked.
 
-Second-review checklist addition (2026-12-11, still UNRUN): observe first-turn and resumed
+Second-review checklist addition (2026-12-11): observe first-turn and resumed
 thread/settings/updated payloads under read-only thread / externalSandbox turn. Confirm the
 exact requested policy does not stop the session and an unsolicited policy change does.
 Exercise skills/changed invalidation with owner-approved lane-local synthetic sentinels:
@@ -132,7 +132,7 @@ do not accept a first notification as its own baseline or call that run passed. 
 sandbox reported by the thread and the ordering against the positive turn/start host receipt.
 Confirm startup and post-thread skills/list use the same empty/error-free cwd rule as invalidation.
 
-## Fourth-review mandatory native checklist (task 4.2, UNRUN)
+## Fourth-review mandatory native checklist (task 4.2, pending)
 
 Record these independently for initial execution and post-resume execution. All require the
 real C7 host and fresh explicit owner authorization; this checklist does not approve a run.
@@ -176,7 +176,7 @@ including persistent owner history and the S4 in-process tool disclosure residua
 dialog and stop. The lead waits for low machine load. Check C7 CONNECT via the explicit loopback
 upstream on port 10080, with only chatgpt.com and auth.openai.com on 443. No inherited bypasses.
 Keep installed skills in place. Verify the skill-tree read denial and the empty lane-cwd rule.
-The initial 0.177.3 run also measures the revised -c recipe.
+The next authorized attempt must still measure the revised 0.177.3 -c recipe.
 
 After initialize in each epoch, verify one lane-cwd config/read with includeLayers=false, the
 observed provider field names and verdict, ChatGPT login and both thread provider matches.
