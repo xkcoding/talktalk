@@ -1,0 +1,121 @@
+import { sameSession } from "../../../adapters/codex/request-state.ts";
+import type { EventOf, SessionIdentity } from "../../../adapters/contract.ts";
+import type { JournalRecord } from "../../../lanes/journal/record.ts";
+import type { AuditEntry, Change, ReadContext, RecordOp, RecordRow, Writes } from "../../../store/types.ts";
+import { move } from "../answer/handle.ts";
+import { identity } from "../decide/gate.ts";
+import { currentTask, REQUEST } from "../requests/intake.ts";
+
+export function updateRequest(
+  row: RecordRow,
+  fields: Extract<RecordOp, { op: "update" }>["fields"],
+  decider = "agent",
+): RecordOp {
+  return { op: "update", kind: REQUEST, id: row.id, expectedVersion: row.version, fields, decider };
+}
+type Out = Pick<Extract<JournalRecord, { dir: "out" }>, "offset" | "connEpoch" | "outboxId" | "claimEpoch">;
+// Called in offset order by the lane journal consumer. Neither send intent nor local acceptance proves a write.
+export function written(ctx: ReadContext, o: SessionIdentity, out: Out): Writes {
+  const effect = ctx.outbox(out.outboxId);
+  if (
+    !effect ||
+    out.connEpoch !== o.connEpoch ||
+    !currentTask(ctx, o) ||
+    !["in_flight", "done", "unknown"].includes(effect.status) ||
+    effect.claimEpoch !== out.claimEpoch
+  )
+    return {};
+  const request = ctx.records(REQUEST).find((r) => r.fields["effectId"] === effect.id);
+  if (
+    !request ||
+    !sameSession(identity(request), o) ||
+    request.fields["state"] !== "open" ||
+    Number(request.fields["offset"]) >= out.offset
+  )
+    return {};
+  return {
+    records: [
+      updateRequest(
+        request,
+        {
+          state: "answered",
+          answeredOutboxId: out.outboxId,
+          claimEpoch: out.claimEpoch,
+          answeredAt: ctx.at,
+          outOffset: out.offset,
+        },
+        "code:relay.out",
+      ),
+    ],
+  };
+}
+
+const outcomes = new Map([
+  ["allow_once", "allowed_once"],
+  ["allow_for_task", "allowed_for_task"],
+  ["deny", "denied"],
+]);
+export function resume(ctx: ReadContext, o: SessionIdentity, changes: Change[]) {
+  const task = currentTask(ctx, o);
+  if (
+    !task ||
+    task.state !== "waiting_approval" ||
+    ctx
+      .list("approval")
+      .some(
+        (a) =>
+          a.fields["attemptId"] === o.attemptId &&
+          ["pending", "sending", "delivery_failed"].includes(a.state) &&
+          !changes.some((c) => c.entity === "approval" && c.id === a.id),
+      )
+  )
+    return;
+  changes.push({ ...move(task, "running", "code:relay.resume"), fields: { requestKey: undefined } });
+}
+
+export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "item.completed">): Writes {
+  const o = event.origin,
+    source = event.source;
+  if (
+    event.historical ||
+    source.kind !== "journal" ||
+    source.connEpoch !== o.connEpoch ||
+    source.laneId !== o.laneId ||
+    !currentTask(ctx, o)
+  )
+    return {};
+  const records: RecordOp[] = [],
+    changes: Change[] = [],
+    audit: AuditEntry[] = [];
+  for (const r of ctx.records(REQUEST)) {
+    const f = r.fields;
+    if (!sameSession(identity(r), o) || source.journalOffset <= Number(f["offset"])) continue;
+    if (
+      event.type === "request.resolved"
+        ? event.requestKey !== r.id
+        : event.itemId !== f["itemId"] || event.turnId !== f["turnId"]
+    )
+      continue;
+    const status = event.type === "item.completed" ? event.status : undefined;
+    const detail = status && !f["itemStatus"] ? { itemStatus: status } : undefined;
+    if (detail)
+      audit.push({ entity: "trace", id: o.taskId, to: status ?? null, decider: "agent", refs: { requestKey: r.id } });
+    const before = typeof f["outOffset"] === "number" && f["outOffset"] < source.journalOffset;
+    if (f["state"] === "resolved" || !before) {
+      if (detail) records.push(updateRequest(r, detail));
+      continue;
+    }
+    records.push(
+      updateRequest(r, { ...detail, state: "resolved", resolvedAt: ctx.at, resolvedOffset: source.journalOffset }),
+    );
+    const id = f["approvalId"];
+    const approval = typeof id === "string" ? ctx.get("approval", id) : undefined;
+    if (approval?.state === "sending") {
+      const outcome = outcomes.get(typeof approval.fields["decision"] === "string" ? approval.fields["decision"] : "");
+      if (!outcome) throw Error("sending without owner decision");
+      changes.push(move(approval, outcome, "agent"));
+    }
+  }
+  if (changes.length) resume(ctx, o, changes);
+  return { records, changes, audit };
+}
