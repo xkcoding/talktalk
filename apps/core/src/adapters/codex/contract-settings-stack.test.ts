@@ -35,7 +35,7 @@ function fakeStdio(h: Bridge) {
     return result;
   };
   const cwd = h.layout.plan.cwd;
-  const next = async (expected: string) => {
+  const next = async (expected: string | undefined) => {
     await ready.promise;
     // Drain the receipt continuations before the child sends a notification.
     await drive(h.ports.time, ready.promise);
@@ -78,6 +78,66 @@ function fakeStdio(h: Bridge) {
     },
   };
 }
+async function commandFrames(h: Bridge, wire: ReturnType<typeof fakeStdio>, resume: boolean) {
+  const { plan } = h.layout;
+  const command = resume ? plan.resumeCommand : plan.executeCommand;
+  const marker = resume ? plan.resumeMarker : plan.executeMarker;
+  const ids = { threadId, turnId: "turn" };
+  const notify = (name: string, params: object) => h.emit({ method: name, emittedAtMs, params });
+  notify("thread/status/changed", { threadId, status: { type: "active", activeFlags: [] } });
+  notify("account/rateLimits/updated", { rateLimits: { primary: null, secondary: null } });
+  notify("turn/plan/updated", { ...ids, plan: [{ step: "probe", status: "inProgress" }] });
+  const item = {
+    id: "command",
+    type: "commandExecution",
+    command,
+    cwd: plan.cwd,
+    status: "inProgress",
+    commandActions: [],
+  };
+  notify("item/started", { ...ids, item, startedAtMs: emittedAtMs });
+  h.emit({
+    method: "item/commandExecution/requestApproval",
+    id: 42,
+    params: {
+      ...ids,
+      itemId: item.id,
+      kind: "command",
+      command,
+      cwd: plan.cwd,
+      startedAtMs: emittedAtMs,
+      environmentId: "local",
+      approvalId: null,
+      commandActions: [],
+      availableDecisions: ["accept", "decline", "cancel"],
+    },
+  });
+  expect(await wire.next(undefined)).toEqual({ id: 42, result: { decision: "accept" } });
+  notify("serverRequest/resolved", { threadId, requestId: 42 });
+  notify("item/commandExecution/outputDelta", { ...ids, itemId: item.id, delta: marker });
+  notify("item/completed", {
+    ...ids,
+    item: { ...item, status: "completed", exitCode: 0, aggregatedOutput: marker },
+    completedAtMs: emittedAtMs,
+  });
+  const last = {
+    inputTokens: 12,
+    cachedInputTokens: 2,
+    cacheWriteInputTokens: 0,
+    outputTokens: 4,
+    reasoningOutputTokens: 0,
+    totalTokens: 16,
+  };
+  notify("thread/tokenUsage/updated", { ...ids, tokenUsage: { last, total: last, modelContextWindow: null } });
+  notify("item/started", { ...ids, item: { type: "agentMessage", id: "message", text: "" }, startedAtMs: emittedAtMs });
+  notify("item/agentMessage/delta", { ...ids, itemId: "message", delta: "ok" });
+  notify("item/completed", {
+    ...ids,
+    item: { type: "agentMessage", id: "message", text: "ok" },
+    completedAtMs: emittedAtMs,
+  });
+}
+
 test.each([
   { resume: false, widen: false, timestamp: false },
   { resume: true, widen: false, timestamp: false },
@@ -127,6 +187,7 @@ test.each([
     if (!widen) {
       h.emit({ id: turn.id, result: { turn: active } });
       h.emit({ method: "turn/started", emittedAtMs, params: { threadId, turn: active } });
+      await Promise.race([commandFrames(h, wire, resume), phase]);
       h.emit({ method: "turn/completed", emittedAtMs, params: { threadId, turn: { ...active, status: "completed" } } });
     }
     const terminal = await phase.then(
@@ -152,6 +213,9 @@ test.each([
     }
     expect(Object.values(projected.params.contractSettings).every(Boolean)).toBe(true);
     expect(terminal).toBe("completed");
+    const evidence = await phase;
+    expect(evidence.approvals[0]?.resolution).toBe("answered");
+    expect(evidence.executions[0]?.marker).toBe(true);
     expect(journal()).not.toContain("contract_close");
   } finally {
     await drive(h.ports.time, client.close());

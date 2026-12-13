@@ -381,6 +381,8 @@ test("forbidden config and shell methods never reach the host write port", async
 
 test.each([
   "mcpServer/startupStatus/updated",
+  "mcpServer/event/stream/notification",
+  "mcpServer/oauthLogin/completed",
   "item/autoApprovalReview/started",
   "item/autoApprovalReview/completed",
   "thread/settings/updated",

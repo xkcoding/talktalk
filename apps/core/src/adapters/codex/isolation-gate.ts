@@ -25,6 +25,8 @@ function dangerous(envelope: Envelope): boolean {
       "hook/completed",
       "item/mcpToolCall/progress",
       "mcpServer/startupStatus/updated",
+      "mcpServer/event/stream/notification",
+      "mcpServer/oauthLogin/completed",
       "autoApprovalReview/strictReviewRequired",
     ].includes(envelope.method) ||
     envelope.method.startsWith("item/autoApprovalReview/")

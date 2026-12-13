@@ -195,5 +195,5 @@ Lead correction to 11.6: the merge was replaced by eight cherry-picks to meet th
 ## 17. Notification envelopes after run 20261213-5
 
 - [x] 17.1 Reproduce the run-5 sequence through ContractClient, production runtime and C7 with fake stdio. Verify start and resume, timestamp metadata and rejection of wider permissions with `bun test apps/core/src/adapters/codex/{contract-settings-stack,real-host-settings,settings-fence,settings-snapshot}.test.ts`.
-- [ ] 17.2 Audit every pinned notification, server request and probe response against production handlers. Verify the inventory and representative interleaving with `bun test apps/core/src/adapters/codex/{contract-frames,contract-settings-stack,contract,isolation,protocol-guard}.test.ts`.
+- [x] 17.2 Audit every pinned notification, server request and probe response against production handlers. Verify the inventory and representative interleaving with `bun test apps/core/src/adapters/codex/{contract-frames,contract-settings-stack,contract,isolation,protocol-guard}.test.ts`.
 - [ ] 17.3 Regenerate hashes and handoff evidence. Check with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. The lead retains 4.2.

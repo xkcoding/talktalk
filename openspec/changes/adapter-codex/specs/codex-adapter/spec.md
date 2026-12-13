@@ -182,7 +182,7 @@ Every Codex launch SHALL use the S4-measured `-c` recipe (design "Launch isolati
 - **AND** an elicitation receives the pinned decline response, never acceptance; no owner opt-in can waive OD7
 
 #### Scenario: Isolation evidence is incomplete or a runtime feature activates
-- **WHEN** hooks/list omits the queried cwd, MCP exposes starting/connected runtimeStatus, a pluginId or resources, or the session observes mcpServer/startupStatus/updated, item/autoApprovalReview/*, an unsolicited thread/settings/updated policy, a non-empty or unverifiable scoped skills/changed rescan, or a hookPrompt item
+- **WHEN** hooks/list omits the queried cwd, MCP exposes starting/connected runtimeStatus, a pluginId or resources, or the session observes mcpServer/startupStatus/updated, mcpServer/event/stream/notification, mcpServer/oauthLogin/completed, item/autoApprovalReview/*, an unsolicited thread/settings/updated policy, a non-empty or unverifiable scoped skills/changed rescan, or a hookPrompt item
 - **THEN** readiness or further work is refused and the host is asked to stop
 - **AND** every new elicitation receives a decline even after isolation is already broken
 
