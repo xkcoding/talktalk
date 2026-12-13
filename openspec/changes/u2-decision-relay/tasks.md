@@ -75,3 +75,4 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 - [x] 7.2 Escalate failed automatic deliveries to the owner under “Authorization scope and uncertainty”. Verify with `bun test apps/core/src/app/approval/delivery`.
 - [x] 7.3 Reconcile late journal proof with failed delivery and unknown effects. Verify with `bun test apps/core/src/app/approval/ack packages/protocol`.
 - [x] 7.4 Preserve rule, grant, owner and timer provenance through Codex delivery (INV-APPROVAL-004). Verify with `bun test apps/core/src/app/approval/answer apps/core/src/adapters/codex/decisions.test.ts`.
+- [x] 7.5 Explain the control fence, same-item replacement, network release and pending peers in design D10. Show the destination warning on owner cards. Verify with `bun test apps/core/src/app/approval/decide apps/core/src/app/approval/supersede`.

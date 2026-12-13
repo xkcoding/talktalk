@@ -92,7 +92,17 @@ export function escalate(
       : offers.length === 1 && offers[0] === "deny"
         ? "对方仅支持拒绝。"
         : "";
-  const text = [action.summary, explanation, fields["automaticFailure"] ? "自动回复未确认，请核实后决定。" : ""]
+  const request = fields["request"];
+  const releaseWarning =
+    offers.includes("allow_once") && (action.host || (isRecord(request) && request["network"]))
+      ? "仅允许一次也可能放行同一目标的其他请求。"
+      : "";
+  const text = [
+    releaseWarning,
+    action.summary,
+    explanation,
+    fields["automaticFailure"] ? "自动回复未确认，请核实后决定。" : "",
+  ]
     .filter(Boolean)
     .join(" · ")
     .slice(0, 4000);

@@ -32,3 +32,25 @@ test.each(["allow_for_task", "allow_once"] as const)(
     s.close();
   },
 );
+
+test("INV-APPROVAL-002: existing network peer stays pending and the owner sees the destination release risk", async () => {
+  const h = await fixture(),
+    s = h.store;
+  try {
+    await network(s);
+    await network(s, 42);
+    const first = items(s)[0];
+    expect(first?.context.text).toContain("https://api.example.com:443");
+    expect(first?.context.text).toContain("仅允许一次也可能放行同一目标的其他请求");
+    expect((await choose(s, "allow_for_task")).ok).toBe(true);
+    expect(
+      items(s).find((i) => "requestKey" in i.origin && i.origin.requestKey === opened(42).requestKey),
+    ).toMatchObject({ state: "open", displayState: "pending" });
+    expect(effects(h)).toHaveLength(1);
+    await network(s, 43);
+    expect(items(s)).toHaveLength(2);
+    expect(effects(h)[1]?.payload).toMatchObject({ answer: { requestKey: opened(43).requestKey, decision: "accept" } });
+  } finally {
+    s.close();
+  }
+});
