@@ -530,3 +530,9 @@ Bind approvals by thread, turn, item and RPC ID to the verified agent item. Any 
 provenance fails. Only the interrupt phase holds a verified request open for cancellation.
 The [synthetic C7 matrix](../../../apps/core/src/adapters/codex/contract-commands.test.ts)
 exercises both gates without using a live agent.
+
+Run 7 confirmed that the [unified exec watcher](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/unified_exec/async_watcher.rs#L339-L347)
+can finish an agent start with a different [source](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/item.rs#L1208-L1217).
+The [error path](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/unified_exec/async_watcher.rs#L399-L407) uses the same source.
+Accept unifiedExecStartup only on a completion bound to that exact agent item. A process ID
+may appear late. User shell and unified exec interaction events cannot supply probe evidence.

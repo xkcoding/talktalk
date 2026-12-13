@@ -18,7 +18,13 @@ interface Started {
   completed: boolean;
 }
 
-function matches(fields: Record<string, unknown>, inner: string, cwd: string, item: boolean): boolean {
+function matches(
+  fields: Record<string, unknown>,
+  inner: string,
+  cwd: string,
+  stage: "approval" | "item/started" | "item/completed",
+): boolean {
+  const item = stage !== "approval";
   const actions = fields["commandActions"];
   if (!Array.isArray(actions) || actions.length !== 1) return false;
   const action: unknown = actions[0];
@@ -32,7 +38,9 @@ function matches(fields: Record<string, unknown>, inner: string, cwd: string, it
     (fields["login"] === undefined || fields["login"] === false) &&
     (fields["shell"] === undefined || fields["shell"] === "/bin/zsh") &&
     (fields["environmentId"] == null || fields["environmentId"] === "local") &&
-    ((!item && fields["source"] === undefined) || fields["source"] === "agent") &&
+    ((!item && fields["source"] === undefined) ||
+      fields["source"] === "agent" ||
+      (stage === "item/completed" && fields["source"] === "unifiedExecStartup")) &&
     ((!item && fields["pluginId"] === undefined) || fields["pluginId"] === null) &&
     ((!item && fields["scriptPath"] === undefined) || fields["scriptPath"] === null)
   );
@@ -72,15 +80,16 @@ export class ContractCommands {
           started.turnId === turnId &&
           !started.completed &&
           started.request === undefined &&
-          matches(params, inner, this.#plan.cwd, false)
+          matches(params, inner, this.#plan.cwd, "approval")
         ) {
           started.request = frame.id;
         }
       }
       return;
     }
+    const stage = frame.method;
     if (
-      (frame.method !== "item/started" && frame.method !== "item/completed") ||
+      (stage !== "item/started" && stage !== "item/completed") ||
       !isPlainObject(item) ||
       item["type"] !== "commandExecution"
     )
@@ -94,11 +103,11 @@ export class ContractCommands {
           : phase === "interrupt"
             ? [plan.interruptCommand]
             : [];
-    const inner = candidates.find((probe) => matches(item, probe, plan.cwd, true));
+    const inner = candidates.find((probe) => matches(item, probe, plan.cwd, stage));
     const itemId = item["id"];
     if (!scoped || !inner || typeof itemId !== "string" || !itemId) throw new Error("contract_command_refused");
     const prior = this.#started.get(inner);
-    if (frame.method === "item/started") {
+    if (stage === "item/started") {
       if (prior || Array.from(this.#started.values()).some((other) => other.itemId === itemId))
         throw new Error("contract_command_duplicate");
       this.#started.set(inner, { itemId, turnId, completed: false });

@@ -178,7 +178,8 @@ Every Codex launch SHALL use the S4-measured `-c` recipe (design "Launch isolati
 #### Scenario: Owner-approved fixed shell for the four native probes (2026-12-13)
 - **WHEN** a command starts, requests approval or completes in the real contract
 - **THEN** require the phase's exact `/bin/zsh -c '<probe>'` display, lane cwd and one unknown action with the exact inner script. Reject bare scripts, login shells, other shells, added arguments, combined commands, retries and any differing byte.
-- **AND** require agent provenance and null pluginId and scriptPath on the item. Bind each ordinary approval to that checked item, thread and turn and reject conflicting metadata. Decline invalid approvals and stop. Hold the valid sleep approval pending for interrupt without accepting it.
+- **AND** require agent provenance at start and reject conflicting approval metadata. Bind each ordinary approval to that checked item, thread and turn. Decline invalid approvals and stop. Hold the valid sleep approval pending for interrupt without accepting it.
+- **AND** only item/completed may report unifiedExecStartup or agent, with the same verified agent start, thread, turn, item ID, exact command, action and cwd. Require null pluginId and scriptPath on both items. A process ID may be assigned at completion and cannot replace item identity.
 - **AND** use the fixed absolute sentinel path as one unquoted word containing only ASCII letters, digits, slash, dot, underscore and hyphen. Refuse other paths before launch.
 
 #### Scenario: Per-server override shape
