@@ -289,6 +289,10 @@ The core SHALL write structured logs to `~/Library/Logs/<app>/core.log` with siz
 - **WHEN** the shell installs, repairs or starts the job
 - **THEN** the owner log directory has mode 0700 and launchd.log has mode 0600 before launch. Existing contents are preserved and unsafe paths refused.
 
+#### Scenario: Symlinked log ancestor
+- **WHEN** a parent of the app's log directory is a symbolic link, as with macOS `/var`
+- **THEN** the shell and core accept the resolved parent, reject a symlink at the app log directory or `launchd.log` itself and preserve owner and permission checks
+
 #### Scenario: Rotation
 - **WHEN** the log reaches the per-file cap
 - **THEN** it rotates and the total size of the log files stays under the total cap

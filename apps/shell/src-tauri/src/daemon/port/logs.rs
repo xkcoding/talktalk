@@ -30,14 +30,21 @@ fn secure(path: &Path, uid: u32, directory: bool, mode: u32) -> Result<()> {
 }
 
 pub(super) fn prepare(dir: &Path, uid: u32) -> Result<()> {
+    // macOS may alias an ancestor (e.g. /var -> /private/var). Resolve
+    // only the parent. Leave both owned entries intact for symlink_metadata.
+    let parent = dir.parent().ok_or("invalid_path")?;
+    let name = dir.file_name().ok_or("invalid_path")?;
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
-        .create(dir)?;
-    if dir.canonicalize()? != dir {
-        return Err("unsafe_log".into());
+        .create(parent)?;
+    let dir = parent.canonicalize()?.join(name);
+    if let Err(err) = fs::DirBuilder::new().mode(0o700).create(&dir)
+        && err.kind() != std::io::ErrorKind::AlreadyExists
+    {
+        return Err(err.into());
     }
-    secure(dir, uid, true, 0o700)?;
+    secure(&dir, uid, true, 0o700)?;
     let log = dir.join("launchd.log");
     match fs::OpenOptions::new()
         .create_new(true)

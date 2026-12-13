@@ -127,6 +127,10 @@ the wire protocol, UI.
   interrupt `once` effects without need.
 
 ### D8. Own log rotation
+- Ancestors of the private log directory can be aliases such as macOS `/var`. Resolve the
+  parent and check the app directory and `launchd.log` themselves without following links.
+  Keep the directory owner-only (0700) and output file single-linked and owner-only (0600).
+  The control directory and socket retain their independent path restrictions.
 - launchd does not rotate `StandardOutPath`. The core writes `core.log` with size rotation and a total
   cap. Before opening that log, a lock loser emits only the typed diagnostic and PID. If the
   next write would exceed the launchd cap, trim the inherited stderr only after confirming

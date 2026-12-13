@@ -298,3 +298,45 @@ fn private_logs_are_ready_before_the_plist_and_reject_links() -> Result<()> {
     fs::remove_dir_all(home)?;
     Ok(())
 }
+
+#[test]
+fn private_logs_allow_a_symlinked_ancestor_but_reject_linked_leaves() -> Result<()> {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    // Exercise an explicit alias even when CI supplies a canonical TMPDIR.
+    let base = std::env::temp_dir()
+        .canonicalize()?
+        .join(format!("log-alias-{}", std::process::id()));
+    fs::create_dir(&base)?;
+    let result = (|| -> Result<()> {
+        let real = base.join("real");
+        fs::create_dir(&real)?;
+        symlink(&real, base.join("alias"))?;
+        let home = base.join("alias/home");
+        let p = Launchctl::new(Job::new("dev.talktalk.shell", true, &home, &home))?;
+        let logs = real.join("home/Library/Logs/talktalk");
+        let output = logs.join("launchd.log");
+        p.prepare_logs()?;
+        assert_eq!(logs.metadata()?.permissions().mode() & 0o7777, 0o700);
+        assert_eq!(output.metadata()?.permissions().mode() & 0o7777, 0o600);
+
+        let target = base.join("target");
+        fs::write(&target, "untouched")?;
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o644))?;
+        fs::remove_file(&output)?;
+        symlink(&target, &output)?;
+        assert_eq!(p.prepare_logs(), Err("unsafe_log".into()));
+        assert_eq!(target.metadata()?.permissions().mode() & 0o7777, 0o644);
+        fs::remove_file(output)?;
+        fs::remove_dir(&logs)?;
+        let outside = base.join("elsewhere");
+        fs::create_dir(&outside)?;
+        fs::set_permissions(&outside, fs::Permissions::from_mode(0o755))?;
+        symlink(&outside, logs)?;
+        assert_eq!(p.prepare_logs(), Err("unsafe_log".into()));
+        assert_eq!(outside.metadata()?.permissions().mode() & 0o7777, 0o755);
+        assert!(!outside.join("launchd.log").exists());
+        Ok(())
+    })();
+    fs::remove_dir_all(base)?;
+    result
+}
