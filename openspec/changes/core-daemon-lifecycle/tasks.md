@@ -29,12 +29,12 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [x] 3.1 Real-launchd contract test using a unique test label and a temp plist: crash relaunch after SIGKILL, requested stop stays stopped, `kill SIGTERM` reaches the core, minimal inherited environment versus settings-built child environment, detached child survives stop, update and SIGKILL, zero plist writes across 20 update cycles, and a detached `setsid` child that survives `bootout` is stopped by `lanes stop-all`. manual: the owner or a delegated lead runs the following once from the repository root in a macOS GUI session. Registering the test job leaves a macOS background-item record even after cleanup (S3b §10.6).
   - On 2026-12-13 the owner delegated this check to the lead, who ran both commands below from this worktree in the owner's macOS GUI session. The harness build exited 0 with rustup's `~/.cargo/bin` first on PATH (Homebrew rustc 1.91.1 cannot build it). The opt-in test exited 0 with 1 pass and 0 failures in 238.35 s.
   - The lead reported SIGKILL recovery, requested SIGTERM exit 0, 20 graceful updates + 0 forced `kickstart -k` updates = 20, 0 plist writes and the setsid lane stopped after bootout. Registration left the documented macOS background-item record. The lead's local log is `/tmp/tt-review/c6-real-launchd.log`.
-  - The result above predates 6.6. The lead owns the next opt-in run with the updated harness. It repeats a byte-identical signed probe to exercise restart and rollback plumbing. Production version advancement is covered separately by 6.6.
+  - Post-fix verification after 6.1–6.8 (2026-12-13). The lead rebuilt the harness (exit 0) and reran the real launchd contract (exit 0, 1 pass). The lead reported “SIGKILL repaired, requested SIGTERM exited 0, graceful updates 20, forced kickstart -k 0, plist writes 0, setsid lane stopped after bootout”. All 20 updates completed gracefully (20 + 0 = 20). This harness repeats a byte-identical signed probe. Production version advancement is covered separately by 6.6.
   1. Build the native test harness with `cargo test --locked -p talktalk-shell --lib --no-run`.
   2. Run `TT_REAL_LAUNCHD=1 bun test apps/core/src/daemon/real-launchd.test.ts`. Keep the opt-in scoped to this command.
   3. Require exit 0 and the real contract test to pass. Record the reported graceful and forced update counts (sum 20). Confirm SIGKILL recovery, requested SIGTERM exit 0, zero plist writes and the setsid lane stopped after bootout. The default opt-in refusal test does not count.
 - [ ] 3.2 Login-time start. manual: the owner checks one fresh login with the bundled app installed.
-  - Pending as of 2026-12-13. The owner delegated verification to the lead, but a real logout and login would end the owner's active session. The lead left the session running. Task 3.1 does not exercise login-time start.
+  - Owner decision (2026-12-13). C6 may merge with this task unchecked. Follow up at the owner's next login using the procedure below. The lead left the active session running. The 3.1 contract does not exercise login-time start.
   1. Launch the installed app once to install its LaunchAgent. Quit the shell without stopping or uninstalling the core. Log out with automatic reopening of windows disabled, then log back in.
   2. Before opening talktalk, set `label=dev.talktalk.shell.core` for release or `label=dev.talktalk.shell.dev.core` for debug. Run `launchctl print "gui/$UID/$label" | grep -E '^[[:space:]]*state = running$'` in Terminal.
   3. Require a matching `state = running` line. Record the build, label, observed state and number of talktalk background-item notifications during login (including zero). Keep the task open on failure. Do not share unfiltered launchctl output.
@@ -70,8 +70,15 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 - [x] 6.7 Update replaces the binary and restarts gracefully. Include print latency in the drain deadline. Verify with `cargo test --locked -p talktalk-shell --lib close_margin`.
 - [x] 6.8 Uninstall. Serialize removal with installation across processes. Verify with `cargo test --locked -p talktalk-shell --lib uninstall`.
 
+## 7. Lead verification follow-up
+
+- [ ] 7.1 Separate the shared lock from the sibling installation check for uninstall and update. Verify with `cargo test --locked -p talktalk-shell --lib sibling`.
+- [ ] 7.2 Recover interrupted staged updates without clobbering unrelated files. Verify with `cargo test --locked -p talktalk-shell --lib interrupted`.
+- [ ] 7.3 Cancel the startup exit timer when graceful shutdown takes over. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts`.
+- [ ] 7.4 Bound launchd output on repeated lock contention. Verify with `bun test ./apps/core/src/daemon/log.test.ts`.
+
 ## Final delivery
 
-- [x] 4.3 Final gates. Verify: `openspec validate --all --strict`, `bun run check:fast`, `bun run check` with design installed and `committed --config committed.toml origin/main..HEAD` all exit 0.
+- [ ] 4.3 Final gates. Verify: `openspec validate --all --strict`, `bun run check:fast`, `bun run check` with design installed and `committed --config committed.toml origin/main..HEAD` all exit 0.
   - Before the adversarial review, on 2026-12-13 after rebasing onto `5dd67034`, all four commands exited 0. Strict validation passed 18/18 and the full gate passed 18/18 including `design:verify`. The first fast run had one log rotation timeout. The isolated ten-run test and the entire fast gate passed on rerun with unchanged timeouts.
   - After 6.1–6.8, all four commands exited 0. Strict validation passed 18/18, the fast gate passed including ten runs of each changed test file, and the full gate passed 18/18 with design installed. Separately, 50 affected Bun tests, 31 Rust daemon tests and both WebKit connection tests passed. A WebKit check with simulated Tauri responses verified explicit repair, timeout retry and cancellation before lane confirmation. Real launchd was disabled throughout this review.

@@ -47,8 +47,9 @@ the wire protocol, UI.
 ### D3. Update is stop, then start; `kickstart -k` is the fallback
 - A staged update verifies both signatures with codesign before reading versions. Identity-signed
   builds enforce the installed designated requirement. Ad-hoc development builds have no stable
-  signer identity (ADR 0001 §4), so signature validation checks integrity only. The owner must
-  initiate promotion. Require a newer semantic version and a compatible protocol major.
+  signer identity (ADR 0001 §4). With an ad-hoc installed build, an ad-hoc signed candidate can
+  pass signature verification. This checks integrity only and cannot authenticate a publisher.
+  The owner must initiate promotion. Require a newer semantic version and a compatible protocol major.
 - Keep the old inode under a non-overwriting rollback link and leave the candidate in place
   until launchctl reports the bundled program running. A failed transition restores the old path.
   Only the opt-in harness repeats a byte-identical signed probe to measure restart cycles.
@@ -71,6 +72,10 @@ the wire protocol, UI.
 - Accepted recommendation of overview §12.1 Q16, verified on the lane side by S4 (lane host survived
   `kickstart -k` of a LaunchAgent with `AbandonProcessGroup = true`). Alternatives: `true` (the owner's stop would be
   undone), none (a crash stays down until the owner notices, which is the failure P1 forbids).
+- A requested stop lasts for the current login session unless the owner explicitly starts the
+  service. Bootout during crash backoff leaves the plist installed. At the next login, launchd
+  loads the plist again and `RunAtLoad` starts the core. Task 3.2 remains a follow-up for the
+  owner's next login under the 2026-12-13 decision.
 - Default `ThrottleInterval` (10 s, `launchd.plist(5)`) is kept; it bounds a crash loop. Crash
   relaunch is untested in S3b §10.5, so it has an opt-in real-launchd test (task 3.1).
 
