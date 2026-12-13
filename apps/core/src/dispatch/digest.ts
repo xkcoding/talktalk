@@ -1,9 +1,29 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readlinkSync, lstatSync, realpathSync } from "node:fs";
+import {
+  type Stats,
+  openSync,
+  closeSync,
+  fstatSync,
+  constants,
+  readFileSync,
+  readlinkSync,
+  lstatSync,
+  realpathSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
 import { git } from "./git.ts";
 
+export function readRegular(file: string, stat: Stats) {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const actual = fstatSync(fd);
+    if (!actual.isFile() || actual.dev !== stat.dev || actual.ino !== stat.ino) throw new Error("Unstable file");
+    return readFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
 export function digest(root: string) {
   const headSha = git(root, ["rev-parse", "HEAD"]).toString().trim();
   const status = git(root, ["status", "--porcelain=v2", "-z", "--untracked-files=all"]);
@@ -28,7 +48,7 @@ export function digest(root: string) {
     if (!stat.isFile() && !stat.isSymbolicLink()) throw new Error("Unsupported dirty entry");
     hash.update(
       createHash("sha256")
-        .update(stat.isSymbolicLink() ? readlinkSync(file, { encoding: "buffer" }) : readFileSync(file))
+        .update(stat.isSymbolicLink() ? readlinkSync(file, { encoding: "buffer" }) : readRegular(file, stat))
         .digest(),
     );
   }

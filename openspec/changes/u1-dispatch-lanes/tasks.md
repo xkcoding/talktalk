@@ -75,3 +75,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 ## 10. Adversarial review
 
 - [x] 10.1 HIGH-2 Retry unresponsive hosts before replay without marking them lost. Verify: `bun test ./apps/core/src/dispatch/recovery.test.ts`
+- [x] 10.2 LOW Reject FIFO and symlink swaps when sampling worktree contents. Verify: `bun test ./apps/core/src/dispatch/quiescence.test.ts`
