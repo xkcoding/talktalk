@@ -60,4 +60,5 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 
 ## Final delivery
 
-- [ ] 4.3 Final gates. Verify: `openspec validate --all --strict`, `bun run check:fast`, `bun run check` with design installed and `committed --config committed.toml origin/main..HEAD` all exit 0.
+- [x] 4.3 Final gates. Verify: `openspec validate --all --strict`, `bun run check:fast`, `bun run check` with design installed and `committed --config committed.toml origin/main..HEAD` all exit 0.
+  - On 2026-12-13 after rebasing onto `5dd67034`, all four commands exited 0. Strict validation passed 18/18 and the full gate passed 18/18 including `design:verify`. The first fast run had one log rotation timeout. The isolated ten-run test and the entire fast gate passed on rerun with unchanged timeouts.
