@@ -2,9 +2,17 @@ import { tmpdir } from "node:os";
 
 import { pinned, type GitRoot } from "./git-identity.ts";
 
-export function run(cwd: string, cmd: string[], extra: Record<string, string> = {}, input?: Uint8Array) {
+export function run(
+  cwd: string,
+  cmd: string[],
+  extra: Record<string, string> = {},
+  input?: Uint8Array,
+  timeoutMs = 30000,
+) {
   const r = Bun.spawnSync(cmd, {
     cwd,
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
     env: {
       PATH: process.env["PATH"],
       LANG: "C",
@@ -19,6 +27,7 @@ export function run(cwd: string, cmd: string[], extra: Record<string, string> = 
     stdout: "pipe",
     stderr: "pipe",
   });
+  if (r.signalCode) return { ok: false, interrupted: true, bytes: Buffer.alloc(0), output: "" };
   return { ok: r.exitCode === 0, bytes: r.stdout, output: r.stdout.toString() + r.stderr.toString() };
 }
 
@@ -66,12 +75,15 @@ export function tryGit(root: GitRoot, args: string[], env?: Record<string, strin
     ? overrides(root)
     : [];
   const identity = pinned(root);
-  return run(
+  const result = run(
     identity.GIT_WORK_TREE,
     [...options, ...flags, ...args],
     { ...env, ...identity, GIT_NO_REPLACE_OBJECTS: "1", GIT_ALLOW_PROTOCOL: "https:ssh:file" },
     input,
+    args[0] === "fetch" ? 30000 : 5000,
   );
+  if (result.interrupted) throw new Error("Git command interrupted");
+  return result;
 }
 
 export function git(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {

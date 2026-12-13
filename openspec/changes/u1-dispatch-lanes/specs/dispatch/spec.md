@@ -308,6 +308,10 @@ file), `candidateSha` (a commit of the full worktree built with a temporary inde
 (fetched target branch). Building it SHALL not move any branch, touch the agent's index or files, and
 SHALL pin the commit under `refs/talktalk/candidates/<attemptId>/<n>` (INV-DISPATCH-012).
 
+#### Scenario: Unsafe Git storage
+- **WHEN** the repository has an objects/info/alternates entry, a special file or symlink in refs or objects, or a Git command exceeds its deadline
+- **THEN** the core SHALL refuse the operation without using its output for a candidate
+
 #### Scenario: Candidate leaves the lane untouched
 - **GIVEN** a worktree with one staged and one untracked file
 - **WHEN** the candidate is created
