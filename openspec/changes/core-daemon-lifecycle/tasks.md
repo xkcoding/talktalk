@@ -79,6 +79,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 
 ## Final delivery
 
-- [ ] 4.3 Final gates. Verify: `openspec validate --all --strict`, `bun run check:fast`, `bun run check` with design installed and `committed --config committed.toml origin/main..HEAD` all exit 0.
+- [x] 4.3 Final gates. Verify: `openspec validate --all --strict`, `bun run check:fast`, `bun run check` with design installed and `committed --config committed.toml origin/main..HEAD` all exit 0.
   - Before the adversarial review, on 2026-12-13 after rebasing onto `5dd67034`, all four commands exited 0. Strict validation passed 18/18 and the full gate passed 18/18 including `design:verify`. The first fast run had one log rotation timeout. The isolated ten-run test and the entire fast gate passed on rerun with unchanged timeouts.
   - After 6.1–6.8, all four commands exited 0. Strict validation passed 18/18, the fast gate passed including ten runs of each changed test file, and the full gate passed 18/18 with design installed. Separately, 50 affected Bun tests, 31 Rust daemon tests and both WebKit connection tests passed. A WebKit check with simulated Tauri responses verified explicit repair, timeout retry and cancellation before lane confirmation. Real launchd was disabled throughout this review.
+  - After 7.1–7.4, all four commands exited 0. Strict validation passed 18/18, the fast gate passed including ten runs of all 12 changed test files, and the full gate passed 18/18 including design. Separate runs passed 37 Rust daemon tests and 35 Bun daemon and invariant tests. These checks did not opt into real launchd.
