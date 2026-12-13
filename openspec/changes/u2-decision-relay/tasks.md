@@ -53,9 +53,17 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 ## 6. Integration checks
 
 - [x] 6.1 Run the module suite with `--rerun-each 10`; verify with `bun test apps/core/src/app/approval --rerun-each 10`.
-- [x] 6.2 Run `openspec validate --all --strict` and `bun run check:fast`. Both must exit 0. Record the results here as directed by the owner.
+- [ ] 6.2 Run `openspec validate --all --strict` and `bun run check:fast`. Both must exit 0. Record the results here as directed by the owner.
 
-  **PASS (2026-12-13).** The owner delegated verification to the lead, who ran both gates
+  **Post-review gate pending at `4f0b6594`.** The strict OpenSpec checks passed (18/18).
+  `bun run check:fast` exited 1 with writes restricted to the worktree. The affected
+  package suite passed 3310 tests and failed the same 101 tests as the restricted run
+  before review. The lane harness uses `/private/tmp/ttl-*` and fails with `EPERM` under
+  this restriction. Format, lint, typecheck, the ten reruns of 22 changed test files
+  and design status passed. CSS motion was skipped. The lead will rerun the full gate
+  outside the lane sandbox.
+
+  **Pre-review PASS (2026-12-13).** The owner delegated verification to the lead, who ran both gates
   outside the lane sandbox at worktree HEAD `d8b5d226`. The owner requested this local record
   and prohibited opening a PR.
 
@@ -77,3 +85,8 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 - [x] 7.4 Preserve rule, grant, owner and timer provenance through Codex delivery (INV-APPROVAL-004). Verify with `bun test apps/core/src/app/approval/answer apps/core/src/adapters/codex/decisions.test.ts`.
 - [x] 7.5 Explain the control fence, same-item replacement, network release and pending peers in design D10. Show the destination warning on owner cards. Verify with `bun test apps/core/src/app/approval/decide apps/core/src/app/approval/supersede`.
 - [x] 7.6 Preserve both delivery failures when a disconnect affects repeated questions in the same transaction (INV-APPROVAL-001). Verify with `bun test apps/core/src/app/approval/questions`.
+- [x] 7.7 Verify the reviewed code with `bun test apps/core/src/app/approval --rerun-each 10` and `openspec validate --all --strict`. Record the post-review gate result under 6.2.
+
+  At `4f0b6594`, the module suite passed 79/79 and 790/790 over ten runs.
+  `openspec validate u2-decision-relay --strict`, `openspec validate --all --strict`
+  and `bun run ratchet` passed. The design registry and protocol agreed on all 146 transitions.
