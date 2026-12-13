@@ -32,8 +32,8 @@ test("pre-turn sandbox expectation follows the actual thread response", () => {
 
 test.each([
   { effort: "high" },
-  { summary: "detailed" },
-  { personality: "friendly" },
+  { summary: "unknown" },
+  { personality: "unknown" },
   {
     collaborationMode: {
       ...reportedSettings.collaborationMode,
@@ -48,10 +48,16 @@ test.each([
   }
 });
 
-test("missing response attestations remain unknown even if the first notice looks benign", () => {
+test("pinned start accepts the derived default collaboration without learning presentation settings", () => {
   const h = fence();
   h.bind("thread", reportedThread);
-  expect(h.matches({ threadId: "thread", threadSettings: reportedSettings })).toBe(false);
+  const saved = h.checkpoint();
+  expect(h.matches({ threadId: "thread", threadSettings: reportedSettings })).toBe(true);
+  const settings = { ...reportedSettings, summary: "auto", personality: "none" };
+  expect(h.matches({ threadId: "thread", threadSettings: settings })).toBe(true);
+  expect(h.checkpoint()).toEqual(saved);
+  h.bind("thread", fullyReported);
+  expect(h.matches({ threadId: "thread", threadSettings: settings })).toBe(false);
 });
 
 test.each([

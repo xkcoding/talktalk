@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { testIdentity, VirtualScheduler } from "../../../../../packages/testkit/src/agents/ports.ts";
 import { IsolationGate } from "./isolation-gate.ts";
 import { CodexPolicy } from "./policy.ts";
-import { reportedSettings as threadSettings, fullyReported } from "./settings-fixture.test.ts";
+import { reportedSettings as threadSettings, fullyReported, reportedThread } from "./settings-fixture.test.ts";
 
 function fixture(skills: unknown = { data: [{ cwd: "/lane", skills: [], errors: [] }] }) {
   const identity = testIdentity();
@@ -44,10 +44,32 @@ function fixture(skills: unknown = { data: [{ cwd: "/lane", skills: [], errors: 
   );
   return { gate, calls, stops };
 }
+test("pinned thread accepts its local settings snapshot after the turn receipt", async () => {
+  const h = fixture();
+  await h.gate.beforeThread();
+  const environments = [{ environmentId: "local", cwd: "/lane", runtimeWorkspaceRoots: ["/lane"] }];
+  await h.gate.afterThread("thread", { ...reportedThread, thread: { ...reportedThread.thread, environments } });
+  h.gate.expectTurn("thread");
+  const settings = {
+    ...threadSettings,
+    environments,
+    sandboxPolicy: { type: "externalSandbox", networkAccess: "restricted" },
+  };
+  expect(
+    await h.gate.observe({
+      kind: "notification",
+      method: "thread/settings/updated",
+      params: { threadId: "thread", threadSettings: settings },
+    }),
+  ).toBe(false);
+  expect(h.stops).toEqual([]);
+  expect(h.gate.ready).toBe(true);
+});
+
 test("requested externalSandbox settings are expected, unsolicited changes are not", async () => {
   const h = fixture();
   await h.gate.beforeThread();
-  await h.gate.afterThread("thread", fullyReported);
+  await h.gate.afterThread("thread", reportedThread);
   expect(
     await h.gate.observe({
       kind: "notification",

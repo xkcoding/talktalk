@@ -44,7 +44,22 @@ function fingerprint(value: unknown): string | null {
   return encoded === undefined ? null : createHash("sha256").update(encoded).digest("hex");
 }
 
-/** Response-attested settings only. Notifications never establish their own trusted baseline. */
+function localEnvironment(value: unknown, cwd: string): boolean {
+  if (value === null) return true;
+  if (!Array.isArray(value)) return false;
+  if (!value.length) return true;
+  const env: unknown = value[0];
+  if (value.length !== 1 || !isPlainObject(env) || Object.keys(env).length !== 3) return false;
+  const roots = env["runtimeWorkspaceRoots"];
+  return (
+    env["environmentId"] === "local" &&
+    env["cwd"] === cwd &&
+    Array.isArray(roots) &&
+    roots.every((root) => root === cwd)
+  );
+}
+
+/** Notifications never establish their own trusted baseline. */
 export class SettingsFence {
   readonly policy: CodexPolicy | undefined;
   #thread: string | undefined;
@@ -95,29 +110,63 @@ export class SettingsFence {
     this.#hashes = structuredClone(saved.hashes);
     return true;
   }
+  checks(params: unknown): Record<string, boolean> {
+    if (!this.policy || !this.#thread || !isPlainObject(params) || !isPlainObject(params["threadSettings"]))
+      return { shape: false };
+    const settings = params["threadSettings"];
+    const requested = this.policy.thread();
+    const keys = Object.keys(RESPONSE_FIELDS);
+    const checks: Record<string, boolean> = {
+      shape:
+        Object.keys(params).length === 2 &&
+        Object.keys(settings).length === keys.length &&
+        keys.every((key) => Object.hasOwn(settings, key)),
+      threadId: params["threadId"] === this.#thread,
+    };
+    for (const key of keys) {
+      const expected = this.#hashes[key];
+      checks[key] = expected != null && expected === fingerprint(settings[key]);
+    }
+    checks["cwd"] &&= settings["cwd"] === requested.cwd;
+    checks["approvalsReviewer"] &&= settings["approvalsReviewer"] === requested.approvalsReviewer;
+    checks["approvalPolicy"] &&= fingerprint(settings["approvalPolicy"]) === fingerprint(requested.approvalPolicy);
+    checks["environments"] &&= localEnvironment(settings["environments"], this.policy.cwd);
+    checks["multiAgentMode"] &&= settings["multiAgentMode"] === "explicitRequestOnly";
+    const sandbox = settings["sandboxPolicy"];
+    checks["sandboxPolicy"] &&=
+      isPlainObject(sandbox) &&
+      Object.keys(sandbox).length === 2 &&
+      (sandbox["type"] === "externalSandbox"
+        ? sandbox["networkAccess"] === "restricted"
+        : sandbox["type"] === "readOnly" && typeof sandbox["networkAccess"] === "boolean");
+    const profile = settings["activePermissionProfile"];
+    checks["activePermissionProfile"] &&=
+      profile === null ||
+      (isPlainObject(profile) &&
+        Object.keys(profile).length === 2 &&
+        typeof profile["id"] === "string" &&
+        (profile["extends"] === null || typeof profile["extends"] === "string"));
+
+    // rust-v0.177.3 core/src/session/mod.rs:1072-1086. Never learn instructions from a notice.
+    const mode = {
+      mode: "default",
+      settings: {
+        model: settings["model"],
+        reasoning_effort: settings["effort"],
+        developer_instructions: null,
+      },
+    };
+    checks["collaborationMode"] =
+      (this.#hashes["collaborationMode"] === null || checks["collaborationMode"] === true) &&
+      fingerprint(settings["collaborationMode"]) === fingerprint(mode);
+    // These presentation-only enums have no start/resume counterpart on this pin.
+    if (this.#hashes["summary"] === null)
+      checks["summary"] = ([null, "auto", "concise", "detailed", "none"] as unknown[]).includes(settings["summary"]);
+    if (this.#hashes["personality"] === null)
+      checks["personality"] = ([null, "none", "friendly", "pragmatic"] as unknown[]).includes(settings["personality"]);
+    return checks;
+  }
   matches(params: unknown): boolean {
-    if (
-      !this.policy ||
-      !isPlainObject(params) ||
-      params["threadId"] !== this.#thread ||
-      !isPlainObject(params["threadSettings"])
-    )
-      return false;
-    const settings = params["threadSettings"],
-      requested = this.policy.thread();
-    if (
-      settings["cwd"] !== requested.cwd ||
-      settings["approvalsReviewer"] !== requested.approvalsReviewer ||
-      fingerprint(settings["approvalPolicy"]) !== fingerprint(requested.approvalPolicy) ||
-      !(
-        settings["environments"] === null ||
-        (Array.isArray(settings["environments"]) && settings["environments"].length === 0)
-      ) ||
-      Object.keys(settings).length !== Object.keys(RESPONSE_FIELDS).length
-    )
-      return false;
-    return Object.keys(RESPONSE_FIELDS).every(
-      (key) => this.#hashes[key] != null && this.#hashes[key] === fingerprint(settings[key]),
-    );
+    return Object.values(this.checks(params)).every(Boolean);
   }
 }

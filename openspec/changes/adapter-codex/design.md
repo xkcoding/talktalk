@@ -230,8 +230,8 @@ Third-review settings correction (R3-2), owner-approved deviation on 2026-12-11:
 resume reports collaborationMode but still lacks summary and personality. No complete
 baseline can honestly be inferred from these responses. The owner approved explicit unknowns
 and fail-closed notification checks instead of invented defaults or trusting the first notice.
-A full native settings notification can therefore stop the lane until a reviewed evidence
-source can establish every field; this remains an explicit task 4.2 compatibility limitation.
+That rule stopped run 20261213-4. The lead's 2026-12-13 revision below supersedes the
+blanket rejection while preserving the write fence and checkpoint format.
 
 The field map covers every pinned ThreadSettings member at compile time. It maps sandbox to
 sandboxPolicy, reasoningEffort to effort, and thread.environments to environments; all other
@@ -291,8 +291,24 @@ First-hand evidence: raw generated tree diff against the pre-bump tree (972 → 
   no dynamic tools are installed and no new approval path is silently accepted. ServerRequest and
   the command/file/permissions/input approval shapes are unchanged.
 - ThreadStartResponse/ThreadResumeResponse, sandbox types and required settings members are unchanged.
-  Summary/personality (and start collaborationMode) remain unverified: full settings notifications
-  still fail closed, explicitly a 4.2 compatibility risk. Sandbox switches only on a written receipt.
+  The updated verification below handles summary, personality and start collaborationMode.
+  Sandbox switches only on a written receipt.
+
+### Lead revision after 20261213-4
+
+The [pinned snapshot builder](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/thread_summary.rs#L51-L96)
+reports the effective resume configuration. Compare the complete 15-field shape, thread ID,
+response fingerprints and current mandate. Require exact sandbox equality including network
+and reject additional roots. A selected environment must match the response and be the
+sole [local environment](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/exec-server/src/environment.rs#L124)
+with lane cwd and no workspace roots outside that cwd. A null or empty selection must
+also match the response. A notification cannot add permissions, plugins or a provider.
+
+For missing start collaborationMode, derive the [initial default](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/session/mod.rs#L1072-L1086)
+from the attested model and effort with null developer instructions. Require that same
+safe shape and exact response match on resume. Unattested presentation-only summary and
+personality allow only pinned enum values or null. Neither contributes authority or
+supplies a new baseline. Unknown keys or missing evidence elsewhere still stop work.
 
 The generation-only drift mode binds the owner-declared version to the executable SHA-256 before
 executing only the authorized subcommand. Production discover/start still execute --version and

@@ -309,13 +309,13 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 
 #### Scenario: Complete settings evidence persists across live restore
 - **WHEN** a settings notification arrives initially or after live restore
-- **THEN** every field must match the response-attested baseline, except the sandbox transition supported by a positive turn/start write receipt
+- **THEN** the current thread and every response-attested field must match, except the sandbox transition supported by a positive turn/start write receipt
 - **AND** the checkpoint restores field fingerprints and unknown markers before journal catch-up; rechecking isolation does not reset the baseline
 
 #### Scenario: Pinned response cannot attest a settings field
 - **WHEN** the pinned start/resume response omits a settings field, including summary, personality or start's collaborationMode
-- **THEN** the field remains explicitly unknown and a notification that cannot be fully verified stops work instead of supplying its own baseline
-- **AND** this owner-approved conservative limitation remains part of task 4.2 native compatibility acceptance, not a claim that the lane will pass it
+- **THEN** retain unknown markers, validate unattested summary and personality against their pinned nullable enums, and require the default collaboration mode with the verified model and effort and null developer instructions
+- **AND** reject missing or unknown fields, a different thread, environment outside the lane, altered reviewer, approval policy, sandbox including network or writable roots, permission profile, provider, or any other drift. Never learn a baseline from a notification.
 
 #### Scenario: Unknown request cannot erase earlier terminal evidence
 - **WHEN** turn/completed is queued behind a held store commit and an unknown request then arrives
