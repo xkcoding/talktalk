@@ -69,7 +69,13 @@ test("INV-DISPATCH-005 INV-DISPATCH-006 verification gates", async () => {
     await store.commit(command("task.accept"), review(a.taskId, { type: "accept", candidateSha: c.candidateSha }));
     expect(read()?.state).toBe("finalizing");
     writeFileSync(join(path, "edit"), "owner");
-    const check = await store.commit(command("candidate.recheck"), recheckCandidate(a.taskId, a.attemptId, c, place));
+    const check = await recheckCandidate(
+      store,
+      command("candidate.recheck", "module:verification"),
+      a.taskId,
+      a.attemptId,
+      c,
+    );
     if (!check.ok) throw new Error(check.error.message);
     metric(
       "final actions allowed after edit without re-verification",

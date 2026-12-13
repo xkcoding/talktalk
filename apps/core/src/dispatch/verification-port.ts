@@ -2,17 +2,18 @@ import { fields, s, errorFrom, type AttemptId } from "@talktalk/protocol";
 
 import type { Redactor } from "../secrets/redaction.ts";
 import type { Registry } from "../store/registry.ts";
-import type { Handler, JsonObject, Writes, EffectSpec, FieldPatch } from "../store/types.ts";
+import type { Store } from "../store/store.ts";
+import type { Command, Handler, JsonObject, Writes, EffectSpec, FieldPatch } from "../store/types.ts";
 import { timeout } from "./budget.ts";
 import { makeCandidate } from "./candidate.ts";
 import { digest } from "./digest.ts";
 import { sameCandidate, type Candidate, type Evidence } from "./domain/done-guard.ts";
 import { repair } from "./domain/fix-rounds.ts";
 import { move, matches, fence } from "./domain/task-machine.ts";
-import { laneIdentity, type GitLane } from "./git-identity.ts";
+import { laneIdentity } from "./git-identity.ts";
 import { enqueueAgentSend } from "./outbound.ts";
 import { available, registerSampling, trigger } from "./quiescence.ts";
-import { current, update, type Current } from "./rows.ts";
+import { decodeTask, current, update, type Current } from "./rows.ts";
 import { fenceSchema } from "./worktree.ts";
 
 const rule = "rule:dispatch.verification";
@@ -212,14 +213,21 @@ export function verificationResult(
 }
 
 // Run outside the writer, then compare against the persisted tuple again inside the command.
-export function recheckCandidate(id: string, attempt: AttemptId, c: Candidate, lane: GitLane): Handler<JsonObject> {
-  const actual = digest(lane);
-  return (ctx) => {
+export function recheckCandidate(store: Store, command: Command, id: string, attempt: AttemptId, c: Candidate) {
+  const lane =
+    command.actor === "module:verification"
+      ? decodeTask(store.snapshot(["tasks"]).rows.find((row) => row.id === id))?.place
+      : undefined;
+  const actual = lane && digest(lane);
+  return store.commit<JsonObject>(command, (ctx) => {
+    if (ctx.command.actor !== "module:verification") return { reject: errorFrom("not_permitted", "Verifier required") };
     const t = current(ctx, id),
       old = t && candidateOf(t);
     if (
       !t ||
       t.a.attemptId !== attempt ||
+      !lane ||
+      !actual ||
       t.place.worktreePath !== lane.worktreePath ||
       t.place.branch !== lane.branch ||
       t.place.gitCommonDir !== lane.gitCommonDir ||
@@ -237,5 +245,5 @@ export function recheckCandidate(id: string, attempt: AttemptId, c: Candidate, l
       ...trigger(t, ""),
       effects: t.a.state === "verifying" ? [request(t, c, true)] : [],
     };
-  };
+  });
 }

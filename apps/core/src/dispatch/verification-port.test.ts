@@ -59,10 +59,14 @@ test("INV-DISPATCH-005 final action blocked on edit and candidate invalidated", 
   const { store, command, a, read, report } = await verifying(repo, next);
   try {
     await report("pass");
-    const check = () =>
-      store.commit(command("candidate.recheck"), recheckCandidate(a.taskId, a.attemptId, next, place));
+    const check = (actor = "module:verification") =>
+      recheckCandidate(store, command("candidate.recheck", actor), a.taskId, a.attemptId, next);
     expect(await check()).toMatchObject({ value: { valid: true } });
     writeFileSync(join(path, "edit"), "x");
+    for (const actor of ["owner", "module:lanes"]) {
+      expect(await check(actor)).toMatchObject({ ok: false, error: { code: "not_permitted" } });
+      expect(read()?.state).toBe("awaiting_review");
+    }
     expect(await check()).toMatchObject({ value: { valid: false } });
     expect(read()?.state).toBe("verifying");
     expect(read()?.fields["candidate"]).toBeUndefined();
