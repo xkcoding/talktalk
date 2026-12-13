@@ -71,3 +71,7 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 9.5 Record cross-review evidence with paths, commands and limitations. Verify: `grep -E 'interleavings|crash-matrix|acceptance.test' openspec/changes/u1-dispatch-lanes/README.md`
 - [x] 9.6 Release each completed campaign database within the test process to bound disk use across ten repeats. Verify: `TT_SEED=4 bun test ./apps/core/src/dispatch/interleavings.test.ts`
 - [x] 9.7 Give the two-repository Git and OpenSpec integration test a 30-second deadline for repeated runs. Verify: `bun test --rerun-each 10 ./apps/core/src/dispatch/gate.test.ts`
+
+## 10. Adversarial review
+
+- [x] 10.1 HIGH-2 Retry unresponsive hosts before replay without marking them lost. Verify: `bun test ./apps/core/src/dispatch/recovery.test.ts`

@@ -103,6 +103,15 @@ type Ports = {
   attach: (task: Task) => Promise<void>;
   clear?: Relay;
 };
+// C7 distinguishes a slow, still-live process from a confirmed host loss.
+// Exhausting the boot budget leaves the persisted lane intact for retry.
+async function reconnect(ports: Ports, lane: LaneId) {
+  for (let i = 0; i < 5; i++) {
+    const result = await ports.probe(lane, 3000);
+    if (result.state === "lost" || (result.state === "live" && result.status.laneId === lane)) return result;
+  }
+  throw Object.assign(new Error("Lane reconnect deadline exceeded"), { code: "reconnect_timeout", laneId: lane });
+}
 export function registerRecovery(store: Store, ports: Ports) {
   const loss = lossHandler(store, ports.clear);
   const command = (laneId: LaneId) => ({
@@ -125,7 +134,7 @@ export function registerRecovery(store: Store, ports: Ports) {
       )
         continue;
       const protectedValues = ports.restore(task);
-      const probe = await ports.probe(lane, 3000);
+      const probe = await reconnect(ports, lane);
       const status = probe.state === "live" && probe.status.laneId === lane ? probe.status : undefined;
       if (status) {
         await boundedReplay(store, lane, status.journalHead, ports.replay(lane, status.journalHead));
@@ -158,7 +167,7 @@ export function registerRecovery(store: Store, ports: Ports) {
       )
         return () => ({});
       const lane = task.a.laneId;
-      const probe = await ports.probe(lane, 3000);
+      const probe = await reconnect(ports, lane);
       const status =
         probe.state === "live" && probe.status.laneId === lane && probe.status.agentRunning ? probe.status : undefined;
       // Recheck the attempt fence inside followSetup after the asynchronous probe.

@@ -7,7 +7,7 @@ import { move } from "./domain/task-machine.ts";
 import { registerRecovery, waitForReplay } from "./recovery.ts";
 import { current, update } from "./rows.ts";
 
-test.each(["live", "lost", "exited", "waiting", "waiting-live", "verifying"] as const)(
+test.each(["live", "slow-live", "lost", "exited", "waiting", "waiting-live", "verifying"] as const)(
   "INV-DISPATCH-007 recovery %s",
   async (mode) => {
     const { store, a, path, ports, registry, command } = await active();
@@ -27,24 +27,27 @@ test.each(["live", "lost", "exited", "waiting", "waiting-live", "verifying"] as 
     const reopened = Store.open({ path, registry, ports });
     const steps: string[] = [];
     const live = mode.endsWith("live");
+    let probes = 0;
     const watch = registerRecovery(reopened, {
       restore: () => false,
       probe: async (laneId) =>
-        mode === "lost"
-          ? { state: "lost", journalHead: 0 }
-          : {
-              state: "live",
-              status: {
-                type: "lane.status",
-                laneId,
-                connEpoch: 1,
-                agentRunning: live,
-                agentPid: live ? 2 : null,
-                journalHead: 20,
-                nonce: 0,
-                journalAvailable: true,
+        mode === "slow-live" && probes++ === 0
+          ? { state: "unresponsive", journalHead: 12 }
+          : mode === "lost"
+            ? { state: "lost", journalHead: 0 }
+            : {
+                state: "live",
+                status: {
+                  type: "lane.status",
+                  laneId,
+                  connEpoch: 1,
+                  agentRunning: live,
+                  agentPid: live ? 2 : null,
+                  journalHead: 20,
+                  nonce: 0,
+                  journalAvailable: true,
+                },
               },
-            },
       replay: async (_id, head) => {
         steps.push("replay:" + head);
       },
@@ -61,8 +64,9 @@ test.each(["live", "lost", "exited", "waiting", "waiting-live", "verifying"] as 
       const hooks = await watch();
       const row = reopened.snapshot(["tasks"]).rows[0];
       if (live) {
+        expect(reopened.outbox.rows().some((r) => r.type === "dispatch.stop")).toBe(false);
         expect(steps).toEqual(["replay:20", "attach"]);
-        expect(row?.state).toBe(mode === "live" ? "running" : "waiting_approval");
+        expect(row?.state).toBe(mode !== "waiting-live" ? "running" : "waiting_approval");
         expect(row?.fields["redactionWarning"]).toBe("exact-value redaction unavailable");
       } else if (mode === "waiting") {
         expect(row).toMatchObject({ state: "failed", reason: "agent_exit" });
