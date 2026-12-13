@@ -48,7 +48,7 @@ export function createTask(req: Request, base: Base, config: Config, replace?: R
         old.place.targetBranch !== base.targetBranch)
     )
       return reject(errorFrom("stale_generation", "Task no longer matches"));
-    const gate = recheck(ctx, req);
+    const gate = recheck(ctx, req, replace?.taskId);
     if ("reject" in gate) return reject(gate.reject);
     const allocate = () => ({ attemptId: ctx.newId("attempt"), laneId: ctx.newId("lane") });
     const result =
@@ -154,7 +154,7 @@ export function dispatch(
   config: Config & { targetBranch: string; redactor: Redactor },
   replace?: Replacement,
 ) {
-  const pre = checkSnapshot(store.snapshot(gateTopics), req);
+  const pre = checkSnapshot(store.snapshot(gateTopics), req, replace?.taskId);
   const checked =
     command.actor !== "owner"
       ? denied()

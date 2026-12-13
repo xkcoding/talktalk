@@ -6,6 +6,7 @@ import type { Handler, JsonObject, Writes } from "../store/types.ts";
 import { refuseMarkDone } from "./domain/done-guard.ts";
 import { denied } from "./domain/owner-commands.ts";
 import { move, matches } from "./domain/task-machine.ts";
+import { conflict } from "./gate.ts";
 import { confirmed } from "./journal-facts.ts";
 import { trigger } from "./quiescence.ts";
 import { passing } from "./review-actions.ts";
@@ -73,6 +74,10 @@ export function resolveUnknown(id: string, resolution: "review" | "failed" | "do
     const t = current(ctx, id);
     if (!t || t.a.state !== "outcome_unknown") return { reject: errorFrom("invalid_transition", "Not unknown") };
     if (resolution === "done") return { reject: refuseMarkDone() };
+    if (resolution === "review") {
+      const duplicate = conflict(ctx.list("task"), t.row.fields["repoId"], t.place.changeId, id);
+      if (duplicate) return duplicate;
+    }
     if (resolution === "review" && !passing(t))
       return { reject: errorFrom("precondition_failed", "No passing evidence") };
     const next = resolution === "review" ? move(t.a, "awaiting_review") : move(t.a, "failed", "agent_exit");

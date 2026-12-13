@@ -25,15 +25,20 @@ function refuse(reason: DetailReason<"gate_refused">, details: Record<string, st
   return { reject: errorFrom("gate_refused", "Dispatch refused: " + reason, { details: { reason, ...details } }) };
 }
 
-function eligibility(req: Request, rows: readonly StateRow[], template: Template | undefined) {
+export function conflict(rows: readonly StateRow[], repoId: unknown, changeId: string, own?: string) {
   const active = rows.find(
     (r) =>
       r.entity === "task" &&
-      r.fields["repoId"] === req.repoId &&
-      r.fields["changeId"] === req.changeId &&
-      !["cancelled", "done", "failed", "outcome_unknown"].includes(r.state),
+      r.id !== own &&
+      r.fields["repoId"] === repoId &&
+      r.fields["changeId"] === changeId &&
+      !["cancelled", "done", "failed"].includes(r.state),
   );
-  if (active) return refuse("active_lane_exists", { taskId: active.id });
+  return active ? refuse("active_lane_exists", { taskId: active.id }) : undefined;
+}
+function eligibility(req: Request, rows: readonly StateRow[], template: Template | undefined, own?: string) {
+  const duplicate = conflict(rows, req.repoId, req.changeId, own);
+  if (duplicate) return duplicate;
   const agent = rows.find((r) => r.entity === "agent" && r.id === req.instanceId);
   const opted =
     agent?.state === "untested" &&
@@ -51,19 +56,20 @@ function eligibility(req: Request, rows: readonly StateRow[], template: Template
   return { template };
 }
 
-export function recheck(ctx: ReadContext, req: Request) {
+export function recheck(ctx: ReadContext, req: Request, own?: string) {
   const lookup = templateInTransaction(ctx, req.repoId, "change");
   return eligibility(
     req,
     [...ctx.list("task"), ...ctx.list("agent"), ...ctx.list("credential")],
     lookup.ok ? lookup.template : undefined,
+    own,
   );
 }
 
 export const gateTopics = ["tasks", "agents", "credentials", TEMPLATES_TOPIC];
-export function checkSnapshot(snapshot: Snapshot, req: Request) {
+export function checkSnapshot(snapshot: Snapshot, req: Request, own?: string) {
   const lookup = templateInSnapshot(snapshot, req.repoId, "change");
-  return eligibility(req, snapshot.rows, lookup.ok ? lookup.template : undefined);
+  return eligibility(req, snapshot.rows, lookup.ok ? lookup.template : undefined, own);
 }
 
 // Materialise blobs, never checkout filters, links or hooks. The validator cannot see a

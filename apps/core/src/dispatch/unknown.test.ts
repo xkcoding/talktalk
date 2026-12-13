@@ -5,9 +5,10 @@ import { applyLaneRecord } from "../lanes/endpoint/apply.ts";
 import { Redactor } from "../secrets/redaction.ts";
 import { runRecovery } from "../store/recovery.ts";
 import { active } from "./active-fixture.ts";
+import { move } from "./domain/task-machine.ts";
 import { journalSink } from "./inbound.ts";
 import { enqueueAgentSend } from "./outbound.ts";
-import { current } from "./rows.ts";
+import { current, update } from "./rows.ts";
 import { registerUnknown, resolveSends, resolveUnknown } from "./unknown.ts";
 import { sampleCandidate } from "./verification-fixture.ts";
 import { handoff, verificationResult } from "./verification-port.ts";
@@ -15,7 +16,7 @@ import { handoff, verificationResult } from "./verification-port.ts";
 test.each(["proof", "missing", "epoch", "bootstrap", "wrong id"])(
   "INV-OUTBOX-002 crashed turn %s never resent",
   async (mode) => {
-    const { store, ports, registry, command, a, read } = await active();
+    const { store, ports, registry, command, a, read, start } = await active();
     try {
       const hook = registerUnknown(registry, 50);
       registry.registerEffect({ type: "agent.turn", class: "once", deadlineMs: 500, onUnknown: hook });
@@ -76,6 +77,7 @@ test.each(["proof", "missing", "epoch", "bootstrap", "wrong id"])(
         ),
       );
       expect(read()?.state).toBe("outcome_unknown");
+      expect(await start()).toMatchObject({ ok: false, error: { details: { reason: "active_lane_exists" } } });
       expect((await owner("review")).ok).toBe(true);
       expect(read()?.state).toBe("awaiting_review");
     } finally {
@@ -83,3 +85,34 @@ test.each(["proof", "missing", "epoch", "bootstrap", "wrong id"])(
     }
   },
 );
+
+test("INV-DISPATCH-008 unknown review cannot revive a second task", async () => {
+  const { store, a, command } = await active();
+  try {
+    const other = tid("task", 99);
+    const seeded = await store.commit(command("fixture"), (ctx) => {
+      const t = current(ctx, a.taskId);
+      if (!t) throw new Error("missing");
+      const w = update(t, move(t.a, "outcome_unknown", "lost_contact"), "fixture", {
+        candidate: sampleCandidate,
+        evidence: { candidate: sampleCandidate, outcome: "pass", evidenceRef: tid("evidence", 1) },
+      });
+      return {
+        ...w,
+        result: {},
+        changes: [
+          ...(w.changes ?? []),
+          { op: "insert", entity: "task", id: other, state: "queued", fields: { ...t.row.fields }, decider: "fixture" },
+        ],
+      };
+    });
+    expect(seeded.ok).toBe(true);
+    expect(await store.commit(command("task.resolveUnknown"), resolveUnknown(a.taskId, "review"))).toMatchObject({
+      ok: false,
+      error: { details: { reason: "active_lane_exists" } },
+    });
+    expect(store.snapshot(["tasks"]).rows.find((r) => r.id === a.taskId)?.state).toBe("outcome_unknown");
+  } finally {
+    store.close();
+  }
+});
