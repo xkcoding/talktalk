@@ -15,14 +15,28 @@ import { serveEndpoint } from "../transport/server.ts";
 import { projection } from "../transport/snapshot.ts";
 import { declareSettings, settingsCommands } from "./commands.ts";
 import { acquire } from "./instance.ts";
-import { DaemonWorker, startCore } from "./lifecycle.ts";
+import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
 import { openLog } from "./log.ts";
 import type { CoreModule } from "./module.ts";
 import { childEnv, readSettings } from "./settings.ts";
 import { startupRecord } from "./startup.ts";
 
+const finish = () => process.exit(0);
+
 export async function serve(root: string, modules: readonly CoreModule[], coreVersion: string, home = os.homedir()) {
   const ports = systemPorts();
+  let requested = false;
+  let shutdown: (() => Promise<number>) | undefined;
+  function stop() {
+    if (requested) return;
+    requested = true;
+    // Recovery or bind may be pending. Do not let a stuck startup turn a
+    // requested stop into launchd's SIGKILL and an automatic relaunch.
+    if (!shutdown) ports.scheduler.after(DRAIN_MS, finish);
+    else void shutdown().then(finish, finish);
+  }
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
   const registry = new Registry();
   const redactor = new Redactor();
   const safe = (input: unknown) => {
@@ -33,6 +47,7 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
   let commands: CommandReceipts;
   const directory = path.join(home, "Library", "Logs", "talktalk");
   const core = await startCore({
+    stopRequested: () => requested,
     recordStartup: (code) => startupRecord(directory, code),
     scheduler: ports.scheduler,
     log(code, message) {
@@ -97,15 +112,14 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
       }
     },
   });
-  if (typeof core === "number") return core;
-  const stop = () => {
-    void core.shutdown().then(
-      (code) => process.exit(code),
-      () => process.exit(1),
-    );
-  };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
+  if (typeof core === "number") {
+    process.off("SIGTERM", stop);
+    process.off("SIGINT", stop);
+    if (requested) finish();
+    return core;
+  }
+  shutdown = core.shutdown;
+  if (requested) return shutdown().then(finish, finish);
   process.send?.({ type: "ready" });
   return 0;
 }

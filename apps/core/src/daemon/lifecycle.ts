@@ -36,6 +36,7 @@ interface Startup<L extends Resource, S extends Resource, B> {
   listen(lock: L, store: S, boot: B): Promise<Resource>;
   scheduler: Scheduler;
   log(code: string, message?: string): void;
+  stopRequested?(): boolean;
   recordStartup?(code?: string): number;
 }
 
@@ -44,7 +45,11 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
   let instance: L | undefined, store: S | undefined, worker: Worker | undefined, server: Resource | undefined;
   let stopping = false;
   function close() {
-    worker?.stop();
+    try {
+      worker?.stop();
+    } catch {
+      ports.log("close_failed");
+    }
     // Store.close closes the reader then the last WAL writer (SQLite checkpoints on last close).
     for (const resource of [server, store, instance]) {
       try {
@@ -53,6 +58,11 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
         ports.log("close_failed");
       }
     }
+  }
+  function cancelled() {
+    if (!ports.stopRequested?.()) return false;
+    close();
+    return true;
   }
   try {
     const result = ports.lock();
@@ -65,17 +75,22 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
     ports.settings();
     phase = "store_open_failed";
     store = ports.open();
+    if (cancelled()) return 0;
     phase = "recovery_failed";
     const boot = await ports.recover(store);
+    if (cancelled()) return 0;
     phase = "registration_failed";
-    worker = ports.register(store, () => stopping);
+    worker = ports.register(store, () => stopping || !!ports.stopRequested?.());
+    if (cancelled()) return 0;
     phase = "bind_failed";
     server = await ports.listen(instance, store, boot);
+    if (cancelled()) return 0;
     phase = "worker_failed";
     worker.start();
     ports.log("ready");
     ports.recordStartup?.();
   } catch (error) {
+    if (cancelled()) return 0;
     const code = isStoreError(error, "store_corrupt")
       ? "store_integrity_failed"
       : error instanceof BindError
@@ -93,13 +108,16 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
   const running = worker;
   async function shutdown() {
     stopping = true;
-    running.stopClaiming();
-    const deadline = Promise.withResolvers<void>();
-    const cancel = ports.scheduler.after(DRAIN_MS, () => deadline.resolve());
+    let cancel: (() => void) | undefined;
     try {
+      running.stopClaiming();
+      const deadline = Promise.withResolvers<void>();
+      cancel = ports.scheduler.after(DRAIN_MS, () => deadline.resolve());
       await Promise.race([running.idle(), deadline.promise]);
+    } catch {
+      ports.log("drain_failed");
     } finally {
-      cancel();
+      cancel?.();
       close();
     }
     return 0;

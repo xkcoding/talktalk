@@ -153,6 +153,10 @@ A second `serve` for the same control directory SHALL exit with status 0 before 
 ### Requirement: Graceful shutdown
 On SIGTERM or SIGINT the core SHALL reject new commands with protocol error `unavailable` (retryable; message "shutting down"), stop claiming outbox rows, wait for in-flight effects up to the drain bound, close the socket, checkpoint and close the database, and exit with status 0. Effects still in flight at the bound SHALL be left for recovery to resolve by their class (INV-OUTBOX-002).
 
+#### Scenario: Stop during startup
+- **WHEN** SIGTERM or SIGINT arrives during startup or draining fails after a requested stop
+- **THEN** the core closes acquired resources where possible and exits 0 without requesting crash recovery
+
 #### Scenario: Drain completes
 - **WHEN** SIGTERM arrives with one idempotent effect in flight that finishes within the bound
 - **THEN** the effect result is committed, the process exits 0, and no row remains `in_flight`

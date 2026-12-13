@@ -61,7 +61,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 ## 6. Adversarial review
 
 - [x] 6.1 Crash restart and clean stop. Cancel scheduled relaunch on stop. Verify with `cargo test --locked -p talktalk-shell --lib stop_during_backoff`.
-- [ ] 6.2 Graceful shutdown. Accept signals during startup and exit cleanly on drain errors. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts`.
+- [x] 6.2 Graceful shutdown. Accept signals during startup and exit cleanly on drain errors. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts`.
 - [ ] 6.3 Install and repair. Offer owner repair after a move and manual retry after bootout timeout. Verify with `cargo test --locked -p talktalk-shell --lib shell_repair` and `bun test ./apps/shell/test/daemon-banner.test.ts`.
 - [ ] 6.4 Single instance per control directory. Distinguish a launchd lock holder from a manual instance. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts ./apps/core/src/daemon/acceptance.test.ts`.
 - [ ] 6.5 Logs are bounded and redacted. Secure the log directory and launchd output before launch. Verify with `cargo test --locked -p talktalk-shell --lib private_logs`.

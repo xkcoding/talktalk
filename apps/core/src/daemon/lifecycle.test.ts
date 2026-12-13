@@ -182,3 +182,36 @@ test("removed PATH entries cannot block startup, override a repair or prevent up
     store.close();
   }
 });
+
+test.each(["SIGTERM", "SIGINT"])("serve accepts %s before recovery or bind", async (signal) => {
+  const root = fs.mkdtempSync(path.resolve("target/d"));
+  try {
+    const script = `
+      import {serve} from "${import.meta.resolveSync("./serve.ts")}";
+      const root = process.argv.at(-1);
+      const module = {
+        declare() {
+          if (!process.emit("${signal}")) process.exit(72);
+        },
+        register() { process.exit(73); },
+      };
+      process.exit(await serve(root, [module], "0.1.0", root));
+    `;
+    const child = Bun.spawn([process.execPath, "-e", script, root], { env: { ...process.env }, stderr: "ignore" });
+    expect(await child.exited).toBe(0);
+    expect(fs.existsSync(path.join(root, "run/core.sock"))).toBe(false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("failed drain still closes resources and honors exit zero", async () => {
+  const { startup, calls } = harness();
+  const core = await startCore({
+    ...startup,
+    register: () => ({ ...startup.register(), idle: () => Promise.reject(new Error("drain")) }),
+  });
+  if (typeof core === "number") throw new Error("not started");
+  expect(await core.shutdown().catch(() => 1)).toBe(0);
+  expect(calls.slice(-4)).toEqual(["stop", "close socket", "close store", "close lock"]);
+});
