@@ -187,8 +187,11 @@ export function registerRecovery(store: Store, ports: Ports) {
         try {
           await bounded(store, lane, "resolve_timeout", resolveSends(store, a.attemptId));
         } catch (error) {
-          if (!(error instanceof RecoveryTimeout)) throw error;
-          deferred = error.code;
+          if (error instanceof RecoveryTimeout) deferred = error.code;
+          else if (error instanceof StoreError) {
+            checkStore(error.toFailure());
+            deferred = "resolve_" + error.code;
+          } else throw error;
         }
       }
       const result = await store.commit(command(lane), (ctx) => {
