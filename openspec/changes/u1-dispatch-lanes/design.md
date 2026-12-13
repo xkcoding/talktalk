@@ -123,8 +123,11 @@ each object and ref tree once per operation, including nested digest calls. Rech
 identity, alternate databases and index paths on every command. For an owner checkout using shared objects, record the SHA-256 of the regular
 `objects/info/alternates` file at base validation. An omitted digest means it was
 absent. Store only the digest in the attempt and worktree effect. A changed file,
-including creation or removal, fails with owner instructions. A concurrent dispatch
-checks the baseline of active lanes before adopting an existing file. Use asynchronous subprocesses with concurrent output drains. Pin the index for index
+including creation or removal, fails with owner instructions. The first owner dispatch pins the repository state in its durable attempt record before
+any lane can run. All subsequent dispatches compare the file against stored attempts
+by repository id or checkout path, including retired and terminal attempts. The same
+check runs in the writer to serialize competing first dispatches. A different baseline
+requires owner intervention. Dispatch never refreshes it from the checkout. Use asynchronous subprocesses with concurrent output drains. Pin the index for index
 operations, disable split-index creation and refuse existing split-index links before
 Git can open a shared index. Kill local Git commands after five seconds
 and fetch after thirty seconds. Worktree add has a 90-second bound inside its 120-second

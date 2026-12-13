@@ -6,7 +6,8 @@ import { capabilities } from "../authz/testing/builders.ts";
 import { Redactor } from "../secrets/redaction.ts";
 import { InjectedCrash } from "../store/testing/faults.ts";
 import { count, exec } from "../store/testing/fixture.ts";
-import { dispatch } from "./dispatch-txn.ts";
+import { cancel } from "./cancel.ts";
+import { createTask, dispatch } from "./dispatch-txn.ts";
 import { fixture, request } from "./fixture.ts";
 import { git, run } from "./git.ts";
 import { decodeTask } from "./rows.ts";
@@ -111,3 +112,53 @@ test("INV-DISPATCH-013 shared clone keeps the owner's alternates and refuses lat
     store.close();
   }
 }, 30000);
+
+test("INV-DISPATCH-013 finished lane cannot supply the next dispatch's alternates baseline", async () => {
+  const { store, command } = await fixture();
+  try {
+    const { repo, baseSha } = await repository();
+    const config = { repo, capabilities: capabilities(), redactor: new Redactor(), targetBranch: "main" };
+    const start = () => dispatch(store, command("task.dispatch"), request, config);
+    expect((await start()).ok).toBe(true);
+    const task = decodeTask(store.snapshot(["tasks"]).rows[0]);
+    if (!task) throw new Error("missing task");
+    expect((await createTree(store.outbox.rows()[0]?.payload)).kind).toBe("completed");
+    const borrowed = await repository();
+    const file = join(repo, ".git/objects/info/alternates");
+    writeFileSync(file, join(borrowed.repo, ".git/objects") + "\n");
+    expect((await store.commit(command("cancel"), cancel(task.a.taskId))).ok).toBe(true);
+    expect(store.snapshot(["tasks"]).rows[0]?.state).toBe("cancelled");
+    expect(await start()).toMatchObject({
+      ok: false,
+      error: { details: { output: expect.stringContaining("对象库") } },
+    });
+    unlinkSync(file);
+    expect((await start()).ok).toBe(true);
+    expect(store.snapshot(["tasks"]).rows[1]?.fields["baseSha"]).toBe(baseSha);
+  } finally {
+    store.close();
+  }
+}, 30000);
+
+test("INV-DISPATCH-013 racing first dispatch cannot replace the stored repository pin", async () => {
+  const { store, command, start } = await fixture();
+  try {
+    expect((await start()).ok).toBe(true);
+    const base = {
+      baseSha: "a".repeat(40),
+      validateDigest: "sha256:" + "b".repeat(64),
+      targetBranch: "main",
+      alternatesDigest: "sha256:" + "c".repeat(64),
+    };
+    const submit = createTask({ ...request, changeId: "other" }, base, {
+      repo: "/fixture/repo",
+      capabilities: capabilities(),
+    });
+    expect(await store.commit(command("task.dispatch"), submit)).toMatchObject({
+      ok: false,
+      error: { details: { output: expect.stringContaining("对象库") } },
+    });
+  } finally {
+    store.close();
+  }
+});

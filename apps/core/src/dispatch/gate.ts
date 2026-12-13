@@ -15,7 +15,7 @@ import {
 import type { Template } from "../authz/templates/model.ts";
 import { templateInSnapshot, templateInTransaction, TEMPLATES_TOPIC } from "../authz/templates/store.ts";
 import type { Redactor } from "../secrets/redaction.ts";
-import type { ReadContext, Snapshot, StateRow } from "../store/types.ts";
+import type { ReadContext, RecordRow, Snapshot, StateRow } from "../store/types.ts";
 import { gitOperation, gitFailure, alternatesState, alternatesWarning } from "./git-identity.ts";
 import { git, run } from "./git.ts";
 
@@ -67,10 +67,27 @@ export function recheck(ctx: ReadContext, req: Request, own?: string) {
   );
 }
 
-export const gateTopics = ["tasks", "agents", "credentials", TEMPLATES_TOPIC];
+export const gateTopics = ["dispatch", "tasks", "agents", "credentials", TEMPLATES_TOPIC];
 export function checkSnapshot(snapshot: Snapshot, req: Request, own?: string) {
   const lookup = templateInSnapshot(snapshot, req.repoId, "change");
   return eligibility(req, snapshot.rows, lookup.ok ? lookup.template : undefined, own);
+}
+
+// Each attempt retains the owner-validated repository state across terminal
+// transitions and retries. Absence in the first record pins absence too.
+export function checkAlternates(
+  records: readonly RecordRow[],
+  repo: string,
+  repoId: RepoId | undefined,
+  digest: string | undefined,
+) {
+  const changed = records.some(
+    (r) =>
+      r.kind === "dispatch.attempt" &&
+      (r.fields["repo"] === repo || (repoId !== undefined && r.fields["repoId"] === repoId)) &&
+      r.fields["alternatesDigest"] !== digest,
+  );
+  return changed ? refuse("change_invalid", { output: alternatesWarning }) : undefined;
 }
 
 // Materialise blobs, never checkout filters, links or hooks. The validator cannot see a
@@ -82,23 +99,16 @@ async function validateCommit(
   targetBranch: string,
   redactor: Redactor,
   retry = false,
-  rows: readonly StateRow[] = [],
+  records: readonly RecordRow[] = [],
+  repoId?: RepoId,
 ): Promise<{ base: Base } | Refusal> {
   if (!fields.changeId.decode(id).ok) return refuse("change_invalid", { output: "Invalid change id" });
   const path = "openspec/changes/" + id;
   const temp = mkdtempSync(join(tmpdir(), "dispatch-spec-"));
   try {
     const alternatesDigest = alternatesState(join(pathToRepo, ".git"));
-    if (
-      rows.some(
-        (r) =>
-          r.entity === "task" &&
-          r.fields["repo"] === pathToRepo &&
-          !["cancelled", "done", "failed"].includes(r.state) &&
-          r.fields["alternatesDigest"] !== alternatesDigest,
-      )
-    )
-      return refuse("change_invalid", { output: alternatesWarning });
+    const changed = checkAlternates(records, pathToRepo, repoId, alternatesDigest);
+    if (changed) return changed;
     const repo = { worktreePath: pathToRepo, ...(alternatesDigest ? { alternatesDigest } : {}) };
     await git(repo, ["check-ref-format", "refs/heads/" + targetBranch]);
     const baseSha = (

@@ -323,6 +323,12 @@ SHALL pin the commit under `refs/talktalk/candidates/<attemptId>/<n>` (INV-DISPA
 - **THEN** it SHALL record the file digest and allow the unchanged configuration
 - **AND** it SHALL refuse later changes with an owner-readable reason
 
+#### Scenario: A finished lane modifies the repository alternates
+- **GIVEN** the first owner dispatch pinned the repository's alternates digest or absence in the core store
+- **WHEN** a lane changes the file and ends before another dispatch
+- **THEN** the core SHALL refuse the new dispatch before Git reads the repository and explain the change to the owner
+- **AND** the dispatch transaction SHALL reject a conflicting baseline even if validation raced the first dispatch
+
 #### Scenario: A shared index can block Git
 - **WHEN** an index links to a shared index in a lane
 - **THEN** the core SHALL reject the link before reading the shared index and run Git asynchronously with a deadline

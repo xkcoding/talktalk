@@ -11,7 +11,7 @@ import type { Store } from "../store/store.ts";
 import type { Command, Handler, JsonObject } from "../store/types.ts";
 import { denied, nextGeneration } from "./domain/owner-commands.ts";
 import { initial, fence } from "./domain/task-machine.ts";
-import { type Base, type Request, gateTopics, validateBase, recheck, checkSnapshot } from "./gate.ts";
+import { type Base, type Request, gateTopics, checkAlternates, validateBase, recheck, checkSnapshot } from "./gate.ts";
 import { current, controlFields } from "./rows.ts";
 import { stopEffect } from "./stop.ts";
 
@@ -50,6 +50,9 @@ export function createTask(req: Request, base: Base, config: Config, replace?: R
       return reject(errorFrom("stale_generation", "Task no longer matches"));
     const gate = recheck(ctx, req, replace?.taskId);
     if ("reject" in gate) return reject(gate.reject);
+    const attempts = ctx.records("dispatch.attempt");
+    const changed = checkAlternates(attempts, config.repo, req.repoId, base.alternatesDigest);
+    if (changed) return reject(changed.reject);
     const allocate = () => ({ attemptId: ctx.newId("attempt"), laneId: ctx.newId("lane") });
     const result =
       old && replace
@@ -59,9 +62,9 @@ export function createTask(req: Request, base: Base, config: Config, replace?: R
     const a = result.attempt;
     const { taskId, attemptId, laneId, generation } = a;
     // A new task starts at generation one even when an older task kept its tree.
-    const prior = ctx
-      .records("dispatch.attempt")
-      .filter(({ fields }) => fields["repoId"] === req.repoId && fields["changeId"] === req.changeId);
+    const prior = attempts.filter(
+      ({ fields }) => fields["repoId"] === req.repoId && fields["changeId"] === req.changeId,
+    );
     const paths = naming(config.repo, req.changeId, prior.length + 1, config.root);
     const authorization = instantiateMandate({
       mandateId: ctx.newId("mandate"),
@@ -165,7 +168,15 @@ export async function dispatch(
       ? denied()
       : "reject" in pre
         ? pre
-        : await validateBase(config.repo, req.changeId, config.targetBranch, config.redactor, !!replace, snapshot.rows);
+        : await validateBase(
+            config.repo,
+            req.changeId,
+            config.targetBranch,
+            config.redactor,
+            !!replace,
+            snapshot.records,
+            req.repoId,
+          );
   if ("reject" in checked)
     return store.commit(command, () => ({
       ...checked,
