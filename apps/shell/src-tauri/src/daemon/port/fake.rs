@@ -92,14 +92,18 @@ impl LaunchctlPort for Fake {
         }
         self.print()
     }
-    fn install_guard(&self) -> Result<Option<fs::File>> {
+    fn mutation_guard(&self) -> Result<Option<fs::File>> {
         if self.busy {
             return Err("daemon_busy".into());
         }
+        Ok(None)
+    }
+    fn install_guard(&self) -> Result<Option<fs::File>> {
+        let guard = self.mutation_guard()?;
         if self.sibling {
             return Err("sibling_installed".into());
         }
-        Ok(None)
+        Ok(guard)
     }
     fn installed(&self) -> Result<Option<Vec<u8>>> {
         Ok(self.bytes.clone())

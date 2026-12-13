@@ -96,7 +96,7 @@ pub struct Updated {
 /// restart uses only the binary already installed inside the new bundle.
 pub fn update(port: &mut impl LaunchctlPort, staged: bool) -> Result<Updated> {
     owned(port)?;
-    let _guard = port.install_guard()?;
+    let _guard = port.mutation_guard()?;
     update_owned(port, staged, staged::verify)
 }
 
@@ -177,7 +177,7 @@ pub fn uninstall(
     confirmed: Option<&[String]>,
 ) -> Result<Removal> {
     owned(port)?;
-    let _guard = port.install_guard()?;
+    let _guard = port.mutation_guard()?;
     let installed = port.installed()?.is_some();
     let loaded = port.print()?.is_some();
     let program = port.job().program.clone();

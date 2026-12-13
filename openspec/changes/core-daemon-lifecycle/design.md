@@ -88,6 +88,11 @@ the wire protocol, UI.
   lanes if the other regresses.
 
 ### D5a. Uninstall stops lane hosts explicitly
+- Install and repair take the shared LaunchAgents directory lock and refuse a sibling plist.
+  If both plists already exist, each build must still be able to remove its own job. Uninstall,
+  staged update and the once-per-version restart take the same lock without the sibling check.
+  Updates create no new registration and still require an in-sync plist and the loaded program
+  from the current bundle. This keeps a sibling plist from consuming the sole restart attempt.
 - S4: `bootout` of the core leaves `setsid` lane hosts running, so uninstall would leave orphaned
   lanes (and sandboxed agents) with no core to reconnect to.
 - Chosen: uninstall lists running lanes (lane records in the control directory), asks the owner to

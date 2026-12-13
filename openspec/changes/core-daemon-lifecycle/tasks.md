@@ -72,7 +72,7 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 
 ## 7. Lead verification follow-up
 
-- [ ] 7.1 Separate the shared lock from the sibling installation check for uninstall and update. Verify with `cargo test --locked -p talktalk-shell --lib sibling`.
+- [x] 7.1 Separate the shared lock from the sibling installation check for uninstall and update. Verify with `cargo test --locked -p talktalk-shell --lib sibling`.
 - [ ] 7.2 Recover interrupted staged updates without clobbering unrelated files. Verify with `cargo test --locked -p talktalk-shell --lib interrupted`.
 - [ ] 7.3 Cancel the startup exit timer when graceful shutdown takes over. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts`.
 - [ ] 7.4 Bound launchd output on repeated lock contention. Verify with `bun test ./apps/core/src/daemon/log.test.ts`.

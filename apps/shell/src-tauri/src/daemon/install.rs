@@ -111,12 +111,14 @@ mod tests {
         let release = Launchctl::new(job(false))?;
         let guard = release.install_guard()?;
         assert!(dev.install_guard().is_err());
+        assert!(dev.mutation_guard().is_err());
         fs::write(&release.job().plist, "release")?;
         drop(guard);
         assert_eq!(
             dev.install_guard().expect_err("conflict").code,
             "sibling_installed"
         );
+        drop(dev.mutation_guard()?);
         fs::remove_dir_all(home)?;
         Ok(())
     }

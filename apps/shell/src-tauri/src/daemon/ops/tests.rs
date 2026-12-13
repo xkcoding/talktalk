@@ -322,3 +322,45 @@ fn uninstall_cannot_race_an_installer() -> Result<()> {
     fs::remove_dir_all(root)?;
     Ok(())
 }
+
+#[test]
+fn sibling_plist_does_not_trap_either_uninstaller() -> Result<()> {
+    for (id, label) in [
+        (44, "dev.talktalk.shell.core"),
+        (45, "dev.talktalk.shell.dev.core"),
+    ] {
+        let (mut p, root) = fake_core(id)?;
+        p.job.label = label.into();
+        p.bytes = Some(p.job.render()?);
+        p.sibling = true;
+        let removal = uninstall(&mut p, &root, Some(&["lane_a".into(), "lane_b".into()]))?;
+        assert!(matches!(removal, Removal::Removed { .. }));
+        assert_eq!(p.actions, [Action::Bootout]);
+        assert!(p.bytes.is_none() && p.sibling);
+        fs::remove_dir_all(root)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn sibling_plist_allows_update_only_under_lock_for_our_program() -> Result<()> {
+    let (mut p, root) = candidate(46)?;
+    p.sibling = true;
+    p.busy = true;
+    assert_eq!(update(&mut p, true).expect_err("busy").code, "daemon_busy");
+    p.busy = false;
+    assert_eq!(
+        update(&mut p, true).expect_err("unsigned").code,
+        "invalid_signature"
+    );
+    assert!(p.actions.is_empty());
+    assert!(!update(&mut p, false)?.forced);
+    assert_eq!(p.actions, [Action::Terminate, Action::Kickstart]);
+    p.job.program = root.join("moved");
+    assert_eq!(
+        update(&mut p, false).expect_err("stale").code,
+        "repair_required"
+    );
+    fs::remove_dir_all(root)?;
+    Ok(())
+}

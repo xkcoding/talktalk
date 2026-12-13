@@ -77,6 +77,10 @@ Install-or-repair SHALL leave the system in this state: plist in sync, job loade
 ### Requirement: Update replaces the binary and restarts gracefully
 Update SHALL replace the core binary atomically, then stop the running core with a graceful signal, wait for it to exit within the drain bound and start it with `launchctl kickstart`. If the core does not exit within the bound, update SHALL fall back to `launchctl kickstart -k`. Update SHALL NOT write the plist.
 
+#### Scenario: Both builds already installed
+- **WHEN** a sibling plist exists and the current job's plist and program match the running bundle
+- **THEN** the shell allows a verified staged update or the bounded automatic restart under the shared lock without changing either plist
+
 #### Scenario: Stage validation
 - **WHEN** the owner chooses a staged update
 - **THEN** the shell verifies the code signature before executing the candidate and requires a newer semantic version with the same protocol major. Failure leaves the service and files untouched.
@@ -103,6 +107,10 @@ Uninstall SHALL list running lanes and, if any, require the owner's confirmation
 #### Scenario: Uninstall
 - **WHEN** the owner chooses uninstall
 - **THEN** the job is gone from `launchctl print`, the plist file is removed, the control directory is intact, and the result carries a note about the remaining background-item record
+
+#### Scenario: Uninstall with a sibling plist
+- **WHEN** both builds are installed and the owner uninstalls one
+- **THEN** the shared lock still serializes the operation and the sibling plist neither blocks removal nor gets removed
 
 #### Scenario: Uninstall with running lanes
 - **WHEN** the owner chooses uninstall while two lanes are running

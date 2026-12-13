@@ -215,3 +215,34 @@ mod tests {
         Ok(())
     }
 }
+
+#[test]
+fn sibling_plist_does_not_consume_automatic_restart_without_acting() -> Result<()> {
+    use crate::daemon::{
+        install::install_or_repair,
+        port::{Action, fake::Fake},
+    };
+    let root = std::env::temp_dir().join(format!("sibling-pair-{}", std::process::id()));
+    fs::create_dir(&root)?;
+    let mut p = Fake::new();
+    install_or_repair(&mut p)?;
+    p.actions.clear();
+    p.sibling = true;
+    let build = |v: &str| Build {
+        core_version: v.into(),
+        protocol_major: 1,
+    };
+    let check =
+        |port: &mut Fake| version_check(port, &root, "1.1.0", &build("1.0.0"), &build("1.1.0"));
+    assert_eq!(check(&mut p)?, Decision::Restarted { forced: false });
+    assert!(matches!(
+        check(&mut p)?,
+        Decision::Banner {
+            code: "already_attempted",
+            ..
+        }
+    ));
+    assert_eq!(p.actions, [Action::Terminate, Action::Kickstart]);
+    fs::remove_dir_all(root)?;
+    Ok(())
+}

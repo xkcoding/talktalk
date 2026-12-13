@@ -65,6 +65,7 @@ pub trait LaunchctlPort {
     }
     fn print_until(&self, deadline: Instant) -> Result<Option<Print>>;
     fn installed(&self) -> Result<Option<Vec<u8>>>;
+    fn mutation_guard(&self) -> Result<Option<fs::File>>;
     fn install_guard(&self) -> Result<Option<fs::File>>;
     fn prepare_logs(&self) -> Result<()> {
         Ok(())
@@ -210,12 +211,17 @@ impl LaunchctlPort for Launchctl {
     fn wait(&self, delay: Duration) {
         thread::sleep(delay);
     }
-    fn install_guard(&self) -> Result<Option<fs::File>> {
+    fn mutation_guard(&self) -> Result<Option<fs::File>> {
         let parent = self.job.plist.parent().ok_or("invalid_path")?;
         fs::create_dir_all(parent)?;
-        // Serialize the sibling check and the install across app processes.
+        // Both labels serialize mutations on the same directory.
         let guard = fs::File::open(parent)?;
         guard.try_lock().map_err(|_| "daemon_busy")?;
+        Ok(Some(guard))
+    }
+    fn install_guard(&self) -> Result<Option<fs::File>> {
+        let guard = self.mutation_guard()?;
+        let parent = self.job.plist.parent().ok_or("invalid_path")?;
         let other = match self.job.label.as_str() {
             "dev.talktalk.shell.dev.core" => "dev.talktalk.shell.core.plist",
             "dev.talktalk.shell.core" => "dev.talktalk.shell.dev.core.plist",
@@ -224,7 +230,7 @@ impl LaunchctlPort for Launchctl {
         if parent.join(other).try_exists()? {
             return Err("sibling_installed".into());
         }
-        Ok(Some(guard))
+        Ok(guard)
     }
     fn installed(&self) -> Result<Option<Vec<u8>>> {
         match fs::read(&self.job.plist) {
