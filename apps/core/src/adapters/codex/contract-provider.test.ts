@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { ContractProviderProbe } from "./contract-provider.ts";
 import { realBridgeFixture } from "./real-host-fixture.test.ts";
 import { contractRedaction } from "./real-host-redaction.ts";
 
@@ -19,12 +20,11 @@ function config(patch: object = {}, extra: object = {}) {
         ...extra,
       },
       origins: { [marker]: marker },
-      layers: null,
     },
   };
 }
 
-test("C7 keeps only provider field names and verdict for custom OpenAI Responses", async () => {
+test("C7 accepts config/read with omitted layers and keeps only provider field names and verdict", async () => {
   const h = await realBridgeFixture();
   try {
     const received = Promise.withResolvers<string>();
@@ -34,13 +34,26 @@ test("C7 keeps only provider field names and verdict for custom OpenAI Responses
     );
     h.emit(config());
     const reply = JSON.parse(await received.promise);
+    expect(reply).toEqual({ id, result: { accepted: true, fields: ["model_provider", ...Object.keys(provider)] } });
     const journal = readFileSync(path.join(h.layout.profile.controlDir, "journal.ndjson"), "utf8");
     expect(journal).not.toContain(marker);
     expect(journal).not.toContain("custom");
     expect(journal).toContain("requires_openai_auth");
-    expect(reply).toEqual({ id, result: { accepted: true, fields: ["model_provider", ...Object.keys(provider)] } });
   } finally {
     await h.close();
+  }
+});
+
+test("config/read also accepts explicit null layers", () => {
+  const line = contractRedaction([]).line(JSON.stringify({ id, result: { ...config().result, layers: null } }));
+  expect(JSON.parse(line).result.accepted).toBe(true);
+  expect(line).not.toContain(marker);
+});
+
+test("config/read rejects non-empty layers, empty arrays and other non-null values without journaling them", () => {
+  for (const layers of [[{ config: { token: marker } }], [], {}, false, 0, ""]) {
+    const line = contractRedaction([]).line(JSON.stringify({ id, result: { ...config().result, layers } }));
+    expect(JSON.parse(line)).toEqual({ id, result: { accepted: false, fields: [] } });
   }
 });
 
@@ -63,12 +76,11 @@ test.each([
   expect(text).not.toContain(marker);
 });
 
-test("errors, malformed, layer-bearing and misrouted config responses expose no values", () => {
+test("errors, malformed and misrouted config responses expose no values", () => {
   for (const frame of [
     { id, error: { code: -1, message: marker } },
     { ...config(), id: 5 },
     { ...config(), method: "other" },
-    { id, result: { ...config().result, layers: [marker] } },
     config({}, { chatgpt_base_url: "https://other.invalid/" }),
     config({}, { openai_base_url: "https://chatgpt.com/" }),
     config({}, { model_provider: "missing" }),
@@ -77,6 +89,28 @@ test("errors, malformed, layer-bearing and misrouted config responses expose no 
     expect(line).not.toContain(marker);
     expect(JSON.parse(line).result?.accepted).not.toBe(true);
   }
+});
+
+test("config model_provider must be present even when null selects the default", () => {
+  const r = contractRedaction([]);
+  const project = (model_provider: string | null | undefined) =>
+    JSON.parse(r.line(JSON.stringify(config({}, { model_provider })))).result.accepted;
+  expect(project(null)).toBe(true);
+  expect(project(undefined)).toBe(false);
+});
+
+test("null accounts and missing or null thread provider proof still stop the contract", () => {
+  const probe = new ContractProviderProbe();
+  const consume = (result: object) => probe.consume({ kind: "response", id: 1, result });
+  expect(() => consume({ account: null })).toThrow("contract_auth_refused");
+  expect(() => consume({ account: {} })).toThrow("contract_auth_refused");
+  for (const result of [
+    { thread: { modelProvider: true } },
+    { thread: { modelProvider: true }, modelProvider: null },
+    { thread: {}, modelProvider: true },
+    { thread: { modelProvider: null }, modelProvider: true },
+  ])
+    expect(() => consume(result)).toThrow("contract_provider_drift");
 });
 
 test("thread journal binds provider to the observed selection and omits instruction paths", () => {

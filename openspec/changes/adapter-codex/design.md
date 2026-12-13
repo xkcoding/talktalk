@@ -409,3 +409,21 @@ epoch memory to compare both thread provider fields and settings. Persist compar
 instruction source counts. Require ChatGPT account evidence because API-key routing uses a
 different host. The provider label alone grants nothing. Refuse endpoint and authentication
 overrides and require the exact name `OpenAI` and OpenAI auth with Responses for custom providers.
+
+### Provider wire audit after run 20261213-2
+
+In rust-v0.177.3, [includeLayers=false produces None](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/config_manager_service.rs#L186-L201).
+[ConfigReadResponse](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/config.rs#L402-L411) skips that field during serialization.
+Accept omitted or null `layers` only, even though ts-rs declares a required nullable key.
+An empty array also fails. The effective `config` is required. Origins never enter the journal.
+
+- [Config.model_provider](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/config.rs#L281-L290) is nullable without a skip attribute.
+  Require its presence. Null selects the default. [Additional fields](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/config.rs#L317-L318)
+  are flattened. Optional maps, endpoints, headers and auth overrides already handle absence
+  and null. [Custom provider fields](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/model-provider-info/src/lib.rs#L151-L236) with defaults
+  still need positive name, authentication and wire API evidence for the reviewed shape.
+- [GetAccountResponse.account](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/account.rs#L639-L649) is nullable without a skip attribute.
+  Require a [ChatGPT tag](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/account.rs#L20-L31). Missing or null account data cannot establish login.
+- [Start](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L201-L207) and [resume](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L491-L497) require a thread and
+  a provider string. The [nested provider](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs#L243-L247) is required too.
+  Keep both equality checks on the projected flags.

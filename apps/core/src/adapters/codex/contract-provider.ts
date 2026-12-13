@@ -57,7 +57,8 @@ export class ProviderProjection {
       "method" in frame ||
       "error" in frame ||
       !isPlainObject(result) ||
-      result["layers"] !== null ||
+      // rust-v0.177.3 v2/config.rs:409 skips None despite the required ts-rs field.
+      (Object.hasOwn(result, "layers") && result["layers"] !== null) ||
       !isPlainObject(result["config"])
     )
       return reply(false);
