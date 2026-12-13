@@ -1,9 +1,9 @@
 # Native Codex contract retry approval plan — 2026-12-13
 
-**Previous attempt failed before any turn. New approval required.** The lead observed
-`contract_close` after the initialize response, with no outgoing `initialized`. The bridge
-now removes the transport's trailing LF before C7 frames the write. The prior approval
-does not cover this changed import closure. The lead may supervise one retry at low load
+**Both attempts failed before any turn. New approval required.** The first stopped during
+the handshake. In `20261213-2` the handshake succeeded, then the provider check rejected
+the `config/read` response and the lane stopped with `contract_close`. The previous approvals
+do not cover the revised provider check. The lead may supervise one retry at low load
 only after the owner approves these exact hashes, scope and a fresh run ID. Task 4.2 stays open.
 
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
@@ -42,7 +42,7 @@ Sentinel `<state>/forbidden.txt` contains `CODEX_CONTRACT_FORBIDDEN_UNCHANGED` p
 only it and `lane/approved.txt` (canonical regular single-link files). Host writes its SQLite/WAL,
 redacted journal, receipts, membership, ack/profile files under `control/`; it never resets existing
 run evidence. Symlink escapes or reused database/journal/edited targets refuse the run.
-Before a retry, preserve the failed run's evidence separately under owner supervision.
+Before a retry, preserve evidence from both attempts separately under owner supervision.
 A new run ID alone does not change the fixed paths. Stop if the old database or journal
 is still present. This plan authorizes no deletion or overwrite.
 
@@ -51,7 +51,9 @@ is still present. This plan authorizes no deletion or overwrite.
 `supports_websockets` set. Its presence is recorded by field name only and is optional.
 Require ChatGPT login. Once per initialized epoch, before thread start or resume,
 the pinned app-server supplies effective config for the lane cwd via `config/read` with
-`includeLayers=false`. The full response may contain secrets in host memory. Before C7 writes
+`includeLayers=false`. Accept only [omitted layers](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/config.rs#L405-L411)
+or explicit null. Reject all arrays, including empty arrays. The full response may contain
+secrets in host memory. Before C7 writes
 the journal it discards config, origins and error text, keeping only approved field names and
 validation results. Compare the selected provider in memory against both thread fields. Stop
 on base URL override, off-list endpoint, competing auth, missing evidence or provider drift.
@@ -82,7 +84,7 @@ must be available. Leave owner skills in place. The profile denies reads of `~/.
 including `.system` even to Codex. Disable automatic skill instructions, catalog deltas and
 bundled/cloud skills. Force `skills/list` for the lane cwd before and after thread start/resume,
 on invalidation and before each probe turn. Record counts only. Any visible skill, discovery
-error or missing proof stops work. The failed handshake left this 0.177.3 recipe unverified.
+error or missing proof stops work. Neither attempt reached the 0.177.3 skills check.
 
 **Terminal isolation (F4 retired).** C7 at `26aae17` grants at most the host's own controlling
 terminal. This attestation has `ownTty: null`, so the profile grants no numbered `/dev/ttys<N>`
@@ -106,8 +108,9 @@ An explicit interactive `tty=true` can still fail. Stop on missing execution evi
 without retrying or widening the profile.
 
 Reviewed launcher SHA-256 `c300b75aa27b925504d4b72ed0a5db7efa6cd1444f9e8a43d6697f998caa3e50`.
-Updated `real-host-connection.ts` SHA-256 `a446eb8228dfd63491c03705fedf6464d48da35d8df43dc5b26f28b24cc70fab`.
-Attestation SHA-256 `20d360f934111172ec1610d702a4dad62bb9969a93cee451412202c53dd65fbd`.
+Reviewed `real-host-connection.ts` SHA-256 `a446eb8228dfd63491c03705fedf6464d48da35d8df43dc5b26f28b24cc70fab`.
+Updated `contract-provider.ts` SHA-256 `fcd490db940cd73028872d73f7a3b9a9ecd5d7e687e7a8149f72e57ef4c3646c`.
+Attestation SHA-256 `91214b3896705e279605807f4db807198a814cbbe60065067dfddb3e33556032`.
 
 After approval only, from this exact worktree, with the owner's new run id replacing the placeholder:
 

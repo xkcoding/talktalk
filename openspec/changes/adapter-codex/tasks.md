@@ -171,4 +171,4 @@ Lead correction to 11.6: the merge was replaced by eight cherry-picks to meet th
 ## 14. Failed 4.2 provider check follow-up (2026-12-13)
 
 - [x] 14.1 Accept omitted or null layers only and audit provider, account and thread field presence against rust-v0.177.3 (see design). Verify with `bun test apps/core/src/adapters/codex/contract-provider.test.ts` (19 passed).
-- [ ] 14.2 Refresh the approval plan and attestation after 20261213-2. Verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. No native retry.
+- [x] 14.2 Refresh the approval plan and attestation after 20261213-2. Verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. No native retry.

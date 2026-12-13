@@ -3,8 +3,11 @@
 Task 4.2 remains **incomplete**. The lead reported that the first owner-approved 0.177.3
 attempt stopped with `contract_close` after the initialize response. The six journal records
 show no outbound `initialized` and no turn. Exit 0 establishes only process termination.
-The offline regression passes the real transport through the C7 bridge with a fake agent.
-The next run must show both outbound handshake records and reach the checks below.
+The second attempt (`20261213-2`) completed the handshake. The lead observed a negative
+provider verdict with no fields, followed 1 ms later by `contract_close`. No turn began.
+The offline C7 fixture reproduced that verdict when `config/read` omitted `layers`.
+The corrected check accepts omission or null only. The next authorized run must show
+both handshake records and positive provider verification before opening the thread.
 See **RUN-PLAN.md** and **RUN-ATTESTATION.json** for the revised scope and hashes.
 Any retry requires fresh owner approval and preservation of the prior evidence.
 
