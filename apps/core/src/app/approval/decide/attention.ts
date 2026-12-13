@@ -31,12 +31,13 @@ export function registerInbox(registry: Registry, redactor: Redactor) {
     for (const record of ctx.records(ITEM_KIND)) {
       const item = readItem(record);
       if (item.subject.entity !== t.entity || item.subject.id !== t.id) continue;
+      const ended = t.decider === "code:relay.task_ended";
       if (t.to !== "pending") {
         const next = reduceItem(
           item,
           t.to === "sending"
             ? { type: "answer", at: ctx.at }
-            : t.to === "delivery_failed"
+            : t.to === "delivery_failed" && !ended
               ? { type: "delivery_failed", at: ctx.at, reason: "agent_disconnected" }
               : {
                   type: "origin_closed",
@@ -48,7 +49,7 @@ export function registerInbox(registry: Registry, redactor: Redactor) {
         );
         if (next !== item) records.push(itemUpdate(record, next));
       }
-      if (t.to === "pending" || t.to === "delivery_failed") {
+      if (t.to === "pending" || (t.to === "delivery_failed" && !ended)) {
         const key = "item:" + item.id + ":" + (t.to === "pending" ? "request" : "failure:" + t.version);
         if (!ctx.record(CANDIDATE_KIND, key))
           records.push({

@@ -41,6 +41,7 @@ export function opened(rpcId: number | string = 41, o = origin): EventOf<"reques
 }
 export function setupRelay(connection: Connection = () => undefined) {
   const setup = fixtureRegistry();
+  setup.registry.registerEffect({ type: "agent.interrupt", class: "idempotent", deadlineMs: 15000 });
   registerRequests(setup.registry);
   registerApprovals(setup.registry);
   registerExpiry(setup.registry);
