@@ -46,13 +46,21 @@ pub fn start(port: &mut impl LaunchctlPort) -> Result<()> {
 }
 
 fn graceful(port: &mut impl LaunchctlPort) -> Result<bool> {
+    use std::time::Duration;
+    let deadline = port.now() + Duration::from_secs(u64::from(super::plist::EXIT_TIMEOUT_SECS - 2));
     port.act(Action::Terminate)?;
     // Leave launchd two seconds beyond our wait. The core drains for
     // eight seconds and still needs time to close SQLite and the socket.
-    let ticks = (super::plist::EXIT_TIMEOUT_SECS - 2) * 1000 / super::port::TICK_MS;
-    for _ in 0..ticks {
-        port.wait_tick();
-        let p = port.print()?.ok_or("job_unloaded")?;
+    let tick = Duration::from_millis(u64::from(super::port::TICK_MS));
+    while port.now() < deadline {
+        port.wait(tick.min(deadline.saturating_duration_since(port.now())));
+        if port.now() >= deadline {
+            break;
+        }
+        let p = match port.print_until(deadline) {
+            Err(error) if error.code == "print_timeout" => return Ok(false),
+            result => result?.ok_or("job_unloaded")?,
+        };
         if !p.running && p.pid.is_none() {
             return if p.last_exit_status == Some(0) {
                 Ok(true)
@@ -228,7 +236,15 @@ fn close_margin_between_drain_wait_and_launchd_timeout() -> Result<()> {
     super::install::install_or_repair(&mut p)?;
     p.stuck = true;
     assert!(update(&mut p, false)?.forced);
-    let waited_ms = p.waits.get() * super::port::TICK_MS;
+    let waited_ms = p.elapsed_ms.get();
+    p.elapsed_ms.set(0);
+    p.print_ms = 50;
+    assert!(update(&mut p, false)?.forced);
+    let elapsed = p.elapsed_ms.get() - p.print_ms; // exclude status before SIGTERM
+    assert!(
+        elapsed <= 13_000 && elapsed > 10_000,
+        "polling took {elapsed}ms"
+    );
     assert!(waited_ms > 8000 + 2000, "insufficient wait: {waited_ms}ms");
     let xml = String::from_utf8(p.job.render()?).map_err(|_| "invalid_xml")?;
     let timeout: u32 = xml

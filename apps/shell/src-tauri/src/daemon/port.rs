@@ -1,4 +1,5 @@
 mod logs;
+mod polling;
 use super::plist::Job;
 use serde::Serialize;
 use std::{
@@ -8,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -57,7 +58,12 @@ pub trait LaunchctlPort {
     fn job(&self) -> &Job;
     fn print(&self) -> Result<Option<Print>>;
     fn act(&mut self, action: Action) -> Result<()>;
-    fn wait_tick(&self);
+    fn now(&self) -> Instant;
+    fn wait(&self, delay: Duration);
+    fn wait_tick(&self) {
+        self.wait(Duration::from_millis(u64::from(TICK_MS)));
+    }
+    fn print_until(&self, deadline: Instant) -> Result<Option<Print>>;
     fn installed(&self) -> Result<Option<Vec<u8>>>;
     fn install_guard(&self) -> Result<Option<fs::File>>;
     fn prepare_logs(&self) -> Result<()> {
@@ -172,16 +178,13 @@ impl LaunchctlPort for Launchctl {
     }
     fn print(&self) -> Result<Option<Print>> {
         let target = self.target();
-        let raw = Command::new("/bin/launchctl")
-            .args(["print", &target])
-            .output()?;
-        if raw.status.code() == Some(113) {
-            return Ok(None);
-        }
-        if !raw.status.success() {
-            return Err("print_failed".into());
-        }
-        parse_print(&String::from_utf8_lossy(&raw.stdout), &target).map(Some)
+        polling::read(&target, self.now() + Duration::from_secs(5))
+    }
+    fn print_until(&self, deadline: Instant) -> Result<Option<Print>> {
+        polling::read(&self.target(), deadline)
+    }
+    fn now(&self) -> Instant {
+        Instant::now()
     }
     fn act(&mut self, action: Action) -> Result<()> {
         if matches!(
@@ -204,8 +207,8 @@ impl LaunchctlPort for Launchctl {
         }
         Ok(())
     }
-    fn wait_tick(&self) {
-        thread::sleep(Duration::from_millis(u64::from(TICK_MS)));
+    fn wait(&self, delay: Duration) {
+        thread::sleep(delay);
     }
     fn install_guard(&self) -> Result<Option<fs::File>> {
         let parent = self.job.plist.parent().ok_or("invalid_path")?;
@@ -243,103 +246,7 @@ impl LaunchctlPort for Launchctl {
 }
 
 #[cfg(test)]
-pub(crate) mod fake {
-    use super::*;
-    pub struct Fake {
-        pub job: Job,
-        pub bytes: Option<Vec<u8>>,
-        pub writes: u32,
-        pub state: Option<Print>,
-        pub actions: Vec<Action>,
-        pub stuck: bool,
-        pub waits: std::cell::Cell<u32>,
-        pub sibling: bool,
-        pub fail_terminate: bool,
-        pub fail_restart_once: bool,
-    }
-    impl Fake {
-        pub fn new() -> Self {
-            Self {
-                job: Job::new(
-                    "dev.talktalk.shell",
-                    true,
-                    Path::new("/App.app"),
-                    Path::new("/home"),
-                ),
-                bytes: None,
-                writes: 0,
-                state: None,
-                actions: vec![],
-                stuck: false,
-                waits: std::cell::Cell::new(0),
-                sibling: false,
-                fail_terminate: false,
-                fail_restart_once: false,
-            }
-        }
-    }
-    impl LaunchctlPort for Fake {
-        fn job(&self) -> &Job {
-            &self.job
-        }
-        fn print(&self) -> Result<Option<Print>> {
-            Ok(self.state.clone())
-        }
-        fn act(&mut self, action: Action) -> Result<()> {
-            self.actions.push(action);
-            if self.fail_restart_once && matches!(action, Action::Kickstart | Action::Force) {
-                self.fail_restart_once = false;
-                return Err("launchctl_failed".into());
-            }
-            if self.fail_terminate && action == Action::Terminate {
-                return Err("launchctl_failed".into());
-            }
-            match action {
-                Action::Bootout if !self.stuck => self.state = None,
-                Action::Terminate if !self.stuck => {
-                    if let Some(s) = &mut self.state {
-                        s.running = false;
-                        s.pid = None;
-                        s.last_exit_status = Some(0);
-                    }
-                }
-                Action::Bootstrap | Action::Kickstart | Action::Force => {
-                    let runs = self.state.as_ref().map_or(1, |s| s.runs + 1);
-                    self.state = Some(Print {
-                        running: true,
-                        runs,
-                        pid: Some(42),
-                        program_path: Some(self.job.program.clone()),
-                        last_exit_status: None,
-                    });
-                }
-                _ => {}
-            }
-            Ok(())
-        }
-        fn wait_tick(&self) {
-            self.waits.set(self.waits.get() + 1);
-        }
-        fn install_guard(&self) -> Result<Option<fs::File>> {
-            if self.sibling {
-                return Err("sibling_installed".into());
-            }
-            Ok(None)
-        }
-        fn installed(&self) -> Result<Option<Vec<u8>>> {
-            Ok(self.bytes.clone())
-        }
-        fn replace(&mut self, bytes: &[u8]) -> Result<()> {
-            self.writes += 1;
-            self.bytes = Some(bytes.to_vec());
-            Ok(())
-        }
-        fn remove(&mut self) -> Result<()> {
-            self.bytes = None;
-            Ok(())
-        }
-    }
-}
+pub(crate) mod fake;
 
 #[cfg(test)]
 mod tests {
