@@ -82,7 +82,7 @@ export function escalate(
     reason,
     tier: isRiskId(reason) ? RISKS[reason].tier : decision.tier,
   }));
-  const ttl = task.fields["approvalTtlMs"];
+  const ttl = fields["automaticFailure"] ? undefined : task.fields["approvalTtlMs"];
   const deadline = typeof ttl === "number" && Number.isSafeInteger(ttl) && ttl > 0 ? ctx.nowMs + ttl : undefined;
   const agent = asText(task.fields["agent"]) || o.instanceId,
     changeId = asText(task.fields["changeId"]) || task.id;
@@ -92,7 +92,10 @@ export function escalate(
       : offers.length === 1 && offers[0] === "deny"
         ? "对方仅支持拒绝。"
         : "";
-  const text = [action.summary, explanation].filter(Boolean).join(" · ").slice(0, 4000);
+  const text = [action.summary, explanation, fields["automaticFailure"] ? "自动回复未确认，请核实后决定。" : ""]
+    .filter(Boolean)
+    .join(" · ")
+    .slice(0, 4000);
   const proposed = createItem({
     id: ctx.newId("attention"),
     kind: "approval",

@@ -3,6 +3,8 @@ import { isRequestKey, type CommandId, type ApprovalId } from "@talktalk/protoco
 import { sameSession } from "../../../adapters/codex/request-state.ts";
 import type { AgentSession, SessionIdentity } from "../../../adapters/contract.ts";
 import { mandateOf } from "../../../authz/mandate/persist.ts";
+import { decide } from "../../../authz/pipeline/decide.ts";
+import { Redactor } from "../../../secrets/redaction.ts";
 import { failure } from "../../../store/errors.ts";
 import type { Registry } from "../../../store/registry.ts";
 import type { Store } from "../../../store/store.ts";
@@ -11,6 +13,7 @@ import { updateRequest } from "../ack/journal.ts";
 import { deliver, mapDecision } from "../answer/mapping.ts";
 import { move, failed } from "../answer/move.ts";
 import { ANSWER, identity, queue, sessionSchema } from "../decide/gate.ts";
+import { escalate } from "../decide/owner.ts";
 import { failQuestions } from "../questions/register.ts";
 import { REQUEST, currentTask } from "../requests/intake.ts";
 
@@ -28,18 +31,50 @@ export function failEffect(ctx: ReadContext, row: OutboxRow, reason: string): Wr
   if (isRequestKey(row.subject) && ctx.record(REQUEST, row.subject)?.fields["parts"])
     return failQuestions(ctx, row, reason);
   const approval = row.subject ? ctx.get("approval", row.subject) : undefined;
-  if (!approval)
-    return {
-      audit: [
-        {
-          entity: "relay",
-          id: row.id,
-          to: "delivery_failed",
-          decider: "code:relay." + reason,
-          refs: { action: row.subject ? (ctx.record(REQUEST, row.subject)?.fields["normalized"] ?? null) : null },
-        },
-      ],
+  if (!approval) {
+    const key = row.subject;
+    if (!isRequestKey(key)) return {};
+    const r = ctx.record(REQUEST, key);
+    if (!r || r.fields["approvalId"] || r.fields["state"] !== "open" || r.fields["effectId"] !== row.id) return {};
+    const o = identity(r),
+      task = currentTask(ctx, o);
+    if (!task) return {};
+    const redactor = new Redactor();
+    const decision = decide({
+      action: r.fields["normalized"],
+      mandate: mandateOf(task),
+      secretFound: (t) => redactor.spans(t).length > 0,
+    });
+    const decider = "code:relay." + reason;
+    const audit = {
+      entity: "relay",
+      id: key,
+      to: "delivery_failed",
+      decider,
+      refs: { action: r.fields["normalized"] ?? null, effectId: row.id },
     };
+    // The once effect may have escaped. Only an explicit owner decision can
+    // replace it. Never upgrade a decline or generate a task grant on failure.
+    const allow = r.fields["decision"] === "accept" && decision.outcome !== "deny";
+    const raised = escalate(
+      ctx,
+      task,
+      o,
+      key,
+      {
+        op: "update",
+        kind: REQUEST,
+        id: key,
+        expectedVersion: r.version,
+        fields: { ...r.fields, automaticFailure: row.id },
+        decider,
+      },
+      { ...decision, outcome: "owner", options: allow ? ["allow_once", "deny"] : ["deny"], ruleIds: [] },
+      audit,
+      redactor,
+    );
+    return { ...raised, audit: [audit, ...(raised.audit ?? [])] };
+  }
   const key = approval.fields["requestKey"];
   if (approval.state !== "sending" || !isRequestKey(key) || ctx.record(REQUEST, key)?.fields["effectId"] !== row.id)
     return {};

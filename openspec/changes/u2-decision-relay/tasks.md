@@ -72,3 +72,4 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 ## 7. Adversarial review follow-up
 
 - [x] 7.1 Restrict deduplication to pending questions and timed-out tt pickup. Verify with `bun test apps/core/src/app/approval/questions`.
+- [x] 7.2 Escalate failed automatic deliveries to the owner under “Authorization scope and uncertainty”. Verify with `bun test apps/core/src/app/approval/delivery`.
