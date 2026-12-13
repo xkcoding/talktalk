@@ -22,7 +22,7 @@ export function written(ctx: ReadContext, o: SessionIdentity, out: Out): Writes 
     out.connEpoch !== o.connEpoch ||
     !currentTask(ctx, o) ||
     !["in_flight", "done", "unknown"].includes(effect.status) ||
-    effect.claimEpoch !== out.claimEpoch
+    effect.claimEpoch !== out.claimEpoch + (effect.status === "unknown" ? 1 : 0)
   )
     return {};
   const request = ctx.records(REQUEST).find((r) => r.fields["effectId"] === effect.id);

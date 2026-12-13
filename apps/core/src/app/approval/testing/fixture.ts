@@ -38,7 +38,7 @@ export function opened(rpcId: number | string = 41, o = origin): EventOf<"reques
     action: { kind: "exec" },
   };
 }
-export async function fixture(connection: Connection = () => undefined) {
+export function setupRelay(connection: Connection = () => undefined) {
   const setup = fixtureRegistry();
   registerRequests(setup.registry);
   registerApprovals(setup.registry);
@@ -46,7 +46,10 @@ export async function fixture(connection: Connection = () => undefined) {
   registerGate(setup.registry);
   registerAuthz(setup.registry);
   registerDelivery(setup.registry, connection);
-  const h = fakeStore(23, { fixture: setup });
+  return setup;
+}
+export async function fixture(connection?: Connection, path?: string) {
+  const h = fakeStore(23, { fixture: setupRelay(connection), ...(path ? { path } : {}) });
   await apply(h.store, () => ({
     changes: [
       {

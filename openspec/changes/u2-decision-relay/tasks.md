@@ -26,7 +26,7 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 ## 3. Failure, recovery, expiry, supersession
 
 - [x] 3.1 Delivery failure and owner-only resend (`delivery_failed → sending` only on a live connection); verify with `bun test apps/core/src/app/approval/delivery --test-name-pattern "INV-APPROVAL-003"`.
-- [ ] 3.2 Crash recovery of in-flight answers from the journal (ack after restart, written without ack, never written → `delivery_failed`); verify with `bun test apps/core/src/app/approval/delivery --test-name-pattern "INV-OUTBOX-002"` on a real SQLite file with the core harness killed at each step.
+- [x] 3.2 Crash recovery of in-flight answers from the journal (ack after restart, written without ack, never written → `delivery_failed`); verify with `bun test apps/core/src/app/approval/delivery --test-name-pattern "INV-OUTBOX-002"` on a real SQLite file with the core harness killed at each step.
 - [ ] 3.3 Expiry timers (arm, persist, re-arm on restart, fire once, decline when open, no-op after answer, answer after expiry rejected); verify with `bun test apps/core/src/app/approval/expiry --test-name-pattern "INV-APPROVAL-005"`.
 - [ ] 3.4 Attempt end supersedes open decisions, cancel supersedes queued answers before `turn/interrupt`, and the consistency query finds nothing open after a terminal attempt; verify with `bun test apps/core/src/app/approval/supersede --test-name-pattern "INV-APPROVAL-006"`.
 - [ ] 3.5 Newer request for the same item re-points the item without a second notification; re-decision after a mandate change sends exactly one answer; verify with `bun test apps/core/src/app/approval/supersede --test-name-pattern "newer|re-decide"`.
