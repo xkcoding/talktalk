@@ -9,6 +9,7 @@ import { validateBase, checkSnapshot } from "./gate.ts";
 import { git } from "./git.ts";
 import { repository } from "./testing.ts";
 const req = { changeId: "example", repoId: tid("repo", 1), instanceId: tid("agent", 1) };
+// Two real Git repositories and two OpenSpec CLI launches share this integration test's deadline.
 test("INV-DISPATCH-013 validate the immutable base, allow manual tasks, refuse edits without creating a lane", () => {
   const { repo, path, baseSha } = repository();
   const check = () => validateBase(repo, "example", "main", new Redactor());
@@ -24,7 +25,7 @@ test("INV-DISPATCH-013 validate the immutable base, allow manual tasks, refuse e
   expect(invalid).toMatchObject({
     reject: { details: { reason: "change_invalid", output: expect.stringContaining("example") } },
   });
-});
+}, 30_000);
 test("INV-DISPATCH-013 duplicate, unavailable and untested instances, missing template", () => {
   const snapshot: Snapshot = { seq: 1, asOf: AT, records: [], rows: [], unattended: [] };
   const row: StateRow = {
