@@ -85,6 +85,10 @@ Update SHALL replace the core binary atomically, then stop the running core with
 - **WHEN** the owner chooses a staged update
 - **THEN** the shell verifies the code signature before executing the candidate and requires a newer semantic version with the same protocol major. Failure leaves the service and files untouched.
 
+#### Scenario: Interrupted promotion
+- **WHEN** a staged update resumes after interruption with a rollback or swap link left behind
+- **THEN** the shell revalidates the transition, cleans redundant links or resumes the restart with rollback available, preserves unrelated backup data and refuses unsafe paths
+
 #### Scenario: Staged restart fails
 - **WHEN** signaling, restart or confirmation of the running program fails after promotion
 - **THEN** the shell restores the old file, retains the candidate for diagnosis, attempts to restart a previously running service observed stopped, and reports failure

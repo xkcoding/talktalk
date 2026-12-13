@@ -52,6 +52,10 @@ the wire protocol, UI.
   The owner must initiate promotion. Require a newer semantic version and a compatible protocol major.
 - Keep the old inode under a non-overwriting rollback link and leave the candidate in place
   until launchctl reports the bundled program running. A failed transition restores the old path.
+  Under the mutation lock, redundant rollback and swap links can be recognized by device and
+  inode. If the candidate already occupies the live path, revalidate it against the retained
+  original and resume the restart. Preserve superseded backup bytes as `.rollback.saved` with
+  a numeric suffix on collision. Never follow a leftover symbolic link.
   Only the opt-in harness repeats a byte-identical signed probe to measure restart cycles.
 - ADR 0001 §4 names `kickstart -k` as the update step, verified in S3b to serve the new build.
   `launchctl(1)` documents `-k` only as "kill the running instance before restarting" and does not
