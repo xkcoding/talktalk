@@ -53,17 +53,35 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 ## 6. Integration checks
 
 - [x] 6.1 Run the module suite with `--rerun-each 10`; verify with `bun test apps/core/src/app/approval --rerun-each 10`.
-- [ ] 6.2 Run `openspec validate --all --strict` and `bun run check:fast`. Both must exit 0. Record the results here as directed by the owner.
+- [x] 6.2 Run `openspec validate --all --strict` and `bun run check:fast`. Both must exit 0. Record the results here as directed by the owner.
 
-  The lead will run `bun run check:fast` outside the sandbox for the 8.1 fix.
+  **Post-review PASS at `568a2a82`.** The lead ran both gates outside the lane sandbox.
+  `openspec validate --all --strict` exited 0 (18/18). `bun run check:fast` exited 0
+  with `check:fast: all green`.
 
-  **Post-review gate pending at `4f0b6594`.** The strict OpenSpec checks passed (18/18).
+  | Check | Result | Scope |
+  |---|---|---|
+  | Format | PASS | 63 files |
+  | Lint | PASS | 55 files |
+  | CSS motion | SKIP | |
+  | Typecheck | PASS | 5 projects |
+  | Tests | PASS | 119.6s across `@talktalk/core`, shell, protocol and testkit |
+  | Tests `--rerun-each 10` | PASS | 44.6s across 23 files |
+  | `design:status:check` | PASS | |
+
+  An earlier run at the same HEAD failed only in `apps/shell/test/release-routes.test.ts`.
+  Under load it took 5296 ms against a 5 s timeout. This change leaves `apps/shell`
+  untouched. The file passed 3/3 in isolation.
+
+  Re-review confirmed that `59ef13a3` closed the `effectId` gap. All four new tests
+  failed on `afcccf41`, and all 83 approval tests passed with the fix.
+
+  **Earlier sandbox run at `4f0b6594`.** The strict OpenSpec checks passed (18/18).
   `bun run check:fast` exited 1 with writes restricted to the worktree. The affected
   package suite passed 3310 tests and failed the same 101 tests as the restricted run
   before review. The lane harness uses `/private/tmp/ttl-*` and fails with `EPERM` under
   this restriction. Format, lint, typecheck, the ten reruns of 22 changed test files
-  and design status passed. CSS motion was skipped. The lead will rerun the full gate
-  outside the lane sandbox.
+  and design status passed. CSS motion was skipped.
 
   **Pre-review PASS (2026-12-13).** The owner delegated verification to the lead, who ran both gates
   outside the lane sandbox at worktree HEAD `d8b5d226`. The owner requested this local record
