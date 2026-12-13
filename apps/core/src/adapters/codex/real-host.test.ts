@@ -16,6 +16,7 @@ import { contractRequestStore, registerContractStore } from "./real-host-store.t
 import { createContractHost } from "./real-host.ts";
 import type { RequestSnapshot } from "./request-state.ts";
 import { importInventory } from "./run-plan.ts";
+import { CodexTransport, initializeParams } from "./transport.ts";
 
 // Own scratch stays inside this worktree; no native process or credentials are accessed.
 function database() {
@@ -76,17 +77,67 @@ test("real host redacts before journal and supplies credentials stream scanner",
   expect(lines.join("")).toContain("contract_delta_omitted");
 });
 
-test("C7 bridge persists positive write evidence, fences stale/reused effects and supports the handshake pair", async () => {
+test("C7 bridge delivers both transport handshake frames once with one LF and distinct receipts", async () => {
   const h = await realBridgeFixture();
+  const { identity, write, scheduler } = h.connection;
+  const errors: string[] = [];
+  const transport = new CodexTransport({
+    identity,
+    write,
+    scheduler,
+    onError: (code) => errors.push(code),
+    onNotification: () => {},
+    onRequest: () => {},
+  });
+  const unsubscribe = h.connection.subscribe(
+    (line) => transport.receive(Buffer.from(`${line}\n`)),
+    () => transport.eof(),
+  );
   try {
     const ctx = h.connection.effect();
-    expect(await h.connection.write.write('{"id":0,"method":"initialize"}', ctx)).toEqual({ written: true });
-    expect(await h.connection.write.write('{"method":"initialized"}', ctx)).toEqual({ written: true });
-    expect(await h.connection.write.write('{"method":"initialized"}', ctx)).toMatchObject({ written: false });
+    const ready = transport.initialize(initializeParams(), ctx);
+    const sent = await h.firstWrite;
+    const first = JSON.parse(sent);
+    expect(first.method).toBe("initialize");
+    const result = { userAgent: "talktalk/0.177.3" };
+    h.emit({ id: first.id, result });
+    const initialized = await ready;
+    expect(initialized).toEqual({ ok: true, value: result });
+    expect(transport.ready).toBe(true);
+    expect(errors).toEqual([]);
+    expect(h.writes).toEqual([JSON.stringify(first) + "\n", JSON.stringify({ method: "initialized" }) + "\n"]);
+    for (const frame of h.writes) expect(await write.write(frame, ctx)).toMatchObject({ written: false });
     const stale = { ...h.connection.effect(), claimEpoch: 0 };
-    expect(await h.connection.write.write('{"id":9,"method":"turn/start"}', stale)).toMatchObject({ written: false });
+    expect(await write.write(sent, stale)).toMatchObject({ written: false });
     expect(h.writes).toHaveLength(2);
-    expect(h.store.snapshot(["codex_contract"]).records.filter((r) => r.id.startsWith("receipt:"))).toHaveLength(2);
+    const receipts = h.store.snapshot(["codex_contract"]).records.filter((r) => r.id.startsWith("receipt:"));
+    expect(receipts.map((r) => r.id).toSorted()).toEqual([
+      `receipt:${ctx.outboxId}`,
+      `receipt:${ctx.outboxId}:initialized`,
+    ]);
+    expect(new Set(receipts.map((r) => r.fields["source"])).size).toBe(2);
+    const next = transport.submit("account/read", {}, h.connection.effect());
+    expect((await next.written).ok).toBe(true);
+    const request = JSON.parse(h.writes[2] ?? "");
+    expect(request.method).toBe("account/read");
+    expect(h.writes[2]).toBe(JSON.stringify(request) + "\n");
+    h.emit({ id: request.id, result: { account: { type: "chatgpt" } } });
+    expect((await next.response).ok).toBe(true);
+  } finally {
+    unsubscribe();
+    await h.close();
+  }
+});
+test("C7 bridge refuses embedded or repeated delimiters before agent stdin", async () => {
+  const h = await realBridgeFixture();
+  try {
+    const payload = JSON.stringify({ id: 1, method: "account/read" });
+    for (const line of [`${payload}\n${payload}\n`, `${payload}\n\n`, `${payload}\r${payload}`, "\n"]) {
+      expect(await h.connection.write.write(line, h.connection.effect())).toMatchObject({ written: false });
+    }
+    expect(h.writes).toHaveLength(0);
+    expect(await h.connection.write.write(payload, h.connection.effect())).toEqual({ written: true });
+    expect(h.writes).toEqual([payload + "\n"]);
   } finally {
     await h.close();
   }

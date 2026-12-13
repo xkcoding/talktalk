@@ -23,6 +23,7 @@ export async function realBridgeFixture() {
   const store = Store.open({ path: path.join(layout.profile.controlDir, "core.db"), registry, ports });
   const rows: ProcessRow[] = [{ pid: 333, ppid: process.pid, pgid: 333, start: "synthetic-agent" }];
   const exit = Promise.withResolvers<ExitStatus>();
+  const firstWrite = Promise.withResolvers<string>();
   let stdout: ReadableStreamDefaultController<Uint8Array> | undefined;
   const processTable: ProcessTable = {
     list: () => rows,
@@ -53,7 +54,10 @@ export async function realBridgeFixture() {
         },
       }),
       exited: exit.promise,
-      write: (text) => writes.push(text),
+      write: (text) => {
+        writes.push(text);
+        firstWrite.resolve(text);
+      },
     }),
   };
   const redact = contractRedaction(["synthetic-contract-canary"], layout.plan.cwd);
@@ -75,6 +79,7 @@ export async function realBridgeFixture() {
     layout,
     ports,
     writes,
+    firstWrite: firstWrite.promise,
     rows,
     store,
     processTable,

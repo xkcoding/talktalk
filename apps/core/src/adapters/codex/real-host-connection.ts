@@ -90,7 +90,11 @@ export function contractConnection(options: ConnectionOptions): ContractConnecti
       );
     },
     write: {
-      async write(line, ctx) {
+      async write(wire, ctx) {
+        // Transport supplies a final LF, the provider probe supplies bare JSON.
+        // C7 accepts a single payload and adds its own LF at agent stdin.
+        const line = wire.endsWith("\n") ? wire.slice(0, -1) : wire;
+        if (!line || /[\r\n]/.test(line)) return { written: false, reason: "superseded" };
         const handshake = line === '{"method":"initialized"}' && initialized.has(ctx.outboxId);
         const writeKey = handshake ? `${ctx.outboxId}:initialized` : ctx.outboxId;
         if (!matches(ctx) || consumed.has(writeKey)) return { written: false, reason: "superseded" };
