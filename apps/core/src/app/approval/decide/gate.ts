@@ -74,8 +74,8 @@ export function queue(
     payload: jsonFields({ origin: o, conditions, answer: { requestKey: key, kind: "decision", decision } }),
     preconditions: [
       { kind: "relay.current", ref: key, expected: conditions },
-      { kind: "relay.effect", ref: key, expected: id },
       { kind: MANDATE_VERSION_PRECONDITION, ref: o.taskId, expected: version },
+      { kind: "relay.effect", ref: key, expected: id },
     ],
   };
 }

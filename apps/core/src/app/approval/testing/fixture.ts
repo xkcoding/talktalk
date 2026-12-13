@@ -13,6 +13,7 @@ import { registerApprovals } from "../decide/owner.ts";
 import { registerDelivery, type Connection } from "../delivery/failure.ts";
 import { registerExpiry } from "../expiry/timer.ts";
 import { registerRequests } from "../requests/intake.ts";
+import { registerMandates } from "../supersede/mandate.ts";
 
 export const origin: SessionIdentity = {
   taskId: tid("task", 1),
@@ -47,6 +48,7 @@ export function setupRelay(connection: Connection = () => undefined) {
   registerExpiry(setup.registry);
   registerInbox(setup.registry, new Redactor());
   registerGate(setup.registry);
+  registerMandates(setup.registry, new Redactor());
   registerAuthz(setup.registry);
   registerDelivery(setup.registry, connection);
   return setup;

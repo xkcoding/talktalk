@@ -10,6 +10,7 @@ import { decisionAudit } from "../../../authz/record.ts";
 import { Redactor } from "../../../secrets/redaction.ts";
 import type { ReadContext, Writes } from "../../../store/types.ts";
 import { intake, currentTask } from "../requests/intake.ts";
+import { replace } from "../supersede/replace.ts";
 import { queue } from "./gate.ts";
 import { escalate } from "./owner.ts";
 
@@ -68,10 +69,14 @@ export function receive(
     decision.outcome === "owner" ||
     (Array.isArray(record.fields?.["availableDecisions"]) && !record.fields["availableDecisions"].includes(reply))
   ) {
-    return escalate(ctx, task, event.origin, key, { ...record, fields }, decision, audit, redactor);
+    return replace(
+      ctx,
+      event,
+      escalate(ctx, task, event.origin, key, { ...record, fields }, decision, audit, redactor),
+    );
   }
   const effect = queue(ctx, task, event.origin, key, mandate.version, reply);
-  return {
+  return replace(ctx, event, {
     records: [{ ...record, fields: { ...fields, effectId: effect.id, decision: reply } }],
     effects: [effect],
     audit: [
@@ -84,5 +89,5 @@ export function receive(
         refs: jsonFields({ requestKey: key, action: audit.refs?.["action"] }),
       },
     ],
-  };
+  });
 }
