@@ -6,6 +6,35 @@ import type { Redactor } from "../secrets/redaction.ts";
 
 const defaults = { file: 5_000_000, total: 25_000_000, launchd: 5_000_000 };
 
+// A contender never opens the rotating core log. Limit its diagnostic on
+// the already-open launchd descriptor, never truncate a redirected stderr.
+export function logBeforeReady(directory: string, code: string, message?: string) {
+  const line = JSON.stringify({ code, message: code === "already_running" ? message : undefined }) + "\n";
+  try {
+    const fd = process.stderr.fd;
+    const output = fs.fstatSync(fd);
+    if (output.isFile() && output.size + Buffer.byteLength(line) > defaults.launchd) {
+      const expected = fs.lstatSync(path.join(directory, "launchd.log"), { throwIfNoEntry: false });
+      if (
+        expected?.isFile() &&
+        expected.dev === output.dev &&
+        expected.ino === output.ino &&
+        output.nlink === 1 &&
+        output.uid === process.getuid?.() &&
+        fs.realpathSync(directory) === directory
+      ) {
+        fs.ftruncateSync(fd, 0);
+        // A non-append descriptor can still be positioned at the old EOF.
+        fs.writeSync(fd, line, 0, "utf8");
+        return;
+      }
+    }
+    fs.writeSync(fd, line);
+  } catch {
+    // A missing or unwritable stderr must not change the process exit decision.
+  }
+}
+
 function size(file: string) {
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return 0;

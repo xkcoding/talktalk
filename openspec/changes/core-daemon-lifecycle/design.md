@@ -128,7 +128,9 @@ the wire protocol, UI.
 
 ### D8. Own log rotation
 - launchd does not rotate `StandardOutPath`. The core writes `core.log` with size rotation and a total
-  cap and uses the launchd file for crash output only, truncated at start when over its cap.
+  cap. Before opening that log, a lock loser emits only the typed diagnostic and PID. If the
+  next write would exceed the launchd cap, trim the inherited stderr only after confirming
+  it is the owner's single-link launchd.log. The winner also trims oversized output at start.
 - Alternative: `newsyslog`. Rejected: a system config outside the app (SEC S2).
 
 ### D9. Ports and test layers (ADR 0003 §2.4)

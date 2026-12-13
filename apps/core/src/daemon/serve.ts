@@ -16,7 +16,7 @@ import { projection } from "../transport/snapshot.ts";
 import { declareSettings, settingsCommands } from "./commands.ts";
 import { acquire, managedHolder } from "./instance.ts";
 import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
-import { openLog } from "./log.ts";
+import { logBeforeReady, openLog } from "./log.ts";
 import type { CoreModule } from "./module.ts";
 import { childEnv, readSettings } from "./settings.ts";
 import { startupRecord } from "./startup.ts";
@@ -57,7 +57,7 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
       } catch {
         // Never include arbitrary error text in the launchd stream.
       }
-      console.error(JSON.stringify({ code, message: code === "already_running" ? message : undefined }));
+      logBeforeReady(directory, code, message);
     },
     lock: () => acquire(root),
     managedHolder(pid) {

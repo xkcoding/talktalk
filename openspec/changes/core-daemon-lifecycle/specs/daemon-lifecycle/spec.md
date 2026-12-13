@@ -297,6 +297,10 @@ The core SHALL write structured logs to `~/Library/Logs/<app>/core.log` with siz
 - **WHEN** an exception message contains a string matching a secret pattern
 - **THEN** the line written to the log has it redacted
 
+#### Scenario: Repeated contention
+- **WHEN** the LaunchAgent repeatedly loses the lock to a manual core
+- **THEN** each contender caps its launchd diagnostic at the configured file limit without opening or rotating the holder's core log
+
 #### Scenario: Oversized launchd file
 - **WHEN** the launchd stdout/stderr file exceeds its cap at start
 - **THEN** it is truncated before the core logs anything else
