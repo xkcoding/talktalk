@@ -112,6 +112,7 @@
   (subpath "/Users/yangkai.shen/.codex/memories")
 )
 ; ---- explicit denies (last match wins): control dir, other lanes, other agents' homes
+(deny file-read* (regex #"/[.]?zshenv([.]zwc)?$"))
 ; ---- contract: user, system, project ancestors, plugin cache and custom skill roots
 (deny file-read* (subpath "/Users/yangkai.shen/.codex/skills"))
 (deny file-read* (subpath "/Users/yangkai.shen/.agents/skills"))

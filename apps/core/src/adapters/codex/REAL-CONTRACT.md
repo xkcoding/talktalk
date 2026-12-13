@@ -20,6 +20,17 @@ response at t3543. The C7 integration test reproduced this with the pinned top-l
 timestamp before the response. The original journal cannot establish whether the
 underlying snapshot matched. See the [frame audit](CONTRACT-FRAMES.md) for the source
 and the expected handling of subsequent live frames in both epochs.
+In `20261213-6`, the lead observed a matching settings snapshot (all flags true),
+the turn/start response, completed user and agent messages and turn/moderationMetadata.
+The initial command item reported `/bin/zsh -lc 'printf TT_CODEX_INITIAL_1773'`,
+one unknown action for the exact inner script, agent source and null pluginId/scriptPath.
+The host recorded `contract_close` 1.2 ms later. The matching approval arrived after
+the stop. This proves neither approval nor execution. Task 4.2 remains open.
+For the next supervised run verify the [four fixed non-login forms](RUN-PLAN.md)
+on both items and approvals, including provenance through the prior item. Require
+the pending sleep request to clear without acceptance and retain the original execution,
+file, interruption and post-resume confinement requirements.
+
 Only MCP status pages use pagination. The absence of a skills cursor is expected.
 See **RUN-PLAN.md** and **RUN-ATTESTATION.json** for the revised scope and hashes.
 The owner delegated supervised retries to the lead. Preserve all prior evidence.

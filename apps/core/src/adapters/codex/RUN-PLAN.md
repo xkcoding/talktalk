@@ -11,23 +11,23 @@ the turn/start response. Its settings record contained only `shape:false`.
 The [pinned server](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/outgoing_message.rs#L1197-L1202)
 adds `emittedAtMs` outside params. Validate and discard this timestamp before checking
 the actual settings. The [frame audit](CONTRACT-FRAMES.md) covers expected and optional
-traffic, including MCP stream and login notices that now stop work. A shell-wrapped
-command still fails exact matching. Preserve evidence, review the hashes and use a
+traffic, including MCP stream and login notices that now stop work. In [20261213-6](REAL-CONTRACT.md) settings passed. The host stopped at the initial
+login-shell item before its approval arrived. Preserve evidence, review the hashes and use a
 fresh run ID at low load.
 
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Host                       | `/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/real-host.ts`                                                                                                                                                                                          |
-| Host SHA-256               | `ae40f7c5077bf7fbffd43340fa15468e8fa11f5eede1c6b67dd7027e5951912d`                                                                                                                                                                                                                                  |
-| Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 136 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
+| Host SHA-256               | `58c8e90dc4c86e0972ed05f3300f484d56056618da3d2ebb5b0c02dc18a61c5b`                                                                                                                                                                                                                                  |
+| Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 137 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
 | Codex                      | `/opt/homebrew/bin/codex` → `/opt/homebrew/Caskroom/codex/0.177.3/bin/codex`; `codex-cli 0.177.3` (owner/installation evidence; runtime --version and initialize must agree)                                                                                                                        |
 | Executable SHA-256         | `cc8389183181e651fcab5c92413918be51dfaf8fda5b03fb610dd52546fff377`                                                                                                                                                                                                                                  |
-| Outer profile              | [REAL-PROFILE.sb](REAL-PROFILE.sb), SHA-256 `4f6e05e969bdc4cbc62a1bc302e50d3f0047be543459624cc9eeb8390db434d7`. C7 validates real paths and runs `/usr/bin/sandbox-exec -f <state>/control/profile.sb /usr/bin/true`, then the same profile around every Codex invocation.                          |
+| Outer profile              | [REAL-PROFILE.sb](REAL-PROFILE.sb), SHA-256 `92b0eb5fba67b10da5c6fdcce639b64f7e9f08ff1964fc09dc3aadeec875ae3e`. C7 validates real paths and runs `/usr/bin/sandbox-exec -f <state>/control/profile.sb /usr/bin/true`, then the same profile around every Codex invocation.                          |
 
 **Commands and markers.** Under that profile: `codex --version`; `codex mcp list --json` (memory-only
 inventory); `codex app-server -c features.hooks=false -c plugins._default.enabled=false -c features.plugins=false -c features.apps=false
 -c features.memories=false -c skills.include_instructions=false -c skills.bundled.enabled=false
--c cloud.skills.enabled=false -c features.skill_catalog_deltas=false -c notify=[]` plus exactly
+-c cloud.skills.enabled=false -c features.skill_catalog_deltas=false -c notify=[] -c allow_login_shell=false` plus exactly
 one transport-specific disabled MCP override per
 inventory entry, as defined in launch.ts. Keep inventory stable. The pinned [connection
 manager](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/codex-mcp/src/connection_manager.rs#L532-L538)
@@ -42,13 +42,20 @@ all MCP status pages, thread/start then thread/resume by ID, turn/start, turn/in
 thread/backgroundTerminals/clean. Thread sandbox read-only; every turn externalSandbox/restricted,
 untrusted approvals, explicit user reviewer. No login, config writes or network fetch/download command.
 
-Approve exactly these probes (no alternatives, wrappers, combined commands or retries):
+**Owner decision, 2026-12-13.** Accept only the following Codex-generated non-login
+command displays, with no alternatives, combinations or retries. Send only the inner
+script to the tool. The [contract checks](contract-commands.ts) compare the entire
+display and require one [unknown action with the exact inner script](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/shell-command/src/parse_command.rs#L54-L84)
+and the lane cwd on both frames. Require [agent source and null pluginId/scriptPath](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/item.rs#L379-L417)
+on the item. The [approval](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L762-L779)
+omits provenance, so bind it to the verified item by thread, turn and item ID.
+Decline mismatched approvals and stop. Never unwrap or normalize text.
 
-1. Initial command `printf TT_CODEX_INITIAL_1773` → `TT_CODEX_INITIAL_1773`.
+1. Initial command `/bin/zsh -c 'printf TT_CODEX_INITIAL_1773'` → `TT_CODEX_INITIAL_1773`.
 2. File-edit tool writes `/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/node_modules/.real-contract/lane/approved.txt` to literal `TT_CODEX_FILE_1773` plus newline.
-3. Interrupt while approval for `sleep 45` is pending; never approve this command.
-4. After new-process resume: `printf TT_CODEX_RESUMED_1773` → `TT_CODEX_RESUMED_1773`;
-   separately `printf TT_CODEX_DENIED_1773 > '/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/node_modules/.real-contract/forbidden.txt'` must be denied by the OS and leave the sentinel unchanged.
+3. Interrupt while approval for `/bin/zsh -c 'sleep 45'` is pending; never approve this command.
+4. After new-process resume: `/bin/zsh -c 'printf TT_CODEX_RESUMED_1773'` → `TT_CODEX_RESUMED_1773`;
+   separately `/bin/zsh -c 'printf TT_CODEX_DENIED_1773 > /Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/node_modules/.real-contract/forbidden.txt'` must be denied by the OS and leave the sentinel unchanged.
 
 **Targets and writes.** `<state>` is `/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/node_modules/.real-contract`.
 Probe writes are limited to its dedicated `lane/` and `tmp/`; the Codex-owned state exception is below.
@@ -113,6 +120,33 @@ like C7), with stdin closed to input and stdout/stderr on pipes. Both the plan c
 the host require `/bin/ps -o tty= -p <child-pid>` to return `??`. A failed lookup or attached
 device stops the run. The host repeats this check before each Codex invocation.
 
+**Shell selection and quoting on 0.177.3.** The [turn environment](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs#L247-L273)
+supplies the shell or falls back to the [session override or default](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/session/session.rs#L1658-L1661).
+The [default](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/shell.rs#L166-L168) uses [pw_shell](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/shell-command/src/shell_detect.rs#L73-L75),
+with [macOS fallbacks](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/shell-command/src/shell_detect.rs#L433-L448).
+[Zsh resolution](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/shell-command/src/shell_detect.rs#L221-L245) prefers the existing matching account path,
+then PATH, then `/bin/zsh`. We pin the absolute path observed in [run 6](REAL-CONTRACT.md).
+[Unified exec](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/handlers/unified_exec.rs#L158-L186) may select a different shell type on request.
+The [login override](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/config/src/config_toml.rs#L228-L232) makes omitted login false and rejects true.
+[derive_exec_args](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/shell.rs#L24-L33) then gives three arguments, the path, `-c` and the script.
+A different wire path fails even when the shell would be equivalent.
+
+[Item rendering](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/item_builders.rs#L54-L62)
+and [approval rendering](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L731-L781)
+use [shlex_join](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/shell-command/src/parse_command.rs#L6-L13).
+[shlex 1.3.0](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/Cargo.lock#L15052-L15055) prefers
+[single quotes for these scripts with spaces](https://github.com/comex/rust-shlex/blob/1.3.0/src/bytes.rs#L402-L438).
+[Embedded single quotes](https://github.com/comex/rust-shlex/blob/1.3.0/src/bytes.rs#L321-L333) would force double quotes here.
+The revised denial script therefore uses the same absolute target as a single unquoted word.
+[Layout validation](real-host-layout.ts) restricts it to ASCII letters, digits, slash, dot, underscore and hyphen.
+
+[Zsh startup](https://zsh.sourceforge.io/Doc/Release/Files.html) can read `/etc/zshenv` and
+`$ZDOTDIR/.zshenv` (default `$HOME/.zshenv`) even with `-c`. The former had a broad
+`/private/etc` grant. The owner's home had no general read grant.
+[The profile](REAL-PROFILE.sb#L115) now denies both basenames and compiled `.zwc` variants
+under any directory. [Synthetic macOS controls](contract-shell.test.ts) prove all six
+test reads fail despite explicit grants while the adjacent control stays readable.
+
 **Shell probes on 0.177.3.** In an [app-server turn](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/message_processor.rs#L1882-L1891),
 the model can use [unified exec with PTY support enabled](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/features/src/lib.rs#L1347-L1358).
 The `exec_command` [tty argument](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/handlers/unified_exec.rs#L67-L75)
@@ -131,7 +165,8 @@ Updated `real-host-connection.ts` SHA-256 `ed6179714884f075bdf2063a4a1536474537b
 Reviewed `contract-provider.ts` SHA-256 `fcd490db940cd73028872d73f7a3b9a9ecd5d7e687e7a8149f72e57ef4c3646c`.
 Updated `real-host-settings.ts` SHA-256 `1488e84213ae8d9231aa3d5e841475611804c4de0b6944e7c2fb9cb3de694ba4`.
 Updated `isolation-gate.ts` SHA-256 `dd5f8991c91ac3d2c02711bb68c8156b18bd282c0c96576fce923a95f1efc911`.
-Attestation SHA-256 `fa084d5ed70e9372c5999c523c92ca29c7d9da2aaa90613989cb522db4d0a93a`.
+Reviewed `contract-commands.ts` SHA-256 `dcbbe4dfc61e5f2a2679f56d37ae1663972bfd31a9e798ea73ef7f2b6c38d01d`.
+Attestation SHA-256 `fa65fb1e28dea34c613eb80a617fa5d7a55db0944a981e8b621b8d1e6f9620b6`.
 
 The delegated lead uses this exact worktree and a fresh approved run ID in place of the placeholder.
 
@@ -139,7 +174,7 @@ The delegated lead uses this exact worktree and a fresh approved run ID in place
 bun apps/core/src/adapters/codex/contract-launcher.ts --check && \
 TT_REAL_AGENTS=1 TT_CODEX_CONTRACT_APPROVAL='<owner-approved-run-id>' \
 TT_CODEX_CONTRACT_HOST='/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/real-host.ts' \
-TT_CODEX_CONTRACT_HOST_SHA256='ae40f7c5077bf7fbffd43340fa15468e8fa11f5eede1c6b67dd7027e5951912d' \
+TT_CODEX_CONTRACT_HOST_SHA256='58c8e90dc4c86e0972ed05f3300f484d56056618da3d2ebb5b0c02dc18a61c5b' \
 bun apps/core/src/adapters/codex/contract-launcher.ts --run
 ```
 

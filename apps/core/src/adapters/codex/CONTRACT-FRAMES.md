@@ -27,8 +27,9 @@ source and synthetic evidence. It does not predict which optional messages a liv
 - [ContractClient](contract-client.ts) and [ContractEvidence](contract-evidence.ts) require
   the planned command, item completion, output and exit evidence. [The server shell-quotes
   approval argv](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L731-L781) and [renders command items](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/item_builders.rs#L54-L62)
-  from argv. A wrapper, rewritten command, or missing approval after a safe auto-run can
-  still fail acceptance. Never strip a wrapper to obtain a match. [File requests](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L658-L674)
+  from argv. Match only the [fixed non-login displays](RUN-PLAN.md) and one exact
+  inner action. Bind to the prior agent item. Any other wrapper or rewrite fails.
+  A safe auto-run cannot supply required approval evidence. [File requests](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L658-L674)
   need corresponding item changes for the exact target. Missing or ambiguous evidence fails.
 - [Turn events](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L166-L193), [item translation](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L1091-L1150),
   [token usage and rate limits](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L1635-L1657), [resolution](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/outgoing_message.rs#L299-L307)
