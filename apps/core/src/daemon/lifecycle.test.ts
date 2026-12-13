@@ -9,6 +9,7 @@ import { StoreError } from "../store/errors.ts";
 import { runRecovery } from "../store/recovery.ts";
 import { effect, enqueue, fakeStore, fixtureRegistry, FX } from "../store/testing/fixture.ts";
 import { declareSettings, settingsCommands } from "./commands.ts";
+import { managedHolder } from "./instance.ts";
 import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
 import { readSettings, writeSettings } from "./settings.ts";
 
@@ -55,7 +56,16 @@ test("INV-DAEMON-004 empty module list serves after recovery and releases only c
 });
 test("INV-DAEMON-002 loser exits before store or socket", async () => {
   const { startup, calls } = harness();
-  expect(await startCore({ ...startup, lock: () => ({ running: 123 }) })).toBe(0);
+  const holder = 123;
+  const inspect = (target: string) => (target.endsWith(".dev.core") ? target + " = {\n pid = " + holder + "\n}" : "");
+  const contender = {
+    ...startup,
+    lock: () => ({ running: holder }),
+    managedHolder: (pid: number) => managedHolder(pid, 501, inspect),
+  };
+  expect(await startCore(contender)).toBe(0);
+  expect(managedHolder(124, 501, inspect)).toBe(false);
+  expect(managedHolder(123, 501, (target) => target + " = {\n child = {\n pid = 123\n }\n}")).toBe(false);
   expect(calls).toEqual(["already_running"]);
 });
 test("corrupt database refuses startup without binding", async () => {
@@ -214,4 +224,13 @@ test("failed drain still closes resources and honors exit zero", async () => {
   if (typeof core === "number") throw new Error("not started");
   expect(await core.shutdown().catch(() => 1)).toBe(0);
   expect(calls.slice(-4)).toEqual(["stop", "close socket", "close store", "close lock"]);
+});
+
+test("INV-DAEMON-002 a manual or unknown lock holder must not silence launchd", async () => {
+  for (const running of [123, null]) {
+    const { startup, calls } = harness();
+    const contender = { ...startup, lock: () => ({ running }), managedHolder: () => false };
+    expect(await startCore(contender)).toBe(1);
+    expect(calls).toEqual(["already_running"]);
+  }
 });

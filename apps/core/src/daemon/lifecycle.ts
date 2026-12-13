@@ -29,6 +29,7 @@ interface Worker {
 }
 interface Startup<L extends Resource, S extends Resource, B> {
   lock(): L | { running: number | null };
+  managedHolder?(pid: number): boolean;
   settings(): void;
   open(): S;
   recover(store: S): Promise<B>;
@@ -68,7 +69,7 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
     const result = ports.lock();
     if ("running" in result) {
       ports.log("already_running", String(result.running));
-      return 0;
+      return result.running !== null && ports.managedHolder?.(result.running) ? 0 : 1;
     }
     instance = result;
     phase = "invalid_settings";

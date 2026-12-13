@@ -16,7 +16,7 @@ async function competingStarts(program: string) {
     const { client } = await connect(root);
     for (const start of served) start.child.kill("SIGTERM");
     await client.closed;
-    for (const { child } of starts) expect(await child.exited).toBe(0);
+    for (const start of starts) expect(await start.child.exited).toBe(served.includes(start) ? 0 : 1);
     return served.length;
   } finally {
     for (const { child } of starts) {

@@ -140,15 +140,19 @@ The plist SHALL set `AbandonProcessGroup` true, and the core's shutdown path SHA
 - **THEN** the shutdown sequence sends no signal to any process other than its own tasks
 
 ### Requirement: Single instance per control directory
-A second `serve` for the same control directory SHALL exit with status 0 before it opens the database, creates the socket or deletes any file, and SHALL log which instance is running (INV-DAEMON-002). The exclusive lock SHALL be held by the process, so a crashed instance leaves no stale lock.
+A second `serve` for the same control directory SHALL exit before it opens the database, creates the socket or deletes any file, and SHALL log which instance is running (INV-DAEMON-002). It SHALL exit 0 only for a confirmed launchd holder and non-zero otherwise. The exclusive lock SHALL be held by the process, so a crashed instance leaves no stale lock.
 
 #### Scenario: Two cores started together
 - **WHEN** two `serve` processes start at the same moment on one control directory
-- **THEN** exactly one keeps running and the other exits 0 without having touched the database or the socket path
+- **THEN** exactly one keeps running and the other exits without having touched the database or the socket path
 
 #### Scenario: Manual run beside the agent
 - **WHEN** the owner runs `talktalk-core serve` while the LaunchAgent core is running
 - **THEN** the manual process exits 0 with a message naming the running pid, and the running core is unaffected
+
+#### Scenario: Agent loses the lock to a manual process
+- **WHEN** the lock holder is manual or cannot be matched to an app-owned launchd PID
+- **THEN** the contender exits non-zero so launchd can retry after the lock is released. Contention does not increment the startup failure counter.
 
 #### Scenario: Crashed instance
 - **WHEN** a core was killed with SIGKILL and left a socket file behind

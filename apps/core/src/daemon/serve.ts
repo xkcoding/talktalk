@@ -14,7 +14,7 @@ import type { CommandReceipts } from "../transport/receipts.ts";
 import { serveEndpoint } from "../transport/server.ts";
 import { projection } from "../transport/snapshot.ts";
 import { declareSettings, settingsCommands } from "./commands.ts";
-import { acquire } from "./instance.ts";
+import { acquire, managedHolder } from "./instance.ts";
 import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
 import { openLog } from "./log.ts";
 import type { CoreModule } from "./module.ts";
@@ -59,6 +59,14 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
       console.error(JSON.stringify({ code, message: code === "already_running" ? message : undefined }));
     },
     lock: () => acquire(root),
+    managedHolder(pid) {
+      const uid = process.getuid?.();
+      return (
+        uid !== undefined &&
+        root === path.join(home, "Library", "Application Support", "talktalk") &&
+        managedHolder(pid, uid)
+      );
+    },
     settings() {
       log = openLog(directory, ports.clock, redactor);
       readSettings(root, (entry) => log?.("skipped_path", entry));

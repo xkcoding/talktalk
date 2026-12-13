@@ -1,4 +1,5 @@
 import { dlopen, read } from "bun:ffi";
+import { spawnSync } from "node:child_process";
 import fs, { constants as flags } from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -90,4 +91,34 @@ export function acquire(root: string): Instance | { running: number | null } {
   } finally {
     if (!held) fs.closeSync(fd);
   }
+}
+
+// Never use the contender's parent PID as evidence about the lock holder.
+// Only compare a top-level pid from the requested, app-owned service.
+export function managedHolder(pid: number, uid: number, inspect = printService) {
+  if (pid === process.pid) return false;
+  return ["dev.talktalk.shell.core", "dev.talktalk.shell.dev.core"].some((label) => {
+    const target = "gui/" + uid + "/" + label;
+    const [header, ...lines] = inspect(target).split("\n");
+    if (header?.trim() !== target + " = {") return false;
+    let depth = 1;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (line === "}") {
+        if (--depth === 0) break;
+      } else if (line.endsWith(" {")) depth++;
+      else if (depth === 1 && line === "pid = " + pid) return true;
+    }
+    return false;
+  });
+}
+
+function printService(target: string) {
+  const result = spawnSync("/bin/launchctl", ["print", target], {
+    encoding: "utf8",
+    timeout: 1000,
+    env: {},
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  return result.status === 0 ? result.stdout : "";
 }

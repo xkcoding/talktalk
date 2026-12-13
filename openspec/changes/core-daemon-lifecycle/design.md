@@ -91,8 +91,11 @@ the wire protocol, UI.
 - Alternatives: a pid file (stale after a crash, race on start), probing the socket (a race between
   probe and bind, and a manual run beside launchd would pass it), relying on launchd (it guards one
   job per label, not a manual run).
-- The loser exits **0**: with `SuccessfulExit: false` a non-zero exit would make launchd restart the
-  loser every ten seconds.
+- Lead decision (2026-12-13). The loser exits 0 only if the recorded lock PID matches a top-level
+  PID reported by launchctl for this user's release or dev service. A manual holder, missing PID
+  or inconclusive lookup gives exit 1. Otherwise a launchd contender would stay down permanently
+  after the manual process exits. The lock remains authoritative for admission. The PID only
+  determines the loser's exit status. No launchctl output is logged.
 - The winner removes a stale socket only after it holds the lock.
 
 ### D7. Version handshake compares bundled vs. running core
@@ -139,8 +142,8 @@ Provided: Rust `daemon` module (`install_or_repair`, `update`, `start`, `stop`, 
 - [`kill SIGTERM` does not reach the core as expected] → the update falls back to `kickstart -k`;
   the real test reports which path ran.
 - [An app move produces one advisory notification] → expected and rare; the banner says so.
-- [Exit 0 on a lost instance race leaves a launchd job idle] → documented; the shell's status shows
-  `running: false` and 启动 starts it.
+- [Manual holder outlives launchd retries] → launchd throttles contention until the lock is free.
+  Contention never changes the startup failure counter of the active process.
 - [PATH detection runs the owner's rc files] → bounded, killed on timeout, result is only a proposal.
 
 ## Open Questions
