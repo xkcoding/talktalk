@@ -101,7 +101,7 @@ export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "i
     if (detail)
       audit.push({ entity: "trace", id: o.taskId, to: status ?? null, decider: "agent", refs: { requestKey: r.id } });
     const before = typeof f["outOffset"] === "number" && f["outOffset"] < source.journalOffset;
-    if (f["state"] === "resolved" || !before) {
+    if (f["state"] === "resolved" || (!before && event.type !== "request.resolved")) {
       if (detail) records.push(updateRequest(r, detail));
       continue;
     }
@@ -110,12 +110,18 @@ export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "i
     );
     const id = f["approvalId"];
     const approval = typeof id === "string" ? ctx.get("approval", id) : undefined;
-    if (approval?.state === "sending") {
+    if (!before) {
+      if (approval && (approval.state === "pending" || approval.state === "sending"))
+        changes.push(move(approval, "superseded", "agent", "cleared"));
+    } else if (approval?.state === "sending") {
       const outcome = outcomes.get(typeof approval.fields["decision"] === "string" ? approval.fields["decision"] : "");
       if (!outcome) throw Error("sending without owner decision");
       changes.push(move(approval, outcome, "agent"));
     }
   }
   if (changes.length) resume(ctx, o, changes);
-  return { records, changes, audit };
+  const timers = changes
+    .filter((c) => c.entity === "approval" && ctx.timer(c.id)?.armed)
+    .map((c) => ({ op: "disarm" as const, id: c.id }));
+  return { records, changes, audit, timers };
 }
