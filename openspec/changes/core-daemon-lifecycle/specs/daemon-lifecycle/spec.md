@@ -185,6 +185,10 @@ On SIGTERM or SIGINT the core SHALL reject new commands with protocol error `una
 - **WHEN** SIGTERM or SIGINT arrives during startup or draining fails after a requested stop
 - **THEN** the core closes acquired resources where possible and exits 0 without requesting crash recovery
 
+#### Scenario: Startup completes after a stop request
+- **WHEN** a startup stop timer is pending and the worker hands off to graceful shutdown
+- **THEN** the core cancels the startup timer before draining so it cannot exit before checkpoint and close
+
 #### Scenario: Drain completes
 - **WHEN** SIGTERM arrives with one idempotent effect in flight that finishes within the bound
 - **THEN** the effect result is committed, the process exits 0, and no row remains `in_flight`

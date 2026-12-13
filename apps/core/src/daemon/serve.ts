@@ -26,13 +26,14 @@ const finish = () => process.exit(0);
 export async function serve(root: string, modules: readonly CoreModule[], coreVersion: string, home = os.homedir()) {
   const ports = systemPorts();
   let requested = false;
+  let cancelStartupExit: (() => void) | undefined;
   let shutdown: (() => Promise<number>) | undefined;
   function stop() {
     if (requested) return;
     requested = true;
     // Recovery or bind may be pending. Do not let a stuck startup turn a
     // requested stop into launchd's SIGKILL and an automatic relaunch.
-    if (!shutdown) ports.scheduler.after(DRAIN_MS, finish);
+    if (!shutdown) cancelStartupExit = ports.scheduler.after(DRAIN_MS, finish);
     else void shutdown().then(finish, finish);
   }
   process.on("SIGTERM", stop);
@@ -120,6 +121,9 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
       }
     },
   });
+  // From here the graceful drain owns the deadline. The startup fallback
+  // must never exit while shutdown is settling effects or closing SQLite.
+  cancelStartupExit?.();
   if (typeof core === "number") {
     process.off("SIGTERM", stop);
     process.off("SIGINT", stop);

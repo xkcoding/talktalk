@@ -234,3 +234,29 @@ test("INV-DAEMON-002 a manual or unknown lock holder must not silence launchd", 
     expect(calls).toEqual(["already_running"]);
   }
 });
+
+test("startup deadline cannot exit during a graceful drain before store close", async () => {
+  const root = fs.mkdtempSync(path.resolve("target/d"));
+  try {
+    // Isolate real process.exit and deliver SIGTERM at the worker handoff.
+    const script = `
+      import {serve} from "${import.meta.resolveSync("./serve.ts")}";
+      import {DaemonWorker,DRAIN_MS} from "${import.meta.resolveSync("./lifecycle.ts")}";
+      import {createFakeTime} from "${import.meta.resolveSync("../kernel/fakes.ts")}";
+      const time=createFakeTime(), root=process.argv.at(-1);
+      const module={register({store}) {
+        store.ports.scheduler.after=time.scheduler.after;
+        const close=store.close.bind(store);
+        store.close=()=>{close(); console.log("store closed");};
+      }};
+      DaemonWorker.prototype.start=()=>{process.emit("SIGTERM"); time.advance(1);};
+      DaemonWorker.prototype.idle=async()=>time.advance(DRAIN_MS-1);
+      await serve(root,[module],"0.1.0",root);
+    `;
+    const child = Bun.spawn([process.execPath, "-e", script, root], { env: { ...process.env }, stdout: "pipe" });
+    expect(await child.exited).toBe(0);
+    expect((await child.stdout.text()).trim()).toBe("store closed");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
