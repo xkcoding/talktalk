@@ -76,6 +76,8 @@ test("INV-ADAPTER-003: all user/project/plugin sentinels are neutered before lau
     "-c",
     "plugins._default.enabled=false",
     "-c",
+    "features.plugins=false",
+    "-c",
     "features.apps=false",
     "-c",
     "features.memories=false",

@@ -6,6 +6,7 @@ import { readinessForLaunch, type DriverReadiness } from "./driver-readiness.ts"
 const OVERRIDES = [
   "features.hooks=false",
   "plugins._default.enabled=false",
+  "features.plugins=false",
   "features.apps=false",
   "features.memories=false",
   "skills.include_instructions=false",

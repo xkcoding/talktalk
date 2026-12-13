@@ -399,6 +399,43 @@ features.skill_catalog_deltas. Disable all four. Recheck forced lane-cwd discove
 each contract turn, including resume, in addition to both thread checks and invalidations.
 An unreadable or nonempty result stops the run. Owner skills stay in place.
 
+### Discovery audit after 20261213-3
+
+In rust-v0.177.3 [skills and hooks](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/plugin.rs#L31-L67) have only data.
+[MCP](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/mcp.rs#L118-L126) alone carries a nullable nextCursor.
+Correlate pages by outgoing MCP request ID. Missing or malformed MCP pagination fails
+isolation. The skills check never reads a cursor. The third run's 17 entries alone
+required refusal. Counts cannot attribute them to a particular root.
+
+[The app-server](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/catalog_processor.rs#L544-L636)
+reloads config per cwd and combines effective plugin roots with a forced host snapshot.
+Disabled entries can still be listed. The contract requires zero entries and zero errors.
+The [root resolver](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/ext/skills/src/host_roots.rs#L101-L125) combines the following sources.
+
+- [Layer roots](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/ext/skills/src/host_roots.rs#L128-L187) use [config folders](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/config/src/state.rs#L227-L239).
+  The user roots are `$CODEX_HOME/skills`, `$HOME/.agents/skills` and
+  [the .system cache](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/skills/src/lib.rs#L63-L73). The lane inherits no CODEX_HOME
+  override. [System and project layers](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/config/src/loader/mod.rs#L166-L175) supply
+  `/etc/codex/skills` (macOS real path under /private/etc) and project `.codex/skills`.
+- [Repository discovery](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/ext/skills/src/host_roots.rs#L233-L258) walks `.agents/skills` from the cwd through
+  the [selected project marker](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/ext/skills/src/host_roots.rs#L390-L449), normally
+  [the nearest .git](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/config/src/project_root_markers.rs#L5). Cover all ancestors
+  regardless of marker visibility, without changing the lane cwd or accessing owner trees.
+- [Extra roots start empty](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/ext/skills/src/host_service.rs#L150-L184).
+  The adapter never sends [skills/extraRoots/set](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/catalog_processor.rs#L639-L651).
+  The [host service](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/ext/skills/src/host_service.rs#L320-L353) drops system roots
+  when bundled skills are off.
+- [Plugin support defaults on](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/features/src/lib.rs#L2115-L2120).
+  Add `features.plugins=false` to the launch recipe. The [effective flag](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/config/mod.rs#L2014-L2022)
+  disables [both snapshots and plugin loading](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core-plugins/src/manager.rs#L1069-L1100),
+  including custom plugin roots.
+
+The contract-only C7 rules deny reads of the user roots, Codex plugin tree, every path
+component named `skills` and [skill manifests](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/ext/skills/src/loader/mod.rs#L21)
+even in otherwise granted directories. This also excludes ordinary lane files with those
+names. Synthetic Seatbelt tests compare the contract profile, a broader read grant and a
+control with those denials off. Only an approved native run can establish the live count.
+
 The owner approved one contract-only config/read per initialized epoch with the lane cwd and
 includeLayers=false. The pinned [provider list](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/config_manager_service_model_providers.rs#L171-L205)
 hides some endpoints and groups distinct authentication mechanisms together. The [effective configuration](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/config_manager_service.rs#L149-L190)

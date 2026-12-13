@@ -152,7 +152,6 @@ function codexHome(input: ProfileInput): string[] {
   return [
     `; ---- Codex home (OD7): usable only by the pinned codex binary; trust config never writable`,
     `(allow file-read* file-write* (subpath ${q(home)}))`,
-    ...(input.denyCodexSkills ? [`(deny file-read* (subpath ${q(path.join(home, "skills"))}))`] : []),
     `(deny file-read* file-write* (require-all (subpath ${q(home)}) (require-not (process-path ${q(codex)}))))`,
     `(deny process-exec (require-all (literal ${q(codex)}) (require-not (process-path "/usr/bin/sandbox-exec")) (require-not (process-path ${q(codex)}))))`,
     `(deny file-write*`,
@@ -167,6 +166,15 @@ function codexHome(input: ProfileInput): string[] {
 function denies(input: ProfileInput): string[] {
   return [
     `; ---- explicit denies (last match wins): control dir, other lanes, other agents' homes`,
+    ...(input.denyCodexSkills
+      ? [
+          `; ---- contract: user, system, project ancestors, plugin cache and custom skill roots`,
+          `(deny file-read* (subpath ${q(path.join(input.agentHome, "skills"))}))`,
+          `(deny file-read* (subpath ${q(path.join(input.ownerHome, ".agents/skills"))}))`,
+          `(deny file-read* (subpath ${q(path.join(input.agentHome, "plugins"))}))`,
+          String.raw`(deny file-read* (regex #"/skills(/|$)") (regex #"/SKILL\.md$"))`,
+        ]
+      : []),
     `(deny file-read* file-write* (subpath ${q(input.controlDir)}))`,
     `(deny network-outbound (subpath ${q(input.controlDir)}))`,
     ...input.otherLanes.flatMap((other) => [

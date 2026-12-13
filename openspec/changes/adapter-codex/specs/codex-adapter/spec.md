@@ -297,8 +297,8 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 #### Scenario: The owner has installed skills
 
 - **WHEN** the supervised contract starts or resumes with a populated owner skills directory
-- **THEN** the outer profile denies reads of the Codex skills tree, including .system, even to the pinned binary
-- **AND** the launch disables bundled and cloud skills, skill instructions and catalog deltas
+- **THEN** the outer profile denies the pinned binary reads of user, system and project skills trees, including .system and ancestor .agents/skills, the Codex plugin tree and skill manifests
+- **AND** the launch disables plugins, bundled and cloud skills, skill instructions and catalog deltas and the adapter never registers extra roots
 - **AND** before each probe turn the contract repeats forced lane-cwd discovery, journals counts without metadata and refuses the turn on nonempty or unverifiable evidence
 - **AND** non-empty, missing, duplicate or failed evidence refuses readiness before a turn
 
@@ -332,4 +332,5 @@ The acceptance report SHALL enumerate the design's replay matrix, count each req
 #### Scenario: Discovery metadata cannot leak through the real host journal
 - **WHEN** MCP, hooks or skills discovery returns endpoint URLs, commands, paths, descriptions, errors or extension metadata, including an unregistered secret in a URL path
 - **THEN** the real contract host journals only discovery counts and predicate flags, and strips opaque pagination cursor values from outgoing journal copies
+- **AND** skills/list and hooks/list carry no cursor in the projected replies, while mcpServerStatus/list requires an explicit string cursor or null terminator
 - **AND** the production isolation checks retain their refusal behavior and pagination through minimal live evidence; absent or lost volatile evidence fails closed, never reconstructing successful isolation from a summary
