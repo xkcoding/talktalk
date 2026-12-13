@@ -1,9 +1,11 @@
 import { test, expect } from "bun:test";
+import { createHash } from "node:crypto";
 import { readFileSync, mkdirSync, writeFileSync, symlinkSync, unlinkSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { systemPorts } from "../kernel/ports.ts";
 import { naming } from "./dispatch-txn.ts";
+import { checkedIndex } from "./git-identity.ts";
 import { git, run } from "./git.ts";
 import { repository } from "./testing.ts";
 import { createTree } from "./worktree.ts";
@@ -108,4 +110,34 @@ test("INV-DISPATCH-012 timer ticks while Git waits on a FIFO", async () => {
   } finally {
     cancel();
   }
+});
+
+test.each(["padding", "padded split", "orphan shared file"])(
+  "INV-DISPATCH-012 reject unsafe index layout: %s",
+  async (mode) => {
+    const { repo, baseSha } = await repository();
+    const lane = naming(repo, "example", 1);
+    expect((await createTree({ ...lane, repo, baseSha })).kind).toBe("completed");
+    const admin = lane.worktreeAdminDir;
+    if (mode === "orphan shared file") {
+      writeFileSync(join(admin, "sharedindex.unused"), "");
+    } else {
+      if (mode === "padded split") {
+        expect((await run(lane.worktreePath, ["git", "update-index", "--split-index"])).ok).toBe(true);
+        for (const name of readdirSync(admin)) if (name.startsWith("sharedindex.")) unlinkSync(join(admin, name));
+      }
+      const index = join(admin, "index");
+      const padded = Buffer.concat([readFileSync(index).subarray(0, -20), Buffer.alloc(4)]);
+      writeFileSync(index, Buffer.concat([padded, createHash("sha1").update(padded).digest()]));
+    }
+    expect(() => checkedIndex(admin)).toThrow("Unsafe Git");
+  },
+);
+test.each([2, 3, 4])("INV-DISPATCH-012 allow ordinary index version %i and link filenames", async (version) => {
+  const { repo } = await repository();
+  writeFileSync(join(repo, "link"), "data");
+  await git(repo, ["add", "link"]);
+  if (version === 3) await git(repo, ["update-index", "--skip-worktree", "link"]);
+  await git(repo, ["update-index", "--index-version", String(version)]);
+  expect((await git(repo, ["ls-files", "link"])).toString()).toBe("link\n");
 });

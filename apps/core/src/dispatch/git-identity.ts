@@ -89,27 +89,51 @@ function checkStorage(common: string, admin: string, expected?: string) {
   }
 }
 
-// Disabling splitIndex only prevents creating a new link. Git still follows
-// an existing binary "link" extension when it loads the index.
+function rejectSharedIndexes(admin: string) {
+  if (fs.readdirSync(admin).some((name) => name.toLowerCase().startsWith("sharedindex.")))
+    throw new Error("Unsafe Git split index");
+}
+
+// SHA-1 DIRC entries have 40 stat bytes, a 20-byte id and a flags word.
+// Walk entries first so a path containing "link" is never an extension.
+function extensions(data: Buffer, end: number) {
+  if (end < 12 || data.toString("latin1", 0, 4) !== "DIRC") throw new Error("Unsafe Git index");
+  const version = data.readUInt32BE(4),
+    count = data.readUInt32BE(8);
+  if (version < 2 || version > 4) throw new Error("Unsafe Git index version");
+  let pos = 12;
+  for (let i = 0; i < count; i++) {
+    const start = pos;
+    if (start + 62 > end) throw new Error("Unsafe Git index entry");
+    const extended = data.readUInt16BE(start + 60) & 0x4000;
+    if (extended && version === 2) throw new Error("Unsafe Git index flags");
+    pos += extended ? 64 : 62;
+    // Version 4 prefixes each path suffix with a variable-length strip count.
+    if (version === 4) {
+      while (pos < end && data.readUInt8(pos) & 0x80) pos++;
+      pos++;
+    }
+    const nul = data.indexOf(0, pos);
+    if (nul < 0 || nul >= end) throw new Error("Unsafe Git index path");
+    pos = version === 4 ? nul + 1 : start + 8 * Math.ceil((nul + 1 - start) / 8);
+  }
+  return pos;
+}
+
 export function checkedIndex(admin: string, privateIndex?: string) {
+  rejectSharedIndexes(admin);
   const file = privateIndex ?? join(admin, "index");
   const stat = statAt(file);
   if (!stat) return file;
   if (!stat.isFile()) throw new Error("Unsafe Git storage");
   const data = readRegular(file, stat);
-  for (
-    let offset = data.indexOf("link", 12);
-    offset >= 0 && offset + 8 <= data.length;
-    offset = data.indexOf("link", offset + 4)
-  ) {
-    const size = data.readUInt32BE(offset + 4);
-    // A tracked filename can also contain "link". Only accept a match if
-    // the remaining extension frames end at the SHA-1 index checksum.
-    if (size < 20) continue;
-    let end = offset + 8 + size;
-    while (end + 8 <= data.length - 20) end += 8 + data.readUInt32BE(end + 4);
-    if (end === data.length - 20) throw new Error("Unsafe Git split index");
+  const end = data.length - 20;
+  let pos = extensions(data, end);
+  while (pos + 8 <= end) {
+    if (data.toString("latin1", pos, pos + 4) === "link") throw new Error("Unsafe Git split index");
+    pos += 8 + data.readUInt32BE(pos + 4);
   }
+  if (pos !== end) throw new Error("Unsafe Git index extension boundary");
   return file;
 }
 
@@ -133,6 +157,7 @@ export function pinned(root: GitRoot) {
   )
     throw new Error("Worktree identity changed");
   checkStorage(common, admin, root.alternatesDigest);
+  rejectSharedIndexes(admin);
   regularIfPresent(join(common, "refs", "heads", branch));
   check(join(path, ".git"), "gitdir: " + admin);
   check(join(admin, "commondir"), "../..");

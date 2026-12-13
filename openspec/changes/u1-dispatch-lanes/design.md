@@ -130,8 +130,9 @@ check runs in the writer to serialize competing first dispatches. A different ba
 requires owner intervention. Dispatch never refreshes it from the checkout. Run asynchronous commands in dedicated process groups with concurrent output drains.
 The deadline covers exit and both drains. Kill the group and discard partial output
 without waiting for helper-held pipes after expiration. Pin the index for index
-operations, disable split-index creation and refuse existing split-index links before
-Git can open a shared index. Kill local Git commands after five seconds
+operations and disable split-index creation. Reject sharedindex.* entries even
+without a link. Walk the SHA-1 index entries (versions 2–4) and extension frames,
+rejecting split-index links and any bytes left before the checksum. Kill local Git commands after five seconds
 and fetch after thirty seconds. Worktree add has a 90-second bound inside its 120-second
 effect deadline, leaving time for probes and cleanup. An interrupted executor verifies
 the recorded identity before cleanup and reports any unsafe remainder to the owner.

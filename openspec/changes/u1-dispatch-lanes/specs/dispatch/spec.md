@@ -334,8 +334,8 @@ SHALL pin the commit under `refs/talktalk/candidates/<attemptId>/<n>` (INV-DISPA
 - **THEN** the core SHALL kill the dedicated process group and return failure without waiting for EOF or using partial output
 
 #### Scenario: A shared index can block Git
-- **WHEN** an index links to a shared index in a lane
-- **THEN** the core SHALL reject the link before reading the shared index and run Git asynchronously with a deadline
+- **WHEN** the admin directory contains a sharedindex.* entry, the index contains a split-index link, or the extension walk misses the checksum boundary
+- **THEN** the core SHALL reject the index before reading any shared index and run Git asynchronously with a deadline
 
 #### Scenario: Candidate leaves the lane untouched
 - **GIVEN** a worktree with one staged and one untracked file
