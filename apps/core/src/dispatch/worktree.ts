@@ -7,7 +7,7 @@ import type { Registry, ExecutorResult } from "../store/registry.ts";
 import type { Store } from "../store/store.ts";
 import type { OutboxRow, ReadContext, Writes } from "../store/types.ts";
 import { move, matches, fence } from "./domain/task-machine.ts";
-import { gitOperation, laneFields, type GitRoot } from "./git-identity.ts";
+import { gitOperation, primary, gitFailure, alternatesWarning, laneFields, type GitRoot } from "./git-identity.ts";
 import { git, tryGit } from "./git.ts";
 import { current, update, workBudgetApplies, pastDeadline, type Current } from "./rows.ts";
 
@@ -43,7 +43,8 @@ export const probeTree = gitOperation(checkTree);
 async function checkTree(payload: unknown) {
   try {
     const lane = tree(payload);
-    const { repo, worktreePath: path, branch, baseSha } = lane;
+    const { worktreePath: path, branch, baseSha } = lane;
+    const repo = primary(lane);
     const at = (name: string) => lstatSync(join(lane.worktreeAdminDir, name), { throwIfNoEntry: false });
     if (at("index.lock") || at("locked") || !at("index")?.isFile()) return false;
 
@@ -62,7 +63,8 @@ async function checkTree(payload: unknown) {
 export const createTree = gitOperation(addTree);
 async function addTree(payload: unknown, add = tryGit): Promise<ExecutorResult> {
   const lane = tree(payload);
-  const { repo, worktreePath: path, branch, baseSha } = lane;
+  const { worktreePath: path, branch, baseSha } = lane;
+  const repo = primary(lane);
   if (lstatSync(path, { throwIfNoEntry: false })) return { kind: "failed", error: path };
   const ref = "refs/heads/" + branch;
   if ((await git(repo, ["for-each-ref", "--format=%(refname)", ref])).toString().split("\n").includes(ref))
@@ -71,7 +73,7 @@ async function addTree(payload: unknown, add = tryGit): Promise<ExecutorResult> 
   if (added.interrupted) {
     // Only this live executor knows it started the checkout. A crash probe never deletes anything.
     try {
-      if (lane.gitCommonDir !== join(repo, ".git") || (await rev(lane, "HEAD")) !== baseSha)
+      if (lane.gitCommonDir !== join(lane.repo, ".git") || (await rev(lane, "HEAD")) !== baseSha)
         throw new Error("Identity changed");
       await git(repo, ["worktree", "remove", "--force", "--force", "--", path]);
       await git(repo, ["update-ref", "-d", ref, baseSha]);
@@ -132,10 +134,20 @@ export function registerWorktree(registry: Registry, create = createTree) {
         ? startHost(t)
         : update(t, move(t.a, "failed", "agent_start"), "rule:dispatch.worktree", {
             failure: result.kind === "failed" ? result.error : undefined,
+            ...(result.kind === "failed" && result.error === alternatesWarning
+              ? { lastProgress: alternatesWarning }
+              : {}),
           });
     },
   });
-  registry.registerExecutor("dispatch.worktree", async (e) => create(e.payload));
+  registry.registerExecutor("dispatch.worktree", async (e) => {
+    try {
+      return await create(e.payload);
+    } catch (error) {
+      if (gitFailure(error, "") === alternatesWarning) return { kind: "failed", error: alternatesWarning };
+      throw error;
+    }
+  });
 }
 
 // C1 does not call onResult for probe confirmations. Subscribe before scanning so a

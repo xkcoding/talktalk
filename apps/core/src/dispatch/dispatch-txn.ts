@@ -158,13 +158,14 @@ export async function dispatch(
   config: Config & { targetBranch: string; redactor: Redactor },
   replace?: Replacement,
 ) {
-  const pre = checkSnapshot(store.snapshot(gateTopics), req, replace?.taskId);
+  const snapshot = store.snapshot(gateTopics);
+  const pre = checkSnapshot(snapshot, req, replace?.taskId);
   const checked =
     command.actor !== "owner"
       ? denied()
       : "reject" in pre
         ? pre
-        : await validateBase(config.repo, req.changeId, config.targetBranch, config.redactor, !!replace);
+        : await validateBase(config.repo, req.changeId, config.targetBranch, config.redactor, !!replace, snapshot.rows);
   if ("reject" in checked)
     return store.commit(command, () => ({
       ...checked,

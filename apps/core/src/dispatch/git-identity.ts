@@ -7,6 +7,7 @@ import { fields, s, type Infer } from "@talktalk/protocol";
 import { readRegular } from "./regular-file.ts";
 
 export const laneFields = {
+  alternatesDigest: s.optional(fields.digest),
   gitCommonDir: fields.absPath,
   worktreeAdminDir: fields.absPath,
   worktreePath: fields.absPath,
@@ -14,7 +15,31 @@ export const laneFields = {
 };
 export const laneIdentity = s.object(laneFields);
 type GitLane = Infer<typeof laneIdentity>;
-export type GitRoot = string | GitLane;
+type Primary = Pick<GitLane, "worktreePath" | "alternatesDigest">;
+export type GitRoot = string | GitLane | Primary;
+export const primary = (lane: GitLane & { repo: string }): Primary => ({
+  worktreePath: lane.repo,
+  ...(lane.alternatesDigest ? { alternatesDigest: lane.alternatesDigest } : {}),
+});
+export const alternatesWarning =
+  "Git 对象库引用已改变或无法安全读取。请检查 objects/info/alternates 并恢复派发时的配置。";
+export function alternatesState(common: string) {
+  const objects = join(common, "objects"),
+    info = join(objects, "info");
+  for (const path of [common, objects, info]) {
+    const stat = statAt(path);
+    if (!stat) return undefined;
+    if (!stat.isDirectory()) throw new Error(alternatesWarning);
+  }
+  const file = join(info, "alternates");
+  const stat = statAt(file);
+  if (!stat) return undefined;
+  if (!stat.isFile()) throw new Error(alternatesWarning);
+  return "sha256:" + new Bun.CryptoHasher("sha256").update(readRegular(file, stat)).digest("hex");
+}
+export function gitFailure(error: unknown, fallback: string) {
+  return error instanceof Error && error.message === alternatesWarning ? alternatesWarning : fallback;
+}
 
 function check(file: string, expected: string) {
   const stat = lstatSync(file);
@@ -55,12 +80,9 @@ function inspectTree(root: string, objects = false) {
   }
   checked?.add(root);
 }
-function checkStorage(common: string, admin: string) {
-  const objects = join(common, "objects");
-  inspectTree(objects, true);
-  const info = statAt(join(objects, "info"));
-  if ((info && !info.isDirectory()) || statAt(join(objects, "info", "alternates")))
-    throw new Error("Unsafe Git storage");
+function checkStorage(common: string, admin: string, expected?: string) {
+  if (alternatesState(common) !== expected) throw new Error(alternatesWarning);
+  inspectTree(join(common, "objects"), true);
   for (const dir of new Set([common, admin])) {
     inspectTree(join(dir, "refs"));
     for (const file of ["packed-refs", "HEAD", "index"]) regularIfPresent(join(dir, file));
@@ -93,12 +115,13 @@ export function checkedIndex(admin: string, privateIndex?: string) {
 
 // The two directories come from the attempt record. Never discover them via lane files.
 export function pinned(root: GitRoot) {
-  if (typeof root === "string") {
-    const dir = join(root, ".git");
+  if (typeof root === "string" || !("worktreeAdminDir" in root)) {
+    const repo = typeof root === "string" ? root : root.worktreePath;
+    const dir = join(repo, ".git");
     const stat = lstatSync(dir, { throwIfNoEntry: false });
     if (stat && !stat.isDirectory()) throw new Error("Worktree identity required");
-    if (stat) checkStorage(dir, dir);
-    return { GIT_DIR: dir, GIT_COMMON_DIR: dir, GIT_WORK_TREE: root };
+    if (stat) checkStorage(dir, dir, typeof root === "string" ? undefined : root.alternatesDigest);
+    return { GIT_DIR: dir, GIT_COMMON_DIR: dir, GIT_WORK_TREE: repo };
   }
   const { worktreePath: path, worktreeAdminDir: admin, gitCommonDir: common, branch } = root;
   if (
@@ -109,7 +132,7 @@ export function pinned(root: GitRoot) {
     admin !== join(common, "worktrees", basename(path))
   )
     throw new Error("Worktree identity changed");
-  checkStorage(common, admin);
+  checkStorage(common, admin, root.alternatesDigest);
   regularIfPresent(join(common, "refs", "heads", branch));
   check(join(path, ".git"), "gitdir: " + admin);
   check(join(admin, "commondir"), "../..");

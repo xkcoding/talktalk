@@ -16,11 +16,11 @@ import type { Template } from "../authz/templates/model.ts";
 import { templateInSnapshot, templateInTransaction, TEMPLATES_TOPIC } from "../authz/templates/store.ts";
 import type { Redactor } from "../secrets/redaction.ts";
 import type { ReadContext, Snapshot, StateRow } from "../store/types.ts";
-import { gitOperation } from "./git-identity.ts";
+import { gitOperation, gitFailure, alternatesState, alternatesWarning } from "./git-identity.ts";
 import { git, run } from "./git.ts";
 
 export type Request = { repoId: RepoId; changeId: string; instanceId: AgentInstanceId; templateId?: TemplateId };
-export type Base = { baseSha: string; targetBranch: string; validateDigest: string };
+export type Base = { alternatesDigest?: string; baseSha: string; targetBranch: string; validateDigest: string };
 type Refusal = { reject: ProtocolError };
 function refuse(reason: DetailReason<"gate_refused">, details: Record<string, string>): Refusal {
   return { reject: errorFrom("gate_refused", "Dispatch refused: " + reason, { details: { reason, ...details } }) };
@@ -77,16 +77,29 @@ export function checkSnapshot(snapshot: Snapshot, req: Request, own?: string) {
 // different revision even if the primary checkout is edited while validation runs.
 export const validateBase = gitOperation(validateCommit);
 async function validateCommit(
-  repo: string,
+  pathToRepo: string,
   id: string,
   targetBranch: string,
   redactor: Redactor,
   retry = false,
+  rows: readonly StateRow[] = [],
 ): Promise<{ base: Base } | Refusal> {
   if (!fields.changeId.decode(id).ok) return refuse("change_invalid", { output: "Invalid change id" });
   const path = "openspec/changes/" + id;
   const temp = mkdtempSync(join(tmpdir(), "dispatch-spec-"));
   try {
+    const alternatesDigest = alternatesState(join(pathToRepo, ".git"));
+    if (
+      rows.some(
+        (r) =>
+          r.entity === "task" &&
+          r.fields["repo"] === pathToRepo &&
+          !["cancelled", "done", "failed"].includes(r.state) &&
+          r.fields["alternatesDigest"] !== alternatesDigest,
+      )
+    )
+      return refuse("change_invalid", { output: alternatesWarning });
+    const repo = { worktreePath: pathToRepo, ...(alternatesDigest ? { alternatesDigest } : {}) };
     await git(repo, ["check-ref-format", "refs/heads/" + targetBranch]);
     const baseSha = (
       await git(repo, ["rev-parse", "--verify", retry ? "refs/heads/" + targetBranch + "^{commit}" : "HEAD^{commit}"])
@@ -127,9 +140,16 @@ async function validateCommit(
     const result = await run(temp, ["openspec", "validate", id, "--strict"], { HOME: temp, OPENSPEC_TELEMETRY: "0" });
     if (!result.ok) return refuse("change_invalid", { output: redactor.text(result.output).slice(0, 4000) });
     if (await dirty()) return refuse("change_uncommitted", { changeId: id });
-    return { base: { baseSha, targetBranch, validateDigest: "sha256:" + hash.digest("hex") } };
-  } catch {
-    return refuse("change_invalid", { output: "Cannot read or validate committed change" });
+    return {
+      base: {
+        ...(alternatesDigest ? { alternatesDigest } : {}),
+        baseSha,
+        targetBranch,
+        validateDigest: "sha256:" + hash.digest("hex"),
+      },
+    };
+  } catch (error) {
+    return refuse("change_invalid", { output: gitFailure(error, "Cannot read or validate committed change") });
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

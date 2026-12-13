@@ -314,8 +314,14 @@ file), `candidateSha` (a commit of the full worktree built with a temporary inde
 SHALL pin the commit under `refs/talktalk/candidates/<attemptId>/<n>` (INV-DISPATCH-012).
 
 #### Scenario: Unsafe Git storage
-- **WHEN** the repository has an objects/info/alternates entry, a special file or symlink in refs or objects, or a Git command exceeds its deadline
+- **WHEN** the alternates file differs from the recorded dispatch state or the repository has an unsafe alternates file, a special file or symlink in refs or objects, or a Git command exceeds its deadline
 - **THEN** the core SHALL refuse the operation without using its output for a candidate
+
+#### Scenario: Owner checkout borrows Git objects
+- **GIVEN** the owner's clone already uses a regular objects/info/alternates file
+- **WHEN** the core dispatches and creates a worktree
+- **THEN** it SHALL record the file digest and allow the unchanged configuration
+- **AND** it SHALL refuse later changes with an owner-readable reason
 
 #### Scenario: A shared index can block Git
 - **WHEN** an index links to a shared index in a lane

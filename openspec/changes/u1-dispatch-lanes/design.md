@@ -120,8 +120,11 @@ attribute drivers are disabled. Core Git also ignores the commit graph and multi
 because lanes can write object metadata. Before invoking Git, check both primary and lane
 storage for alternate object databases and non-regular ref and object files. Traverse
 each object and ref tree once per operation, including nested digest calls. Recheck
-identity, alternate databases and index paths on every command. Repositories
-that depend on alternates are unsupported. Use asynchronous subprocesses with concurrent output drains. Pin the index for index
+identity, alternate databases and index paths on every command. For an owner checkout using shared objects, record the SHA-256 of the regular
+`objects/info/alternates` file at base validation. An omitted digest means it was
+absent. Store only the digest in the attempt and worktree effect. A changed file,
+including creation or removal, fails with owner instructions. A concurrent dispatch
+checks the baseline of active lanes before adopting an existing file. Use asynchronous subprocesses with concurrent output drains. Pin the index for index
 operations, disable split-index creation and refuse existing split-index links before
 Git can open a shared index. Kill local Git commands after five seconds
 and fetch after thirty seconds. Worktree add has a 90-second bound inside its 120-second

@@ -8,7 +8,7 @@ import type { Handler, JsonObject } from "../store/types.ts";
 import { registerStop } from "./cancel.ts";
 import { denied } from "./domain/owner-commands.ts";
 import { fence } from "./domain/task-machine.ts";
-import { gitOperation, laneFields, type GitRoot } from "./git-identity.ts";
+import { gitOperation, primary, laneFields, type GitRoot } from "./git-identity.ts";
 import { git } from "./git.ts";
 import { review } from "./review-actions.ts";
 import { current, update } from "./rows.ts";
@@ -69,7 +69,8 @@ const remove = gitOperation(removeTree);
 async function removeTree(payload: unknown) {
   const p = target.decode(payload);
   if (!p.ok) throw new Error("Invalid target");
-  const { repo, worktreePath: path, branch } = p.value;
+  const { worktreePath: path, branch } = p.value;
+  const repo = primary(p.value);
   const common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
   const ref = "refs/heads/" + branch;
   if (

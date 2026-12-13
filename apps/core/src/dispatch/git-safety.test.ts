@@ -32,7 +32,7 @@ test.each(["alternates", "alternate pipe", "loose object", "branch", "packed ref
     // This command needs no objects or refs, so the red test itself cannot hang.
     for (const root of [lane, repo])
       expect(await git(root, ["--version"]).catch((error: unknown) => error)).toMatchObject({
-        message: "Unsafe Git storage",
+        message: mode.startsWith("alternate") ? expect.stringContaining("对象库") : "Unsafe Git storage",
       });
   },
   30000,

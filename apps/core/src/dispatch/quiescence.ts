@@ -4,7 +4,7 @@ import type { Registry } from "../store/registry.ts";
 import type { Writes, ReadContext } from "../store/types.ts";
 import { digest } from "./digest.ts";
 import { fence, matches } from "./domain/task-machine.ts";
-import { laneIdentity } from "./git-identity.ts";
+import { laneIdentity, alternatesWarning, gitFailure } from "./git-identity.ts";
 import { current, update, type Current } from "./rows.ts";
 import { fenceSchema } from "./worktree.ts";
 
@@ -86,6 +86,11 @@ export function registerSampling(registry: Registry, stable: Stable, interval = 
       return {
         ...repeat(ctx, t),
         ...update(t, t.a, decider, {
+          ...(result.kind === "failed" && result.error === alternatesWarning
+            ? { lastProgress: alternatesWarning }
+            : sample.ok && previous["lastProgress"] === alternatesWarning
+              ? { lastProgress: undefined }
+              : {}),
           sample: available(t) && sample.ok ? sample.value.dirtyDigest : undefined,
           sampleTurn: input.value.turn,
           sampleBoot: boot,
@@ -99,8 +104,8 @@ export function registerSampling(registry: Registry, stable: Stable, interval = 
     if (!input.ok) throw new Error("Bad sample path");
     try {
       return { kind: "completed", value: await digest(input.value.lane) };
-    } catch {
-      return { kind: "failed", error: "unstable" };
+    } catch (error) {
+      return { kind: "failed", error: gitFailure(error, "unstable") };
     }
   });
 }

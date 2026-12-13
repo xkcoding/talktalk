@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { writeFileSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 
 import { capabilities } from "../authz/testing/builders.ts";
 import { Redactor } from "../secrets/redaction.ts";
@@ -6,8 +8,10 @@ import { InjectedCrash } from "../store/testing/faults.ts";
 import { count, exec } from "../store/testing/fixture.ts";
 import { dispatch } from "./dispatch-txn.ts";
 import { fixture, request } from "./fixture.ts";
+import { git, run } from "./git.ts";
 import { decodeTask } from "./rows.ts";
 import { repository } from "./testing.ts";
+import { createTree } from "./worktree.ts";
 
 test("INV-AUTHZ-003 every dispatch statement rolls back task, attempt, mandate and outbox together", async () => {
   let end = 0;
@@ -77,3 +81,33 @@ test("INV-DISPATCH-013 public dispatch validates the committed checkout before w
     store.close();
   }
 });
+
+test("INV-DISPATCH-013 shared clone keeps the owner's alternates and refuses later edits", async () => {
+  const { store, command } = await fixture();
+  try {
+    const source = await repository();
+    const repo = source.repo + "-shared";
+    expect((await run(source.repo, ["git", "clone", "--shared", source.repo, repo])).ok).toBe(true);
+    const config = { repo, capabilities: capabilities(), redactor: new Redactor(), targetBranch: "main" };
+    expect((await dispatch(store, command("task.dispatch"), request, config)).ok).toBe(true);
+    const task = decodeTask(store.snapshot(["tasks"]).rows[0]);
+    if (!task) throw new Error("missing task");
+    expect(task.row.fields["alternatesDigest"]).toMatch(/^sha256:/);
+    expect((await createTree(store.outbox.rows()[0]?.payload)).kind).toBe("completed");
+    expect((await git(task.place, ["rev-parse", "HEAD"])).toString().trim()).toBe(source.baseSha);
+    const file = join(repo, ".git/objects/info/alternates");
+    writeFileSync(file, "changed\n");
+    for (const change of ["replace", "remove"]) {
+      if (change === "remove") unlinkSync(file);
+      expect(await dispatch(store, command("task.dispatch"), { ...request, changeId: "other" }, config)).toMatchObject({
+        ok: false,
+        error: { details: { output: expect.stringContaining("对象库") } },
+      });
+      expect(await git(task.place, ["--version"]).catch((error: unknown) => error)).toMatchObject({
+        message: expect.stringContaining("对象库"),
+      });
+    }
+  } finally {
+    store.close();
+  }
+}, 30000);
