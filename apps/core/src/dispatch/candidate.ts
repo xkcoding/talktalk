@@ -6,7 +6,7 @@ import { isIdOf, type AttemptId } from "@talktalk/protocol";
 
 import { digest } from "./digest.ts";
 import type { Candidate } from "./domain/done-guard.ts";
-import type { GitRoot } from "./git-identity.ts";
+import { gitOperation, type GitRoot } from "./git-identity.ts";
 import { git, tryGit } from "./git.ts";
 import { readRegular } from "./regular-file.ts";
 
@@ -33,7 +33,8 @@ function rawTree(root: GitRoot, env: Record<string, string>) {
   return git(root, ["write-tree"], env).toString().trim();
 }
 
-export function makeCandidate(
+export const makeCandidate = gitOperation(buildCandidate);
+function buildCandidate(
   path: GitRoot,
   attemptId: AttemptId,
   n: number,

@@ -16,6 +16,7 @@ import type { Template } from "../authz/templates/model.ts";
 import { templateInSnapshot, templateInTransaction, TEMPLATES_TOPIC } from "../authz/templates/store.ts";
 import type { Redactor } from "../secrets/redaction.ts";
 import type { ReadContext, Snapshot, StateRow } from "../store/types.ts";
+import { gitOperation } from "./git-identity.ts";
 import { git, run } from "./git.ts";
 
 export type Request = { repoId: RepoId; changeId: string; instanceId: AgentInstanceId; templateId?: TemplateId };
@@ -74,7 +75,8 @@ export function checkSnapshot(snapshot: Snapshot, req: Request, own?: string) {
 
 // Materialise blobs, never checkout filters, links or hooks. The validator cannot see a
 // different revision even if the primary checkout is edited while validation runs.
-export function validateBase(
+export const validateBase = gitOperation(validateCommit);
+function validateCommit(
   repo: string,
   id: string,
   targetBranch: string,

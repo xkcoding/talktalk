@@ -1,4 +1,5 @@
-import { lstatSync, realpathSync, readdirSync } from "node:fs";
+import { AsyncLocalStorage } from "node:async_hooks";
+import fs, { lstatSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { fields, s, type Infer } from "@talktalk/protocol";
@@ -28,25 +29,38 @@ function regularIfPresent(file: string) {
   if (stat && !stat.isFile()) throw new Error("Unsafe Git storage");
 }
 
+// A validation, snapshot or checkout owns its scans. A later or concurrent
+// operation starts fresh, including when it uses the same lane identity.
+const scans = new AsyncLocalStorage<Set<string>>();
+export function gitOperation<A extends unknown[], R>(fn: (...args: A) => R) {
+  return (...args: A): R => (scans.getStore() ? fn(...args) : scans.run(new Set<string>(), fn, ...args));
+}
+
 // Git follows alternates transitively. Reject even an empty file or dangling link.
 // Walk without following symlinks and reject FIFOs before asking Git to open them.
 function inspectTree(root: string, objects = false) {
   const stat = statAt(root);
   if (!stat) return;
   if (!stat.isDirectory()) throw new Error("Unsafe Git storage");
+  const checked = scans.getStore();
+  if (checked?.has(root)) return;
   const stack = [root];
   for (let dir = stack.pop(); dir; dir = stack.pop()) {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (entry.isFile()) continue;
       if (!entry.isDirectory() || (objects && /^[0-9a-f]{2}$/i.test(basename(dir))))
         throw new Error("Unsafe Git storage");
       stack.push(join(dir, entry.name));
     }
   }
-  if (objects && statAt(join(root, "info", "alternates"))) throw new Error("Unsafe Git storage");
+  checked?.add(root);
 }
 function checkStorage(common: string, admin: string) {
-  inspectTree(join(common, "objects"), true);
+  const objects = join(common, "objects");
+  inspectTree(objects, true);
+  const info = statAt(join(objects, "info"));
+  if ((info && !info.isDirectory()) || statAt(join(objects, "info", "alternates")))
+    throw new Error("Unsafe Git storage");
   for (const dir of new Set([common, admin])) {
     inspectTree(join(dir, "refs"));
     for (const file of ["packed-refs", "HEAD", "index"]) regularIfPresent(join(dir, file));

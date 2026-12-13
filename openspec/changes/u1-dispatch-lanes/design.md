@@ -118,7 +118,9 @@ the gitfile, commondir, reverse link and branch. A changed identity fails closed
 checkout must have a Git directory and lane-local configuration is unsupported. Hooks and
 attribute drivers are disabled. Core Git also ignores the commit graph and multi-pack index
 because lanes can write object metadata. Before invoking Git, check both primary and lane
-storage for alternate object databases and non-regular ref and object files. Repositories
+storage for alternate object databases and non-regular ref and object files. Traverse
+each object and ref tree once per operation, including nested digest calls. Recheck
+identity, alternate databases and index paths on every command. Repositories
 that depend on alternates are unsupported. Kill local Git commands after five seconds
 and fetch after thirty seconds. Discard interrupted output even when probing for a missing ref. The transport allowlist is HTTPS, SSH and file for local remotes.
 

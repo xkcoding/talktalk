@@ -6,7 +6,7 @@ import type { Registry, ExecutorResult } from "../store/registry.ts";
 import type { Store } from "../store/store.ts";
 import type { OutboxRow, ReadContext, Writes } from "../store/types.ts";
 import { move, matches, fence } from "./domain/task-machine.ts";
-import { laneFields, type GitRoot } from "./git-identity.ts";
+import { gitOperation, laneFields, type GitRoot } from "./git-identity.ts";
 import { git, tryGit } from "./git.ts";
 import { current, update, workBudgetApplies, pastDeadline, type Current } from "./rows.ts";
 
@@ -41,7 +41,8 @@ const rev = (cwd: GitRoot, ...args: string[]) =>
   git(cwd, ["rev-parse", ...args])
     .toString()
     .trim();
-export function probeTree(payload: unknown) {
+export const probeTree = gitOperation(checkTree);
+function checkTree(payload: unknown) {
   try {
     const lane = tree(payload);
     const { repo, worktreePath: path, branch, baseSha } = lane;
@@ -58,7 +59,8 @@ export function probeTree(payload: unknown) {
     return false;
   }
 }
-export function createTree(payload: unknown): ExecutorResult {
+export const createTree = gitOperation(addTree);
+function addTree(payload: unknown): ExecutorResult {
   const { repo, worktreePath: path, branch, baseSha } = tree(payload);
   if (lstatSync(path, { throwIfNoEntry: false })) return { kind: "failed", error: path };
   const ref = "refs/heads/" + branch;

@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 
-import { pinned, type GitRoot } from "./git-identity.ts";
+import { gitOperation, pinned, type GitRoot } from "./git-identity.ts";
 
 export function run(
   cwd: string,
@@ -70,7 +70,8 @@ function overrides(root: GitRoot) {
   return flags;
 }
 
-export function tryGit(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
+export const tryGit = gitOperation(invokeGit);
+function invokeGit(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
   const flags = ["status", "worktree", "checkout", "add", "ls-files", "fetch"].includes(args[0] ?? "")
     ? overrides(root)
     : [];

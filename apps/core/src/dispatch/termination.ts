@@ -8,7 +8,7 @@ import type { Handler, JsonObject } from "../store/types.ts";
 import { registerStop } from "./cancel.ts";
 import { denied } from "./domain/owner-commands.ts";
 import { fence } from "./domain/task-machine.ts";
-import { laneFields, type GitRoot } from "./git-identity.ts";
+import { gitOperation, laneFields, type GitRoot } from "./git-identity.ts";
 import { git } from "./git.ts";
 import { review } from "./review-actions.ts";
 import { current, update } from "./rows.ts";
@@ -65,7 +65,8 @@ const target = s.object({
   attemptId: s.id("attempt"),
 });
 const rev = (path: GitRoot, ...args: string[]) => git(path, args).toString().trim();
-function remove(payload: unknown) {
+const remove = gitOperation(removeTree);
+function removeTree(payload: unknown) {
   const p = target.decode(payload);
   if (!p.ok) throw new Error("Invalid target");
   const { repo, worktreePath: path, branch } = p.value;

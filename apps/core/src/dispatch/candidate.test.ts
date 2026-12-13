@@ -1,5 +1,5 @@
-import { test, expect } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { test, expect, spyOn } from "bun:test";
+import fs, { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tid } from "../authz/testing/builders.ts";
@@ -96,5 +96,22 @@ test("INV-DISPATCH-012 core Git disables lane-writable object indexes at command
     for (const root of [repo, place]) {
       expect(git(root, ["config", "--show-scope", "--get", key]).toString().trim()).toBe("command\tfalse");
     }
+  }
+}, 30000);
+
+test("INV-DISPATCH-012 candidate scans loose objects once per operation", () => {
+  const { repo } = repository();
+  git(repo, ["remote", "add", "origin", repo]);
+  for (let n = 0; n < 8; n++) writeFileSync(join(repo, "loose" + n), String(n));
+  const before = digest(repo);
+  const scan = spyOn(fs, "readdirSync");
+  try {
+    makeCandidate(repo, tid("attempt", 1), 1, "main", before);
+    const scans = () => scan.mock.calls.filter(([path]) => path === join(repo, ".git/objects")).length;
+    expect(scans()).toBe(1);
+    digest(repo);
+    expect(scans()).toBe(2);
+  } finally {
+    scan.mockRestore();
   }
 }, 30000);
