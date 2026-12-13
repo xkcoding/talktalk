@@ -21,7 +21,7 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 - [x] 2.2 Codex decision mapping with the `availableDecisions` check and the never-session rule; verify with `bun test apps/core/src/app/approval/answer --test-name-pattern "INV-ADAPTER-004|mapping"`.
 - [x] 2.3 Acknowledgement by journal order (D2): `resolved` after our `out` record → outcome; `item.completed` after our write → outcome; task back to `running` when no approval of the attempt is open; verify with `bun test apps/core/src/app/approval/ack`.
 - [x] 2.4 Cleared requests: `pending → superseded(cleared)`, queued answer superseded, `sending → superseded(cleared)` when the clear precedes the write; verify with `bun test apps/core/src/app/approval/ack --test-name-pattern "cleared"`.
-- [ ] 2.5 Later matching requests after Allow for task are answered automatically with the grant id; Allow once does not carry over; verify with `bun test apps/core/src/app/approval/decide --test-name-pattern "grant"`.
+- [x] 2.5 Later matching requests after Allow for task are answered automatically with the grant id; Allow once does not carry over; verify with `bun test apps/core/src/app/approval/decide --test-name-pattern "grant"`.
 
 ## 3. Failure, recovery, expiry, supersession
 
