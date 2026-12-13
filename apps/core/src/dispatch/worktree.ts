@@ -8,7 +8,7 @@ import type { OutboxRow, ReadContext, Writes } from "../store/types.ts";
 import { move, matches, fence } from "./domain/task-machine.ts";
 import { laneFields, type GitRoot } from "./git-identity.ts";
 import { git, tryGit } from "./git.ts";
-import { current, update, type Current } from "./rows.ts";
+import { current, update, workBudgetApplies, pastDeadline, type Current } from "./rows.ts";
 
 export const fenceSchema = s.object({
   taskId: s.id("task"),
@@ -20,12 +20,7 @@ export function registerFence(registry: Registry) {
   registry.registerPrecondition("attempt.current", (ctx, ref, expected) => {
     const check = fenceSchema.decode(expected),
       t = current(ctx, ref);
-    const started = t?.row.fields["startedMs"];
-    const expired =
-      t &&
-      typeof started === "number" &&
-      ctx.nowMs >= started + t.mandate.budget.wallClockMs &&
-      ["queued", "running", "blocked", "waiting_approval", "verifying"].includes(t.a.state);
+    const expired = t && workBudgetApplies(t) && pastDeadline(t, ctx.nowMs);
     return t && !expired && check.ok && matches(t.a, check.value)
       ? { ok: true }
       : { ok: false, detail: "stale attempt" };

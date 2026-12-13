@@ -5,7 +5,9 @@ import { active } from "./active-fixture.ts";
 import { registerBudget } from "./budget.ts";
 import { repair } from "./domain/fix-rounds.ts";
 import { move } from "./domain/task-machine.ts";
+import { review, finalize, registerFinalize } from "./review-actions.ts";
 import { current, update } from "./rows.ts";
+import { verifying, sampleCandidate as c } from "./verification-fixture.ts";
 import { repairTurn } from "./verification-port.ts";
 
 test.each(["maxTurns", "wallClock"])(
@@ -41,6 +43,40 @@ test.each(["maxTurns", "wallClock"])(
           .filter((r) => r.status === "pending")
           .map((r) => r.type),
       ).toEqual(["agent.interrupt", "dispatch.stop"]);
+    } finally {
+      store.close();
+    }
+  },
+);
+
+test.each(["awaiting_review", "merge_conflict", "remote_diverged"] as const)(
+  "INV-DISPATCH-014 expiry preserves passed %s",
+  async (mode) => {
+    const { store, registry, read, report, ports, a, command, commit } = await verifying();
+    try {
+      registerBudget(registry);
+      registerFinalize(registry, async () => {});
+      // With rounds left a conflict immediately resumes active work, which should time out.
+      if (mode === "merge_conflict") await commit((t) => update(t, { ...t.a, fixRounds: 2 }, "fixture"));
+      await report("pass");
+      if (mode !== "awaiting_review") {
+        await store.commit(command("task.accept"), review(a.taskId, { type: "accept", candidateSha: c.candidateSha }));
+        await store.commit(
+          command("finalize.blocked", "module:verification"),
+          finalize(a.taskId, a.attemptId, c, { type: "blocked", reason: mode }),
+        );
+      }
+      ports.time.advance(3600001);
+      await store.settled();
+      expect(read()?.state).toBe(mode === "awaiting_review" ? mode : "blocked");
+      expect(read()?.fields["evidence"]).toMatchObject({ outcome: "pass" });
+      if (mode === "awaiting_review")
+        expect(
+          (await store.commit(command("task.sendBack"), review(a.taskId, { type: "sendBack", note: "retry" }))).ok,
+        ).toBe(false);
+      expect(
+        store.outbox.rows().filter((r) => ["agent.interrupt", "agent.turn", "dispatch.stop"].includes(r.type)),
+      ).toHaveLength(0);
     } finally {
       store.close();
     }

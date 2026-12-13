@@ -1,8 +1,8 @@
 import type { Registry } from "../store/registry.ts";
 import type { FieldPatch, Writes } from "../store/types.ts";
 import { interrupt } from "./cancel.ts";
-import { move, ended } from "./domain/task-machine.ts";
-import { current, type Current } from "./rows.ts";
+import { move } from "./domain/task-machine.ts";
+import { current, workBudgetApplies, type Current } from "./rows.ts";
 
 export function timeout(t: Current, limit: "maxTurns" | "wallClock", patch: FieldPatch = {}): Writes {
   const a = move(t.a, "failed", "timeout"),
@@ -12,13 +12,7 @@ export function timeout(t: Current, limit: "maxTurns" | "wallClock", patch: Fiel
 export function registerBudget(registry: Registry) {
   registry.registerTimerHandler("dispatch.budget", (ctx, timer) => {
     const t = current(ctx, timer.subject);
-    if (
-      !t ||
-      timer.id !== "budget:" + t.a.attemptId ||
-      ended(t.a.state) ||
-      ["finalizing", "awaiting_merge"].includes(t.a.state)
-    )
-      return {};
+    if (!t || timer.id !== "budget:" + t.a.attemptId || !workBudgetApplies(t)) return {};
     return timeout(t, "wallClock");
   });
 }

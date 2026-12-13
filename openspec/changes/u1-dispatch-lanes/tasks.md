@@ -82,3 +82,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 10.6 MED-5 Fence definitive turn send failures and clear pending work for fix and send-back turns. Verify: `bun test ./apps/core/src/dispatch/outbound.test.ts`
 - [x] 10.7 LOW Restrict candidate rechecks to the verifier and use the stored lane identity. Verify: `bun test ./apps/core/src/dispatch/verification-port.test.ts`
 - [x] 10.8 LOW Detect owner edits while verifying and replace stale requests without rebuilding unchanged candidates. Verify: `bun test ./apps/core/src/dispatch/verification-port.test.ts`
+- [x] 10.9 LOW Preserve review and finalize waits at expiry while fencing further work. Verify: `bun test ./apps/core/src/dispatch/budget.test.ts`

@@ -426,6 +426,14 @@ When an attempt exceeds `mandate.budget.maxTurns` or `mandate.budget.wallClock`,
 enqueue an interrupt and move the task to `failed(timeout)` with the exceeded limit named
 (INV-DISPATCH-014).
 
+The wall-clock limit applies to setup, agent work, agent input waits and verification. After a
+pass, expiry SHALL preserve review and finalize states including merge conflicts and divergence.
+An expired attempt SHALL NOT start a send-back or an automatic rebase turn.
+
+#### Scenario: Deadline while waiting for review
+- **WHEN** the deadline passes in `awaiting_review`
+- **THEN** the passing evidence remains available to accept or discard and no interrupt is sent
+
 #### Scenario: Wall-clock budget exhausted while the agent keeps writing
 - **GIVEN** a quiescence check that keeps finding changes
 - **WHEN** the attempt's wall-clock budget expires on the injected Clock

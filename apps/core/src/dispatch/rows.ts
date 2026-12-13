@@ -71,6 +71,16 @@ export function current(ctx: ReadContext, id: string) {
 }
 export type Current = NonNullable<ReturnType<typeof current>>;
 
+export function workBudgetApplies({ a }: Current) {
+  return (
+    ["queued", "running", "waiting_approval", "verifying"].includes(a.state) ||
+    (a.state === "blocked" && a.reason !== "merge_conflict" && a.reason !== "remote_diverged")
+  );
+}
+export function pastDeadline(t: Current, now: number) {
+  const start = t.row.fields["startedMs"];
+  return typeof start === "number" && now >= start + t.mandate.budget.wallClockMs;
+}
 export function controlFields(a: Attempt, max: number) {
   return {
     attemptId: a.attemptId,

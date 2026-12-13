@@ -7,7 +7,7 @@ import { sameCandidate, type Candidate } from "./domain/done-guard.ts";
 import { repair } from "./domain/fix-rounds.ts";
 import { denied } from "./domain/owner-commands.ts";
 import { finish, move, fence } from "./domain/task-machine.ts";
-import { current, update, type Current } from "./rows.ts";
+import { current, update, pastDeadline, type Current } from "./rows.ts";
 import { candidateOf, repairTurn } from "./verification-port.ts";
 import { fenceSchema } from "./worktree.ts";
 
@@ -26,6 +26,7 @@ export function review(id: string, action: Action): Handler<JsonObject> {
     if (!t || t.a.state !== "awaiting_review") return invalid();
     if (action.type === "discard") return { result: {}, ...interrupt(t, move(t.a, "cancelled"), "discard", "owner") };
     if (action.type === "sendBack") {
+      if (pastDeadline(t, ctx.nowMs)) return { reject: errorFrom("precondition_failed", "Attempt budget expired") };
       if (t.row.fields["sessionEnded"])
         return { reject: errorFrom("precondition_failed", "Session ended", { details: { reason: "session_ended" } }) };
       return { result: {}, ...repairTurn(t, repair(t.a, "sendBack", 0, true), action.note) };
@@ -67,7 +68,12 @@ export function registerFinalize(
   });
   registry.registerTimerHandler("dispatch.rebase", (ctx, timer) => {
     const t = current(ctx, timer.subject);
-    if (!t || timer.id !== "rebase:" + t.a.attemptId + ":" + t.row.version || t.a.reason !== "merge_conflict")
+    if (
+      !t ||
+      timer.id !== "rebase:" + t.a.attemptId + ":" + t.row.version ||
+      t.a.reason !== "merge_conflict" ||
+      pastDeadline(t, ctx.nowMs)
+    )
       return {};
     return repairTurn(
       t,

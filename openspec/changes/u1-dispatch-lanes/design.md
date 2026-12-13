@@ -170,7 +170,8 @@ match).
 ### D11. Budgets from the mandate
 
 `maxTurns` counts agent turns of the attempt; `wallClock` is a durable timer from attempt start on
-the injected Clock. Exhaustion enqueues an interrupt and moves to `failed(timeout)` (reason from
+the injected Clock. Review and finalize waits preserve passed work. The original deadline still
+prevents new turns after a wait. During active work exhaustion enqueues an interrupt and moves to `failed(timeout)` (reason from
 G-6). Fix rounds use `min(budget.maxFixRounds, 2)` persisted on the attempt.
 - Source: overview §2.7 mandate `budget`, OD5, INV-DISPATCH-006, §12.3 G-6.
 

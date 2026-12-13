@@ -13,7 +13,7 @@ import { move, matches, fence } from "./domain/task-machine.ts";
 import { laneIdentity } from "./git-identity.ts";
 import { enqueueAgentSend } from "./outbound.ts";
 import { available, registerSampling, trigger } from "./quiescence.ts";
-import { decodeTask, current, update, type Current } from "./rows.ts";
+import { decodeTask, current, pastDeadline, update, type Current } from "./rows.ts";
 import { fenceSchema } from "./worktree.ts";
 
 const rule = "rule:dispatch.verification";
@@ -243,6 +243,11 @@ export function recheckCandidate(store: Store, command: Command, id: string, att
     )
       return { result: { valid: false } };
     if (actual.headSha === c.headSha && actual.dirtyDigest === c.dirtyDigest) return { result: { valid: true } };
+    if (pastDeadline(t, ctx.nowMs))
+      return {
+        result: { valid: false },
+        ...timeout(t, "wallClock", { candidate: undefined, evidence: undefined, acceptance: undefined }),
+      };
     const a = t.a.state === "verifying" ? t.a : move(t.a, "verifying");
     return {
       result: { valid: false },
