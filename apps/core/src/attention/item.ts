@@ -119,10 +119,11 @@ export type ItemEvent =
 
 /** Invalid events are identity operations: no timeout or terminal-state event resurrects an item. */
 export function reduceItem(item: Item, event: ItemEvent): Item {
+  const { reason: _previousReason, ...withoutReason } = item;
   switch (event.type) {
     case "answer":
       if (item.state !== "open" || !item.answerable) return item;
-      return { ...item, state: "answered", displayState: "sending", since: event.at, decider: "owner" };
+      return { ...withoutReason, state: "answered", displayState: "sending", since: event.at, decider: "owner" };
     case "delivery_failed":
       if (!item.answerable || item.state !== "answered" || item.displayState !== "sending") return item;
       return {
@@ -136,7 +137,7 @@ export function reduceItem(item: Item, event: ItemEvent): Item {
     case "origin_closed":
       if (item.state === "superseded") return item;
       return {
-        ...item,
+        ...withoutReason,
         state: event.resolvedByOwner ? "answered" : "superseded",
         displayState: event.state,
         ...(event.reason === undefined ? {} : { reason: event.reason }),

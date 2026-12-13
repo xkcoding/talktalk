@@ -106,7 +106,7 @@
         "denied": { "label": "已拒绝", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "$comment": "Neutral, not an error (decision 7)." },
         "expired": { "label": "已过期", "glyph": "clock", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "reasons": ["timeout"] },
         "superseded": { "label": "已失效", "glyph": "replace", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "reasons": ["newer", "task_ended", "cleared"] },
-        "delivery_failed": { "label": "未送达", "glyph": "triangle-exclamation-point", "kind": "error", "where": ["I", "W"], "notify": true, "to": ["sending"], "reasons": ["agent_disconnected"] }
+        "delivery_failed": { "label": "未送达", "glyph": "triangle-exclamation-point", "kind": "error", "where": ["I", "W"], "notify": true, "to": ["sending", "allowed_once", "allowed_for_task", "denied", "superseded"], "reasons": ["agent_disconnected"] }
       }
     },
     "question": {
@@ -118,7 +118,7 @@
         "sending": { "label": "正在发送", "glyph": "loader-circle", "kind": "active", "where": ["I"], "notify": false, "to": ["answered", "delivery_failed", "superseded"], "after": { "ms": 15000, "label": "等待对方确认" } },
         "answered": { "label": "已回答", "glyph": "circle-check", "kind": "success", "where": ["I", "W"], "notify": false, "to": [] },
         "superseded": { "label": "已失效", "glyph": "replace", "kind": "ended", "where": ["I", "W"], "notify": false, "to": [], "reasons": ["task_ended", "cleared"] },
-        "delivery_failed": { "label": "未送达", "glyph": "triangle-exclamation-point", "kind": "error", "where": ["I", "W"], "notify": true, "to": ["sending"], "reasons": ["agent_disconnected"] }
+        "delivery_failed": { "label": "未送达", "glyph": "triangle-exclamation-point", "kind": "error", "where": ["I", "W"], "notify": true, "to": ["sending", "answered", "superseded"], "reasons": ["agent_disconnected"] }
       }
     },
     "job": {

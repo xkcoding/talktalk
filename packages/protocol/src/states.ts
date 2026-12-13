@@ -116,7 +116,11 @@ export const STATES = {
       denied: { to: [], reasons: [], notify: N },
       expired: { to: [], reasons: ["timeout"], notify: N },
       superseded: { to: [], reasons: ["newer", "task_ended", "cleared"], notify: N },
-      delivery_failed: { to: ["sending"], reasons: ["agent_disconnected"], notify: A },
+      delivery_failed: {
+        to: ["sending", "allowed_once", "allowed_for_task", "denied", "superseded"],
+        reasons: ["agent_disconnected"],
+        notify: A,
+      },
     },
   },
   question: {
@@ -126,7 +130,7 @@ export const STATES = {
       sending: { to: ["answered", "delivery_failed", "superseded"], reasons: [], notify: N },
       answered: { to: [], reasons: [], notify: N },
       superseded: { to: [], reasons: ["task_ended", "cleared"], notify: N },
-      delivery_failed: { to: ["sending"], reasons: ["agent_disconnected"], notify: A },
+      delivery_failed: { to: ["sending", "answered", "superseded"], reasons: ["agent_disconnected"], notify: A },
     },
   },
   job: {

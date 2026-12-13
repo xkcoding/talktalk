@@ -78,7 +78,8 @@ function effectId(ctx: ReadContext) {
 export function settle(ctx: ReadContext, r: RecordRow, cleared: boolean, changes: Change[], decider = "agent") {
   for (const part of routeParts(r)) {
     const q = ctx.get("question", part.questionId);
-    if (!q || !["pending", "sending"].includes(q.state) || changes.some((c) => c.id === q.id)) continue;
+    if (!q || !["pending", "sending", "delivery_failed"].includes(q.state) || changes.some((c) => c.id === q.id))
+      continue;
     if (routes(ctx).some((other) => other.id !== r.id && routeParts(other).some((p) => p.questionId === q.id)))
       continue;
     changes.push(cleared ? move(q, "superseded", decider, "cleared") : move(q, "answered", decider));

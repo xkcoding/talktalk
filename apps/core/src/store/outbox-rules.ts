@@ -385,8 +385,13 @@ export function factHandler(registry: Registry, outboxId: EffectId, fact: JsonVa
     if (resolver === undefined) return { reject: failure("not_found", `no resolver for ${row.type}`) };
     const verdict = resolver(ctx, row, fact);
     if (!verdict.confirmed) return { reject: failure("conflict", `the fact does not confirm ${outboxId}`) };
-    const decider = `resolver:${row.type}`;
-    const entry = audit(row, verdict.outcome, decider, "fact_confirmed", { fact: verdict.ref });
-    return { result: { status: verdict.outcome }, outbox: [set(row, { status: verdict.outcome, audit: entry })] };
+    return { result: { status: verdict.outcome }, outbox: [confirmedFact(row, verdict.outcome, verdict.ref)] };
   };
+}
+
+// An ordered journal consumer can commit the same confirmed fact atomically with its acknowledgement.
+export function confirmedFact(row: OutboxRow, outcome: "done" | "failed", ref: string): OutboxSet {
+  if (row.status !== "unknown") throw Error("expected unknown effect");
+  const entry = audit(row, outcome, `resolver:${row.type}`, "fact_confirmed", { fact: ref });
+  return set(row, { status: outcome, audit: entry });
 }

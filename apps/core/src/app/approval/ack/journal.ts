@@ -1,9 +1,11 @@
 import { sameSession } from "../../../adapters/codex/request-state.ts";
 import type { EventOf, SessionIdentity } from "../../../adapters/contract.ts";
 import type { JournalRecord } from "../../../lanes/journal/record.ts";
+import { confirmedFact } from "../../../store/outbox-rules.ts";
 import type { AuditEntry, Change, ReadContext, RecordOp, RecordRow, Writes } from "../../../store/types.ts";
+import type { InternalWrites, OutboxSet } from "../../../store/writes.ts";
 import { move } from "../answer/move.ts";
-import { identity } from "../decide/gate.ts";
+import { ANSWER, identity } from "../decide/gate.ts";
 import { settle, resumeQuestions } from "../questions/routes.ts";
 import { currentTask, REQUEST } from "../requests/intake.ts";
 
@@ -85,7 +87,7 @@ export function resume(ctx: ReadContext, o: SessionIdentity, changes: Change[]) 
   changes.push({ ...move(task, "running", "code:relay.resume"), fields: { requestKey: undefined } });
 }
 
-export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "item.completed">): Writes {
+export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "item.completed">): InternalWrites {
   const o = event.origin,
     source = event.source;
   if (
@@ -96,6 +98,7 @@ export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "i
     !currentTask(ctx, o)
   )
     return {};
+  const outbox: OutboxSet[] = [];
   const records: RecordOp[] = [],
     changes: Change[] = [],
     audit: AuditEntry[] = [];
@@ -120,12 +123,23 @@ export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "i
     records.push(
       updateRequest(r, { ...detail, state: "resolved", resolvedAt: ctx.at, resolvedOffset: source.journalOffset }),
     );
+    // A resolved frame without a preceding write proves a clear. Silence at
+    // the deadline alone proves neither case. Never schedule another effect.
+    const effect = typeof f["effectId"] === "string" ? ctx.outbox(f["effectId"]) : undefined;
+    if (
+      effect?.type === ANSWER &&
+      effect.status === "unknown" &&
+      (!before || (effect.id === f["answeredOutboxId"] && Number(f["claimEpoch"]) + 1 === effect.claimEpoch))
+    ) {
+      outbox.push(confirmedFact(effect, before ? "done" : "failed", before ? "journal:out" : "journal:cleared"));
+    }
     if (f["parts"]) {
       settle(ctx, r, !before, changes);
       continue;
     }
     const id = f["approvalId"];
-    if (!id && !f["parts"])
+    const automaticAck = before && f["automaticFailure"] === f["answeredOutboxId"];
+    if (!id || automaticAck)
       audit.push({
         entity: "relay",
         id: r.id,
@@ -134,10 +148,10 @@ export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "i
         refs: { action: f["normalized"] ?? null },
       });
     const approval = typeof id === "string" ? ctx.get("approval", id) : undefined;
-    if (!before) {
-      if (approval && (approval.state === "pending" || approval.state === "sending"))
+    if (!before || (approval?.state === "pending" && automaticAck)) {
+      if (approval && ["pending", "sending", "delivery_failed"].includes(approval.state))
         changes.push(move(approval, "superseded", "agent", "cleared"));
-    } else if (approval?.state === "sending") {
+    } else if (approval?.state === "sending" || approval?.state === "delivery_failed") {
       const outcome = outcomes.get(typeof approval.fields["decision"] === "string" ? approval.fields["decision"] : "");
       if (!outcome) throw Error("sending without owner decision");
       changes.push(move(approval, outcome, "agent"));
@@ -150,5 +164,5 @@ export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "i
   const timers = changes
     .filter((c) => c.entity === "approval" && ctx.timer(c.id)?.armed)
     .map((c) => ({ op: "disarm" as const, id: c.id }));
-  return { records, changes, audit, timers };
+  return { records, changes, audit, timers, outbox };
 }

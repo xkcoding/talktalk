@@ -10,10 +10,11 @@ import { failEffect } from "./failure.ts";
 // Recovery may itself crash between replay, marking the delivery and resolving the outbox.
 export function registerRecovery(registry: Registry, next: () => CommandId) {
   registry.registerResolver(ANSWER, (ctx, row, key) => {
-    if (typeof key !== "string" || row.reason !== "crash") return { confirmed: false };
+    if (typeof key !== "string") return { confirmed: false };
     const r = ctx.record(REQUEST, key);
     if (!r || r.fields["effectId"] !== row.id) return { confirmed: false };
-    const wrote = r.fields["answeredOutboxId"] === row.id;
+    const wrote = r.fields["answeredOutboxId"] === row.id && Number(r.fields["claimEpoch"]) + 1 === row.claimEpoch;
+    if (!wrote && row.reason !== "crash" && r.fields["state"] !== "resolved") return { confirmed: false };
     return { confirmed: true, outcome: wrote ? "done" : "failed", ref: wrote ? "journal:out" : "journal:no_write" };
   });
   registry.registerRecoveryHook("relay", 90, async (recovery) => {
@@ -24,7 +25,9 @@ export function registerRecovery(registry: Registry, next: () => CommandId) {
         const pending = ctx.records(REQUEST).flatMap((r) => {
           const id = r.fields["effectId"],
             row = typeof id === "string" ? ctx.outbox(id) : undefined;
-          return row?.type === ANSWER && row.status === "unknown" && row.reason === "crash"
+          return row?.type === ANSWER &&
+            row.status === "unknown" &&
+            (row.reason === "crash" || r.fields["answeredOutboxId"] === id || r.fields["state"] === "resolved")
             ? [{ key: r.id, id: row.id }]
             : [];
         });
