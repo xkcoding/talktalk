@@ -86,3 +86,15 @@ test.each([".git", "commondir", "gitdir", "HEAD", "config.worktree"])(
   },
   30000,
 );
+
+test("INV-DISPATCH-012 core Git disables lane-writable object indexes at command scope", () => {
+  const { repo, baseSha } = repository();
+  const place = naming(repo, "example", 1);
+  expect(createTree({ ...place, repo, baseSha }).kind).toBe("completed");
+  for (const key of ["core.commitGraph", "core.multiPackIndex"]) {
+    git(repo, ["config", "--local", key, "true"]);
+    for (const root of [repo, place]) {
+      expect(git(root, ["config", "--show-scope", "--get", key]).toString().trim()).toBe("command\tfalse");
+    }
+  }
+}, 30000);

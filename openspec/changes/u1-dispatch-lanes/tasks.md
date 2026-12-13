@@ -84,3 +84,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 10.8 LOW Detect owner edits while verifying and replace stale requests without rebuilding unchanged candidates. Verify: `bun test ./apps/core/src/dispatch/verification-port.test.ts`
 - [x] 10.9 LOW Preserve review and finalize waits at expiry while fencing further work. Verify: `bun test ./apps/core/src/dispatch/budget.test.ts`
 - [x] 10.10 LOW Allocate the next worktree and branch after review discard without advancing the new task generation. Verify: `bun test ./apps/core/src/dispatch/worktree.test.ts`
+- [x] 10.11 HARDENING Disable the commit graph and multi-pack index on every core Git invocation. Verify: `bun test ./apps/core/src/dispatch/candidate.test.ts`

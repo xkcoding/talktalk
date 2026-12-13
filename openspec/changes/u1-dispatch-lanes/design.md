@@ -116,7 +116,8 @@ interval is a setting with a code default; no bound on re-sampling, because the 
 Core Git commands pin the recorded common and worktree admin directories. Each lane call checks
 the gitfile, commondir, reverse link and branch. A changed identity fails closed. The primary
 checkout must have a Git directory and lane-local configuration is unsupported. Hooks and
-attribute drivers are disabled. The transport allowlist is HTTPS, SSH and file for local remotes.
+attribute drivers are disabled. Core Git also ignores the commit graph and multi-pack index
+because lanes can write object metadata. The transport allowlist is HTTPS, SSH and file for local remotes.
 
 Hash the tracked and non-ignored bytes with `git hash-object --no-filters --stdin`, build a private
 index with `git update-index -z --index-info`, run `git write-tree` and `git commit-tree`, then
