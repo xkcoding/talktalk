@@ -3,9 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 export type CoreControlOutcome =
   | { readonly ok: true }
   | { readonly ok: false; readonly kind: "unavailable"; readonly reason: string }
-  | { readonly ok: false; readonly kind: "error"; readonly reason: string };
+  | { readonly ok: false; readonly kind: "error" | "repair"; readonly reason: string };
 
 export interface CoreControl {
+  stop(): Promise<unknown>;
+  update(): Promise<unknown>;
+  uninstall(confirmed?: readonly string[]): Promise<unknown>;
+  repair(): Promise<CoreControlOutcome>;
   kickstart(): Promise<CoreControlOutcome>;
 }
 
@@ -29,11 +33,25 @@ function isUnknownCommandError(err: unknown): boolean {
 
 export function createTauriCoreControl(invoker: TauriInvoker = invoke): CoreControl {
   return {
+    stop: () => invoker("stop"),
+    update: () => invoker("update", { staged: true }),
+    uninstall: (confirmed) => invoker("uninstall", { confirmed: confirmed ?? null }),
+    async repair(): Promise<CoreControlOutcome> {
+      try {
+        await invoker("install_or_repair");
+      } catch {
+        return { ok: false, kind: "repair", reason: "后台服务修复未完成，请重试。" };
+      }
+      return this.kickstart();
+    },
     async kickstart(): Promise<CoreControlOutcome> {
       try {
         await invoker("core_kickstart");
         return { ok: true };
       } catch (error: unknown) {
+        if (error && typeof error === "object" && Reflect.get(error, "code") === "repair_required") {
+          return { ok: false, kind: "repair", reason: "请确认使用当前应用修复并启动后台服务。" };
+        }
         if (isUnknownCommandError(error)) {
           return { ok: false, kind: "unavailable", reason: UNAVAILABLE_REASON };
         }
@@ -52,7 +70,7 @@ interface StartActionState {
 
 export interface StartActionController {
   getState(): StartActionState;
-  trigger(): Promise<CoreControlOutcome | null>;
+  trigger(repair?: boolean): Promise<CoreControlOutcome | null>;
   subscribe(listener: () => void): () => void;
 }
 
@@ -75,11 +93,11 @@ export function createStartActionController(control: CoreControl): StartActionCo
     getState() {
       return state;
     },
-    async trigger() {
+    async trigger(repair = false) {
       if (state.inactive) return null;
       if (inflight !== null) return inflight;
       setState({ busy: true, inactive: false, inactiveReason: null, error: null });
-      const run = control.kickstart();
+      const run = repair ? control.repair() : control.kickstart();
       inflight = run;
       const outcome = await run;
       inflight = null;

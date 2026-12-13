@@ -29,3 +29,39 @@ test("the startup banner names the failure, stopped retries and manual action", 
   expect(message).toContain("不会再自动重启");
   expect(message).toContain("手动启动");
 });
+
+import { createTauriCoreControl } from "../src/transport/core-control.ts";
+
+test("a moved app offers owner repair and a timeout can be retried", async () => {
+  const calls: string[] = [];
+  const control = createTauriCoreControl(async (cmd) => {
+    calls.push(cmd);
+    if (calls.length === 1) throw { code: "repair_required" };
+    if (calls.length === 2) throw { code: "bootout_timeout" };
+    return null;
+  });
+  expect(await control.kickstart()).toMatchObject({ ok: false, kind: "repair" });
+  expect(calls).toEqual(["core_kickstart"]);
+  expect(await control.repair()).toMatchObject({ ok: false, kind: "repair" });
+  expect(calls).toEqual(["core_kickstart", "install_or_repair"]);
+  expect(await control.repair()).toEqual({ ok: true });
+  expect(calls.slice(2)).toEqual(["install_or_repair", "core_kickstart"]);
+});
+
+test("owner actions pass only the expressly confirmed lane list", async () => {
+  const calls: unknown[] = [];
+  const control = createTauriCoreControl(async (cmd, args) => {
+    calls.push([cmd, args]);
+    return { kind: "confirm", lanes: ["lane_a"] };
+  });
+  await control.stop();
+  await control.update();
+  expect(await control.uninstall()).toEqual({ kind: "confirm", lanes: ["lane_a"] });
+  await control.uninstall(["lane_a"]);
+  expect(calls).toEqual([
+    ["stop", undefined],
+    ["update", { staged: true }],
+    ["uninstall", { confirmed: null }],
+    ["uninstall", { confirmed: ["lane_a"] }],
+  ]);
+});

@@ -34,14 +34,17 @@ pub fn install_or_repair(port: &mut impl LaunchctlPort) -> Result<()> {
     let _guard = port.install_guard()?;
     let bytes = port.job().render()?;
     let changed = port.installed()?.as_ref() != Some(&bytes);
-    let loaded = port.print()?.is_some();
+    let loaded = port.print()?;
+    let stale = loaded
+        .as_ref()
+        .is_some_and(|s| s.program_path.as_ref() != Some(&port.job().program));
+    if loaded.is_some() && (changed || stale) {
+        bootout(port)?;
+    }
     if changed {
-        if loaded {
-            bootout(port)?;
-        }
         port.replace(&bytes)?;
     }
-    if changed || !loaded {
+    if changed || stale || loaded.is_none() {
         port.act(Action::Bootstrap)?;
     }
     Ok(())
@@ -137,4 +140,31 @@ mod tests {
         fs::remove_dir_all(home)?;
         Ok(())
     }
+}
+
+#[test]
+fn shell_repair_reloads_stale_program_only_after_consent() -> Result<()> {
+    use super::port::fake::Fake;
+    let mut p = Fake::new();
+    install_or_repair(&mut p)?;
+    p.actions.clear();
+    p.state.as_mut().ok_or("missing_job")?.program_path = Some("/old/core".into());
+    // The file was already repaired, but the loaded program is stale.
+    assert_eq!(
+        super::host::on_launch(&mut p, true),
+        Err("repair_required".into())
+    );
+    assert!(p.actions.is_empty());
+    p.stuck = true;
+    assert_eq!(
+        install_or_repair(&mut p).expect_err("timeout").code,
+        "bootout_timeout"
+    );
+    assert_eq!(p.actions, [Action::Bootout]);
+    p.stuck = false;
+    p.actions.clear();
+    install_or_repair(&mut p)?;
+    assert_eq!(p.actions, [Action::Bootout, Action::Bootstrap]);
+    assert_eq!(p.writes, 1);
+    Ok(())
 }

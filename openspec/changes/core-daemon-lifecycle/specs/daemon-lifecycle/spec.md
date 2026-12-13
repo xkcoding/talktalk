@@ -32,7 +32,7 @@ The installer SHALL render the core's plist with exactly these keys: `Label` (`<
 The installer SHALL write the plist file only when the rendered bytes differ from the installed file. It SHALL write atomically (temporary file, then rename) and SHALL NOT touch the file otherwise (INV-DAEMON-001). Start, restart, update and kickstart paths SHALL NOT write the plist.
 
 #### Scenario: Unchanged plist is left alone
-- **WHEN** install-or-repair runs and the rendered bytes equal the installed file
+- **WHEN** install-or-repair runs and the rendered bytes equal the installed file and any loaded job points to the same program
 - **THEN** the file's inode and modification time are unchanged and no `bootout` is issued
 
 #### Scenario: Update and restart never write the plist
@@ -55,11 +55,15 @@ Install-or-repair SHALL leave the system in this state: plist in sync, job loade
 - **THEN** only `bootstrap` runs, with no plist write
 
 #### Scenario: Job loaded and plist in sync
-- **WHEN** install-or-repair runs in that state
+- **WHEN** install-or-repair runs in that state and the loaded program matches
 - **THEN** no launchctl mutation and no file write happens
 
+#### Scenario: Loaded program is stale
+- **WHEN** the installed plist is correct but the loaded job points to an old program
+- **THEN** the shell offers repair and on owner confirmation reloads the job without rewriting the plist
+
 #### Scenario: App moved
-- **WHEN** the running app's core path differs from `Program` in the installed plist
+- **WHEN** the running app's core path differs from `Program` in the installed plist and the owner accepts the repair prompt
 - **THEN** the plist is re-pointed once (bytes change), the job is booted out, awaited gone, and bootstrapped, and the state is in sync afterwards
 
 #### Scenario: Bootout does not finish

@@ -61,17 +61,30 @@ pub fn daemon_banner() -> Result<Option<banner::Notice>> {
     banner::current()
 }
 
+// Opening an existing installation never approves a different program
+// or undoes an intentional uninstall or stop. Offer an explicit repair.
+pub(super) fn on_launch(port: &mut impl super::port::LaunchctlPort, has_root: bool) -> Result<()> {
+    if port.installed()?.is_none() {
+        if has_root {
+            return Ok(());
+        }
+        if port.print()?.is_some() {
+            return Err("repair_required".into());
+        }
+        return install::install_or_repair(port);
+    }
+    let state = ops::status(port)?;
+    if !state.plist_in_sync
+        || (state.loaded && state.process.program_path.as_ref() != Some(&port.job().program))
+    {
+        return Err("repair_required".into());
+    }
+    Ok(())
+}
+
 pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
     builder.setup(|app| {
-        // A missing control directory and plist distinguish first launch
-        // from an intentional uninstall, which retains the control directory.
-        let result = (|| -> Result<()> {
-            let host = Host::resolve()?;
-            if !host.root.try_exists()? && !host.job.plist.try_exists()? {
-                install()?;
-            }
-            Ok(())
-        })();
+        let result = operate(|port, root| on_launch(port, root.try_exists()?));
         if let Err(error) = result
             && error.code != "not_bundled"
         {
