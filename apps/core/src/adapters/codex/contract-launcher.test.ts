@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { describeOnMacOS } from "../../lanes/testing/support.ts";
 import { requireDetached } from "./contract-launcher.ts";
+import { contractScratch } from "./contract-scratch.test.ts";
 
 test("a failed ps cannot certify the detached contract profile", () => {
   const probe = spyOn(Bun, "spawnSync").mockImplementation(() => {
@@ -18,7 +19,7 @@ test("a failed ps cannot certify the detached contract profile", () => {
 
 // Copy only the supervisor. Neither production entry point is present in the fixture.
 async function fixture(run: (launcher: string) => Promise<void>) {
-  const root = fs.mkdtempSync(path.join(import.meta.dir, "node_modules/.supervisor-"));
+  const root = contractScratch(".supervisor-");
   try {
     const launcher = path.join(root, "contract-launcher.ts");
     fs.copyFileSync(path.join(import.meta.dir, "contract-launcher.ts"), launcher);

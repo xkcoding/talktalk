@@ -6,6 +6,7 @@ import type { AgentLauncher, ExitStatus } from "../../lanes/host/agent.ts";
 import type { ProcessRow, ProcessTable } from "../../lanes/host/tree.ts";
 import { Registry } from "../../store/registry.ts";
 import { Store } from "../../store/store.ts";
+import { contractScratch } from "./contract-scratch.test.ts";
 import { contractConnection } from "./real-host-connection.ts";
 import { CONTRACT_IDENTITY, contractLayout, prepareContractLayout } from "./real-host-layout.ts";
 import { startContractLane } from "./real-host-process.ts";
@@ -13,7 +14,7 @@ import { contractRedaction } from "./real-host-redaction.ts";
 import { registerContractStore } from "./real-host-store.ts";
 
 export async function realBridgeFixture() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(import.meta.dir, "node_modules/.bridge-test-")));
+  const root = contractScratch(".bridge-test-");
   const layout = contractLayout(root, "/owner", "/approved/codex");
   prepareContractLayout(layout);
   const ports = fakePorts(81),

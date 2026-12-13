@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, unlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { rmSync, unlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { testIdentity } from "../../../../../packages/testkit/src/agents/ports.ts";
@@ -8,6 +8,7 @@ import { drive } from "../../kernel/fakes.ts";
 import { Registry } from "../../store/registry.ts";
 import { Store } from "../../store/store.ts";
 import type { AgentEvent } from "../contract.ts";
+import { contractScratch } from "./contract-scratch.test.ts";
 import { realBridgeFixture } from "./real-host-fixture.test.ts";
 import { contractLayout, prepareContractLayout, readContractTarget, CONTRACT_SENTINEL } from "./real-host-layout.ts";
 import { containedLauncher } from "./real-host-process.ts";
@@ -18,9 +19,21 @@ import type { RequestSnapshot } from "./request-state.ts";
 import { importInventory } from "./run-plan.ts";
 import { CodexTransport, initializeParams } from "./transport.ts";
 
+test("a fresh checkout can allocate independent bridge directories before schema generation", () => {
+  const checkout = contractScratch(".checkout-");
+  try {
+    const first = contractScratch(".bridge-test-", checkout);
+    const second = contractScratch(".bridge-test-", checkout);
+    expect(path.dirname(first)).toBe(path.join(checkout, "node_modules"));
+    expect(second).not.toBe(first);
+  } finally {
+    rmSync(checkout, { recursive: true, force: true });
+  }
+});
+
 // Own scratch stays inside this worktree; no native process or credentials are accessed.
 function database() {
-  const directory = mkdtempSync(path.join(import.meta.dir, "node_modules/.host-test-"));
+  const directory = contractScratch(".host-test-");
   const registry = new Registry();
   registerContractStore(registry);
   const ports = fakePorts(71);
@@ -188,7 +201,7 @@ test("C7 membership kills descendants and excludes unrelated reused process iden
   }
 });
 test("fixture preparation refuses symlink escapes before creating or reading a target", () => {
-  const root = mkdtempSync(path.join(import.meta.dir, "node_modules/.paths-test-"));
+  const root = contractScratch(".paths-test-");
   try {
     const layout = contractLayout(root, "/owner", "/approved/codex");
     prepareContractLayout(layout);
@@ -227,7 +240,7 @@ test("real host factory refuses import-only use without owner opt-in", async () 
 });
 
 test("review import inventory hashes runtime transitive files and refuses escapes", () => {
-  const root = mkdtempSync(path.join(import.meta.dir, "node_modules/.imports-test-"));
+  const root = contractScratch(".imports-test-");
   try {
     writeFileSync(path.join(root, "host.ts"), 'import "./dependency.ts";');
     writeFileSync(path.join(root, "dependency.ts"), "export const value = 1;");

@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { renderProfile } from "../../lanes/profile/render.ts";
 import { describeOnMacOS } from "../../lanes/testing/support.ts";
+import { contractScratch } from "./contract-scratch.test.ts";
 import { CLIENT_METHODS } from "./envelope.ts";
 import { checkSkills } from "./isolation.ts";
 import { isolationArguments } from "./launch.ts";
@@ -34,7 +35,7 @@ test.each([0, 17])("cursorless skills/list with %i entries preserves the isolati
 // test exercises the home exception, not just the denial for child processes.
 describeOnMacOS("contract skill isolation", () => {
   test("no discovery root is readable even across a broader read grant", () => {
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(import.meta.dir, "node_modules/.roots-")));
+    const root = contractScratch(".roots-");
     try {
       const home = path.join(root, "owner");
       const { profile } = contractLayout(root, home, "/bin/cat");
