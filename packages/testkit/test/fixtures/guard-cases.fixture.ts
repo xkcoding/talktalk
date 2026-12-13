@@ -112,6 +112,8 @@ const CASES: Record<string, () => unknown> = {
     return holdRoot();
   },
   "report-root": () => report("root", isolation().root),
+  // Exits once the detached worker of this run's startup reap has ended (absent before it existed).
+  "await-reap": (): unknown => Reflect.get(isolation(), "reaped"),
   nest,
 };
 

@@ -3,6 +3,7 @@
 // runs, of runs with violations, and roots holding such nested roots stay.
 import { expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -17,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { reapCandidate, staleCandidate } from "../src/isolation/roots.ts";
+import { createRoot, reapCandidate, staleCandidate } from "../src/isolation/roots.ts";
 
 const FIXTURES = path.join(import.meta.dir, "fixtures");
 
@@ -55,9 +56,9 @@ async function kill(child: Bun.Subprocess): Promise<void> {
 
 const newBase = (prefix = "roots-"): string => realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
 
-/** Runs a fresh fixture in `base`; its startup reaps stale roots there. */
+/** Runs a fresh fixture in `base`: its startup reaps stale roots there; it exits once that reap has ended. */
 function reapIn(base: string): void {
-  const run = fixtureRun(base, "home-is-temp");
+  const run = fixtureRun(base, "await-reap");
   expect(Bun.spawnSync(run.cmd, { cwd: run.cwd, env: run.env }).exitCode).toBe(0);
 }
 
@@ -76,12 +77,15 @@ function touchMany(dir: string, prefix: string, count: number): void {
   expect(Bun.spawnSync(["sh", "-c", script, "sh", dir, prefix, String(count)]).exitCode).toBe(0);
 }
 
+const reapDirs = (base: string): string[] => readdirSync(base).filter((name) => name.startsWith("talktalk-reap-"));
+
 function inBase(body: (base: string) => Promise<void> | void, prefix?: string): () => Promise<void> {
   return async () => {
     const base = newBase(prefix);
     try {
       await body(base);
     } finally {
+      Bun.spawnSync(["chmod", "-R", "u+rwx", base]);
       rmSync(base, { recursive: true, force: true });
     }
   };
@@ -147,7 +151,7 @@ test.each([
 );
 
 test.each(["symlink", "violation"] as const)("a stale root that turns into a %s after inspection is kept", (change) =>
-  inBase((base) => {
+  inBase(async (base) => {
     const victim = path.join(base, "victim");
     mkdirSync(victim);
     writeFileSync(path.join(victim, "keep"), "x");
@@ -162,7 +166,7 @@ test.each(["symlink", "violation"] as const)("a stale root that turns into a %s 
     } else {
       writeFileSync(path.join(root, "violations.log"), "agent-cli\tlate\n");
     }
-    reapCandidate(base, candidate);
+    await reapCandidate(base, candidate);
 
     expect(readdirSync(victim)).toEqual(["keep"]);
     expect(existsSync(path.join(root, change === "symlink" ? "keep" : "violations.log"))).toBe(true);
@@ -171,14 +175,14 @@ test.each(["symlink", "violation"] as const)("a stale root that turns into a %s 
 
 test(
   "reaping replaces no existing directory",
-  inBase((base) => {
+  inBase(async (base) => {
     const name = "talktalk-test-clash1";
     const root = staleRoot(base, name);
     const bystander = path.join(base, `${name}.reap-${process.pid}`); // the old, predictable target
     mkdirSync(bystander);
     const candidate = staleCandidate(base, name);
     if (candidate === undefined) throw new Error("the stale root was not recognised");
-    reapCandidate(base, candidate);
+    await reapCandidate(base, candidate);
     expect(existsSync(root)).toBe(false);
     expect(existsSync(bystander)).toBe(true);
   }),
@@ -186,17 +190,17 @@ test(
 
 test(
   "a root with more children than fit in one argument list is reaped",
-  inBase((base) => {
+  inBase(async (base) => {
     const name = "talktalk-test-wide01";
     const root = staleRoot(base, name);
     touchMany(root, "f".repeat(240), 4000); // about 1.4 MB of paths; ARG_MAX is 1 MB on macOS
     utimesSync(root, 0, 0);
     const candidate = staleCandidate(base, name);
     if (candidate === undefined) throw new Error("the stale root was not recognised");
-    reapCandidate(base, candidate);
+    await reapCandidate(base, candidate);
     expect(readdirSync(base)).toEqual([]); // not merely renamed aside
   }),
-  30_000,
+  180_000,
 );
 
 test(
@@ -207,11 +211,11 @@ test(
     reapIn(base);
     expect(existsSync(root)).toBe(false);
   }),
-  30_000,
+  180_000,
 );
 
 test(
-  "only empty leftover reap directories named by mkdtemp go; anything with contents stays",
+  "only empty leftover reap directories named by mkdtemp go; other contents stay",
   inBase((base) => {
     const dirs = {
       empty: path.join(base, "talktalk-reap-aaaaaa"),
@@ -246,5 +250,95 @@ test(
 
     const left = readdirSync(base).filter((name) => /^talktalk-(reap-lft|test-cap)/.test(name));
     expect(left).toHaveLength(20 + 4 - 16);
+  }),
+);
+
+test(
+  "an interrupted delete keeps every marker and a later run resumes it to the end",
+  inBase(async (base) => {
+    const name = "talktalk-test-int001";
+    const root = staleRoot(base, name);
+    const nested = path.join("tmp", "talktalk-test-nest01"); // a child run's root
+    mkdirSync(path.join(root, nested, "blocked"), { recursive: true });
+    writeFileSync(
+      path.join(root, nested, "owner.json"),
+      JSON.stringify({ pid: Bun.spawnSync(["true"]).pid, start: null }),
+    );
+    writeFileSync(path.join(root, nested, "blocked", "file"), "");
+    chmodSync(path.join(root, nested, "blocked"), 0o500); // the delete stops here, as a killed one would
+    utimesSync(root, 0, 0);
+    const candidate = staleCandidate(base, name);
+    if (candidate === undefined) throw new Error("the stale root was not recognised");
+    const result = await reapCandidate(base, candidate);
+
+    const left = reapDirs(base); // claimed, then stopped part-way, and the worker says so
+    const moved = path.join(base, left[0] ?? "-", name);
+    const markers = [moved, path.join(moved, nested)].map((dir) => existsSync(path.join(dir, "owner.json")));
+    expect([result, left.length, ...markers]).toEqual([{ worker: "exited", exitCode: 1 }, 1, true, true]);
+
+    chmodSync(path.join(moved, nested, "blocked"), 0o700);
+    for (const dir of [moved, path.dirname(moved)]) utimesSync(dir, 0, 0);
+    reapIn(base);
+
+    expect(reapDirs(base)).toEqual([]);
+  }),
+);
+
+test(
+  "a leftover reap directory holding one dead root is deleted by the next run",
+  inBase(async (base) => {
+    const leftover = path.join(base, "talktalk-reap-left01");
+    mkdirSync(leftover);
+    staleRoot(leftover, "talktalk-test-half01");
+    utimesSync(leftover, 0, 0);
+
+    reapIn(base);
+
+    expect(reapDirs(base)).toEqual([]);
+  }),
+);
+
+test.each([
+  ["an extra entry", (root: string) => writeFileSync(path.join(path.dirname(root), "extra"), "")],
+  [
+    "a live owner",
+    (root: string) => writeFileSync(path.join(root, "owner.json"), JSON.stringify({ pid: process.pid, start: null })),
+  ],
+  [
+    "a nested violations.log",
+    (root: string) => {
+      mkdirSync(path.join(root, "home", "tmp"));
+      writeFileSync(path.join(root, "home", "tmp", "violations.log"), "agent-cli\tlate\n");
+    },
+  ],
+])("a leftover reap directory with %s is kept", (_, change) =>
+  inBase(async (base) => {
+    const leftover = path.join(base, "talktalk-reap-keep01");
+    mkdirSync(leftover);
+    const root = staleRoot(leftover, "talktalk-test-keep01");
+    change(root);
+    for (const dir of [root, leftover]) utimesSync(dir, 0, 0);
+
+    reapIn(base);
+
+    expect(existsSync(path.join(root, "owner.json"))).toBe(true);
+  })(),
+);
+
+test(
+  "a reap worker that cannot be launched is reported, not swallowed",
+  inBase(async (base) => {
+    staleRoot(base, "talktalk-test-nolaunch");
+    const real = process.execPath;
+    process.execPath = path.join(base, "missing-bun");
+    const started = ((): ReturnType<typeof createRoot> => {
+      try {
+        return createRoot(base);
+      } finally {
+        process.execPath = real;
+      }
+    })();
+
+    expect(await started.reaped).toMatchObject({ worker: "failed" });
   }),
 );

@@ -8,12 +8,14 @@ import { installFsGuard } from "./fs-guard.ts";
 import { isolateHome } from "./home.ts";
 import { installNetworkGuard } from "./network-guard.ts";
 import { protectedRoots } from "./paths.ts";
-import { createRoot } from "./roots.ts";
+import { createRoot, type Reaped } from "./roots.ts";
 import { installSpawnGuard, installStandIns } from "./spawn-guard.ts";
 import { createViolationLog, type ViolationLog } from "./violations.ts";
 
 export interface Isolation {
   readonly root: string;
+  /** Settles when the detached worker reaping stale roots at startup has ended (roots.ts). */
+  readonly reaped: Promise<Reaped>;
   readonly home: string;
   readonly tmp: string;
   readonly realHome: string;
@@ -36,7 +38,7 @@ export function installIsolation(): Isolation {
   scrubEnv(process.env);
 
   // Reaps roots of ended runs first (a run never removes its own root), then marks the new one.
-  const root = createRoot(tmpBase);
+  const { root, reaped } = createRoot(tmpBase);
   const log = createViolationLog(path.join(root, "violations.log"));
   const { home, tmp } = isolateHome(root);
   const binDir = path.join(root, "bin");
@@ -46,5 +48,5 @@ export function installIsolation(): Isolation {
   installSpawnGuard(binDir, log);
   installNetworkGuard(log);
 
-  return { root, home, tmp, realHome, protectedRoots: roots, log };
+  return { root, reaped, home, tmp, realHome, protectedRoots: roots, log };
 }

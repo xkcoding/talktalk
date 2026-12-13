@@ -93,28 +93,48 @@ The preload runs before every test file:
   `afterAll` per file under `--parallel`, and SIGKILL skips every handler. Instead each run first
   reaps stale sibling roots (`packages/testkit/src/isolation/roots.ts`): only marked roots, owned by
   this uid, real directories, without a non-empty `violations.log`, unchanged for 60 s, whose owner
-  pid is gone or was reused (different start time). A root is kept whole while a nested root below
-  it has violations, a live owner or no marker. Roots with violations stay for inspection; tests
-  that provoke violations on purpose run their child in a scratch `TMPDIR` and delete it themselves.
-- Deletion: the root is renamed into a fresh private `talktalk-reap-XXXXXX` directory (nothing can
-  be replaced), checked again (dev/ino, violations, owner pid and start, nested roots), removed with
-  `/bin/rm -rf -- <reap dir>/<root>` (never follows symlinks), and the empty reap directory with
-  `rmdir`. A root that fails the re-check goes back to its name, or into a `talktalk-kept-XXXXXX`
-  directory that is never removed automatically. Leftover reap directories are only `rmdir`'ed:
-  empty, named exactly as `mkdtemp` names them, older than 1 h. A non-empty one (an interrupted
-  delete) stays for manual cleanup.
-- Work per run is bounded: one 3 s deadline and one count of 16 removals shared by leftovers and
-  roots, a uniform random sample of 64 roots processed in random order, 50 000 entries per scan of
-  a root (each scan has its own limit), and `ps` limited to the time left (at most 2 s). Listing
-  reads the whole tmp directory once (names only); its cost grows with the number of entries there.
+  pid is gone or was reused (different start time), and hands up to 16 of them to one detached
+  worker (`reap-tree.ts`, own session, stdio ignored). A root is kept whole while anything below it
+  has a non-empty `violations.log` or a nested root has a live owner or no marker; the worker walks
+  the whole tree for this, with no entry limit, before it moves anything. Roots with violations stay
+  for inspection; tests that provoke violations on purpose run their child in a scratch `TMPDIR`
+  and delete it themselves.
+- Claim and delete (worker): the root is renamed into a fresh private `talktalk-reap-XXXXXX`
+  directory (nothing can be replaced; a reaper that loses the race removes its own empty one),
+  checked again (dev/ino, owner pid and start, the whole tree), then deleted depth first without
+  following symlinks. In each directory the `violations.log` is checked right before it goes (a
+  non-empty one stops the delete and stays) and `owner.json` goes last, so an interrupted delete
+  leaves every remaining root marked and resumable. The worker outlives the test run, so a multi-GB
+  root is not cut off by the startup budget, and touches its reap directory at least every 1000
+  entries, so an active delete never looks abandoned. A root that fails the re-check goes back to
+  its name, or into a `talktalk-kept-XXXXXX` directory that is never removed automatically.
+- Leftover reap directories (named exactly as `mkdtemp` names them, owned by this uid, real
+  directories, unchanged for 1 h) are `rmdir`'ed when empty or holding only an empty directory (the
+  last step of an interrupted delete). One that holds exactly one `talktalk-test-*` root passing
+  every check above is resumed like a fresh root. Anything else in a leftover keeps it for manual
+  cleanup.
+- Work per run at startup is bounded: one 3 s deadline and one count of 16 removals shared by
+  leftovers and roots, uniform random samples of 64 roots and 64 leftovers processed in random
+  order, and `ps` limited to the time left (at most 2 s). Listing reads the whole tmp directory once
+  (names only); its cost grows with the number of entries there. Validation and deletion run in
+  the worker, outside this budget.
 - Threat model: accidental deletion, not a same-uid adversary. A same-uid unsandboxed process can
   already delete anything the reaper could, and agent lanes run sandboxed without write access to the
   user tmp directory outside their lane tmp. The reaper guards against the wrong directory, live and
-  evidence roots, symlinks inside a tree and concurrent reapers. Residual: a deliberate same-uid swap
-  of a quarantined path for a symlink between the final re-check and `rm` is not prevented.
+  evidence roots, symlinks inside a tree and concurrent reapers; names are compared
+  case-insensitively (APFS). A directory named `owner.json` is not a marker and is deleted like any
+  other; if a directory cannot be removed at the end because an entry appeared meanwhile, its marker
+  is written back so it stays resumable. The worker exits 1 when a delete stopped part-way, and
+  `Isolation.reaped` resolves with that status or with a failed launch. Residual risks, accepted
+  under this model: a same-uid swap of a directory inside a claimed tree for a symlink mid-walk (the
+  window is now the whole detached delete, minutes for a large root); an append to a
+  `violations.log` between its check and its unlink (only a writer that outlived its dead owner can
+  do that); a worker suspended for more than 1 h, after which a later run may resume the same tree
+  (both delete only what passed validation).
 - Roots without `owner.json` (created before markers existed), `talktalk-kept-*` directories and
-  non-empty `talktalk-reap-*` directories are never removed automatically. To clean them up, make
-  sure no test run is active, list them, review, then delete them by hand:
+  non-empty `talktalk-reap-*` directories that cannot be resumed (for example a delete interrupted
+  under the old `rm -rf`, which removes markers early) are never removed automatically. To clean
+  them up, make sure no test run is active, list them, review, then delete them by hand:
   `find "${TMPDIR:-/tmp}" /private/tmp -maxdepth 1 -name 'talktalk-test-*' -type d -user "$(id -u)" ! -exec test -e '{}/owner.json' ';' -print`
   and `find "${TMPDIR:-/tmp}" /private/tmp -maxdepth 1 \( -name 'talktalk-kept-*' -o -name 'talktalk-reap-*' \) -type d -user "$(id -u)" -print`.
 - Writes under the real `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`, `~/.omp`, `~/.agents`
