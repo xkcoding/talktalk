@@ -107,6 +107,9 @@ jobs:
       - run: bun install --frozen-lockfile
       # The real-sandbox suites (sandbox-exec, Seatbelt) are skipped on Linux; this is where they run.
       - name: Lane and sandbox escalation suites (real Seatbelt)
+        # These suites finish in about a minute. An intermittent hang has run into the job timeout,
+        # which cancels the job and discards its log; a step timeout fails the step and keeps it.
+        timeout-minutes: 8
         run: bun test apps/core/src/lanes packages/testkit/src/sandbox
       - name: Design dependencies and WebKit
         run: |
