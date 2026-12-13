@@ -58,7 +58,18 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 
 - [x] 5.12 Use explanatory daemon messages without duplicating registry status labels. Verify: `bun run --cwd=design verify` and `bun test ./apps/shell/test/daemon-banner.test.ts`.
 
+## 6. Adversarial review
+
+- [x] 6.1 Crash restart and clean stop. Cancel scheduled relaunch on stop. Verify with `cargo test --locked -p talktalk-shell --lib stop_during_backoff`.
+- [ ] 6.2 Graceful shutdown. Accept signals during startup and exit cleanly on drain errors. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts`.
+- [ ] 6.3 Install and repair. Offer owner repair after a move and manual retry after bootout timeout. Verify with `cargo test --locked -p talktalk-shell --lib shell_repair` and `bun test ./apps/shell/test/daemon-banner.test.ts`.
+- [ ] 6.4 Single instance per control directory. Distinguish a launchd lock holder from a manual instance. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts ./apps/core/src/daemon/acceptance.test.ts`.
+- [ ] 6.5 Logs are bounded and redacted. Secure the log directory and launchd output before launch. Verify with `cargo test --locked -p talktalk-shell --lib private_logs`.
+- [ ] 6.6 Update replaces the binary and restarts gracefully. Verify staged code and version and recover on failure. Verify with `cargo test --locked -p talktalk-shell --lib staged`.
+- [ ] 6.7 Update replaces the binary and restarts gracefully. Include print latency in the drain deadline. Verify with `cargo test --locked -p talktalk-shell --lib close_margin`.
+- [ ] 6.8 Uninstall. Serialize removal with installation across processes. Verify with `cargo test --locked -p talktalk-shell --lib uninstall`.
+
 ## Final delivery
 
-- [x] 4.3 Final gates. Verify: `openspec validate --all --strict`, `bun run check:fast`, `bun run check` with design installed and `committed --config committed.toml origin/main..HEAD` all exit 0.
-  - On 2026-12-13 after rebasing onto `5dd67034`, all four commands exited 0. Strict validation passed 18/18 and the full gate passed 18/18 including `design:verify`. The first fast run had one log rotation timeout. The isolated ten-run test and the entire fast gate passed on rerun with unchanged timeouts.
+- [ ] 4.3 Final gates. Verify: `openspec validate --all --strict`, `bun run check:fast`, `bun run check` with design installed and `committed --config committed.toml origin/main..HEAD` all exit 0.
+  - Before the adversarial review, on 2026-12-13 after rebasing onto `5dd67034`, all four commands exited 0. Strict validation passed 18/18 and the full gate passed 18/18 including `design:verify`. The first fast run had one log rotation timeout. The isolated ten-run test and the entire fast gate passed on rerun with unchanged timeouts.

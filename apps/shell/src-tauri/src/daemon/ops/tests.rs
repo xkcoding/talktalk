@@ -215,3 +215,20 @@ exit 1
     fs::remove_dir_all(root)?;
     Ok(())
 }
+
+#[test]
+fn stop_during_backoff_cancels_scheduled_spawn() -> Result<()> {
+    let mut p = installed()?;
+    p.state = Some(parse_print(
+        "gui/501/test = {\n state = spawn scheduled\n last exit code = 1\n}",
+        "gui/501/test",
+    )?);
+    stop(&mut p)?;
+    assert!(p.state.is_none(), "scheduled relaunch still loaded");
+    assert_eq!(p.actions, [Action::Bootout]);
+    stop(&mut p)?;
+    start(&mut p)?;
+    assert_eq!(p.actions, [Action::Bootout, Action::Bootstrap]);
+    assert_eq!(p.writes, 1);
+    Ok(())
+}

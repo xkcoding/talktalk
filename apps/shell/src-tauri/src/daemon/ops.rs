@@ -44,9 +44,6 @@ pub fn start(port: &mut impl LaunchctlPort) -> Result<()> {
 }
 
 fn graceful(port: &mut impl LaunchctlPort) -> Result<bool> {
-    if !port.print()?.is_some_and(|s| s.running) {
-        return Ok(true);
-    }
     port.act(Action::Terminate)?;
     // Leave launchd two seconds beyond our wait. The core drains for
     // eight seconds and still needs time to close SQLite and the socket.
@@ -66,6 +63,14 @@ fn graceful(port: &mut impl LaunchctlPort) -> Result<bool> {
 }
 pub fn stop(port: &mut impl LaunchctlPort) -> Result<()> {
     owned(port)?;
+    let Some(state) = port.print()? else {
+        return Ok(());
+    };
+    // A loaded job without a PID can still be in launchd's crash throttle.
+    // Bootout cancels the scheduled spawn without changing the login plist.
+    if !state.running {
+        return bootout(port);
+    }
     if !graceful(port)? {
         return Err("stop_timeout".into());
     }
@@ -98,7 +103,7 @@ fn update_owned(port: &mut impl LaunchctlPort, staged: bool) -> Result<Updated> 
         }
         fs::rename(next, program)?;
     }
-    let forced = !graceful(port)?;
+    let forced = state.process.running && !graceful(port)?;
     port.act(if forced {
         Action::Force
     } else {

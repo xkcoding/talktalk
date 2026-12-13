@@ -116,6 +116,10 @@ A core that exits with a non-zero status or by signal SHALL be started again by 
 - **WHEN** the owner stops the core through the app (SIGTERM, graceful exit with status 0)
 - **THEN** launchd does not restart it, the shell shows `core.disconnected` with 启动, and pressing 启动 starts it with `launchctl kickstart`
 
+#### Scenario: Stop during crash backoff
+- **WHEN** the owner stops a loaded job while launchd is waiting to spawn the core
+- **THEN** the shell boots the job out, waits for absence and leaves the plist intact. Explicit start bootstraps it again.
+
 #### Scenario: Status report
 - **WHEN** the shell asks for daemon status
 - **THEN** it receives `installed`, `loaded`, `running`, `pid`, `lastExitStatus`, `runs`, `programPath` and `plistInSync`, parsed from output filtered to this app's label
