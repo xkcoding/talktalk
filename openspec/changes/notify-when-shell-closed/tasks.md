@@ -65,7 +65,11 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 - [ ] 5.1 Acceptance harness: 20 trials with the shell closed and 20 with it open but unfocused; record frontmost application before and after, windows and Dock tiles, prompts, warm latency exec → `usernoted`, duplicates over 20 re-posts of one identifier, helper processes after the bound; print the spec's metrics. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` exits 0 and prints the numbers; the PR quotes them (INV-CLOSED-002).
 - [ ] 5.2 Attribution, first-use approval through onboarding, and permission rows. manual: the owner confirms from screenshots that name and icon are the app's in 20 of 20 trials, that the onboarding step asked once and later posts asked nothing, and that System Settings › Notifications lists one row for the product.
-- [x] 5.3 Failure injection: revoke permission, remove the helper, make it hang. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --failures` prints `permission_denied`, `poster_unavailable`, `poster_timeout`, no poster retry, and the item still in the needs-you count for each case.
+- [ ] 5.3 Failure injection: revoke permission, remove the helper, make it hang. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --failures` prints `permission_denied`, `poster_unavailable`, `poster_timeout`, no poster retry, and the item still in the needs-you count for each case.
+
+The 2026-12-13 review keeps all of section 5 open. For 5.3, `--failures` exercises the
+worker and store with a fake process runner and clock. The passing injection checks do
+not establish revocation, removal or a hung process on the signed product bundle.
 
 ### Owner procedure for 5.1 and 5.2
 
