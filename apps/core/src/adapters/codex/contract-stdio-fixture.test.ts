@@ -68,9 +68,65 @@ export function fakeStdio(h: Bridge) {
         ...reportedThread,
         cwd,
         approvalPolicy: snapshot.approvalPolicy,
-        thread: { ...reportedThread.thread, id: threadId, cwd, environments: snapshot.environments },
-        ...(resume ? { collaborationMode: snapshot.collaborationMode } : {}),
+        thread: {
+          ...reportedThread.thread,
+          id: threadId,
+          cwd,
+          environments: snapshot.environments,
+          ...(resume
+            ? {
+                turns: [
+                  {
+                    id: "old",
+                    clientTurnId: null,
+                    rootTurnId: null,
+                    status: "interrupted",
+                    error: null,
+                    itemsView: "full",
+                    startedAt: 100,
+                    completedAt: 102,
+                    durationMs: 2000,
+                    items: [
+                      {
+                        id: "old-message",
+                        type: "agentMessage",
+                        text: "prior output",
+                        phase: null,
+                        memoryCitation: null,
+                        moderation: null,
+                        delivery: null,
+                        questions: null,
+                      },
+                    ],
+                  },
+                ],
+              }
+            : {}),
+        },
+        ...(resume
+          ? {
+              collaborationMode: snapshot.collaborationMode,
+              initialTurnsPage: null,
+              turnsBackwardsCursor: null,
+              itemsBackwardsCursor: null,
+            }
+          : {}),
       });
+      if (resume) {
+        const last = {
+          inputTokens: 6,
+          outputTokens: 3,
+          totalTokens: 9,
+          cachedInputTokens: 0,
+          cacheWriteInputTokens: 0,
+          reasoningOutputTokens: 0,
+        };
+        h.emit({
+          method: "thread/tokenUsage/updated",
+          emittedAtMs,
+          params: { threadId, turnId: "old", tokenUsage: { total: last, last, modelContextWindow: null } },
+        });
+      }
       await discovery();
     },
   };

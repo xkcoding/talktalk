@@ -8,12 +8,38 @@ import {
   type SourceRef,
   type WriteAccepted,
 } from "../contract.ts";
-import { wireId } from "./content-events.ts";
+import { contentEvents, wireId, type Redact } from "./content-events.ts";
 import type { IsolationGate } from "./isolation-gate.ts";
 import { validJournalSource, type LifecycleRpc } from "./journal-rpc.ts";
 import type { CodexPolicy } from "./policy.ts";
 
+/** The pinned resume processor can replay one previous turn's counters after the response.
+ * Consume only validated metadata. Never turn restored counters into fresh usage. */
+export class ResumeUsage {
+  #pending: { threadId: string; offset: number } | undefined;
+  arm(threadId: string, offset: number): void {
+    this.#pending = { threadId, offset };
+  }
+  clear(): void {
+    this.#pending = undefined;
+  }
+  consume(method: string, params: Record<string, unknown>, offset: number, redact: Redact): boolean {
+    const pending = this.#pending;
+    if (
+      !pending ||
+      method !== "thread/tokenUsage/updated" ||
+      offset <= pending.offset ||
+      params["threadId"] !== pending.threadId ||
+      !contentEvents(method, params, redact)
+    )
+      return false;
+    this.clear();
+    return true;
+  }
+}
+
 interface ThreadPorts {
+  readonly resumeUsage: ResumeUsage;
   readonly identity: SessionIdentity;
   readonly policy: CodexPolicy;
   readonly rpc: LifecycleRpc;
@@ -48,6 +74,7 @@ export async function openThread(
   )
     return refuse("protocol_error", "thread_response_mismatch");
   const threadId = value["thread"]["id"];
+  if (resumeId !== undefined) ports.resumeUsage.arm(threadId, source.journalOffset);
   const after = await ports.isolation.afterThread(threadId, value);
   if (!after.ok) return after;
   if (!ports.alive() || !ports.isolation.ready) return refuse("not_ready", "isolation_broken");

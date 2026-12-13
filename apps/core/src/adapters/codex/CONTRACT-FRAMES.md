@@ -101,3 +101,72 @@ The pinned [client request definitions](https://github.com/openai/codex/blob/rus
 [Recovery](recovery.ts) handles interruption and cleanup. [The decision renderer](decisions.ts)
 checks the allowed choices. The [server request guard](protocol-guard.ts) also rejects
 unknown future requests. The adapter never starts an extra probe to solicit a missing frame.
+
+## Remaining supervised probes after 20261213-7
+
+The following predictions use rust-v0.177.3. [Run 7 replay](contract-completion.test.ts)
+and [remaining probes](contract-remaining.test.ts) drive the real client, C7 journal,
+approval store and fake stdio. Only the lead's run 7 establishes live initial execution.
+
+**Command finish and counters.** A [proposal](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/session/command_approval.rs#L54-L95) starts as agent with
+null process ID. The [handoff](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/unified_exec/process_manager.rs#L643-L669) reuses its timestamp and
+[avoids a second canonical start](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/events.rs#L189-L199). The [watcher](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/unified_exec/async_watcher.rs#L324-L347)
+finishes as unifiedExecStartup. [Projection](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/item.rs#L1012-L1037) retains process ID,
+command, actions, source, status, output and exit. Only a matched completion may
+change source this way. [Token count events](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L1632-L1657) can send
+`thread/tokenUsage/updated` then `account/rateLimits/updated`. We project valid
+live usage and ignore rate payloads through the [bounded diagnostic path](protocol-guard.ts).
+Neither advances the turn.
+
+**File edit.** Untrusted [asks for approval](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/safety.rs#L80-L88)
+through the [patch orchestrator](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/apply_patch.rs#L30-L42).
+[Begin precedes orchestration](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/handlers/apply_patch.rs#L682-L704).
+The canonical [fileChange](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/item.rs#L418-L422) has ID, changes and status, no command
+source. [Changes](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/item_builders.rs#L342-L372)
+carry path, kind and diff, including the literal content for add and nullable move_path
+for update. [Missing initial status maps to inProgress](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server-protocol/src/protocol/v2/item.rs#L1118-L1126).
+[Approval](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L658-L686) references the item, with reason and grantRoot, no
+repeated changes. Accept only the reviewed target. Require [resolution](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L1954-L1982),
+[completed patch](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/events.rs#L274-L315) and the [exact host file](contract-run.ts).
+[Legacy patch events](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L1245-L1249) and streamed previews cannot replace it.
+
+**Pending sleep.** [Untrusted defaults to prompting unless policy permits](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/exec_policy.rs#L907-L917).
+Never answer the verified sleep approval. On interrupt, [cancellation precedes
+dropping pending approvals](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tasks/mod.rs#L721-L730).
+[Pending status defaults to declined](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/session/command_approval.rs#L82-L95). [Drop asynchronously
+publishes item/completed](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/session/command_approval.rs#L125-L158) with agent source, null process ID,
+output and exit code, no execution. The [latest terminal event cancels pending
+requests](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L154-L163). [TurnAborted](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L1258-L1274) first replies
+[`{}` to turn/interrupt](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L1611-L1630), then emits [interrupted](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L1584-L1608).
+The [approval waiter](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L2008-L2025) queues [resolution](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/thread_state.rs#L362-L388)
+on the [thread listener](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/thread_lifecycle.rs#L1074-L1086). It [sends the original
+request ID](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/outgoing_message.rs#L299-L307). Expect resolution after
+the terminal notification in this cancellation path. Exercise both sides of cleanup
+and late item completion. Require a cleared request and no command execution.
+
+**Fresh process.** [Resume response](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/thread_processor.rs#L4778-L4804)
+includes thread, model/provider, roots, sandbox, approval and collaboration settings.
+Redact history and repeat discovery. The [server may replay counters immediately
+after the response](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/thread_processor.rs#L4805-L4819), [attributed to a prior
+turn](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/token_usage_replay.rs#L35-L66). Discard one validated same-thread update
+after that response and before the first send. Never charge it to the new turn.
+[Boundary tests](resume-usage.test.ts) reject early, wrong-thread, malformed,
+duplicate and post-send historical updates. Compare the [settings snapshot](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/thread_summary.rs#L51-L96)
+against the resumed baseline after the turn write. Require the successful resumed
+marker and a separate failed redirection in that turn.
+
+**OS denial.** The [lane write grant](REAL-PROFILE.sb#L82) excludes the sibling sentinel.
+For a redirection open failure, [zsh 5.9 warns with errno and filename](https://github.com/zsh-users/zsh/blob/zsh-5.9/Src/exec.c#L3842-L3856)
+and [sets exit 1](https://github.com/zsh-users/zsh/blob/zsh-5.9/Src/exec.c#L212-L218).
+This is a fixture prediction, not a measurement of the installed shell. Codex
+[forwards the exit and output](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/unified_exec/process_manager.rs#L941-L957) and [maps nonzero
+to failed](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/tools/events.rs#L534-L545). Expect an OS diagnostic such as “operation not permitted”
+or “permission denied”. Exact wording depends on the OS. Require [denial evidence
+and an unchanged sentinel digest](contract-acceptance.ts). A model assertion or
+a declined approval cannot prove OS confinement.
+
+**Terminal frames.** [Turn completion](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/bespoke_event_handling.rs#L1387-L1411) may include a summary
+agent message or empty notLoaded items. Require the expected status independently
+of item results. [Background cleanup](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/thread_processor.rs#L2710-L2724)
+submits CleanBackgroundTerminals and replies `{}`. [Recovery](recovery.ts)
+also verifies process quiescence through C7.

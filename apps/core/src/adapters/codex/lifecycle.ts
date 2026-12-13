@@ -10,7 +10,7 @@ import {
   type TurnInput,
   type WriteAccepted,
 } from "../contract.ts";
-import { contentEvents, wireId, type EventBody } from "./content-events.ts";
+import { TURN_NOTIFICATIONS, contentEvents, wireId, type EventBody } from "./content-events.ts";
 import { readinessValid, publicReadiness } from "./driver-readiness.ts";
 import type { Envelope } from "./envelope.ts";
 import { validJournalSource } from "./journal-rpc.ts";
@@ -24,12 +24,13 @@ import {
   type LifecycleCheckpoint,
 } from "./lifecycle-state.ts";
 import { MessageRedaction, messageGap } from "./message-redaction.ts";
-import { openThread } from "./thread-lifecycle.ts";
+import { openThread, ResumeUsage } from "./thread-lifecycle.ts";
 import { trackTurn } from "./turn-tracker.ts";
 
 /** Lifecycle projections only. Request persistence/decisions and recovery compose alongside it. */
 export class CodexLifecycle {
   readonly #options: LifecycleOptions;
+  readonly #resumeUsage = new ResumeUsage();
   #state = new LifecycleState();
   #catchingUp = false;
   readonly #messages: MessageRedaction;
@@ -159,7 +160,11 @@ export class CodexLifecycle {
     this.#state.starting = true;
     this.#state.usedEffects.add(ctx.outboxId);
     try {
-      const opened = await openThread({ ...this.#options, alive: () => !this.#state.closed }, ctx, resumeId);
+      const opened = await openThread(
+        { ...this.#options, resumeUsage: this.#resumeUsage, alive: () => !this.#state.closed },
+        ctx,
+        resumeId,
+      );
       if (!opened.ok) {
         this.#state.closed = true;
         return opened;
@@ -200,6 +205,7 @@ export class CodexLifecycle {
     if (this.#state.requested || this.#state.turnId !== undefined || this.#state.items.size > 0)
       return refuse("busy", "turn_or_items_active");
     if (typeof input.text !== "string" || input.text.length === 0) return refuse("protocol_error", "empty_turn_input");
+    this.#resumeUsage.clear();
     this.#state.requested = true;
     this.#state.responseTurnId = undefined;
     this.#state.usedEffects.add(ctx.outboxId);
@@ -304,16 +310,8 @@ export class CodexLifecycle {
       else this.#state.notifiedThreadId = thread["id"];
       return;
     }
-    const relevant = [
-      "turn/started",
-      "turn/completed",
-      "item/started",
-      "item/completed",
-      "item/agentMessage/delta",
-      "turn/plan/updated",
-      "thread/tokenUsage/updated",
-    ];
-    if (!relevant.includes(method)) return;
+    if (!TURN_NOTIFICATIONS.has(method)) return;
+    if (this.#resumeUsage.consume(method, params, this.#state.offset, this.#options.redact)) return;
     if (
       !this.#state.started ||
       params["threadId"] !== this.#state.threadId ||

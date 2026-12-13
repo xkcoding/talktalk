@@ -536,3 +536,11 @@ can finish an agent start with a different [source](https://github.com/openai/co
 The [error path](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/core/src/unified_exec/async_watcher.rs#L399-L407) uses the same source.
 Accept unifiedExecStartup only on a completion bound to that exact agent item. A process ID
 may appear late. User shell and unified exec interaction events cannot supply probe evidence.
+
+The [resume processor](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/thread_processor.rs#L4805-L4819)
+can send a [restored usage notice](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/request_processors/token_usage_replay.rs#L35-L66)
+while post-resume isolation checks are pending. Remember the validated response offset and
+thread until one later validated usage notice or the first send. Discard that historical
+notice without emitting a second usage charge. This exception applies only to resume.
+See the [remaining probe audit](../../../apps/core/src/adapters/codex/CONTRACT-FRAMES.md)
+for the terminal, cancellation, file and denial evidence boundaries.

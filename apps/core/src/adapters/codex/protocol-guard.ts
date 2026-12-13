@@ -1,6 +1,7 @@
 import type { Scheduler } from "@talktalk/protocol";
 
 import type { EffectContext, SourceRef } from "../contract.ts";
+import { TURN_NOTIFICATIONS } from "./content-events.ts";
 import type { Envelope } from "./envelope.ts";
 import type { CodexTransport } from "./transport.ts";
 
@@ -13,13 +14,7 @@ const REQUESTS = new Set([
 ]);
 const NOTIFICATIONS = new Set([
   "thread/started",
-  "turn/started",
-  "turn/completed",
-  "item/started",
-  "item/completed",
-  "item/agentMessage/delta",
-  "turn/plan/updated",
-  "thread/tokenUsage/updated",
+  ...TURN_NOTIFICATIONS,
   "serverRequest/resolved",
   "hook/started",
   "hook/completed",

@@ -4,6 +4,15 @@ import type { AgentEvent, EventOf, ItemStatus } from "../contract.ts";
 import type { ThreadItem } from "./generated/v2/ThreadItem.ts";
 import type { TokenUsageBreakdown } from "./generated/v2/TokenUsageBreakdown.ts";
 
+export const TURN_NOTIFICATIONS = new Set([
+  "turn/started",
+  "turn/completed",
+  "item/started",
+  "item/completed",
+  "item/agentMessage/delta",
+  "turn/plan/updated",
+  "thread/tokenUsage/updated",
+]);
 export type EventBody = AgentEvent extends infer E
   ? E extends AgentEvent
     ? Omit<E, "origin" | "observedAt" | "source" | "historical" | "vendor">

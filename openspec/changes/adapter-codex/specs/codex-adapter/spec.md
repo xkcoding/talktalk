@@ -161,6 +161,7 @@ Explicit owner re-dispatch MAY resume by threadId in a new app-server process, b
 - **WHEN** owner-authorized re-dispatch resumes a recorded thread after process loss
 - **THEN** thread/resume uses its threadId, verifies the returned identity, and never reads a rollout file or supplies history/path overrides
 - **AND** only a separately authorized new turn may be started; resuming history cannot change an unknown prior turn into success or resend its approvals
+- **AND** after validating the resume response and before the first send, discard at most one same-thread restored token usage notice with a valid turn ID and valid usage counters. Never project it as live usage. Keep ordinary thread, isolation and turn checks for all other notices.
 
 ### Requirement: OD7 isolation precedes agent work while preserving login
 
