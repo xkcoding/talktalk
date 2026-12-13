@@ -14,6 +14,12 @@ In `20261213-4`, the lead observed provider and account success, zero hooks, thr
 skill checks and eight inert MCP status entries. Thread start succeeded. The first
 settings notice arrived 3 ms after outbound turn/start, followed 1 ms later by
 `contract_close`. The response came after the stop. No item or command was observed.
+In `20261213-5`, discovery passed and pre-turn skills were empty. The journal recorded
+turn/start at t3437, a lone false shape flag at t3475, contract_close at t3476 and the
+response at t3543. The C7 integration test reproduced this with the pinned top-level
+timestamp before the response. The original journal cannot establish whether the
+underlying snapshot matched. See the [frame audit](CONTRACT-FRAMES.md) for the source
+and the expected handling of subsequent live frames in both epochs.
 Only MCP status pages use pagination. The absence of a skills cursor is expected.
 See **RUN-PLAN.md** and **RUN-ATTESTATION.json** for the revised scope and hashes.
 The owner delegated supervised retries to the lead. Preserve all prior evidence.
@@ -150,6 +156,8 @@ real C7 host and the delegated lead supervising the approved scope.
   actually arrives during each phase. Record the count, thread/epoch, journal positions and
   fixed field match flags, including summary, personality and collaborationMode. Associate
   the thread via existing epoch evidence without persisting notification values.
+  Require shape, thread identity and every setting flag to pass. The discarded
+  emittedAtMs metadata cannot establish host receipt order.
   Report zero observed notifications explicitly rather than assuming the adapter accepted one.
   Any unknown key or failed match stops execution. Verify both the durable flags and live
   gate outcome. A matching notice alone does not prove command execution.

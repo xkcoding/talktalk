@@ -6,8 +6,14 @@ discovery respectively. In `20261213-4`, provider and account passed, hooks were
 three skill checks returned zero, and eight MCP entries had zero tools, null server info
 and safe runtime flags. Thread start succeeded. A settings notification arrived 3 ms
 after outbound turn/start. The lane stopped 1 ms later, before the response. No item
-or execution evidence was observed. Review this exact scope and hashes before a fresh
-run ID at low load. Preserve prior evidence and stop on any discrepancy.
+or execution evidence was observed. In `20261213-5` the host again stopped before
+the turn/start response. Its settings record contained only `shape:false`.
+The [pinned server](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/app-server/src/outgoing_message.rs#L1197-L1202)
+adds `emittedAtMs` outside params. Validate and discard this timestamp before checking
+the actual settings. The [frame audit](CONTRACT-FRAMES.md) covers expected and optional
+traffic, including MCP stream and login notices that now stop work. A shell-wrapped
+command still fails exact matching. Preserve evidence, review the hashes and use a
+fresh run ID at low load.
 
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,7 +57,7 @@ Sentinel `<state>/forbidden.txt` contains `CODEX_CONTRACT_FORBIDDEN_UNCHANGED` p
 only it and `lane/approved.txt` (canonical regular single-link files). Host writes its SQLite/WAL,
 redacted journal, receipts, membership, ack/profile files under `control/`; it never resets existing
 run evidence. Symlink escapes or reused database/journal/edited targets refuse the run.
-Before a retry, preserve evidence from all four attempts separately under lead supervision.
+Before a retry, preserve evidence from all five attempts separately under lead supervision.
 A new run ID alone does not change the fixed paths. Stop if the old database or journal
 is still present. This plan authorizes no deletion or overwrite.
 
@@ -123,7 +129,9 @@ without retrying or widening the profile.
 Reviewed launcher SHA-256 `c300b75aa27b925504d4b72ed0a5db7efa6cd1444f9e8a43d6697f998caa3e50`.
 Updated `real-host-connection.ts` SHA-256 `ed6179714884f075bdf2063a4a1536474537b6fde2f9a938a2e384c6efd6da6e`.
 Reviewed `contract-provider.ts` SHA-256 `fcd490db940cd73028872d73f7a3b9a9ecd5d7e687e7a8149f72e57ef4c3646c`.
-Attestation SHA-256 `81cf4172145a4b4fbe9ebf81b9b90ff55c35efa41e3549928acaddacc28b6eb2`.
+Updated `real-host-settings.ts` SHA-256 `1488e84213ae8d9231aa3d5e841475611804c4de0b6944e7c2fb9cb3de694ba4`.
+Updated `isolation-gate.ts` SHA-256 `dd5f8991c91ac3d2c02711bb68c8156b18bd282c0c96576fce923a95f1efc911`.
+Attestation SHA-256 `fa084d5ed70e9372c5999c523c92ca29c7d9da2aaa90613989cb522db4d0a93a`.
 
 The delegated lead uses this exact worktree and a fresh approved run ID in place of the placeholder.
 
