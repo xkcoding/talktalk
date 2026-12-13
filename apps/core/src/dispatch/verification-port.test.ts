@@ -3,11 +3,15 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { OutboxWorker } from "../store/worker.ts";
+import { active } from "./active-fixture.ts";
 import { digest } from "./digest.ts";
 import { naming } from "./dispatch-txn.ts";
+import { git } from "./git.ts";
+import { trigger } from "./quiescence.ts";
+import { current, update } from "./rows.ts";
 import { repository } from "./testing.ts";
 import { verifying, sampleCandidate as c } from "./verification-fixture.ts";
-import { handoff, recheckCandidate } from "./verification-port.ts";
+import { registerVerification, handoff, recheckCandidate } from "./verification-port.ts";
 import { createTree } from "./worktree.ts";
 
 test("INV-DISPATCH-005 dedupe, cancel stale verification and ignore late results", async () => {
@@ -74,3 +78,51 @@ test("INV-DISPATCH-005 final action blocked on edit and candidate invalidated", 
     store.close();
   }
 });
+
+test("INV-DISPATCH-005 terminal edits while verifying automatically replace the candidate", async () => {
+  const { repo, baseSha } = repository();
+  git(repo, ["remote", "add", "origin", repo]);
+  const place = naming(repo, "example", 1);
+  expect(createTree({ ...place, repo, baseSha }).kind).toBe("completed");
+  const { store, registry, read, ports, command, a } = await active(undefined, repo);
+  const calls: string[] = [];
+  registerVerification(
+    registry,
+    async (type, msg) => {
+      calls.push(type + ":" + msg.candidate.candidateSha);
+    },
+    50,
+  );
+  const worker = new OutboxWorker(store, { id: "sampling" });
+  try {
+    await store.commit(command("turn.completed"), (ctx) => {
+      const t = current(ctx, a.taskId);
+      if (!t) throw new Error("missing");
+      return { result: {}, ...update(t, a, "fixture", { turnComplete: true }), ...trigger(t, "turn1") };
+    });
+    worker.start();
+    const step = async () => {
+      ports.time.advance(50);
+      await store.settled();
+      await worker.idle();
+      expect(worker.failures).toEqual([]);
+    };
+    await step();
+    await step();
+    expect(read()?.state).toBe("verifying");
+    expect(calls).toHaveLength(1);
+    await step();
+    await step();
+    expect(store.outbox.rows().filter((r) => r.type === "dispatch.candidate")).toHaveLength(1);
+    writeFileSync(join(place.worktreePath, "edit"), "new");
+    await step();
+    await step();
+    expect(calls).toHaveLength(3);
+    expect(calls[1]).toBe(calls[0]?.replace("requested", "cancel"));
+    expect(calls[2]).toStartWith("verification.requested:");
+    expect(calls[2]).not.toBe(calls[0]);
+  } finally {
+    worker.stop();
+    store.close();
+  }
+}, 30000);

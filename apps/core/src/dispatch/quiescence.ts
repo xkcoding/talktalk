@@ -11,7 +11,8 @@ import { fenceSchema } from "./worktree.ts";
 const kind = "dispatch.sample";
 const decider = "rule:dispatch.quiescence";
 export function trigger(t: Current, turn: string, dueAt = 0): Writes {
-  const id = kind + ":" + t.a.attemptId + ":" + t.row.version;
+  // A stable verifying sample can repeat without changing the task version.
+  const id = [kind, t.a.attemptId, t.row.version, dueAt].join(":");
   if (
     turn &&
     (t.row.fields["ready"] || t.row.fields["turnComplete"]) &&

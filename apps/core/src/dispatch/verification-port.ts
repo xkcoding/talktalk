@@ -85,23 +85,28 @@ export function registerVerification(registry: Registry, verify: Verifier, inter
   const type = "dispatch.candidate";
   registerSampling(
     registry,
-    (_ctx, t, sample) => ({
-      effects: [
-        {
-          type,
-          subject: t.a.taskId,
-          dedupeKey: type + ":" + t.a.attemptId + ":" + t.row.version,
-          payload: {
-            ...fence(t.a),
-            ...sample,
-            lane: t.place,
-            targetBranch: t.place.targetBranch,
-            n: t.row.version,
+    (ctx, t, sample) => {
+      const old = candidateOf(t);
+      if (t.a.state === "verifying" && old?.headSha === sample.headSha && old.dirtyDigest === sample.dirtyDigest)
+        return trigger(t, "", ctx.nowMs + interval);
+      return {
+        effects: [
+          {
+            type,
+            subject: t.a.taskId,
+            dedupeKey: type + ":" + t.a.attemptId + ":" + t.row.version,
+            payload: {
+              ...fence(t.a),
+              ...sample,
+              lane: t.place,
+              targetBranch: t.place.targetBranch,
+              n: t.row.version,
+            },
+            preconditions: [{ kind: "attempt.current", ref: t.a.taskId, expected: fence(t.a) }],
           },
-          preconditions: [{ kind: "attempt.current", ref: t.a.taskId, expected: fence(t.a) }],
-        },
-      ],
-    }),
+        ],
+      };
+    },
     interval,
   );
   registry.registerEffect({
@@ -114,7 +119,7 @@ export function registerVerification(registry: Registry, verify: Verifier, inter
       if (!t || !proof.ok || !matches(t.a, proof.value) || !available(t)) return {};
       const c = fields.candidate.decode(result.kind === "completed" ? result.value : null);
       return c.ok
-        ? handoff(t, c.value)
+        ? { ...handoff(t, c.value), ...(t.a.state === "outcome_unknown" ? {} : trigger(t, "", ctx.nowMs + interval)) }
         : {
             ...update(t, t.a, rule, { sample: undefined, trace: "candidate unavailable" }),
             ...trigger(t, "", ctx.nowMs + interval),
