@@ -245,3 +245,29 @@ test.each(["delivered", "no_waiter"] as const)(
     }
   },
 );
+
+test("INV-APPROVAL-001: concurrent failures for repeated questions preserve both routes and one open card", async () => {
+  const h = await fixture(),
+    s = h.store;
+  try {
+    for (const id of [41, 42]) {
+      await apply(s, (ctx) =>
+        questionAsked(ctx, { ...opened(id), type: "question.asked", questions: event.questions }),
+      );
+      const card = items(s).find((i) => i.state === "open");
+      if (!card) throw Error("missing pending question");
+      expect(
+        (await answer(s, h.ports.ids.id("cmd"), "owner", { attentionId: card.id, answer: { optionId: "option0" } })).ok,
+      ).toBe(true);
+    }
+    await apply(s, (ctx) => lost(ctx, origin));
+    expect(items(s).map((i) => i.displayState)).toEqual(["delivery_failed", "delivery_failed"]);
+    expect(items(s).filter((i) => i.state === "open")).toHaveLength(1);
+    await ack(s, 41);
+    await ack(s, 42);
+    expect(items(s).map((i) => i.displayState)).toEqual(["superseded", "superseded"]);
+    expect(s.snapshot(["tasks"]).rows[0]?.state).toBe("running");
+  } finally {
+    s.close();
+  }
+});

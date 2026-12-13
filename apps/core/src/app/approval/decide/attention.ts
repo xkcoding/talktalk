@@ -54,7 +54,17 @@ export function registerInbox(registry: Registry, redactor: Redactor) {
             ctx
               .records(ITEM_KIND)
               .map(readItem)
-              .some((other) => other.id !== next.id && other.state === "open" && other.dedupeKey === next.dedupeKey);
+              .some((other) => {
+                if (other.id === next.id || other.dedupeKey !== next.dedupeKey) return false;
+                // All observers see the same pre-update item snapshot. When a
+                // disconnect fails siblings together, elect one queue entry.
+                return (
+                  other.state === "open" ||
+                  (other.id > next.id &&
+                    other.displayState === "sending" &&
+                    ctx.get("question", other.subject.id)?.state === "delivery_failed")
+                );
+              });
           records.push(itemUpdate(record, occupied ? { ...next, state: "answered" } : next));
         }
       }
