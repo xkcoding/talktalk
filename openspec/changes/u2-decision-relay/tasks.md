@@ -53,4 +53,18 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 ## 6. Integration checks
 
 - [x] 6.1 Run the module suite with `--rerun-each 10`; verify with `bun test apps/core/src/app/approval --rerun-each 10`.
-- [ ] 6.2 Run the gates: `openspec validate --all --strict` and `bun run check:fast`; both exit 0 and their output is pasted into the PR.
+- [x] 6.2 Run `openspec validate --all --strict` and `bun run check:fast`. Both must exit 0. Record the results here as directed by the owner.
+
+  **PASS (2026-12-13).** The owner delegated verification to the lead, who ran both gates
+  outside the lane sandbox at worktree HEAD `d8b5d226`. The owner requested this local record
+  and prohibited opening a PR.
+
+  - `openspec validate --all --strict` exited 0.
+  - `bun run check:fast` exited 0 with `check:fast: all green`. Format passed (49 files),
+    lint passed (45 files), CSS motion was skipped and typecheck passed. The `@talktalk/core`
+    tests passed in 150.0s. The `--rerun-each 10` step passed in 42.5s across 18 files.
+
+  The lead's earlier run had one timeout in `apps/core/src/lanes/tt-server/bounds.test.ts`.
+  “A repeat is judged by the stored call” took 5153 ms against a 5 s limit while a real
+  launchd test was running. This change left the file untouched. All eight tests in that
+  file passed in each of three isolated runs.
