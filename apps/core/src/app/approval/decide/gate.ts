@@ -55,6 +55,7 @@ export function queue(
   version: number,
   decision: AgentDecision,
   approvalId?: string,
+  approvalState: "sending" | "expired" = "sending",
 ) {
   const id = ctx.newId("effect");
   const conditions = jsonFields({
@@ -62,7 +63,7 @@ export function queue(
     attemptGeneration: o.generation,
     mandateVersion: version,
     requestKey: key,
-    approvalState: approvalId ? "sending" : undefined,
+    approvalState: approvalId ? approvalState : undefined,
   });
   return {
     id,

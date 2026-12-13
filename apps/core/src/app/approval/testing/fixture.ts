@@ -11,6 +11,7 @@ import { registerInbox } from "../decide/attention.ts";
 import { registerGate } from "../decide/gate.ts";
 import { registerApprovals } from "../decide/owner.ts";
 import { registerDelivery, type Connection } from "../delivery/failure.ts";
+import { registerExpiry } from "../expiry/timer.ts";
 import { registerRequests } from "../requests/intake.ts";
 
 export const origin: SessionIdentity = {
@@ -42,6 +43,7 @@ export function setupRelay(connection: Connection = () => undefined) {
   const setup = fixtureRegistry();
   registerRequests(setup.registry);
   registerApprovals(setup.registry);
+  registerExpiry(setup.registry);
   registerInbox(setup.registry, new Redactor());
   registerGate(setup.registry);
   registerAuthz(setup.registry);

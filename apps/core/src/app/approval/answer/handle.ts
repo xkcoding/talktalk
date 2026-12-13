@@ -62,6 +62,8 @@ export function answer(store: Store, commandId: CommandId, actor: string, args: 
         },
       };
     }
+    if (typeof approval.fields["deadline"] === "number" && ctx.nowMs >= approval.fields["deadline"])
+      return { reject: stale };
     const value = args.answer;
     const selected = "decision" in value ? value.decision : "optionId" in value ? value.optionId : undefined;
     const decision = DECISIONS.find((opt) => opt === selected);
