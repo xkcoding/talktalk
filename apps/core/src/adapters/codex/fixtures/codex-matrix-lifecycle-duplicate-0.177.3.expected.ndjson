@@ -1,0 +1,1 @@
+{"state":"turn_active","openItems":[],"busy":false,"events":[{"type":"message.delta","messageId":"message","itemId":"message","turnId":"turn","delta":"\u4f60"},{"type":"item.completed","turnId":"turn","itemId":"message","status":"completed","vendorStatus":"completed"},{"type":"message.completed","turnId":"turn","messageId":"message","itemId":"message","text":"\u4f60"}]}

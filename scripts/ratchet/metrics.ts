@@ -20,6 +20,11 @@ const DEFINES_SUPPRESSIONS = new Set([
 const SUPPRESSION =
   /(\/\/|\/\*)\s*(oxlint|eslint)-disable|(\/\/|\/\*)\s*@ts-expect-error|#!?\[(allow|expect)\(|\/\/\s*quarantine:/g;
 
+/** The line metric excludes upstream Codex bindings; suppression counting still includes them. */
+export function isRatchetSource(file: string): boolean {
+  return SOURCE.test(file) && !SKIP.test(file) && !file.startsWith("apps/core/src/adapters/codex/generated/");
+}
+
 async function sourceFiles(): Promise<string[]> {
   return (await repoFiles(["apps", "packages", "scripts"]))
     .filter((file) => SOURCE.test(file) && !SKIP.test(file))
@@ -40,7 +45,7 @@ export async function countSuppressions(): Promise<{ count: number; where: strin
 
 export async function oversizedFiles(limit: number): Promise<Record<string, number>> {
   const oversized: Record<string, number> = {};
-  for (const file of await sourceFiles()) {
+  for (const file of (await sourceFiles()).filter(isRatchetSource)) {
     const lines = (await Bun.file(path.join(ROOT, file)).text()).split("\n").length;
     if (lines > limit) oversized[file] = lines;
   }

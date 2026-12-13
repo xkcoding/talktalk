@@ -166,6 +166,16 @@ function codexHome(input: ProfileInput): string[] {
 function denies(input: ProfileInput): string[] {
   return [
     `; ---- explicit denies (last match wins): control dir, other lanes, other agents' homes`,
+    ...(input.denyZshEnv ? [String.raw`(deny file-read* (regex #"/[.]?zshenv([.]zwc)?$"))`] : []),
+    ...(input.denyCodexSkills
+      ? [
+          `; ---- contract: user, system, project ancestors, plugin cache and custom skill roots`,
+          `(deny file-read* (subpath ${q(path.join(input.agentHome, "skills"))}))`,
+          `(deny file-read* (subpath ${q(path.join(input.ownerHome, ".agents/skills"))}))`,
+          `(deny file-read* (subpath ${q(path.join(input.agentHome, "plugins"))}))`,
+          String.raw`(deny file-read* (regex #"/skills(/|$)") (regex #"/SKILL\.md$"))`,
+        ]
+      : []),
     `(deny file-read* file-write* (subpath ${q(input.controlDir)}))`,
     `(deny network-outbound (subpath ${q(input.controlDir)}))`,
     ...input.otherLanes.flatMap((other) => [

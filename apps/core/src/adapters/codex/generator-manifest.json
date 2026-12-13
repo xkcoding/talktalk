@@ -1,0 +1,14 @@
+{
+  "version": "codex-cli 0.177.3",
+  "arguments": ["app-server", "generate-ts", "--experimental", "--out", "<output>"],
+  "binarySha256": "cc8389183181e651fcab5c92413918be51dfaf8fda5b03fb610dd52546fff377",
+  "generatedSha256": "daabf42f9e0f156f04879ddf431826b89f3365597e52a785febe23e9c72d322c",
+  "canonicalization": "none",
+  "source": {
+    "kind": "owner-installed",
+    "executable": "/opt/homebrew/bin/codex",
+    "realpath": "/opt/homebrew/Caskroom/codex/0.177.3/bin/codex",
+    "versionEvidence": "Owner declaration 2026-12-12 and installation path; no --version execution authorized"
+  },
+  "generatedFiles": 998
+}

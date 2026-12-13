@@ -1,0 +1,4 @@
+{"formatVersion":1,"agent":"codex","cliVersion":"0.177.3","protocolFingerprint":"daabf42f9e0f156f04879ddf431826b89f3365597e52a785febe23e9c72d322c","scenario":"matrix-question-routing","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":false}}
+{"direction":"agent-to-client","connEpoch":1,"frame":{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"id":"item","type":"commandExecution","command":"echo ok","cwd":"/lane"}}},"ordinal":10}
+{"direction":"agent-to-client","connEpoch":1,"frame":{"id":0,"method":"item/tool/requestUserInput","params":{"threadId":"thread","turnId":"turn","itemId":"item","command":"echo ok","cwd":"/lane","questions":[{"id":"q","header":"Pick","question":"Which?","isOther":false,"isSecret":false,"options":[{"label":"A","description":"first"}]}],"autoResolutionMs":0}},"ordinal":20}
+{"direction":"control","connEpoch":1,"control":{"kind":"delay","ms":0},"ordinal":30}

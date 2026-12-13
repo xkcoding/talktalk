@@ -1,0 +1,5 @@
+{"formatVersion":1,"agent":"codex","cliVersion":"0.177.3","protocolFingerprint":"daabf42f9e0f156f04879ddf431826b89f3365597e52a785febe23e9c72d322c","scenario":"matrix-file-failed","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":false}}
+{"direction":"agent-to-client","connEpoch":1,"frame":{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"id":"item","type":"fileChange","changes":[{"path":"/lane/a","kind":{"type":"add"},"diff":"+ok"}]}}},"ordinal":10}
+{"direction":"agent-to-client","connEpoch":1,"frame":{"id":0,"method":"item/fileChange/requestApproval","params":{"threadId":"thread","turnId":"turn","itemId":"item","command":"echo ok","cwd":"/lane","grantRoot":"/lane","changes":[{"path":"/lane/a","kind":{"type":"add"},"diff":"+ok"}]}},"ordinal":20}
+{"direction":"control","connEpoch":1,"control":{"kind":"delay","ms":0},"ordinal":30}
+{"direction":"agent-to-client","connEpoch":1,"frame":{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"type":"fileChange","id":"item","status":"failed"}}},"ordinal":40}

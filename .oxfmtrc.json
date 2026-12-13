@@ -8,6 +8,7 @@
     "functions": ["clsx", "cn", "cva", "tw"]
   },
   "ignorePatterns": [
+    "apps/core/src/adapters/codex/generated/**",
     "design/**",
     "spikes/**",
     "docs/**",

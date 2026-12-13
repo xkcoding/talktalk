@@ -41,6 +41,7 @@
     "talktalk/suppression-reason": "error"
   },
   "ignorePatterns": [
+    "apps/core/src/adapters/codex/generated/**",
     "design/**",
     "spikes/**",
     "**/fixtures/**",

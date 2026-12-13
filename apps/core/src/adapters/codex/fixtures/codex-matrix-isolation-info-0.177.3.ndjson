@@ -1,0 +1,4 @@
+{"formatVersion":1,"agent":"codex","cliVersion":"0.177.3","protocolFingerprint":"daabf42f9e0f156f04879ddf431826b89f3365597e52a785febe23e9c72d322c","scenario":"matrix-isolation-info","provenance":"synthetic","redaction":{"rule":"synthetic","revision":1,"credentialSafe":false}}
+{"ordinal":1,"connEpoch":1,"direction":"agent-to-client","frame":{"id":0,"result":{"data":[{"cwd":"/lane","hooks":[],"errors":[],"warnings":[]}]}}}
+{"ordinal":2,"connEpoch":1,"direction":"agent-to-client","frame":{"id":0,"result":{"data":[{"cwd":"/lane","skills":[],"errors":[]}]}}}
+{"ordinal":3,"connEpoch":1,"direction":"agent-to-client","frame":{"id":0,"result":{"data":[{"name":"disabled","tools":{},"serverInfo":{"name":"active"}}],"nextCursor":null}}}

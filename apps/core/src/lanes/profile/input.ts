@@ -30,6 +30,10 @@ export interface ProfileInput {
   readonly agentKind: "codex";
   /** `CODEX_HOME`. */
   readonly agentHome: string;
+  /** Contract only. Deny skill discovery roots and manifests even to the pinned process. */
+  readonly denyCodexSkills?: boolean;
+  /** Contract only. Keep zsh startup files out of non-login probes. */
+  readonly denyZshEnv?: boolean;
   /** Real path of the agent executable, pinned at lane start. */
   readonly agentRealPath: string;
   readonly proxyPort: number;
