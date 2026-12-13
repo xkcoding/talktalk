@@ -8,6 +8,7 @@ import type { Store } from "../../../store/store.ts";
 import type { StateRow, Change } from "../../../store/types.ts";
 import { identity, queue } from "../decide/gate.ts";
 import { REQUEST, currentTask } from "../requests/intake.ts";
+import { mapDecision } from "./mapping.ts";
 
 export function move(
   row: StateRow,
@@ -66,6 +67,8 @@ export function answer(store: Store, commandId: CommandId, actor: string, args: 
     const decision = DECISIONS.find((opt) => opt === selected);
     if (!decision || !item.options.some((opt) => opt.id === decision))
       return { reject: failure("not_permitted", "Decision is not offered") };
+    const reply = mapDecision(decision, record.fields["availableDecisions"]);
+    if (!reply) return { reject: failure("not_permitted", "Agent does not support this decision") };
     const mandate = mandateOf(task);
     if (!mandate) return { reject: failure("gate_refused", "No current mandate") };
     const grant =
@@ -82,7 +85,7 @@ export function answer(store: Store, commandId: CommandId, actor: string, args: 
           })
         : undefined;
     if (grant && !grant.ok) return { reject: failure("not_permitted", "Grant unavailable"), record: grant.writes };
-    const reply = decision === "deny" ? "decline" : "accept";
+
     const effect = queue(ctx, task, o, key, grant?.mandate.version ?? mandate.version, reply, approval.id);
     return {
       result: {},

@@ -124,7 +124,12 @@ export function intake(ctx: ReadContext, event: Intake, entry?: RequestEntry, re
     itemId: event.itemId,
     method: event.method,
     kind: event.kind,
-    availableDecisions: event.availableDecisions,
+    availableDecisions:
+      entry?.decisionsValid === false
+        ? []
+        : (entry?.availableDecisions?.filter(
+            (d) => !event.availableDecisions || event.availableDecisions.includes(d),
+          ) ?? event.availableDecisions),
     offset,
     state: "open",
     ...(safe.ok && safe.value && typeof safe.value === "object" && !Array.isArray(safe.value) ? safe.value : {}),

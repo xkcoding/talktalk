@@ -37,7 +37,16 @@ export function ask(
   event = opened(),
   entry = entryFor(event, command),
 ) {
-  return apply(store, (ctx) => receive(ctx, event, env, entry));
+  return apply(store, (ctx) =>
+    receive(
+      ctx,
+      event,
+      env,
+      entry,
+      undefined,
+      entry.context.request.network ? { ...entry.context.request.network, port: 443 } : undefined,
+    ),
+  );
 }
 export function effects(h: { store: Store; path: string }) {
   return query(h.path, "SELECT id FROM outbox ORDER BY created_seq").map((row) => {

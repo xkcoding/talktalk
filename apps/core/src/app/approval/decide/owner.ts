@@ -45,8 +45,10 @@ function details(fields: JsonObject) {
   ]
     .filter((s): s is string => typeof s === "string" && s.length > 0)
     .join(" · ");
+  const unknown = isRecord(raw["network"]) && !net ? JSON.stringify(raw["network"]) + "（端口未知）" : "";
   const summary =
-    text || asText((isRecord(initial) ? initial["summary"] : undefined) ?? raw["detail"] ?? fields["method"]);
+    (unknown ? [text, unknown].join(" · ") : text) ||
+    asText((isRecord(initial) ? initial["summary"] : undefined) ?? raw["detail"] ?? fields["method"]);
   return {
     summary,
     kind: action?.kind ?? (isRecord(initial) ? initial["kind"] : "exec"),

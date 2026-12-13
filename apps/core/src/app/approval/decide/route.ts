@@ -1,3 +1,4 @@
+import type { NetworkDestination } from "../../../adapters/codex/decisions.ts";
 import type { RequestEntry } from "../../../adapters/codex/request-state.ts";
 import type { EventOf } from "../../../adapters/contract.ts";
 import { jsonFields } from "../../../attention/records.ts";
@@ -13,7 +14,7 @@ import { queue } from "./gate.ts";
 import { escalate } from "./owner.ts";
 
 // C8 context is the authority for command, cwd and changes. A display summary is never executable.
-function input(entry: RequestEntry | undefined) {
+function input(entry: RequestEntry | undefined, destination?: NetworkDestination) {
   if (!entry || !entry.decisionsValid || entry.context.redacted || entry.context.problems.length) return undefined;
   const { command, cwd, network, changes } = { ...entry.context.item, ...entry.context.request };
   if (entry.method === "item/fileChange/requestApproval")
@@ -29,10 +30,13 @@ function input(entry: RequestEntry | undefined) {
   if (entry.method === "item/permissions/requestApproval") return { type: "permissions", cwd };
   if (entry.method !== "item/commandExecution/requestApproval") return undefined;
   if (!network) return entry.network ? undefined : { type: "command", cwd, command };
-  const { host, protocol } = network;
-  const parts = /^([^:]+)(?::(\d+))?$/.exec(host);
-  if (!parts || !["http", "https"].includes(protocol)) return undefined;
-  const destination = { host: parts[1], protocol, port: Number(parts[2] ?? (protocol === "https" ? 443 : 80)) };
+  if (
+    !destination ||
+    destination.port === null ||
+    destination.host !== network.host ||
+    destination.protocol !== network.protocol
+  )
+    return undefined;
   return command
     ? { type: "command", cwd, command, networkApprovalContext: destination }
     : { type: "network", cwd, ...destination };
@@ -44,6 +48,7 @@ export function receive(
   env: NormalizeContext,
   entry?: RequestEntry,
   redactor = new Redactor(),
+  destination?: NetworkDestination,
 ): Writes {
   const received = intake(ctx, event, entry, redactor),
     record = received.records?.[0];
@@ -51,7 +56,7 @@ export function receive(
   if (!task || record?.op !== "insert") return received;
   const mandate = mandateOf(task),
     key = event.requestKey;
-  const normalized = normalize(input(entry), env);
+  const normalized = normalize(input(entry, destination), env);
   const action = normalized.ok ? normalized.action : undefined;
   const decision = decide({ action: normalized, mandate, secretFound: (text) => redactor.spans(text).length > 0 });
   const audit = decisionAudit({ decision, action, requestRef: key, mandateId: mandate?.id ?? null, redactor });
@@ -61,7 +66,7 @@ export function receive(
   if (
     !mandate ||
     decision.outcome === "owner" ||
-    (event.availableDecisions && !event.availableDecisions.includes(reply))
+    (Array.isArray(record.fields?.["availableDecisions"]) && !record.fields["availableDecisions"].includes(reply))
   ) {
     return escalate(ctx, task, event.origin, key, { ...record, fields }, decision, audit, redactor);
   }
