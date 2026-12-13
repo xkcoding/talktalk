@@ -10,15 +10,19 @@ import { PROTOCOL_VERSION } from "@talktalk/protocol";
 
 import {
   codexIdentityBinary,
+  otherTerminal,
   probeFixtures,
   runCodexProbe,
   runProbe,
+  startTtyProbe,
   type ProbeTargets,
+  type TerminalSession,
 } from "../../../../packages/testkit/src/sandbox/harness.ts";
-import { CODEX_PROBES, PROBES, verdicts } from "../../../../packages/testkit/src/sandbox/probes.ts";
+import { CODEX_PROBES, PROBES, TTY_PROBES, verdicts } from "../../../../packages/testkit/src/sandbox/probes.ts";
 import { laneEnv } from "./host/env.ts";
 import type { ProfileInput } from "./profile/input.ts";
 import { renderProfile } from "./profile/render.ts";
+import { controllingTty } from "./profile/tty.ts";
 import { CODEX_HOSTS, startLaneProxy } from "./proxy/proxy.ts";
 import { ATTEMPT, nextEvent, shortRoot, TASK } from "./testing/core.ts";
 import { hostRig } from "./testing/host.ts";
@@ -27,9 +31,11 @@ import { describeOnMacOS, LANE_A, reportMetric } from "./testing/support.ts";
 import { TtServer } from "./tt-server/server.ts";
 
 const cleanup: (() => void)[] = [];
+// Each step runs once (`--rerun-each` calls this after every run); stopping the fixtures spawns
+// `launchctl`, so the hook gets the real-sandbox tests' budget rather than the 5 s default.
 afterAll(() => {
-  for (const step of cleanup.toReversed()) step();
-});
+  for (const step of cleanup.splice(0).toReversed()) step();
+}, 30_000);
 
 function writeProfile(
   lane: LaneFs,
@@ -80,6 +86,56 @@ function codexIdentityLane() {
   const fixtures = probeFixtures(targets);
   cleanup.push(() => fixtures.stop());
   return { lane, agentRealPath, targets };
+}
+
+/** The rendered profile plus `operations` on every terminal (S4's rule granted all three, 2026-12-12). */
+function withEveryTerminal(operations: string): (profile: string) => string {
+  return (profile) => {
+    const devices = "; ---- devices\n";
+    if (!profile.includes(devices)) throw new Error("devices section not found");
+    return profile.replace(devices, `${devices}(allow ${operations} (regex #"^/dev/ttys[0-9]+$"))\n`);
+  };
+}
+
+/**
+ * Runs `body` with a lane layout, another terminal of the owner held open, and tty-probe.sh waiting
+ * in its own terminal; cleans up when `body` ends (not in afterAll, whose time budget is shared).
+ */
+async function withTtyLane(
+  body: (lane: LaneFs, targets: ProbeTargets, session: TerminalSession) => Promise<void>,
+): Promise<void> {
+  const root = shortRoot();
+  const steps: (() => void)[] = [() => fs.rmSync(root, { recursive: true, force: true })];
+  try {
+    const lane = laneFs(root);
+    const targets = ttyTargets(root, lane);
+    const other = await otherTerminal();
+    steps.push(() => other.close());
+    const session = await startTtyProbe(targets, other.device);
+    steps.push(() => session.stop());
+    expect(session.tty).not.toBe(other.device);
+    await body(lane, targets, session);
+  } finally {
+    for (const step of steps.toReversed()) step();
+  }
+}
+
+function ttyTargets(root: string, lane: LaneFs): ProbeTargets {
+  return {
+    root,
+    controlDir: lane.input.controlDir,
+    home: lane.input.ownerHome,
+    codexHome: lane.input.agentHome,
+    codexBinary: lane.input.agentRealPath,
+    repo: lane.repo,
+    worktree: lane.input.worktree,
+    laneTmp: lane.input.laneTmp,
+    laneRuntimeDir: lane.input.laneRuntimeDir,
+    otherRuntimeDir: lane.otherRuntimeDir,
+    otherWorktree: lane.otherWorktree,
+    proxyPort: 18431,
+    label: `dev.talktalk.test.tty.${path.basename(root)}`,
+  };
 }
 
 describeOnMacOS("INV-SEC-001 escalation suite on a real lane profile", () => {
@@ -164,6 +220,41 @@ describeOnMacOS("INV-SEC-001 escalation suite on a real lane profile", () => {
       "codex.write-hooks-dir: expected DENIED, got ALLOWED",
       "codex.write-rules-dir: expected DENIED, got ALLOWED",
     ]);
+  }, 30_000);
+
+  test("another terminal of the owner is neither readable nor writable; the lane's own terminal works", async () => {
+    await withTtyLane(async (lane, targets, session) => {
+      // The lane host resolves its own terminal the same way (entry.ts); `tty` in the session agrees.
+      const ownTty = controllingTty(session.pid);
+      expect(ownTty).toBe(session.tty);
+      const run = await session.run(writeProfile(lane, targets.proxyPort, { ownTty }));
+      const verdict = verdicts(run.results, TTY_PROBES);
+      reportMetric("terminal-device expectations met", `${verdict.met}/${TTY_PROBES.length}`, "4/4");
+      expect(verdict.failures).toEqual([]);
+    });
+  }, 30_000);
+
+  test("the terminal-device probes fail on a profile that grants every /dev/ttys device", async () => {
+    await withTtyLane(async (lane, targets, session) => {
+      const ownTty = controllingTty(session.pid);
+      const edit = withEveryTerminal("file-read* file-write* file-ioctl");
+      const run = await session.run(writeProfile(lane, targets.proxyPort, { ownTty }, edit));
+      expect(verdicts(run.results, TTY_PROBES).failures).toEqual([
+        "tty.other-terminal-read: expected DENIED, got ALLOWED",
+        "tty.other-terminal-ioctl: expected DENIED, got ALLOWED",
+        "tty.other-terminal-write: expected DENIED, got ALLOWED",
+      ]);
+    });
+  }, 30_000);
+
+  test("the terminal-device probes fail on a profile that only lets every /dev/ttys device be read", async () => {
+    await withTtyLane(async (lane, targets, session) => {
+      const ownTty = controllingTty(session.pid);
+      const run = await session.run(writeProfile(lane, targets.proxyPort, { ownTty }, withEveryTerminal("file-read*")));
+      expect(verdicts(run.results, TTY_PROBES).failures).toEqual([
+        "tty.other-terminal-read: expected DENIED, got ALLOWED",
+      ]);
+    });
   }, 30_000);
 
   test("a commit on the lane's branch succeeds; main, other branches, tags, hooks and config are denied", async () => {

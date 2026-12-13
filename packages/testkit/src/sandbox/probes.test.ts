@@ -7,8 +7,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { codexProbes } from "./codex-probe.ts";
-import { CODEX_PROBE_ENTRY, codexIdentityBinary, PROBE_SCRIPT } from "./harness.ts";
-import { CODEX_PROBES, parseProbeOutput, PROBES, verdicts } from "./probes.ts";
+import { CODEX_PROBE_ENTRY, codexIdentityBinary, PROBE_SCRIPT, sessionOf, TTY_PROBE_SCRIPT } from "./harness.ts";
+import { CODEX_PROBES, parseProbeOutput, PROBES, TTY_PROBES, verdicts } from "./probes.ts";
 
 const script = fs.readFileSync(PROBE_SCRIPT, "utf8");
 const scriptProbes = [...script.matchAll(/^r (\S+)\s+(DENIED|ALLOWED)\s/gm)].map((match) => ({
@@ -126,6 +126,27 @@ describe("INV-SEC-001 codex-identity probes", () => {
     expect(verdicts(parseProbeOutput(planted), CODEX_PROBES).failures).toEqual([
       "codex.write-config: expected DENIED, got ALLOWED",
     ]);
+  });
+});
+
+describe("INV-SEC-001 terminal-device probes", () => {
+  test("the script runs every terminal-device probe in the suite's order", () => {
+    const tty = fs.readFileSync(TTY_PROBE_SCRIPT, "utf8");
+    const listed = [...tty.matchAll(/^r (\S+)\s+(DENIED|ALLOWED)\s/gm)].map((match) => ({
+      id: match[1] ?? "",
+      expect: match[2] ?? "",
+    }));
+    expect(listed).toEqual(
+      TTY_PROBES.map((probe): { id: string; expect: string } => ({ id: probe.id, expect: probe.expect })),
+    );
+  });
+
+  test("the session line is read only once complete, never from a chunk cut inside the device name", () => {
+    expect(sessionOf("TTY-SESSION 4242 /dev/ttys0")).toBeNull();
+    expect(sessionOf("TTY-SESSION 4242 /dev/tty")).toBeNull();
+    expect(sessionOf("TTY-SESSION 42")).toBeNull();
+    expect(sessionOf("\u0004\b\bTTY-SESSION 4242 /dev/ttys012\r\n")).toEqual({ pid: 4242, tty: "/dev/ttys012" });
+    expect(sessionOf("TTY-SESSION 4242 /dev/ttys012\n")).toEqual({ pid: 4242, tty: "/dev/ttys012" });
   });
 });
 

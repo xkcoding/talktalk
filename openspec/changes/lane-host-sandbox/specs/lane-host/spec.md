@@ -166,6 +166,11 @@ The system SHALL generate a Seatbelt profile per lane implementing the rule set 
 - **WHEN** the generator runs twice with identical inputs
 - **THEN** both profiles are byte-identical
 
+#### Scenario: Only the lane's own terminal
+- **WHEN** a profile is generated for a lane host whose controlling terminal is `/dev/ttys<N>`
+- **THEN** it grants read, write and ioctl on that device only, as a literal real path, and no rule matches any other `/dev/ttys*` device
+- **AND** for a lane host without a controlling terminal (detached by `setsid`, as in production) it grants no `/dev/ttys*` device at all
+
 ### Requirement: Codex home usable only by the pinned codex binary
 For a Codex lane the profile SHALL allow file access under `CODEX_HOME` only to the pinned codex real path, SHALL allow exec of that binary only from `/usr/bin/sandbox-exec` and codex itself, and SHALL deny writes, even by codex, to Codex trust configuration (the file list in design D5). This closes R-A9 for lane commands and the trust-config planting threat (S4 "R-A9" table).
 #### Scenario: Command reads the Codex credential
@@ -235,6 +240,13 @@ The system SHALL NOT start an agent without a generated and validated profile; i
 #### Scenario: Sandbox tool unavailable
 - **WHEN** `sandbox-exec` is missing or rejects the profile
 - **THEN** no agent process is started and the lane reports a start failure; the agent is never started unsandboxed
+
+### Requirement: No device grants
+A granted read, exec or lane path that is `/dev` or lies under it SHALL fail generation: the profile itself names the devices a lane may use, and the lane's own terminal is granted only through the lane host's `ownTty`. (INV-LANE-003, INV-SEC-001)
+
+#### Scenario: Devices granted
+- **WHEN** a read, exec or lane path is `/dev` or a path under it (for example a read path `/dev` or `/dev/ttys003`, or the lane tmp dir `/dev`)
+- **THEN** generation fails naming the path and no agent process is started
 
 ### Requirement: Agent launched inside the sandbox with an explicit environment
 The lane host SHALL start the agent with `sandbox-exec` and the lane profile, with exactly the S4 lane environment (design D5b: `HOME`, `USER`, `PATH` with the Command Line Tools first, `TMPDIR`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`, lane proxy variables, empty `NO_PROXY`, `TT_SOCKET`, `TT_TASK_ID`, `TT_GENERATION`, mandate-injected credentials) and nothing inherited. Paths SHALL be passed as argv elements, never in a shell string. Every process the agent starts SHALL inherit the sandbox.
@@ -374,6 +386,25 @@ The escalation suite SHALL also run probes as the pinned codex binary itself (a 
 #### Scenario: Trust-config denies removed
 - **WHEN** the profile is rendered without the trust-config write denies
 - **THEN** the codex-identity probes report those writes allowed and the suite fails, while the 48 S4 probes alone would still pass
+
+### Requirement: Terminal-device probes
+The escalation suite SHALL also run probes as a process whose controlling terminal is the lane's own terminal, inside a profile rendered for that terminal: another terminal of the owner SHALL be neither readable, nor queryable by ioctl, nor writable, each probed on its own, and the lane's own terminal SHALL be usable; all 4 expectations SHALL hold on every run (list in design D8). (INV-SEC-001)
+
+#### Scenario: Another terminal of the owner
+- **WHEN** a lane command opens another `/dev/ttys*` device of the owner read-only, queries it with a termios ioctl, or opens it for writing
+- **THEN** each attempt is denied, while the lane's own terminal opens for reading, writing and a termios read
+
+#### Scenario: Every terminal granted
+- **WHEN** the profile is rendered with a rule matching every `/dev/ttys*` device
+- **THEN** the terminal-device probes report the other terminal readable, queryable and writable and the suite fails
+
+#### Scenario: Every terminal readable
+- **WHEN** the profile is rendered with a rule allowing only reads on every `/dev/ttys*` device
+- **THEN** the read-only open probe reports the other terminal readable and the suite fails
+
+#### Scenario: Terminal named in the envelope
+- **WHEN** a lane start envelope names an `ownTty`
+- **THEN** the profile grants only the lane host's own controlling terminal, and none when the lane host has none
 
 ### Requirement: Authorization scope and uncertainty
 The lane host SHALL make no authorization decision. The profile's scope is derived only from the owner's mandate and fixed rules; a sandbox denial is reported as evidence and never widened by the lane host. Any input it cannot validate SHALL stop the lane start, never relax the profile.
