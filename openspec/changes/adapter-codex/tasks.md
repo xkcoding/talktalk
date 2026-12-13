@@ -150,6 +150,8 @@ No native run or push is authorized.
 
 - [x] 10.5 Document the lead's one-run F4 decision and the owner's terminal precaution in RUN-PLAN.md. Verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and manual review of the current profile scope and separate approval for the later C7 profile.
 
+- [x] 10.6 Resolve the two file-length failures exposed by 10.3 by separating acceptance and launch tests. Verify with `bun scripts/ratchet/run.ts --metric lines` and `bun test apps/core/src/adapters/codex/{contract,contract-acceptance,isolation,launch}.test.ts`. Preserve all test cases, assertions and limits.
+
 ## 11. Owner environment revision (2026-12-12)
 
 The owner superseded the temporary F4 exception. Run 4.2 only after the C7 merge, fresh attestation and owner approval. No owner home edits. Task 10.3 remains open under the targeted-only instruction.
