@@ -1,5 +1,6 @@
 import { errorFrom, isIdOf } from "@talktalk/protocol";
 
+import { StoreError } from "../store/errors.ts";
 import type { Registry, OutboxHook } from "../store/registry.ts";
 import type { Store } from "../store/store.ts";
 import type { Handler, JsonObject, Writes } from "../store/types.ts";
@@ -66,7 +67,8 @@ export async function resolveSends(store: Store, attemptId?: string) {
     if (attemptId && row.serialKey !== "attempt:" + attemptId) continue;
     if (row.status !== "unknown" || !["agent.start", "agent.turn"].includes(row.type)) continue;
     const r = await store.presentFact(store.ports.ids.id("cmd"), "module:dispatch", row.id, { source: "journal" });
-    if (!r.ok && r.error.code !== "conflict" && r.error.code !== "invalid_transition") throw new Error(r.error.code);
+    if (!r.ok && r.error.code !== "conflict" && r.error.code !== "invalid_transition")
+      throw new StoreError(r.error.code, r.error.code);
   }
 }
 export function resolveUnknown(id: string, resolution: "review" | "failed" | "done"): Handler<JsonObject> {

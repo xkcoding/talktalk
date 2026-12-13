@@ -161,7 +161,7 @@ boot. The continuation rechecks the attempt fence in the transaction. A replay t
 does not reach the host head in 30 seconds fails with `replay_timeout` and releases
 the listener. Attachment and resolution of that attempt's sends each have a separate
 30-second deadline (`attach_timeout`, `resolve_timeout`). Five unanswered C7 probes,
-a timeout or a rejected transport or resolver defer only that lane. If the classification
+a deadline or a failed lane restore or transport defer only that lane. Store errors during send resolution propagate. An unavailable or persistently busy store stops boot even during fallback. If the classification
 commit is refused, a separate command records the refusal code and defers the same
 attempt. A second refusal goes to the recovery error list. Dispatch records `reconnectPending` and publishes the reason and owner item
 count. For running work it enters `blocked(owner_input)` so C10 opens an attention item. Other

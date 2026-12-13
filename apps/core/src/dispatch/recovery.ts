@@ -1,7 +1,8 @@
 import type { LaneId } from "@talktalk/protocol";
 
-import type { LaneEndpoint } from "../lanes/endpoint/endpoint.ts";
+import type { LaneEndpoint, LaneStatusFrame } from "../lanes/endpoint/endpoint.ts";
 import type { Liveness } from "../lanes/endpoint/liveness.ts";
+import { StoreError, type Failure } from "../store/errors.ts";
 import type { Store } from "../store/store.ts";
 import type { Writes, ReadContext } from "../store/types.ts";
 import { mergeWrites } from "../store/writes.ts";
@@ -116,11 +117,16 @@ async function reconnect(ports: Ports, lane: LaneId) {
       const result = await ports.probe(lane, 3000);
       if (result.state === "lost" || (result.state === "live" && result.status.laneId === lane)) return result;
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof StoreError) throw error;
     // A failed transport cannot establish host loss.
     return undefined;
   }
   return undefined;
+}
+function checkStore(error: Failure) {
+  if (error.code === "store_unavailable" || error.code === "store_busy")
+    throw new StoreError(error.code, error.message);
 }
 function pendingReconnect(t: Current, reason = "reconnect_pending"): Writes {
   if (t.row.fields["reconnectPending"]) return {};
@@ -155,19 +161,30 @@ export function registerRecovery(store: Store, ports: Ports) {
         !pending.some((r) => r.type === "dispatch.host" && ["in_flight", "done"].includes(r.status))
       )
         continue;
-      const protectedValues = ports.restore(task);
-      const probe = await reconnect(ports, lane);
-      const status = probe?.state === "live" ? probe.status : undefined;
-      let deferred = probe ? undefined : "probe_pending";
+      let protectedValues = false;
+      let status: LaneStatusFrame | undefined;
+      let deferred: string | undefined;
       try {
+        protectedValues = ports.restore(task);
+        const probe = await reconnect(ports, lane);
+        if (!probe) deferred = "probe_pending";
+        status = probe?.state === "live" ? probe.status : undefined;
         if (status) {
           await bounded(store, lane, "replay_timeout", ports.replay(lane, status.journalHead), status.journalHead);
           if (status.agentRunning && a.state !== "queued")
             await bounded(store, lane, "attach_timeout", ports.attach(task));
         }
-        if (probe) await bounded(store, lane, "resolve_timeout", resolveSends(store, a.attemptId));
       } catch (error) {
+        if (error instanceof StoreError) throw error;
         deferred = error instanceof RecoveryTimeout ? error.code : "reconnect_pending";
+      }
+      if (!deferred) {
+        try {
+          await bounded(store, lane, "resolve_timeout", resolveSends(store, a.attemptId));
+        } catch (error) {
+          if (!(error instanceof RecoveryTimeout)) throw error;
+          deferred = error.code;
+        }
       }
       const result = await store.commit(command(lane), (ctx) => {
         const t = current(ctx, a.taskId);
@@ -185,6 +202,7 @@ export function registerRecovery(store: Store, ports: Ports) {
       });
       if (!result.ok) {
         // Use a fresh receipt and re-read the attempt. Never persist the refused payload.
+        checkStore(result.error);
         const refused = result.error.code;
         const fallback = await store.commit({ ...command(lane), name: "dispatch.defer" }, (ctx) => {
           const t = current(ctx, a.taskId);
@@ -203,7 +221,10 @@ export function registerRecovery(store: Store, ports: Ports) {
             ],
           };
         });
-        if (!fallback.ok) failures.push({ lane, refused, code: fallback.error.code });
+        if (!fallback.ok) {
+          checkStore(fallback.error);
+          failures.push({ lane, refused, code: fallback.error.code });
+        }
       }
     }
   });

@@ -94,3 +94,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 - [x] 10.18 E Clear stale reconnect markers on live progress, retaining genuine owner requests and resuming recovery-only blocks. Verify: `bun test ./apps/core/src/dispatch/recovery-completion.test.ts ./apps/core/src/dispatch/recovery.test.ts ./apps/core/src/dispatch/inbound.test.ts`
 - [x] 10.19 F Use the same bounded fix-round check for conflict scheduling and repair. Verify: `bun test ./apps/core/src/dispatch/domain/fix-rounds.test.ts ./apps/core/src/dispatch/review-actions.test.ts`
 - [x] 10.20 G Remove the unused GitLane export and verify the repository knip gate. Verify: `bunx knip`
+- [x] 10.21 H Propagate unavailable and busy store failures, including fallback and send resolution, while isolating lane restore errors. Verify: `bun test ./apps/core/src/dispatch/recovery.test.ts ./apps/core/src/dispatch/unknown.test.ts`

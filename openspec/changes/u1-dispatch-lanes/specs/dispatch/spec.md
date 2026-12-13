@@ -497,9 +497,13 @@ journal, and continue each task from its persisted state (references INV-DISPATC
 
 #### Scenario: A host stays alive but does not reconnect
 - **GIVEN** two running attempts, one with a live host that stops responding
-- **WHEN** the reconnect probes, journal catch-up, attachment or send resolution time out or reject, or the lane recovery write is refused
+- **WHEN** the reconnect probes, journal catch-up, or attachment time out or reject, lane restoration fails, send resolution times out, or a lane write is refused on a healthy store
 - **THEN** the core SHALL keep that agent, mark its lane pending reconnection, open one owner attention item, and continue recovery of the other lane and later hooks
 - **AND** another recovery SHALL reuse the open item until the lane reconnects, then clear it without re-sending a turn
+
+#### Scenario: Store unavailable during recovery
+- **WHEN** a recovery write, fallback or send resolution encounters an unavailable or persistently busy store
+- **THEN** recovery SHALL stop before later hooks run
 
 #### Scenario: The lane makes progress in the same core process
 - **WHEN** a pending lane advances its task or reports current progress through its bound session

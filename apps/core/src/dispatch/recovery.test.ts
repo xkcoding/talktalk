@@ -6,6 +6,7 @@ import { registerCandidates } from "../attention/candidate-records.ts";
 import { registerAttentionObserver } from "../attention/observer.ts";
 import { registerItems, readItem } from "../attention/records.ts";
 import { TOKEN_A } from "../lanes/testing/host.ts";
+import { StoreError } from "../store/errors.ts";
 import { runRecovery } from "../store/recovery.ts";
 import { Store } from "../store/store.ts";
 import { active } from "./active-fixture.ts";
@@ -128,6 +129,7 @@ const recoveryFailures = [
   "probe",
   "replay",
   "probe rejection",
+  "restore rejection",
   "disconnect",
   "attach rejection",
   "attach timeout",
@@ -182,7 +184,11 @@ test.each(recoveryFailures)(
         });
       }
       const watch = registerRecovery(core, {
-        restore: (task) => !(mode === "commit refusal" && stuck && task.a.laneId === first.a.laneId),
+        restore: (task) => {
+          if (mode === "restore rejection" && stuck && task.a.laneId === first.a.laneId)
+            throw new Error("Restore failed");
+          return !(mode === "commit refusal" && stuck && task.a.laneId === first.a.laneId);
+        },
         probe: async (laneId) => {
           if (stuck && laneId === first.a.laneId && mode === "probe rejection") throw new Error("Probe rejected");
           return mode === "probe" && stuck && laneId === first.a.laneId
@@ -307,6 +313,53 @@ test.each(recoveryFailures)(
       }
     } finally {
       core.close();
+    }
+  },
+);
+
+test.each(["commit", "fallback", "resolve", "probe"])(
+  "INV-DISPATCH-007 store failure stops recovery during %s",
+  async (mode) => {
+    const { store, registry, command, a } = await active();
+    try {
+      const code = mode === "commit" ? "store_unavailable" : "store_busy";
+      const failure = { ok: false, duplicate: false, error: { code, message: "Storage failed" } } as const;
+      if (mode === "resolve") {
+        const onUnknown = registerUnknown(registry, 120000);
+        registry.registerEffect({ type: "agent.turn", class: "once", deadlineMs: 500, onUnknown });
+        await store.commit(command("fixture.turn"), (ctx) => {
+          const t = current(ctx, a.taskId);
+          if (!t) throw new Error("missing task");
+          return { result: {}, effects: [enqueueAgentSend(t, "turn", { key: "fix", text: "fix" })] };
+        });
+        const row = store.outbox.claimable()[0];
+        if (!row) throw new Error("missing turn");
+        const epoch = (await store.outbox.claim(row.id, "w", 500)) ?? 0;
+        await store.outbox.markInFlight(row.id, epoch, "w");
+        spyOn(store, "presentFact").mockResolvedValue(failure);
+      } else if (mode !== "probe") {
+        const commit = spyOn(store, "commit");
+        if (mode === "fallback")
+          commit.mockResolvedValueOnce({ ...failure, error: { code: "conflict", message: "Conflict" } });
+        commit.mockResolvedValue(failure);
+      }
+      registerRecovery(store, {
+        restore: () => true,
+        probe: async () => {
+          if (mode === "probe") throw new StoreError(code, "Storage failed");
+          return { state: "lost", journalHead: 0 };
+        },
+        replay: async () => {},
+        attach: async () => {},
+      });
+      let later = false;
+      registry.registerRecoveryHook("later", 30, async () => {
+        later = true;
+      });
+      expect(await runRecovery(store).catch((error: unknown) => error)).toMatchObject({ code });
+      expect(later).toBe(false);
+    } finally {
+      store.close();
     }
   },
 );
