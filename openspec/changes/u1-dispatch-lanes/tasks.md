@@ -76,3 +76,4 @@ the C1 send gate, hook rules, registry, publication wiring and store tests, C3
 
 - [x] 10.1 HIGH-2 Retry unresponsive hosts before replay without marking them lost. Verify: `bun test ./apps/core/src/dispatch/recovery.test.ts`
 - [x] 10.2 LOW Reject FIFO and symlink swaps when sampling worktree contents. Verify: `bun test ./apps/core/src/dispatch/quiescence.test.ts`
+- [x] 10.3 HIGH-1 Pin Git directories and reject metadata substitution, hooks and attribute drivers. Verify: `bun test ./apps/core/src/dispatch/candidate.test.ts`

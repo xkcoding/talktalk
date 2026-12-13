@@ -4,6 +4,7 @@ import type { Registry } from "../store/registry.ts";
 import type { Writes, ReadContext } from "../store/types.ts";
 import { digest } from "./digest.ts";
 import { fence, matches } from "./domain/task-machine.ts";
+import { laneIdentity } from "./git-identity.ts";
 import { current, update, type Current } from "./rows.ts";
 import { fenceSchema } from "./worktree.ts";
 
@@ -46,7 +47,7 @@ export function registerSampling(registry: Registry, stable: Stable, interval = 
           type: kind,
           subject: t.a.taskId,
           dedupeKey: timer.id + ":" + timer.generation,
-          payload: { ...fence(t.a), path: t.place.worktreePath, turn: t.row.fields["turnId"] ?? null },
+          payload: { ...fence(t.a), lane: t.place, turn: t.row.fields["turnId"] ?? null },
           preconditions: [{ kind: "attempt.current", ref: t.a.taskId, expected: fence(t.a) }],
         },
       ],
@@ -86,10 +87,10 @@ export function registerSampling(registry: Registry, stable: Stable, interval = 
     },
   });
   registry.registerExecutor(kind, async (e) => {
-    const input = s.object({ path: fields.absPath }).decode(e.payload);
+    const input = s.object({ lane: laneIdentity }).decode(e.payload);
     if (!input.ok) throw new Error("Bad sample path");
     try {
-      return { kind: "completed", value: digest(input.value.path) };
+      return { kind: "completed", value: digest(input.value.lane) };
     } catch {
       return { kind: "failed", error: "unstable" };
     }

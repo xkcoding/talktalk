@@ -6,7 +6,8 @@ import type { Registry, ExecutorResult } from "../store/registry.ts";
 import type { Store } from "../store/store.ts";
 import type { OutboxRow, ReadContext, Writes } from "../store/types.ts";
 import { move, matches, fence } from "./domain/task-machine.ts";
-import { git, run } from "./git.ts";
+import { laneFields, type GitRoot } from "./git-identity.ts";
+import { git, tryGit } from "./git.ts";
 import { current, update, type Current } from "./rows.ts";
 
 export const fenceSchema = s.object({
@@ -33,8 +34,7 @@ export function registerFence(registry: Registry) {
 
 const treeSchema = s.object({
   repo: fields.absPath,
-  worktreePath: fields.absPath,
-  branch: s.string({ min: 1, max: 255 }),
+  ...laneFields,
   baseSha: fields.sha,
 });
 function tree(payload: unknown) {
@@ -42,21 +42,22 @@ function tree(payload: unknown) {
   if (!decoded.ok) throw new Error("Invalid worktree effect");
   return decoded.value;
 }
-const rev = (cwd: string, ...args: string[]) =>
+const rev = (cwd: GitRoot, ...args: string[]) =>
   git(cwd, ["rev-parse", ...args])
     .toString()
     .trim();
 export function probeTree(payload: unknown) {
   try {
-    const { repo, worktreePath: path, branch, baseSha } = tree(payload);
+    const lane = tree(payload);
+    const { repo, worktreePath: path, branch, baseSha } = lane;
 
     return (
       realpathSync(path) === path &&
-      rev(path, "--show-toplevel") === path &&
-      rev(path, "HEAD") === baseSha &&
-      git(path, ["symbolic-ref", "HEAD"]).toString().trim() === "refs/heads/" + branch &&
+      rev(lane, "--show-toplevel") === path &&
+      rev(lane, "HEAD") === baseSha &&
+      git(lane, ["symbolic-ref", "HEAD"]).toString().trim() === "refs/heads/" + branch &&
       rev(repo, "--path-format=absolute", "--git-common-dir") ===
-        rev(path, "--path-format=absolute", "--git-common-dir")
+        rev(lane, "--path-format=absolute", "--git-common-dir")
     );
   } catch {
     return false;
@@ -68,7 +69,7 @@ export function createTree(payload: unknown): ExecutorResult {
   const ref = "refs/heads/" + branch;
   if (git(repo, ["for-each-ref", "--format=%(refname)", ref]).toString().split("\n").includes(ref))
     return { kind: "failed", error: branch };
-  const added = run(repo, ["git", "worktree", "add", "-b", branch, path, baseSha]);
+  const added = tryGit(repo, ["worktree", "add", "-b", branch, path, baseSha]);
   if (!added.ok) return { kind: "failed", error: path + " (" + branch + ")" };
   return probeTree(payload) ? { kind: "completed" } : { kind: "ambiguous" };
 }

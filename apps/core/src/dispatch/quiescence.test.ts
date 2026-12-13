@@ -2,7 +2,8 @@ import { test, expect } from "bun:test";
 import { writeFileSync, symlinkSync, lstatSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
-import { digest, readRegular } from "./digest.ts";
+import { digest } from "./digest.ts";
+import { readRegular } from "./regular-file.ts";
 import { repository } from "./testing.ts";
 import { writingRace } from "./writing-race.ts";
 test("INV-DISPATCH-005 duplicate triggers and agent still writing", async () => {

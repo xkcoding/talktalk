@@ -1,15 +1,40 @@
-import { mkdtempSync, rmSync, copyFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { isIdOf, type AttemptId } from "@talktalk/protocol";
 
 import { digest } from "./digest.ts";
 import type { Candidate } from "./domain/done-guard.ts";
-import { git, run } from "./git.ts";
+import type { GitRoot } from "./git-identity.ts";
+import { git, tryGit } from "./git.ts";
+import { readRegular } from "./regular-file.ts";
+
+// Never run clean/smudge drivers or normalize bytes. Build a private index
+// from the tracked and non-ignored paths, including staged additions.
+function rawTree(root: GitRoot, env: Record<string, string>) {
+  const path = typeof root === "string" ? root : root.worktreePath;
+  const listed = git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+  const entries: string[] = [];
+  for (const name of new TextDecoder("utf-8", { fatal: true }).decode(listed).split("\0")) {
+    if (!name) continue;
+    const file = join(path, name);
+    if (!file.startsWith(path + "/")) throw new Error("Unstable path");
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    if (!stat) continue;
+    if (realpathSync(dirname(file)) !== dirname(file)) throw new Error("Unstable path");
+    if (!stat.isFile() && !stat.isSymbolicLink()) throw new Error("Unsupported candidate entry");
+    const data = stat.isSymbolicLink() ? readlinkSync(file, { encoding: "buffer" }) : readRegular(file, stat);
+    const mode = stat.isSymbolicLink() ? "120000" : stat.mode & 0o100 ? "100755" : "100644";
+    const oid = git(root, ["hash-object", "-w", "--no-filters", "--stdin"], env, data).toString().trim();
+    entries.push(mode + " " + oid + "\t" + name + "\0");
+  }
+  git(root, ["update-index", "-z", "--index-info"], env, Buffer.from(entries.join("")));
+  return git(root, ["write-tree"], env).toString().trim();
+}
 
 export function makeCandidate(
-  path: string,
+  path: GitRoot,
   attemptId: AttemptId,
   n: number,
   targetBranch: string,
@@ -23,7 +48,7 @@ export function makeCandidate(
     git(path, ["rev-parse", "--verify", ref + "^{commit}"])
       .toString()
       .trim();
-  if (!run(path, ["git", "show-ref", "--verify", "--quiet", target]).ok) {
+  if (!tryGit(path, ["show-ref", "--verify", "--quiet", target]).ok) {
     git(path, [
       "fetch",
       "--no-tags",
@@ -45,11 +70,7 @@ export function makeCandidate(
   try {
     const index = join(temp, "index");
     const env = { GIT_INDEX_FILE: index };
-    const original = git(path, ["rev-parse", "--path-format=absolute", "--git-path", "index"]).toString().trim();
-    if (existsSync(original)) copyFileSync(original, index);
-    else git(path, ["read-tree", expected.headSha], env);
-    git(path, ["add", "--", "."], env);
-    const tree = git(path, ["write-tree"], env).toString().trim();
+    const tree = rawTree(path, env);
     // Same parent and tree yield the same object after a crash or duplicate trigger.
     const date = git(path, ["show", "-s", "--format=%cI", expected.headSha]).toString().trim();
     const identity = {
@@ -67,7 +88,7 @@ export function makeCandidate(
       .toString()
       .trim();
     check();
-    if (!run(path, ["git", "update-ref", pin, candidateSha, "0".repeat(40)]).ok && rev(pin) !== candidateSha)
+    if (!tryGit(path, ["update-ref", "--no-deref", pin, candidateSha, "0".repeat(40)]).ok && rev(pin) !== candidateSha)
       throw new Error("Candidate pin collision");
     return { ...expected, targetSha, candidateSha };
   } finally {

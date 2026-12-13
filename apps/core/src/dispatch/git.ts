@@ -1,6 +1,8 @@
 import { tmpdir } from "node:os";
 
-export function run(cwd: string, cmd: string[], extra: Record<string, string> = {}) {
+import { pinned, type GitRoot } from "./git-identity.ts";
+
+export function run(cwd: string, cmd: string[], extra: Record<string, string> = {}, input?: Uint8Array) {
   const r = Bun.spawnSync(cmd, {
     cwd,
     env: {
@@ -13,13 +15,63 @@ export function run(cwd: string, cmd: string[], extra: Record<string, string> = 
       GIT_CONFIG_GLOBAL: "/dev/null",
       ...extra,
     },
+    stdin: input ?? "ignore",
     stdout: "pipe",
     stderr: "pipe",
   });
   return { ok: r.exitCode === 0, bytes: r.stdout, output: r.stdout.toString() + r.stderr.toString() };
 }
-export function git(cwd: string, args: string[], env?: Record<string, string>) {
-  const result = run(cwd, ["git", "-c", "core.fsmonitor=false", ...args], env);
+
+const options = [
+  "git",
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "protocol.allow=never",
+  "-c",
+  "protocol.https.allow=always",
+  "-c",
+  "protocol.ssh.allow=always",
+  "-c",
+  "protocol.file.allow=always",
+  "-c",
+  "submodule.recurse=false",
+  "-c",
+  "maintenance.auto=false",
+];
+
+// Only the trusted repository may define drivers. Disable every configured driver
+// before commands which can consult lane-controlled attributes, including status.
+function overrides(root: GitRoot) {
+  const env = pinned(root);
+  const result = run(env.GIT_WORK_TREE, [...options, "config", "--includes", "--name-only", "--list", "-z"], env);
+  if (!result.ok) throw new Error("Cannot inspect Git configuration");
+  const flags: string[] = [];
+  for (const key of result.bytes.toString().split("\0")) {
+    if (key === "extensions.worktreeconfig") throw new Error("Worktree configuration unsupported");
+    if (/^filter\..+\.(clean|smudge|process|required)$/.test(key))
+      flags.push("-c", key + (key.endsWith(".required") ? "=false" : "="));
+  }
+  return flags;
+}
+
+export function tryGit(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
+  const flags = ["status", "worktree", "checkout", "add", "ls-files", "fetch"].includes(args[0] ?? "")
+    ? overrides(root)
+    : [];
+  const identity = pinned(root);
+  return run(
+    identity.GIT_WORK_TREE,
+    [...options, ...flags, ...args],
+    { ...env, ...identity, GIT_NO_REPLACE_OBJECTS: "1", GIT_ALLOW_PROTOCOL: "https:ssh:file" },
+    input,
+  );
+}
+
+export function git(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
+  const result = tryGit(root, args, env, input);
   if (!result.ok) throw new Error("Git command failed: " + args[0]);
   return result.bytes;
 }

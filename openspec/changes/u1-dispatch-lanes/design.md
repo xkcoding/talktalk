@@ -110,7 +110,13 @@ interval is a setting with a code default; no bound on re-sampling, because the 
 
 ### D7. Candidate commit built with a temporary index and pinned by a hidden ref
 
-`GIT_INDEX_FILE=<tmp> git add -A && git write-tree && git commit-tree <tree> -p <headSha>`, then
+Core Git commands pin the recorded common and worktree admin directories. Each lane call checks
+the gitfile, commondir, reverse link and branch. A changed identity fails closed. The primary
+checkout must have a Git directory and lane-local configuration is unsupported. Hooks and
+attribute drivers are disabled. The transport allowlist is HTTPS, SSH and file for local remotes.
+
+Hash the tracked and non-ignored bytes with `git hash-object --no-filters --stdin`, build a private
+index with `git update-index -z --index-info`, run `git write-tree` and `git commit-tree`, then
 `git update-ref refs/talktalk/candidates/<attemptId>/<n> <candidateSha>`. The agent's index, files
 and branch are untouched. The hidden ref keeps the commit reachable until cleanup (default `gc`
 prunes unreachable objects after `gc.pruneExpire`, two weeks — https://git-scm.com/docs/git-gc), and

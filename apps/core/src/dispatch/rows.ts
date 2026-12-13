@@ -5,6 +5,7 @@ import type { Registry } from "../store/registry.ts";
 import { entityTableSql, recordTableSql } from "../store/schema.ts";
 import type { FieldPatch, ReadContext, StateRow, Writes } from "../store/types.ts";
 import type { Attempt } from "./domain/task-machine.ts";
+import { laneFields } from "./git-identity.ts";
 import { stopEffect } from "./stop.ts";
 
 export function registerRows(registry: Registry) {
@@ -32,9 +33,9 @@ const attemptSchema = s.object({
 });
 const location = s.object({
   repo: fields.absPath,
-  worktreePath: fields.absPath,
+  ...laneFields,
   baseSha: fields.sha,
-  branch: s.string({ min: 1, max: 255 }),
+
   targetBranch: s.string({ min: 1, max: 255 }),
   changeId: fields.changeId,
   instanceId: s.id("agent"),

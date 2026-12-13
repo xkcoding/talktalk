@@ -62,14 +62,14 @@ test("INV-DISPATCH-005 INV-DISPATCH-006 verification gates", async () => {
     place = naming(repo, "example", 1);
   createTree({ ...place, repo, baseSha });
   const path = place.worktreePath;
-  const c = { ...sampleCandidate, ...digest(path) };
+  const c = { ...sampleCandidate, ...digest(place) };
   const { store, command, a, read, report } = await verifying(repo, c);
   try {
     await report("pass");
     await store.commit(command("task.accept"), review(a.taskId, { type: "accept", candidateSha: c.candidateSha }));
     expect(read()?.state).toBe("finalizing");
     writeFileSync(join(path, "edit"), "owner");
-    const check = await store.commit(command("candidate.recheck"), recheckCandidate(a.taskId, a.attemptId, c, path));
+    const check = await store.commit(command("candidate.recheck"), recheckCandidate(a.taskId, a.attemptId, c, place));
     if (!check.ok) throw new Error(check.error.message);
     metric(
       "final actions allowed after edit without re-verification",

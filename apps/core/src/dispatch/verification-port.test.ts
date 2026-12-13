@@ -55,11 +55,12 @@ test("INV-DISPATCH-005 final action blocked on edit and candidate invalidated", 
   const place = naming(repo, "example", 1);
   createTree({ ...place, repo, baseSha });
   const path = place.worktreePath;
-  const next = { ...c, ...digest(path) };
+  const next = { ...c, ...digest(place) };
   const { store, command, a, read, report } = await verifying(repo, next);
   try {
     await report("pass");
-    const check = () => store.commit(command("candidate.recheck"), recheckCandidate(a.taskId, a.attemptId, next, path));
+    const check = () =>
+      store.commit(command("candidate.recheck"), recheckCandidate(a.taskId, a.attemptId, next, place));
     expect(await check()).toMatchObject({ value: { valid: true } });
     writeFileSync(join(path, "edit"), "x");
     expect(await check()).toMatchObject({ value: { valid: false } });

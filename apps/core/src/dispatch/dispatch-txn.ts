@@ -19,7 +19,10 @@ type Replacement = { taskId: TaskId; action: "retry" | "redispatch" };
 type Config = { repo: string; root?: string; capabilities: Capabilities };
 export function naming(repo: string, changeId: string, generation: number, root = dirname(repo)) {
   const suffix = "-g" + generation;
+  const gitCommonDir = join(repo, ".git");
   return {
+    gitCommonDir,
+    worktreeAdminDir: join(gitCommonDir, "worktrees", changeId + suffix),
     worktreePath: join(root, basename(repo) + ".worktrees", changeId + suffix),
     branch: "change/" + changeId + (generation === 1 ? "" : suffix),
   };

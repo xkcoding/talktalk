@@ -8,6 +8,7 @@ import type { Handler, JsonObject } from "../store/types.ts";
 import { registerStop } from "./cancel.ts";
 import { denied } from "./domain/owner-commands.ts";
 import { fence } from "./domain/task-machine.ts";
+import { laneFields, type GitRoot } from "./git-identity.ts";
 import { git } from "./git.ts";
 import { review } from "./review-actions.ts";
 import { current, update } from "./rows.ts";
@@ -59,12 +60,11 @@ export function openLane(id: string): Handler<JsonObject> {
 }
 const target = s.object({
   repo: fields.absPath,
-  branch: s.string({ min: 1, max: 255 }),
-  worktreePath: fields.absPath,
+  ...laneFields,
   laneId: s.id("lane"),
   attemptId: s.id("attempt"),
 });
-const rev = (path: string, ...args: string[]) => git(path, args).toString().trim();
+const rev = (path: GitRoot, ...args: string[]) => git(path, args).toString().trim();
 function remove(payload: unknown) {
   const p = target.decode(payload);
   if (!p.ok) throw new Error("Invalid target");
@@ -73,12 +73,12 @@ function remove(payload: unknown) {
   const ref = "refs/heads/" + branch;
   if (
     realpathSync(path) !== path ||
-    rev(path, "rev-parse", "--show-toplevel") !== path ||
-    rev(path, "symbolic-ref", "HEAD") !== ref ||
-    rev(path, ...common) !== rev(repo, ...common)
+    rev(p.value, "rev-parse", "--show-toplevel") !== path ||
+    rev(p.value, "symbolic-ref", "HEAD") !== ref ||
+    rev(p.value, ...common) !== rev(repo, ...common)
   )
     throw new Error("Worktree identity changed");
-  const tip = rev(path, "rev-parse", "HEAD");
+  const tip = rev(p.value, "rev-parse", "HEAD");
   git(repo, ["worktree", "remove", "--force", "--", path]);
   git(repo, ["update-ref", "-d", ref, tip]);
 }

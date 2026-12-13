@@ -1,17 +1,19 @@
 import { test, expect } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tid } from "../authz/testing/builders.ts";
 import { makeCandidate } from "./candidate.ts";
 import { digest } from "./digest.ts";
-import { git } from "./git.ts";
+import { naming } from "./dispatch-txn.ts";
+import { git, run } from "./git.ts";
 import { repository } from "./testing.ts";
+import { createTree } from "./worktree.ts";
 
 test("INV-DISPATCH-012 candidate survives gc without moving branch or changing staged and untracked bytes", () => {
   const { repo, baseSha } = repository();
   const remote = repo + ".git";
-  git(repo, ["clone", "--bare", repo, remote]);
+  expect(run(repo, ["git", "clone", "--bare", repo, remote]).ok).toBe(true);
   git(repo, ["remote", "add", "origin", remote]);
   const staged = join(repo, "staged"),
     loose = join(repo, "loose");
@@ -44,3 +46,43 @@ test("INV-DISPATCH-012 candidate survives gc without moving branch or changing s
   expect(build).toThrow("collision");
   expect(() => makeCandidate(repo, id, 2, "main", c)).toThrow("changed");
 }, 30_000);
+
+test("INV-DISPATCH-012 core candidate ignores attribute drivers and reference hooks", () => {
+  const { repo, baseSha } = repository();
+  const place = naming(repo, "example", 1);
+  expect(createTree({ ...place, repo, baseSha }).kind).toBe("completed");
+  git(repo, ["remote", "add", "origin", repo]);
+  const marker = join(repo, ".git", "filter-called");
+  const hook = join(repo, ".git", "hook-called");
+  git(repo, ["config", "filter.fixture.clean", `touch "${marker}" && cat`]);
+  writeFileSync(join(repo, ".git/hooks/reference-transaction"), `#!/bin/sh\ntouch "${hook}"\n`, { mode: 0o700 });
+  writeFileSync(join(place.worktreePath, ".gitattributes"), "* filter=fixture text\n");
+  writeFileSync(join(place.worktreePath, "openspec/changes/example/tasks.md"), "raw\r\n");
+  const c = makeCandidate(place, tid("attempt", 2), 1, "main", digest(place));
+  expect([existsSync(marker), existsSync(hook)]).toEqual([false, false]);
+  expect(git(repo, ["show", c.candidateSha + ":openspec/changes/example/tasks.md"]).toString()).toBe("raw\r\n");
+}, 30000);
+
+test.each([".git", "commondir", "gitdir", "HEAD", "config.worktree"])(
+  "INV-DISPATCH-012 reject substituted lane %s",
+  (file) => {
+    const { repo, baseSha } = repository(),
+      other = repository();
+    const place = { repo, ...naming(repo, "example", 1) };
+    expect(createTree({ ...place, baseSha }).kind).toBe("completed");
+    const path = place.worktreePath;
+    const admin = join(repo, ".git/worktrees/example-g1");
+    const before = digest(place);
+    writeFileSync(
+      file === ".git" ? join(path, file) : join(admin, file),
+      file === ".git"
+        ? "gitdir: " + join(other.repo, ".git") + "\n"
+        : file === "HEAD"
+          ? "ref: refs/heads/main\n"
+          : join(other.repo, ".git") + "\n",
+    );
+    expect(() => digest(place)).toThrow("Worktree identity");
+    expect(() => makeCandidate(place, tid("attempt", 2), 1, "main", before)).toThrow("Worktree identity");
+  },
+  30000,
+);

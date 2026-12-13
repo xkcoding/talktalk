@@ -9,6 +9,7 @@ import { digest } from "./digest.ts";
 import { sameCandidate, type Candidate, type Evidence } from "./domain/done-guard.ts";
 import { repair } from "./domain/fix-rounds.ts";
 import { move, matches, fence } from "./domain/task-machine.ts";
+import { laneIdentity, type GitLane } from "./git-identity.ts";
 import { enqueueAgentSend } from "./outbound.ts";
 import { available, registerSampling, trigger } from "./quiescence.ts";
 import { current, update, type Current } from "./rows.ts";
@@ -92,7 +93,7 @@ export function registerVerification(registry: Registry, verify: Verifier, inter
           payload: {
             ...fence(t.a),
             ...sample,
-            path: t.place.worktreePath,
+            lane: t.place,
             targetBranch: t.place.targetBranch,
             n: t.row.version,
           },
@@ -122,7 +123,7 @@ export function registerVerification(registry: Registry, verify: Verifier, inter
   registry.registerExecutor(type, async (e) => {
     const x = s
       .object({
-        path: fields.absPath,
+        lane: laneIdentity,
         n: s.int({ min: 1 }),
         attemptId: s.id("attempt"),
         targetBranch: s.string({ min: 1, max: 255 }),
@@ -131,9 +132,9 @@ export function registerVerification(registry: Registry, verify: Verifier, inter
       })
       .decode(e.payload);
     if (!x.ok) throw new Error("Invalid candidate request");
-    const { path, n, attemptId, targetBranch, headSha, dirtyDigest } = x.value;
+    const { lane, n, attemptId, targetBranch, headSha, dirtyDigest } = x.value;
     try {
-      return { kind: "completed", value: makeCandidate(path, attemptId, n, targetBranch, { headSha, dirtyDigest }) };
+      return { kind: "completed", value: makeCandidate(lane, attemptId, n, targetBranch, { headSha, dirtyDigest }) };
     } catch {
       return { kind: "failed", error: "candidate unavailable" };
     }
@@ -211,15 +212,18 @@ export function verificationResult(
 }
 
 // Run outside the writer, then compare against the persisted tuple again inside the command.
-export function recheckCandidate(id: string, attempt: AttemptId, c: Candidate, path: string): Handler<JsonObject> {
-  const actual = digest(path);
+export function recheckCandidate(id: string, attempt: AttemptId, c: Candidate, lane: GitLane): Handler<JsonObject> {
+  const actual = digest(lane);
   return (ctx) => {
     const t = current(ctx, id),
       old = t && candidateOf(t);
     if (
       !t ||
       t.a.attemptId !== attempt ||
-      t.place.worktreePath !== path ||
+      t.place.worktreePath !== lane.worktreePath ||
+      t.place.branch !== lane.branch ||
+      t.place.gitCommonDir !== lane.gitCommonDir ||
+      t.place.worktreeAdminDir !== lane.worktreeAdminDir ||
       !old ||
       !sameCandidate(old, c) ||
       !["verifying", "awaiting_review", "finalizing"].includes(t.a.state)

@@ -1,32 +1,14 @@
 import { createHash } from "node:crypto";
-import {
-  type Stats,
-  openSync,
-  closeSync,
-  fstatSync,
-  constants,
-  readFileSync,
-  readlinkSync,
-  lstatSync,
-  realpathSync,
-} from "node:fs";
+import { readlinkSync, lstatSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import type { GitRoot } from "./git-identity.ts";
 import { git } from "./git.ts";
+import { readRegular } from "./regular-file.ts";
 
-export function readRegular(file: string, stat: Stats) {
-  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const actual = fstatSync(fd);
-    if (!actual.isFile() || actual.dev !== stat.dev || actual.ino !== stat.ino) throw new Error("Unstable file");
-    return readFileSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-export function digest(root: string) {
+export function digest(root: GitRoot) {
   const headSha = git(root, ["rev-parse", "HEAD"]).toString().trim();
-  const status = git(root, ["status", "--porcelain=v2", "-z", "--untracked-files=all"]);
+  const status = git(root, ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=all"]);
   const entries = new TextDecoder("utf-8", { fatal: true }).decode(status).split("\0");
   const hash = createHash("sha256").update(headSha).update(status);
   for (let i = 0; i < entries.length; i++) {
@@ -38,7 +20,7 @@ export function digest(root: string) {
     let start = 0;
     while (fields-- > 0) start = entry.indexOf(" ", start) + 1;
     if (entry.startsWith("2 ")) i++;
-    const file = join(root, entry.slice(start));
+    const file = join(typeof root === "string" ? root : root.worktreePath, entry.slice(start));
     const stat = lstatSync(file, { throwIfNoEntry: false });
     if (!stat) {
       hash.update("deleted");

@@ -40,7 +40,7 @@ test.each([true, false])(
       expect(store.outbox.rows().find((r) => r.type === "dispatch.openLane")?.status).toBe("done");
       expect(events).toEqual([a.laneId]);
       expect(existsSync(place.worktreePath)).toBe(true);
-      if (!intact) git(place.worktreePath, ["checkout", "--detach"]);
+      if (!intact) git(place, ["checkout", "--detach"]);
       expect((await drop()).ok).toBe(true);
       await worker.idle();
       expect(read()).toMatchObject({ state: "failed", fields: { discarded: intact } });
