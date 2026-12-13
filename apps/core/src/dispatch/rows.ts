@@ -91,9 +91,16 @@ export function controlFields(a: Attempt, max: number) {
     fixRounds: { used: a.fixRounds, max },
   };
 }
+export const reconnectMessage = "工作区进程仍在运行，尚未重新连接。请检查进程状态后重启核心以重试。";
+
 export function update(t: Current, next: Attempt, decider: string, patch: FieldPatch = {}): Writes {
   if (t.a.attemptId !== next.attemptId) throw new RangeError("Attempt changed");
   const refs = { attemptId: next.attemptId, generation: next.generation };
+  const clearPending =
+    t.row.fields["reconnectPending"] &&
+    (Object.hasOwn(patch, "reconnectPending") ||
+      patch["sessionEnded"] ||
+      ["failed", "cancelled", "done", "outcome_unknown"].includes(next.state));
   return {
     ...(t.a.state !== next.state && ["failed", "cancelled", "outcome_unknown", "done"].includes(next.state)
       ? { effects: [stopEffect(next)] }
@@ -108,7 +115,16 @@ export function update(t: Current, next: Attempt, decider: string, patch: FieldP
         reason: next.reason,
         decider,
         refs,
-        fields: { ...patch, ...controlFields(next, t.mandate.budget.maxFixRounds) },
+        fields: {
+          ...patch,
+          ...(clearPending
+            ? {
+                reconnectPending: undefined,
+                ...(t.row.fields["reconnectBlocked"] ? { reconnectBlocked: undefined, text: undefined } : {}),
+              }
+            : {}),
+          ...controlFields(next, t.mandate.budget.maxFixRounds),
+        },
       },
     ],
     records: [

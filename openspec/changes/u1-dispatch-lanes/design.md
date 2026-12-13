@@ -156,7 +156,13 @@ recovery") following overview §8.2; then re-arm quiescence and budget timers (C
 A confirmed probeable host resolves its epoch through a fresh liveness probe even outside
 boot. The continuation rechecks the attempt fence in the transaction. A replay that
 does not reach the host head in 30 seconds fails with `replay_timeout` and releases
-the listener. C12's hook (re-verify `verifying` attempts) runs after dispatch's.
+the listener. Five unanswered C7 probes or a replay timeout defer only that lane. Store errors
+still propagate. Dispatch records `reconnectPending` and publishes the reason and owner item
+count. For running work it enters `blocked(owner_input)` so C10 opens an attention item. Other
+states keep their existing review or approval and expose the reconnect warning on the lane.
+The next recovery retries the same lane. After replay and attachment it clears the marker and
+resumes only a block created by recovery, leaving unrelated owner requests intact.
+C12's hook (re-verify `verifying` attempts) runs after dispatch's.
 - Source: overview §8.2, T11, RA6.
 
 ### D10. Credential injection in memory only

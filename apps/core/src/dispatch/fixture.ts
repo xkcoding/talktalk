@@ -48,10 +48,10 @@ export async function fixture(hooks: StoreHooks = {}, setup?: (registry: Registr
     };
   });
   if (!seed.ok) throw new Error(seed.error.message);
-  const start = (repo = "/fixture/repo", sha = base.baseSha) =>
+  const start = (repo = "/fixture/repo", sha = base.baseSha, changeId = request.changeId) =>
     store.commit(
       command("task.dispatch"),
-      createTask(request, { ...base, baseSha: sha }, { repo, capabilities: capabilities() }),
+      createTask({ ...request, changeId }, { ...base, baseSha: sha }, { repo, capabilities: capabilities() }),
     );
   return { store, path, ports, command, start, registry };
 }

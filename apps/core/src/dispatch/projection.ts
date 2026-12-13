@@ -3,13 +3,14 @@ import { TaskRow, isIdOf, isRequestKey } from "@talktalk/protocol";
 import { isRecord } from "../store/record.ts";
 import type { Store } from "../store/store.ts";
 import type { StateRow } from "../store/types.ts";
-import { decodeTask } from "./rows.ts";
+import { decodeTask, reconnectMessage } from "./rows.ts";
 
 export function projectLane(row: StateRow) {
   const task = decodeTask(row);
   if (!task) return undefined;
   const { fields, ...state } = row;
-  const progress = fields["lastProgress"],
+  const pending = fields["reconnectPending"] === true;
+  const progress = pending ? reconnectMessage : fields["lastProgress"],
     blocked = fields["blockedReport"],
     evidence = fields["evidence"];
   const request = fields["requestKey"],
@@ -18,7 +19,7 @@ export function projectLane(row: StateRow) {
   const parsed = TaskRow.decode({
     ...fields,
     ...state,
-    reviewItemsOpen: Math.max(typeof open === "number" ? open : 0, Number(!!blocked)),
+    reviewItemsOpen: Math.max(typeof open === "number" ? open : 0, Number(!!blocked)) + Number(pending),
     ...(isRecord(evidence) && isIdOf("evidence", evidence["evidenceRef"])
       ? { evidenceId: evidence["evidenceRef"] }
       : {}),

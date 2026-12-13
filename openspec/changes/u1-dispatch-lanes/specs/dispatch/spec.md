@@ -491,6 +491,12 @@ Stopping or restarting the core SHALL NOT stop lane hosts or agents. On restart,
 recovery, the core SHALL reconnect every lane whose host answers with its lane id, catch up its
 journal, and continue each task from its persisted state (references INV-DISPATCH-007).
 
+#### Scenario: A host stays alive but does not reconnect
+- **GIVEN** two running attempts, one with a live host that stops responding
+- **WHEN** the reconnect probes or journal catch-up reach their deadline
+- **THEN** the core SHALL keep that agent, mark its lane pending reconnection, open one owner attention item, and continue recovery of the other lane and later hooks
+- **AND** another recovery SHALL reuse the open item until the lane reconnects, then clear it without re-sending a turn
+
 #### Scenario: Core restart while the agent works
 - **GIVEN** a running attempt whose agent emits 20 messages while the core is down
 - **WHEN** the core restarts
