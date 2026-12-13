@@ -7,7 +7,9 @@ import { OutboxWorker } from "../store/worker.ts";
 import { naming } from "./dispatch-txn.ts";
 import { fixture } from "./fixture.ts";
 import { git } from "./git.ts";
+import { discard } from "./termination.ts";
 import { repository } from "./testing.ts";
+import { verifying } from "./verification-fixture.ts";
 import { uncertainSetup, createTree, probeTree, registerFence, registerWorktree, followSetup } from "./worktree.ts";
 test("INV-DISPATCH-008 Q3 naming and collisions preserve existing data", () => {
   const { repo, baseSha } = repository();
@@ -98,3 +100,25 @@ test("INV-OUTBOX-002 unconfirmed host during setup remains unknown without respa
     store.close();
   }
 });
+
+test("INV-DISPATCH-008 a fresh dispatch after review discard keeps the prior lane", async () => {
+  const { repo, baseSha } = repository();
+  const first = { repo, baseSha, ...naming(repo, "example", 1) };
+  expect(createTree(first).kind).toBe("completed");
+  const { store, start, command, report, a } = await verifying(repo);
+  try {
+    await report("pass");
+    expect((await store.commit(command("task.discard"), discard(a.taskId))).ok).toBe(true);
+    expect((await start(repo, baseSha)).ok).toBe(true);
+    const next = store.outbox.rows().find((r) => r.type === "dispatch.worktree" && r.subject !== a.taskId);
+    expect(next?.payload).toMatchObject({
+      generation: 1,
+      branch: "change/example-g2",
+      worktreePath: repo + ".worktrees/example-g2",
+    });
+    expect(createTree(next?.payload).kind).toBe("completed");
+    expect(probeTree(first)).toBe(true);
+  } finally {
+    store.close();
+  }
+}, 30000);

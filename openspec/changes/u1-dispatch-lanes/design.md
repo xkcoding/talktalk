@@ -81,6 +81,9 @@ content at `baseSha` (TOCTOU closed because the worktree is created from that im
 
 ### D5. Worktree naming and probe
 
+The writer assigns N from the number of prior attempt records for the repository and change plus
+one. This keeps names unique across tasks even when review discard leaves the first tree intact.
+
 `git worktree add <root>/<repo>.worktrees/<change-id>-g<N> -b change/<change-id>[-g<N>] <baseSha>`,
 run by the core outside lanes; `probeable` with probe = path exists ∧ `git -C <path> rev-parse HEAD`
 = base ∧ branch name matches. Collisions fail definitively; nothing existing is touched. A probe

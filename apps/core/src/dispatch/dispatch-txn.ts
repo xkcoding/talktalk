@@ -17,14 +17,14 @@ import { stopEffect } from "./stop.ts";
 
 type Replacement = { taskId: TaskId; action: "retry" | "redispatch" };
 type Config = { repo: string; root?: string; capabilities: Capabilities };
-export function naming(repo: string, changeId: string, generation: number, root = dirname(repo)) {
-  const suffix = "-g" + generation;
+export function naming(repo: string, changeId: string, ordinal: number, root = dirname(repo)) {
+  const suffix = "-g" + ordinal;
   const gitCommonDir = join(repo, ".git");
   return {
     gitCommonDir,
     worktreeAdminDir: join(gitCommonDir, "worktrees", changeId + suffix),
     worktreePath: join(root, basename(repo) + ".worktrees", changeId + suffix),
-    branch: "change/" + changeId + (generation === 1 ? "" : suffix),
+    branch: "change/" + changeId + (ordinal === 1 ? "" : suffix),
   };
 }
 
@@ -58,7 +58,11 @@ export function createTask(req: Request, base: Base, config: Config, replace?: R
     if ("reject" in result) return reject(result.reject);
     const a = result.attempt;
     const { taskId, attemptId, laneId, generation } = a;
-    const paths = naming(config.repo, req.changeId, generation, config.root);
+    // A new task starts at generation one even when an older task kept its tree.
+    const prior = ctx
+      .records("dispatch.attempt")
+      .filter(({ fields }) => fields["repoId"] === req.repoId && fields["changeId"] === req.changeId);
+    const paths = naming(config.repo, req.changeId, prior.length + 1, config.root);
     const authorization = instantiateMandate({
       mandateId: ctx.newId("mandate"),
       template: gate.template,

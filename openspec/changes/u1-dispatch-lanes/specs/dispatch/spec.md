@@ -98,11 +98,18 @@ SHALL run without that mandate.
 ### Requirement: Worktree creation
 The core SHALL create the attempt's worktree outside any lane at
 `<worktreeRoot>/<repo>.worktrees/<change-id>-g<N>` (default root: the repository's parent; Q3) on
-branch `change/<change-id>` for generation 1 and `change/<change-id>-g<N>` otherwise, from the
+branch `change/<change-id>` for N = 1 and `change/<change-id>-g<N>` otherwise, from the
 recorded base commit, as a `probeable` effect whose probe checks path, branch and HEAD.
+N SHALL count attempts across tasks for this repository and change. Attempt generation remains
+local to each task.
+
+#### Scenario: Fresh dispatch after review discard
+- **GIVEN** the first task was discarded at review and its worktree was kept
+- **WHEN** the owner dispatches the same change again
+- **THEN** the new task starts at generation 1 with suffix `-g2` and the first tree remains intact
 
 #### Scenario: Worktree created from the base commit
-- **WHEN** the worktree effect completes for generation 1 of change `x` at base `abc123`
+- **WHEN** the worktree effect completes for the first attempt of change `x` at base `abc123`
 - **THEN** the worktree exists at the expected path on branch `change/x` with HEAD `abc123`
 
 #### Scenario: Crash during worktree creation
