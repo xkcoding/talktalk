@@ -140,7 +140,10 @@ export function registerVerification(registry: Registry, verify: Verifier, inter
     if (!x.ok) throw new Error("Invalid candidate request");
     const { lane, n, attemptId, targetBranch, headSha, dirtyDigest } = x.value;
     try {
-      return { kind: "completed", value: makeCandidate(lane, attemptId, n, targetBranch, { headSha, dirtyDigest }) };
+      return {
+        kind: "completed",
+        value: await makeCandidate(lane, attemptId, n, targetBranch, { headSha, dirtyDigest }),
+      };
     } catch {
       return { kind: "failed", error: "candidate unavailable" };
     }
@@ -218,12 +221,12 @@ export function verificationResult(
 }
 
 // Run outside the writer, then compare against the persisted tuple again inside the command.
-export function recheckCandidate(store: Store, command: Command, id: string, attempt: AttemptId, c: Candidate) {
+export async function recheckCandidate(store: Store, command: Command, id: string, attempt: AttemptId, c: Candidate) {
   const lane =
     command.actor === "module:verification"
       ? decodeTask(store.snapshot(["tasks"]).rows.find((row) => row.id === id))?.place
       : undefined;
-  const actual = lane && digest(lane);
+  const actual = lane && (await digest(lane));
   return store.commit<JsonObject>(command, (ctx) => {
     if (ctx.command.actor !== "module:verification") return { reject: errorFrom("not_permitted", "Verifier required") };
     const t = current(ctx, id),

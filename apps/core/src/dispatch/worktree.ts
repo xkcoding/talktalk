@@ -37,38 +37,35 @@ function tree(payload: unknown) {
   if (!decoded.ok) throw new Error("Invalid worktree effect");
   return decoded.value;
 }
-const rev = (cwd: GitRoot, ...args: string[]) =>
-  git(cwd, ["rev-parse", ...args])
-    .toString()
-    .trim();
+const rev = async (cwd: GitRoot, ...args: string[]) => (await git(cwd, ["rev-parse", ...args])).toString().trim();
 export const probeTree = gitOperation(checkTree);
-function checkTree(payload: unknown) {
+async function checkTree(payload: unknown) {
   try {
     const lane = tree(payload);
     const { repo, worktreePath: path, branch, baseSha } = lane;
 
     return (
       realpathSync(path) === path &&
-      rev(lane, "--show-toplevel") === path &&
-      rev(lane, "HEAD") === baseSha &&
-      git(lane, ["symbolic-ref", "HEAD"]).toString().trim() === "refs/heads/" + branch &&
-      rev(repo, "--path-format=absolute", "--git-common-dir") ===
-        rev(lane, "--path-format=absolute", "--git-common-dir")
+      (await rev(lane, "--show-toplevel")) === path &&
+      (await rev(lane, "HEAD")) === baseSha &&
+      (await git(lane, ["symbolic-ref", "HEAD"])).toString().trim() === "refs/heads/" + branch &&
+      (await rev(repo, "--path-format=absolute", "--git-common-dir")) ===
+        (await rev(lane, "--path-format=absolute", "--git-common-dir"))
     );
   } catch {
     return false;
   }
 }
 export const createTree = gitOperation(addTree);
-function addTree(payload: unknown): ExecutorResult {
+async function addTree(payload: unknown): Promise<ExecutorResult> {
   const { repo, worktreePath: path, branch, baseSha } = tree(payload);
   if (lstatSync(path, { throwIfNoEntry: false })) return { kind: "failed", error: path };
   const ref = "refs/heads/" + branch;
-  if (git(repo, ["for-each-ref", "--format=%(refname)", ref]).toString().split("\n").includes(ref))
+  if ((await git(repo, ["for-each-ref", "--format=%(refname)", ref])).toString().split("\n").includes(ref))
     return { kind: "failed", error: branch };
-  const added = tryGit(repo, ["worktree", "add", "-b", branch, path, baseSha]);
+  const added = await tryGit(repo, ["worktree", "add", "-b", branch, path, baseSha]);
   if (!added.ok) return { kind: "failed", error: path + " (" + branch + ")" };
-  return probeTree(payload) ? { kind: "completed" } : { kind: "ambiguous" };
+  return (await probeTree(payload)) ? { kind: "completed" } : { kind: "ambiguous" };
 }
 
 export function pendingSetup(ctx: ReadContext, row: OutboxRow) {
@@ -109,7 +106,7 @@ export function registerWorktree(registry: Registry, create = createTree) {
     deadlineMs: 120000,
     probe: {
       maxErrors: 1,
-      run: async (e) => (probeTree(e.payload) ? { kind: "confirmed" } : { kind: "not_confirmed" }),
+      run: async (e) => ((await probeTree(e.payload)) ? { kind: "confirmed" } : { kind: "not_confirmed" }),
     },
     onUnknown: uncertainSetup,
     onResult(ctx, row, result) {

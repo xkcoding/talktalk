@@ -64,7 +64,7 @@ test("INV-DISPATCH-008 transaction rechecks duplicates; INV-AUTHZ-003 corrupt ma
 test("INV-DISPATCH-013 public dispatch validates the committed checkout before writing", async () => {
   const { store, command } = await fixture();
   try {
-    const { repo, baseSha } = repository();
+    const { repo, baseSha } = await repository();
     const config = { repo, capabilities: capabilities(), redactor: new Redactor(), targetBranch: "main" };
     expect((await dispatch(store, command("task.dispatch"), request, config)).ok).toBe(true);
     expect(store.snapshot(["tasks"]).rows[0]?.fields["baseSha"]).toBe(baseSha);

@@ -151,7 +151,7 @@ export function createTask(req: Request, base: Base, config: Config, replace?: R
   };
 }
 
-export function dispatch(
+export async function dispatch(
   store: Store,
   command: Command,
   req: Request,
@@ -164,7 +164,7 @@ export function dispatch(
       ? denied()
       : "reject" in pre
         ? pre
-        : validateBase(config.repo, req.changeId, config.targetBranch, config.redactor, !!replace);
+        : await validateBase(config.repo, req.changeId, config.targetBranch, config.redactor, !!replace);
   if ("reject" in checked)
     return store.commit(command, () => ({
       ...checked,

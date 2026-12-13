@@ -8,12 +8,12 @@ import { repository } from "./testing.ts";
 import { createTree } from "./worktree.ts";
 
 export async function writingRace() {
-  const { repo, baseSha } = repository();
+  const { repo, baseSha } = await repository();
   const { a, read, command, registry, ports, store } = await active(undefined, repo);
   const worker = new OutboxWorker(store, { id: "test" });
   try {
     const fields = read()?.fields;
-    expect(createTree({ ...fields, repo, baseSha }).kind).toBe("completed");
+    expect((await createTree({ ...fields, repo, baseSha })).kind).toBe("completed");
     const path = fields?.["worktreePath"];
     if (typeof path !== "string") throw new Error("missing");
     let verified = 0;

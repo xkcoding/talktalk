@@ -1,15 +1,15 @@
 import { tmpdir } from "node:os";
 
-import { gitOperation, pinned, type GitRoot } from "./git-identity.ts";
+import { checkedIndex, gitOperation, pinned, type GitRoot } from "./git-identity.ts";
 
-export function run(
+export async function run(
   cwd: string,
   cmd: string[],
   extra: Record<string, string> = {},
   input?: Uint8Array,
   timeoutMs = 30000,
 ) {
-  const r = Bun.spawnSync(cmd, {
+  const r = Bun.spawn(cmd, {
     cwd,
     timeout: timeoutMs,
     killSignal: "SIGKILL",
@@ -27,14 +27,21 @@ export function run(
     stdout: "pipe",
     stderr: "pipe",
   });
+  const [exitCode, bytes, errors] = await Promise.all([
+    r.exited,
+    new Response(r.stdout).arrayBuffer().then((b) => Buffer.from(b)),
+    new Response(r.stderr).text(),
+  ]);
   if (r.signalCode) return { ok: false, interrupted: true, bytes: Buffer.alloc(0), output: "" };
-  return { ok: r.exitCode === 0, bytes: r.stdout, output: r.stdout.toString() + r.stderr.toString() };
+  return { ok: exitCode === 0, bytes, output: bytes.toString() + errors };
 }
 
 const options = [
   "git",
   "-c",
   "core.fsmonitor=false",
+  "-c",
+  "core.splitIndex=false",
   "-c",
   "core.commitGraph=false",
   "-c",
@@ -57,9 +64,9 @@ const options = [
 
 // Only the trusted repository may define drivers. Disable every configured driver
 // before commands which can consult lane-controlled attributes, including status.
-function overrides(root: GitRoot) {
+async function overrides(root: GitRoot) {
   const env = pinned(root);
-  const result = run(env.GIT_WORK_TREE, [...options, "config", "--includes", "--name-only", "--list", "-z"], env);
+  const result = await run(env.GIT_WORK_TREE, [...options, "config", "--includes", "--name-only", "--list", "-z"], env);
   if (!result.ok) throw new Error("Cannot inspect Git configuration");
   const flags: string[] = [];
   for (const key of result.bytes.toString().split("\0")) {
@@ -71,15 +78,18 @@ function overrides(root: GitRoot) {
 }
 
 export const tryGit = gitOperation(invokeGit);
-function invokeGit(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
+async function invokeGit(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
   const flags = ["status", "worktree", "checkout", "add", "ls-files", "fetch"].includes(args[0] ?? "")
-    ? overrides(root)
+    ? await overrides(root)
     : [];
   const identity = pinned(root);
-  const result = run(
+  const index = ["status", "ls-files", "add", "checkout", "update-index", "write-tree"].includes(args[0] ?? "")
+    ? { GIT_INDEX_FILE: checkedIndex(identity.GIT_DIR, env?.["GIT_INDEX_FILE"]) }
+    : {};
+  const result = await run(
     identity.GIT_WORK_TREE,
     [...options, ...flags, ...args],
-    { ...env, ...identity, GIT_NO_REPLACE_OBJECTS: "1", GIT_ALLOW_PROTOCOL: "https:ssh:file" },
+    { ...env, ...identity, ...index, GIT_NO_REPLACE_OBJECTS: "1", GIT_ALLOW_PROTOCOL: "https:ssh:file" },
     input,
     args[0] === "fetch" ? 30000 : 5000,
   );
@@ -87,8 +97,8 @@ function invokeGit(root: GitRoot, args: string[], env?: Record<string, string>, 
   return result;
 }
 
-export function git(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
-  const result = tryGit(root, args, env, input);
+export async function git(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
+  const result = await tryGit(root, args, env, input);
   if (!result.ok) throw new Error("Git command failed: " + args[0]);
   return result.bytes;
 }

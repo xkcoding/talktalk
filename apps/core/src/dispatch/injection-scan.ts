@@ -35,7 +35,7 @@ export async function injectionScan(readable: boolean, observed = new Set<string
   const { backend, keychain, request, entitlement } = entitlementFixture();
   const root = socketRoot();
   const core = await startTestCore({ root });
-  const { repo, baseSha } = repository();
+  const { repo, baseSha } = await repository();
   const redactor = new Redactor();
   const value = "opaque-synthetic-credential-0";
   // entitlementFixture seeds the second Keychain ref, never listed in the mandate.

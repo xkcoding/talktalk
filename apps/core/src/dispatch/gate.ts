@@ -76,38 +76,39 @@ export function checkSnapshot(snapshot: Snapshot, req: Request, own?: string) {
 // Materialise blobs, never checkout filters, links or hooks. The validator cannot see a
 // different revision even if the primary checkout is edited while validation runs.
 export const validateBase = gitOperation(validateCommit);
-function validateCommit(
+async function validateCommit(
   repo: string,
   id: string,
   targetBranch: string,
   redactor: Redactor,
   retry = false,
-): { base: Base } | Refusal {
+): Promise<{ base: Base } | Refusal> {
   if (!fields.changeId.decode(id).ok) return refuse("change_invalid", { output: "Invalid change id" });
   const path = "openspec/changes/" + id;
   const temp = mkdtempSync(join(tmpdir(), "dispatch-spec-"));
   try {
-    git(repo, ["check-ref-format", "refs/heads/" + targetBranch]);
-    const baseSha = git(repo, [
-      "rev-parse",
-      "--verify",
-      retry ? "refs/heads/" + targetBranch + "^{commit}" : "HEAD^{commit}",
-    ])
+    await git(repo, ["check-ref-format", "refs/heads/" + targetBranch]);
+    const baseSha = (
+      await git(repo, ["rev-parse", "--verify", retry ? "refs/heads/" + targetBranch + "^{commit}" : "HEAD^{commit}"])
+    )
       .toString()
       .trim();
-    const dirty = () =>
-      git(repo, ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignored", "--", path]).length > 0;
-    if (dirty()) return refuse("change_uncommitted", { changeId: id });
-    const entries = git(repo, [
-      "ls-tree",
-      "-rz",
-      baseSha,
-      "--",
-      path,
-      "openspec/specs",
-      "openspec/config.yaml",
-      "openspec/schemas",
-    ])
+    const dirty = async () =>
+      (await git(repo, ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignored", "--", path])).length >
+      0;
+    if (await dirty()) return refuse("change_uncommitted", { changeId: id });
+    const entries = (
+      await git(repo, [
+        "ls-tree",
+        "-rz",
+        baseSha,
+        "--",
+        path,
+        "openspec/specs",
+        "openspec/config.yaml",
+        "openspec/schemas",
+      ])
+    )
       .toString()
       .split("\0")
       .filter(Boolean);
@@ -120,12 +121,12 @@ function validateCommit(
       hash.update(entry + "\0");
       const dest = join(temp, file);
       mkdirSync(dirname(dest), { recursive: true });
-      writeFileSync(dest, git(repo, ["cat-file", "blob", oid]), { flag: "wx" });
+      writeFileSync(dest, await git(repo, ["cat-file", "blob", oid]), { flag: "wx" });
     }
     if (!found) return refuse("change_invalid", { output: "Change missing at base" });
-    const result = run(temp, ["openspec", "validate", id, "--strict"], { HOME: temp, OPENSPEC_TELEMETRY: "0" });
+    const result = await run(temp, ["openspec", "validate", id, "--strict"], { HOME: temp, OPENSPEC_TELEMETRY: "0" });
     if (!result.ok) return refuse("change_invalid", { output: redactor.text(result.output).slice(0, 4000) });
-    if (dirty()) return refuse("change_uncommitted", { changeId: id });
+    if (await dirty()) return refuse("change_uncommitted", { changeId: id });
     return { base: { baseSha, targetBranch, validateDigest: "sha256:" + hash.digest("hex") } };
   } catch {
     return refuse("change_invalid", { output: "Cannot read or validate committed change" });

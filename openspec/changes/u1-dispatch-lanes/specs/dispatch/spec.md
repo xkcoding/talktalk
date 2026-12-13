@@ -312,6 +312,10 @@ SHALL pin the commit under `refs/talktalk/candidates/<attemptId>/<n>` (INV-DISPA
 - **WHEN** the repository has an objects/info/alternates entry, a special file or symlink in refs or objects, or a Git command exceeds its deadline
 - **THEN** the core SHALL refuse the operation without using its output for a candidate
 
+#### Scenario: A shared index can block Git
+- **WHEN** an index links to a shared index in a lane
+- **THEN** the core SHALL reject the link before reading the shared index and run Git asynchronously with a deadline
+
 #### Scenario: Candidate leaves the lane untouched
 - **GIVEN** a worktree with one staged and one untracked file
 - **WHEN** the candidate is created

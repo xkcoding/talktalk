@@ -46,7 +46,7 @@ test("INV-DISPATCH-007 ambiguous host start confirmed at runtime schedules exact
   })();
   const worker = new OutboxWorker(store, { id: "runtime" });
   try {
-    const { repo, baseSha } = repository();
+    const { repo, baseSha } = await repository();
     await start(repo, baseSha);
     worker.start();
     await worker.idle();

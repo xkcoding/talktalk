@@ -60,7 +60,7 @@ async function crash(seed: number) {
   const random = seededRandom(seed);
   const { store, registry, start, path } = await fixture({}, registerFence);
   // Exercise the real outbox chain with doubles at the Git and host process boundaries.
-  registerWorktree(registry, () => ({ kind: "completed" }));
+  registerWorktree(registry, async () => ({ kind: "completed" }));
   registerHost(
     registry,
     { start: async () => ({ kind: "completed", value: { connEpoch: 1 } }), alive: async () => undefined },

@@ -121,7 +121,9 @@ because lanes can write object metadata. Before invoking Git, check both primary
 storage for alternate object databases and non-regular ref and object files. Traverse
 each object and ref tree once per operation, including nested digest calls. Recheck
 identity, alternate databases and index paths on every command. Repositories
-that depend on alternates are unsupported. Kill local Git commands after five seconds
+that depend on alternates are unsupported. Use asynchronous subprocesses with concurrent output drains. Pin the index for index
+operations, disable split-index creation and refuse existing split-index links before
+Git can open a shared index. Kill local Git commands after five seconds
 and fetch after thirty seconds. Discard interrupted output even when probing for a missing ref. The transport allowlist is HTTPS, SSH and file for local remotes.
 
 Hash the tracked and non-ignored bytes with `git hash-object --no-filters --stdin`, build a private

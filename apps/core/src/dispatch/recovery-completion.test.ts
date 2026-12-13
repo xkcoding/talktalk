@@ -18,10 +18,10 @@ import { registerVerification } from "./verification-port.ts";
 import { createTree } from "./worktree.ts";
 
 test("INV-DISPATCH-007 a deferred lane verifies work completed while the core was down", async () => {
-  const { repo, baseSha } = repository();
-  git(repo, ["remote", "add", "origin", repo]);
+  const { repo, baseSha } = await repository();
+  await git(repo, ["remote", "add", "origin", repo]);
   const place = naming(repo, "example", 1);
-  expect(createTree({ ...place, repo, baseSha }).kind).toBe("completed");
+  expect((await createTree({ ...place, repo, baseSha })).kind).toBe("completed");
   const { store, registry, origin, ports, read } = await active(undefined, repo);
   const calls: string[] = [];
   registerVerification(

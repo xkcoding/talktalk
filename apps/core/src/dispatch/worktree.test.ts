@@ -11,8 +11,8 @@ import { discard } from "./termination.ts";
 import { repository } from "./testing.ts";
 import { verifying } from "./verification-fixture.ts";
 import { uncertainSetup, createTree, probeTree, registerFence, registerWorktree, followSetup } from "./worktree.ts";
-test("INV-DISPATCH-008 Q3 naming and collisions preserve existing data", () => {
-  const { repo, baseSha } = repository();
+test("INV-DISPATCH-008 Q3 naming and collisions preserve existing data", async () => {
+  const { repo, baseSha } = await repository();
   const tree = { repo, baseSha, ...naming(repo, "example", 1) };
   expect(tree.branch).toBe("change/example");
   expect(tree.worktreePath).toBe(repo + ".worktrees/example-g1");
@@ -20,10 +20,10 @@ test("INV-DISPATCH-008 Q3 naming and collisions preserve existing data", () => {
   mkdirSync(tree.worktreePath, { recursive: true });
   const file = join(tree.worktreePath, "existing");
   writeFileSync(file, "preserved");
-  expect(createTree(tree)).toEqual({ kind: "failed", error: tree.worktreePath });
+  expect(await createTree(tree)).toEqual({ kind: "failed", error: tree.worktreePath });
   expect(readFileSync(file, "utf8")).toBe("preserved");
-  git(repo, ["branch", tree.branch]);
-  expect(createTree({ ...tree, worktreePath: tree.worktreePath + "other" })).toEqual({
+  await git(repo, ["branch", tree.branch]);
+  expect(await createTree({ ...tree, worktreePath: tree.worktreePath + "other" })).toEqual({
     kind: "failed",
     error: tree.branch,
   });
@@ -33,7 +33,7 @@ test.each([true, false])("INV-OUTBOX-002 crash after worktree claim, exact match
     registerFence(r);
     registerWorktree(r);
   });
-  const { repo, baseSha } = repository();
+  const { repo, baseSha } = await repository();
   try {
     await start(repo, baseSha);
     const [row] = store.outbox.rows();
@@ -42,8 +42,8 @@ test.each([true, false])("INV-OUTBOX-002 crash after worktree claim, exact match
     expect((await store.outbox.markInFlight(row.id, epoch ?? 0, "w")).ok).toBe(true);
     const path = naming(repo, "example", 1).worktreePath;
     if (confirmed) {
-      expect(createTree(row.payload).kind).toBe("completed");
-      expect(probeTree({ ...naming(repo, "example", 1), repo, baseSha: "c".repeat(40) })).toBe(false);
+      expect((await createTree(row.payload)).kind).toBe("completed");
+      expect(await probeTree({ ...naming(repo, "example", 1), repo, baseSha: "c".repeat(40) })).toBe(false);
     } else mkdirSync(path, { recursive: true });
     await runRecovery(store);
     const watch = await followSetup(store, "dispatch.worktree");
@@ -77,7 +77,7 @@ test("INV-OUTBOX-002 unconfirmed host during setup remains unknown without respa
     });
   });
   try {
-    const { repo, baseSha } = repository();
+    const { repo, baseSha } = await repository();
     await start(repo, baseSha);
     const worker = new OutboxWorker(store, { id: "setup" });
     await worker.drain();
@@ -95,16 +95,16 @@ test("INV-OUTBOX-002 unconfirmed host during setup remains unknown without respa
       ["dispatch.host", "unknown"],
       ["dispatch.stop", "pending"],
     ]);
-    expect(probeTree(store.outbox.rows()[0]?.payload)).toBe(true);
+    expect(await probeTree(store.outbox.rows()[0]?.payload)).toBe(true);
   } finally {
     store.close();
   }
 });
 
 test("INV-DISPATCH-008 a fresh dispatch after review discard keeps the prior lane", async () => {
-  const { repo, baseSha } = repository();
+  const { repo, baseSha } = await repository();
   const first = { repo, baseSha, ...naming(repo, "example", 1) };
-  expect(createTree(first).kind).toBe("completed");
+  expect((await createTree(first)).kind).toBe("completed");
   const { store, start, command, report, a } = await verifying(repo);
   try {
     await report("pass");
@@ -116,8 +116,8 @@ test("INV-DISPATCH-008 a fresh dispatch after review discard keeps the prior lan
       branch: "change/example-g2",
       worktreePath: repo + ".worktrees/example-g2",
     });
-    expect(createTree(next?.payload).kind).toBe("completed");
-    expect(probeTree(first)).toBe(true);
+    expect((await createTree(next?.payload)).kind).toBe("completed");
+    expect(await probeTree(first)).toBe(true);
   } finally {
     store.close();
   }

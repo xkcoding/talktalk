@@ -58,11 +58,11 @@ test("INV-DISPATCH-007 durability metrics", async () => {
 }, 1_800_000);
 test("INV-DISPATCH-005 INV-DISPATCH-006 verification gates", async () => {
   metric("verification on moving worktree", await writingRace());
-  const { repo, baseSha } = repository(),
+  const { repo, baseSha } = await repository(),
     place = naming(repo, "example", 1);
-  createTree({ ...place, repo, baseSha });
+  await createTree({ ...place, repo, baseSha });
   const path = place.worktreePath;
-  const c = { ...sampleCandidate, ...digest(place) };
+  const c = { ...sampleCandidate, ...(await digest(place)) };
   const { store, command, a, read, report } = await verifying(repo, c);
   try {
     await report("pass");

@@ -55,11 +55,11 @@ test.each(["code_fail", "infra_fail", "unclear"] as const)("INV-DISPATCH-006 ver
   }
 });
 test("INV-DISPATCH-005 final action blocked on edit and candidate invalidated", async () => {
-  const { repo, baseSha } = repository();
+  const { repo, baseSha } = await repository();
   const place = naming(repo, "example", 1);
-  createTree({ ...place, repo, baseSha });
+  await createTree({ ...place, repo, baseSha });
   const path = place.worktreePath;
-  const next = { ...c, ...digest(place) };
+  const next = { ...c, ...(await digest(place)) };
   const { store, command, a, read, report } = await verifying(repo, next);
   try {
     await report("pass");
@@ -80,10 +80,10 @@ test("INV-DISPATCH-005 final action blocked on edit and candidate invalidated", 
 });
 
 test("INV-DISPATCH-005 terminal edits while verifying automatically replace the candidate", async () => {
-  const { repo, baseSha } = repository();
-  git(repo, ["remote", "add", "origin", repo]);
+  const { repo, baseSha } = await repository();
+  await git(repo, ["remote", "add", "origin", repo]);
   const place = naming(repo, "example", 1);
-  expect(createTree({ ...place, repo, baseSha }).kind).toBe("completed");
+  expect((await createTree({ ...place, repo, baseSha })).kind).toBe("completed");
   const { store, registry, read, ports, command, a } = await active(undefined, repo);
   const calls: string[] = [];
   registerVerification(

@@ -67,6 +67,30 @@ function checkStorage(common: string, admin: string) {
   }
 }
 
+// Disabling splitIndex only prevents creating a new link. Git still follows
+// an existing binary "link" extension when it loads the index.
+export function checkedIndex(admin: string, privateIndex?: string) {
+  const file = privateIndex ?? join(admin, "index");
+  const stat = statAt(file);
+  if (!stat) return file;
+  if (!stat.isFile()) throw new Error("Unsafe Git storage");
+  const data = readRegular(file, stat);
+  for (
+    let offset = data.indexOf("link", 12);
+    offset >= 0 && offset + 8 <= data.length;
+    offset = data.indexOf("link", offset + 4)
+  ) {
+    const size = data.readUInt32BE(offset + 4);
+    // A tracked filename can also contain "link". Only accept a match if
+    // the remaining extension frames end at the SHA-1 index checksum.
+    if (size < 20) continue;
+    let end = offset + 8 + size;
+    while (end + 8 <= data.length - 20) end += 8 + data.readUInt32BE(end + 4);
+    if (end === data.length - 20) throw new Error("Unsafe Git split index");
+  }
+  return file;
+}
+
 // The two directories come from the attempt record. Never discover them via lane files.
 export function pinned(root: GitRoot) {
   if (typeof root === "string") {

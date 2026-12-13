@@ -7,9 +7,15 @@ import { git } from "./git.ts";
 import { readRegular } from "./regular-file.ts";
 
 export const digest = gitOperation(readDigest);
-function readDigest(root: GitRoot) {
-  const headSha = git(root, ["rev-parse", "HEAD"]).toString().trim();
-  const status = git(root, ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=all"]);
+async function readDigest(root: GitRoot) {
+  const headSha = (await git(root, ["rev-parse", "HEAD"])).toString().trim();
+  const status = await git(root, [
+    "status",
+    "--porcelain=v2",
+    "-z",
+    "--untracked-files=all",
+    "--ignore-submodules=all",
+  ]);
   const entries = new TextDecoder("utf-8", { fatal: true }).decode(status).split("\0");
   const hash = createHash("sha256").update(headSha).update(status);
   for (let i = 0; i < entries.length; i++) {

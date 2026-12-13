@@ -54,8 +54,8 @@ async function main(root: string, stage: string) {
     socket = join(controlDir, "run/lanes.sock");
   check(stages.includes(stage), "Unknown stage");
   if (stage === "dispatch") {
-    const { repo, baseSha } = repository();
-    git(repo, ["remote", "add", "origin", repo]);
+    const { repo, baseSha } = await repository();
+    await git(repo, ["remote", "add", "origin", repo]);
     const f = await fixture({}, registerWorktree);
     check((await f.start(repo, baseSha)).ok, "dispatch refused");
     const laneId = decodeTask(f.store.snapshot(["tasks"]).rows[0])?.a.laneId;

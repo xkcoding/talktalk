@@ -64,9 +64,9 @@ const target = s.object({
   laneId: s.id("lane"),
   attemptId: s.id("attempt"),
 });
-const rev = (path: GitRoot, ...args: string[]) => git(path, args).toString().trim();
+const rev = async (path: GitRoot, ...args: string[]) => (await git(path, args)).toString().trim();
 const remove = gitOperation(removeTree);
-function removeTree(payload: unknown) {
+async function removeTree(payload: unknown) {
   const p = target.decode(payload);
   if (!p.ok) throw new Error("Invalid target");
   const { repo, worktreePath: path, branch } = p.value;
@@ -74,14 +74,14 @@ function removeTree(payload: unknown) {
   const ref = "refs/heads/" + branch;
   if (
     realpathSync(path) !== path ||
-    rev(p.value, "rev-parse", "--show-toplevel") !== path ||
-    rev(p.value, "symbolic-ref", "HEAD") !== ref ||
-    rev(p.value, ...common) !== rev(repo, ...common)
+    (await rev(p.value, "rev-parse", "--show-toplevel")) !== path ||
+    (await rev(p.value, "symbolic-ref", "HEAD")) !== ref ||
+    (await rev(p.value, ...common)) !== (await rev(repo, ...common))
   )
     throw new Error("Worktree identity changed");
-  const tip = rev(p.value, "rev-parse", "HEAD");
-  git(repo, ["worktree", "remove", "--force", "--", path]);
-  git(repo, ["update-ref", "-d", ref, tip]);
+  const tip = await rev(p.value, "rev-parse", "HEAD");
+  await git(repo, ["worktree", "remove", "--force", "--", path]);
+  await git(repo, ["update-ref", "-d", ref, tip]);
 }
 type Control = {
   endpoint: Pick<LaneEndpoint, "send" | "onEvent" | "connected">;
@@ -121,7 +121,7 @@ export function registerTermination(registry: Registry, control: Control) {
     const p = target.decode(e.payload);
     if (!p.ok || control.alive(p.value.laneId)) return { kind: "failed", error: "host_active" };
     try {
-      remove(e.payload);
+      await remove(e.payload);
       return { kind: "completed" };
     } catch {
       return { kind: "failed", error: "discard_failed" };

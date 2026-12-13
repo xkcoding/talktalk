@@ -9,19 +9,19 @@ import { writingRace } from "./writing-race.ts";
 test("INV-DISPATCH-005 duplicate triggers and agent still writing", async () => {
   expect(await writingRace()).toBe(0);
 });
-test("INV-DISPATCH-005 ignored bytes and symlink targets stay outside digest", () => {
-  const { repo } = repository();
+test("INV-DISPATCH-005 ignored bytes and symlink targets stay outside digest", async () => {
+  const { repo } = await repository();
   writeFileSync(join(repo, ".gitignore"), "ignored\n");
   symlinkSync("ignored", join(repo, "link"));
-  const before = digest(repo);
+  const before = await digest(repo);
   writeFileSync(join(repo, "ignored"), "x");
-  expect(digest(repo)).toEqual(before);
+  expect(await digest(repo)).toEqual(before);
   writeFileSync(join(repo, "not ignored\n"), "new");
-  expect(digest(repo)).not.toEqual(before);
+  expect(await digest(repo)).not.toEqual(before);
 });
 
-test("INV-DISPATCH-005 swapped dirty file is rejected before reading", () => {
-  const { repo } = repository();
+test("INV-DISPATCH-005 swapped dirty file is rejected before reading", async () => {
+  const { repo } = await repository();
   const file = join(repo, "swapped");
   writeFileSync(file, "old");
   const before = lstatSync(file);

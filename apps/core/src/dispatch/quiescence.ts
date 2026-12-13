@@ -34,7 +34,7 @@ export function available(t: Current) {
           return !list || (Array.isArray(list) && !list.length);
         });
 }
-export type Stable = (ctx: ReadContext, t: Current, sample: ReturnType<typeof digest>) => Writes;
+export type Stable = (ctx: ReadContext, t: Current, sample: Awaited<ReturnType<typeof digest>>) => Writes;
 export function registerSampling(registry: Registry, stable: Stable, interval = 1000) {
   let boot = "initial";
   registry.registerRecoveryHook("dispatch.samples", 21, async (ctx) => {
@@ -98,7 +98,7 @@ export function registerSampling(registry: Registry, stable: Stable, interval = 
     const input = s.object({ lane: laneIdentity }).decode(e.payload);
     if (!input.ok) throw new Error("Bad sample path");
     try {
-      return { kind: "completed", value: digest(input.value.lane) };
+      return { kind: "completed", value: await digest(input.value.lane) };
     } catch {
       return { kind: "failed", error: "unstable" };
     }

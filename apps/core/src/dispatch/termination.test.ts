@@ -14,9 +14,9 @@ import { createTree } from "./worktree.ts";
 test.each([true, false])(
   "INV-FINAL-001 terminal keeps tree until owner discard, identity intact %j",
   async (intact) => {
-    const { repo, baseSha } = repository();
+    const { repo, baseSha } = await repository();
     const place = naming(repo, "example", 1);
-    expect(createTree({ ...place, repo, baseSha }).kind).toBe("completed");
+    expect((await createTree({ ...place, repo, baseSha })).kind).toBe("completed");
     const { store, registry, a, command, read } = await active(undefined, repo);
     const events: string[] = [];
     registerTermination(registry, {
@@ -40,12 +40,12 @@ test.each([true, false])(
       expect(store.outbox.rows().find((r) => r.type === "dispatch.openLane")?.status).toBe("done");
       expect(events).toEqual([a.laneId]);
       expect(existsSync(place.worktreePath)).toBe(true);
-      if (!intact) git(place, ["checkout", "--detach"]);
+      if (!intact) await git(place, ["checkout", "--detach"]);
       expect((await drop()).ok).toBe(true);
       await worker.idle();
       expect(read()).toMatchObject({ state: "failed", fields: { discarded: intact } });
       expect(existsSync(place.worktreePath)).toBe(!intact);
-      expect(run(repo, ["git", "show-ref", "--verify", "refs/heads/" + place.branch]).ok).toBe(!intact);
+      expect((await run(repo, ["git", "show-ref", "--verify", "refs/heads/" + place.branch])).ok).toBe(!intact);
     } finally {
       worker.stop();
       store.close();

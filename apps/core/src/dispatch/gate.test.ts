@@ -10,18 +10,14 @@ import { git } from "./git.ts";
 import { repository } from "./testing.ts";
 const req = { changeId: "example", repoId: tid("repo", 1), instanceId: tid("agent", 1) };
 // Two real Git repositories and two OpenSpec CLI launches share this integration test's deadline.
-test("INV-DISPATCH-013 validate the immutable base, allow manual tasks, refuse edits without creating a lane", () => {
-  const { repo, path, baseSha } = repository();
-  const check = () => validateBase(repo, "example", "main", new Redactor());
-  expect(check()).toMatchObject({ base: { baseSha, targetBranch: "main" } });
+test("INV-DISPATCH-013 validate the immutable base, allow manual tasks, refuse edits without creating a lane", async () => {
+  const { repo, path, baseSha } = await repository();
+  const check = async () => await validateBase(repo, "example", "main", new Redactor());
+  expect(await check()).toMatchObject({ base: { baseSha, targetBranch: "main" } });
   appendFileSync(join(path, "tasks.md"), "changed");
-  expect(check()).toMatchObject({ reject: { details: { reason: "change_uncommitted" } } });
-  expect(
-    git(repo, ["worktree", "list", "--porcelain"])
-      .toString()
-      .match(/^worktree /gm),
-  ).toHaveLength(1);
-  const invalid = validateBase(repository(false).repo, "example", "main", new Redactor());
+  expect(await check()).toMatchObject({ reject: { details: { reason: "change_uncommitted" } } });
+  expect((await git(repo, ["worktree", "list", "--porcelain"])).toString().match(/^worktree /gm)).toHaveLength(1);
+  const invalid = await validateBase((await repository(false)).repo, "example", "main", new Redactor());
   expect(invalid).toMatchObject({
     reject: { details: { reason: "change_invalid", output: expect.stringContaining("example") } },
   });
