@@ -4,7 +4,7 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 
 ## 0. Prerequisites
 
-- [ ] 0.1 manual: the owner has approved status gaps G-10 (`approval.superseded` reason `cleared`), G-13 (`approval.sending → superseded` with reasons `cleared`, `task_ended`) and G-18 (entity `question`, command `question.resend`) from design.md D4, and `protocol` carries them; verify with `bun test packages/protocol` and `grep -n '"cleared"\|"question"' design/system/status.json`.
+- [x] 0.1 manual: the owner has approved status gaps G-10 (`approval.superseded` reason `cleared`), G-13 (`approval.sending → superseded` with reasons `cleared`, `task_ended`) and G-18 (entity `question`, command `question.resend`) from design.md D4, and `protocol` carries them; verify with `bun test packages/protocol` and `grep -n '"cleared"\|"question"' design/system/status.json`.
 - [ ] 0.2 Confirm INV-APPROVAL-001..006 are registered; verify with `grep -E 'INV-APPROVAL-00[1-6]' packages/protocol/invariants.json`.
 - [ ] 0.3 Confirm `core-store`'s send gate reports which precondition superseded an effect (needed by D6); verify with `bun test apps/core/src/store --test-name-pattern "supersede reason"`.
 
