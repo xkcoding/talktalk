@@ -5,6 +5,10 @@ function fixLimit(max: number): number {
   return Number.isSafeInteger(max) && max > 0 ? Math.min(max, MAX_FIX_ROUNDS) : 0;
 }
 
+export function fixRoundsExhausted(used: number, max: number) {
+  return used >= fixLimit(max);
+}
+
 type Cause = "code_fail" | "rebase" | "reverifyFailed" | "sendBack";
 type Repair = { attempt: Attempt; turn: "fix" | "owner" | null; decider: string };
 
@@ -23,7 +27,7 @@ export function repair(a: Attempt, cause: Cause, max: number, sessionLive: boole
   }
   if (cause === "rebase" ? a.state !== "blocked" || a.reason !== "merge_conflict" : a.state !== "verifying")
     throw new RangeError("invalid_transition");
-  if (a.fixRounds >= fixLimit(max))
+  if (fixRoundsExhausted(a.fixRounds, max))
     return { attempt: cause === "rebase" ? a : move(a, "failed", "tests"), turn: null, decider };
   if (!sessionLive) return { attempt: move(a, "failed", "agent_exit"), turn: null, decider };
   return { attempt: { ...move(a, "running"), fixRounds: a.fixRounds + 1 }, turn: "fix", decider };

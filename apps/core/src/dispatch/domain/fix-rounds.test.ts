@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { repair } from "./fix-rounds.ts";
+import { fixRoundsExhausted, repair } from "./fix-rounds.ts";
 import { initial, move } from "./task-machine.ts";
 const first = move(move(initial("task_t", "attempt_a", "lane_l"), "running"), "verifying");
 const review = move(first, "awaiting_review");
@@ -26,4 +26,14 @@ test("INV-DISPATCH-006 rebase shares the counter, send-back does not consume it"
   expect(repair(review, "sendBack", 0, true)).toMatchObject({ turn: "owner", attempt: { fixRounds: 0 } });
   expect(repair(accepted, "reverifyFailed", 2, true)).toMatchObject({ turn: null, attempt: { reason: "tests" } });
   expect(repair(first, "code_fail", 2, false)).toMatchObject({ turn: null, attempt: { reason: "agent_exit" } });
+});
+
+test.each([5, 2, 1, 0, Number.NaN])("INV-DISPATCH-006 conflict scheduling agrees with repair at max %i", (max) => {
+  const blocked = move(accepted, "blocked", "merge_conflict");
+  for (const used of [0, 1, 2]) {
+    const decision = repair({ ...blocked, fixRounds: used }, "rebase", max, true);
+    const exhausted = used >= (Number.isNaN(max) ? 0 : Math.min(2, max));
+    expect(fixRoundsExhausted(used, max)).toBe(exhausted);
+    expect(decision.turn).toBe(exhausted ? null : "fix");
+  }
 });
