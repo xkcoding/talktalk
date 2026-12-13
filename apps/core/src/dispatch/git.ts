@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import type { ReadableStreamDefaultReader } from "node:stream/web";
 
 import { systemPorts } from "../kernel/ports.ts";
-import { checkedIndex, gitOperation, pinned, type GitRoot } from "./git-identity.ts";
+import { verifyRemoval, checkedIndex, gitOperation, pinned, type GitRoot } from "./git-identity.ts";
 
 async function drain(reader: ReadableStreamDefaultReader<Uint8Array>) {
   const chunks: Uint8Array[] = [];
@@ -116,6 +116,11 @@ async function invokeGit(root: GitRoot, args: string[], env?: Record<string, str
   const index = ["status", "ls-files", "add", "checkout", "update-index", "write-tree"].includes(args[0] ?? "")
     ? { GIT_INDEX_FILE: checkedIndex(identity.GIT_DIR, env?.["GIT_INDEX_FILE"]) }
     : {};
+  if (args[0] === "worktree" && args[1] === "remove") {
+    const path = args.at(-1);
+    if (!path) throw new Error("Missing worktree path");
+    verifyRemoval(identity.GIT_COMMON_DIR, path);
+  }
   const checkout = args[0] === "worktree" && args[1] === "add";
   const result = await run(
     identity.GIT_WORK_TREE,

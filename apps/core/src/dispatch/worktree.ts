@@ -60,6 +60,7 @@ async function checkTree(payload: unknown) {
     return false;
   }
 }
+const unsafeCleanup = "签出中断，未能安全清理工作区。请检查 ";
 export const createTree = gitOperation(addTree);
 async function addTree(payload: unknown, add = tryGit): Promise<ExecutorResult> {
   const lane = tree(payload);
@@ -69,16 +70,17 @@ async function addTree(payload: unknown, add = tryGit): Promise<ExecutorResult> 
   const ref = "refs/heads/" + branch;
   if ((await git(repo, ["for-each-ref", "--format=%(refname)", ref])).toString().split("\n").includes(ref))
     return { kind: "failed", error: branch };
+  const adminExisted = !!lstatSync(lane.worktreeAdminDir, { throwIfNoEntry: false });
   const added = await add(repo, ["worktree", "add", "-b", branch, path, baseSha]);
   if (added.interrupted) {
     // Only this live executor knows it started the checkout. A crash probe never deletes anything.
     try {
-      if (lane.gitCommonDir !== join(lane.repo, ".git") || (await rev(lane, "HEAD")) !== baseSha)
+      if (adminExisted || lane.gitCommonDir !== join(lane.repo, ".git") || (await rev(lane, "HEAD")) !== baseSha)
         throw new Error("Identity changed");
       await git(repo, ["worktree", "remove", "--force", "--force", "--", path]);
       await git(repo, ["update-ref", "-d", ref, baseSha]);
     } catch {
-      return { kind: "failed", error: "签出中断，未能安全清理工作区。请检查 " + path };
+      return { kind: "failed", error: unsafeCleanup + path };
     }
     return { kind: "failed", error: "签出中断，已清理未完成的工作区。" };
   }
@@ -134,8 +136,9 @@ export function registerWorktree(registry: Registry, create = createTree) {
         ? startHost(t)
         : update(t, move(t.a, "failed", "agent_start"), "rule:dispatch.worktree", {
             failure: result.kind === "failed" ? result.error : undefined,
-            ...(result.kind === "failed" && result.error === alternatesWarning
-              ? { lastProgress: alternatesWarning }
+            ...(result.kind === "failed" &&
+            (result.error === alternatesWarning || result.error === unsafeCleanup + t.place.worktreePath)
+              ? { lastProgress: result.error }
               : {}),
           });
     },

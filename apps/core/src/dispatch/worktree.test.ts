@@ -7,6 +7,7 @@ import { OutboxWorker } from "../store/worker.ts";
 import { naming } from "./dispatch-txn.ts";
 import { fixture } from "./fixture.ts";
 import { git, tryGit } from "./git.ts";
+import { projectLane } from "./projection.ts";
 import { discard } from "./termination.ts";
 import { repository } from "./testing.ts";
 import { verifying } from "./verification-fixture.ts";
@@ -160,3 +161,51 @@ test("INV-DISPATCH-008 interrupted checkout removes only the newly created parti
   expect((await tryGit(repo, ["show-ref", "--verify", "refs/heads/" + tree.branch])).ok).toBe(false);
   expect((await git(repo, ["rev-parse", "HEAD"])).toString().trim()).toBe(baseSha);
 });
+
+test.each(["duplicate", "mismatch"])(
+  "INV-DISPATCH-008 interrupted checkout with %s admin claims leaves cleanup to owner",
+  async (mode) => {
+    const { repo, baseSha } = await repository();
+    const tree = { repo, baseSha, ...naming(repo, "example", 1) };
+    const interrupted = async (...args: Parameters<typeof tryGit>) => {
+      const added = await tryGit(...args);
+      const claimant = mode === "duplicate" ? join(tree.gitCommonDir, "worktrees", "second") : tree.worktreeAdminDir;
+      mkdirSync(claimant, { recursive: true });
+      writeFileSync(join(claimant, "gitdir"), join(mode === "duplicate" ? tree.worktreePath : repo, ".git") + "\n");
+      return { ...added, ok: false, interrupted: true };
+    };
+    const { store, start } = await fixture({}, (registry) => {
+      registerFence(registry);
+      registerWorktree(registry, (payload) => createTree(payload, interrupted));
+    });
+    try {
+      expect((await start(repo, baseSha)).ok).toBe(true);
+      const worker = new OutboxWorker(store, { id: "cleanup" });
+      const spawn = spyOn(Bun, "spawn");
+      try {
+        await worker.drain();
+        await worker.idle();
+        expect(
+          spawn.mock.calls.some(
+            ([args]) => Array.isArray(args) && args.includes("worktree") && args.includes("remove"),
+          ),
+        ).toBe(false);
+      } finally {
+        spawn.mockRestore();
+      }
+      expect(worker.failures).toEqual([]);
+      expect(existsSync(tree.worktreePath)).toBe(true);
+      expect(existsSync(tree.worktreeAdminDir)).toBe(true);
+      expect((await git(repo, ["rev-parse", "refs/heads/" + tree.branch])).toString().trim()).toBe(baseSha);
+      const row = store.snapshot(["tasks"]).rows[0];
+      if (!row) throw new Error("missing task");
+      expect(projectLane(row)).toMatchObject({
+        state: "failed",
+        lastProgress: expect.stringContaining("未能安全清理"),
+      });
+      expect(store.outbox.rows().some((r) => r.type === "dispatch.host")).toBe(false);
+    } finally {
+      store.close();
+    }
+  },
+);

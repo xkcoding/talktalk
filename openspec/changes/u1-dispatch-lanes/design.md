@@ -136,6 +136,9 @@ rejecting split-index links and any bytes left before the checksum. Kill local G
 and fetch after thirty seconds. Worktree add has a 90-second bound inside its 120-second
 effect deadline, leaving time for probes and cleanup. An interrupted executor verifies
 the recorded identity before cleanup and reports any unsafe remainder to the owner.
+Before removal the new admin directory must point back to the recorded worktree
+and no sibling may claim the same path. Unreadable or ambiguous ownership leaves
+both the checkout and the branch for owner inspection.
 A crash probe is read-only and rejects both lock markers and a missing index. Discard interrupted output even when probing for a missing ref. The transport allowlist is HTTPS, SSH and file for local remotes.
 
 Hash the tracked and non-ignored bytes with `git hash-object --no-filters --stdin`, build a private

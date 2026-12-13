@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs, { lstatSync, realpathSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { fields, s, type Infer } from "@talktalk/protocol";
 
@@ -41,10 +41,31 @@ export function gitFailure(error: unknown, fallback: string) {
   return error instanceof Error && error.message === alternatesWarning ? alternatesWarning : fallback;
 }
 
-function check(file: string, expected: string) {
+function metadata(file: string) {
   const stat = lstatSync(file);
-  if (!stat.isFile() || stat.size > 8192 || readRegular(file, stat).toString() !== expected + "\n")
-    throw new Error("Worktree identity changed");
+  if (!stat.isFile() || stat.size > 8192) throw new Error("Worktree identity changed");
+  return readRegular(file, stat).toString();
+}
+function check(file: string, expected: string) {
+  if (metadata(file) !== expected + "\n") throw new Error("Worktree identity changed");
+}
+
+// Git selects the worktree by path. Check the inverse mapping after the last
+// asynchronous config read, before handing a destructive command to Git.
+export function verifyRemoval(common: string, path: string) {
+  const admins = join(common, "worktrees");
+  const owner = join(admins, basename(path));
+  const gitfile = join(path, ".git");
+  if (realpathSync(owner) !== owner || realpathSync(path) !== path) throw new Error("Worktree identity changed");
+  check(gitfile, "gitdir: " + owner);
+  check(join(owner, "gitdir"), gitfile);
+  for (const entry of fs.readdirSync(admins, { withFileTypes: true })) {
+    const other = join(admins, entry.name);
+    if (other === owner || entry.isFile()) continue;
+    if (!entry.isDirectory()) throw new Error("Untrusted worktree directory");
+    const target = metadata(join(other, "gitdir")).trimEnd();
+    if (!target || realpathSync(resolve(other, target)) === gitfile) throw new Error("Ambiguous worktree owner");
+  }
 }
 
 const statAt = (file: string) => lstatSync(file, { throwIfNoEntry: false });

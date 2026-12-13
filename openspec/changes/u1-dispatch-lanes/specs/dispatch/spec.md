@@ -115,6 +115,7 @@ local to each task.
 #### Scenario: Interrupted checkout
 - **WHEN** the worktree add process is interrupted
 - **THEN** the live executor SHALL fail setup and remove only its own partial checkout and unchanged attempt branch after confirming identity
+- **AND** a mismatched or duplicate admin claim SHALL leave both checkout and branch intact with an owner-visible warning
 - **AND** recovery SHALL never confirm a worktree with an index lock, a worktree lock or a missing index
 
 #### Scenario: Crash during worktree creation
