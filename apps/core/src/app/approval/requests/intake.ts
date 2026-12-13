@@ -112,6 +112,7 @@ export function intake(ctx: ReadContext, event: Intake, entry?: RequestEntry, re
   const context = entry?.requestKey === event.requestKey ? entry.context : undefined;
   const safe = redactor.data({
     action: event.action,
+    permissions: entry?.permissions ?? null,
     request: context?.request ?? {},
     item: context?.item ?? item ?? null,
   });

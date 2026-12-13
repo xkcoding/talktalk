@@ -41,6 +41,7 @@ function details(fields: JsonObject) {
     action?.argv.length ? JSON.stringify(action.argv) : raw["command"],
     action?.cwd ?? raw["cwd"],
     ...diffs,
+    fields["permissions"] ? JSON.stringify(fields["permissions"]) : undefined,
     net ? net.protocol + "://" + net.host + ":" + net.port : undefined,
   ]
     .filter((s): s is string => typeof s === "string" && s.length > 0)
@@ -122,6 +123,7 @@ export function escalate(
           agent,
           changeId,
           action,
+          auditAction: fields["normalized"] ?? action,
           requestKey: key,
           attentionId: item.id,
           risks: decision.reasons.filter(isRiskId),
@@ -133,7 +135,7 @@ export function escalate(
           deadline,
           mandateVersion: decision.mandateVersion,
         }),
-        refs: { action: audit.refs?.["action"] ?? null },
+        refs: { action: fields["normalized"] ?? jsonFields(action), requestKey: key },
       },
       ...(task.state === "running"
         ? [

@@ -13,7 +13,10 @@ export function move(
     state,
     reason,
     decider,
-    refs: { action: row.fields["action"] ?? null },
+    refs: {
+      action: row.fields["auditAction"] ?? row.fields["action"] ?? null,
+      requestKey: row.fields["requestKey"] ?? null,
+    },
   };
 }
 export function failed(row: StateRow, reason: string) {

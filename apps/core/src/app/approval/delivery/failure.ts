@@ -29,7 +29,17 @@ export function failEffect(ctx: ReadContext, row: OutboxRow, reason: string): Wr
     return failQuestions(ctx, row, reason);
   const approval = row.subject ? ctx.get("approval", row.subject) : undefined;
   if (!approval)
-    return { audit: [{ entity: "relay", id: row.id, to: "delivery_failed", decider: "code:relay." + reason }] };
+    return {
+      audit: [
+        {
+          entity: "relay",
+          id: row.id,
+          to: "delivery_failed",
+          decider: "code:relay." + reason,
+          refs: { action: row.subject ? (ctx.record(REQUEST, row.subject)?.fields["normalized"] ?? null) : null },
+        },
+      ],
+    };
   const key = approval.fields["requestKey"];
   if (approval.state !== "sending" || !isRequestKey(key) || ctx.record(REQUEST, key)?.fields["effectId"] !== row.id)
     return {};

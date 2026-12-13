@@ -94,6 +94,7 @@ export function answer(
           ...(grant?.writes.changes ?? []),
           {
             ...move(approval, "sending", "owner"),
+            refs: { action: approval.fields["auditAction"] ?? null, decision, requestKey: key },
             fields: { decision, decidedBy: "owner", note: "note" in value ? value.note : undefined },
           },
         ],

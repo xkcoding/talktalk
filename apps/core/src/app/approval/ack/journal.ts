@@ -12,7 +12,18 @@ export function updateRequest(
   fields: Extract<RecordOp, { op: "update" }>["fields"],
   decider = "agent",
 ): RecordOp {
-  return { op: "update", kind: REQUEST, id: row.id, expectedVersion: row.version, fields, decider };
+  return {
+    op: "update",
+    kind: REQUEST,
+    id: row.id,
+    expectedVersion: row.version,
+    fields,
+    decider,
+    refs: {
+      action: row.fields["normalized"] ?? row.fields["parts"] ?? null,
+      outcome: fields["reason"] ?? fields["state"] ?? "update",
+    },
+  };
 }
 type Out = Pick<Extract<JournalRecord, { dir: "out" }>, "offset" | "connEpoch" | "outboxId" | "claimEpoch">;
 // Called in offset order by the lane journal consumer. Neither send intent nor local acceptance proves a write.
@@ -114,6 +125,14 @@ export function observe(ctx: ReadContext, event: EventOf<"request.resolved" | "i
       continue;
     }
     const id = f["approvalId"];
+    if (!id && !f["parts"])
+      audit.push({
+        entity: "relay",
+        id: r.id,
+        to: before ? "acknowledged" : "cleared",
+        decider: "agent",
+        refs: { action: f["normalized"] ?? null },
+      });
     const approval = typeof id === "string" ? ctx.get("approval", id) : undefined;
     if (!before) {
       if (approval && (approval.state === "pending" || approval.state === "sending"))

@@ -2,6 +2,7 @@ import { SendPreconditions, isRequestKey, s } from "@talktalk/protocol";
 
 import { sameSession } from "../../../adapters/codex/request-state.ts";
 import type { AgentDecision, AgentSession, EffectContext } from "../../../adapters/contract.ts";
+import { isRecord } from "../../../store/record.ts";
 import type { EffectView, ExecutorResult } from "../../../store/registry.ts";
 import { sessionSchema } from "../decide/gate.ts";
 
@@ -11,14 +12,13 @@ export function mapDecision(choice: unknown, available: unknown): AgentDecision 
   return available === undefined || (Array.isArray(available) && available.includes(wire)) ? wire : undefined;
 }
 
-import { isRecord } from "../../../store/record.ts";
 function answers(value: unknown): value is Record<string, string[]> {
   return (
     isRecord(value) &&
     Object.values(value).every((v) => Array.isArray(v) && v.length && v.every((x) => typeof x === "string"))
   );
 }
-const payload = s.object({
+export const payload = s.object({
   origin: sessionSchema,
   conditions: SendPreconditions,
   answer: s.oneOf([
