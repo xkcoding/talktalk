@@ -6,8 +6,12 @@ show no outbound `initialized` and no turn. Exit 0 establishes only process term
 The second attempt (`20261213-2`) completed the handshake. The lead observed a negative
 provider verdict with no fields, followed 1 ms later by `contract_close`. No turn began.
 The offline C7 fixture reproduced that verdict when `config/read` omitted `layers`.
-The corrected check accepts omission or null only. The next authorized run must show
-both handshake records and positive provider verification before opening the thread.
+The corrected check accepts omission or null only. The third attempt (`20261213-3`)
+passed the handshake and provider check. An invalidation rescan found 17 skills and
+0 errors for the lane cwd before an account reply was observed. The lane stopped with
+`contract_close` before any turn. The count does not establish which roots contributed.
+The revised profile and plugin override need fresh live evidence of zero skills.
+Only MCP status pages use pagination. The absence of a skills cursor is expected.
 See **RUN-PLAN.md** and **RUN-ATTESTATION.json** for the revised scope and hashes.
 Any retry requires fresh owner approval and preservation of the prior evidence.
 

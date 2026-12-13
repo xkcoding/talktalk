@@ -179,4 +179,4 @@ Lead correction to 11.6: the merge was replaced by eight cherry-picks to meet th
 
 - [x] 15.1 Preserve method-specific discovery pagination. Verify with `bun test apps/core/src/adapters/codex/{real-host-discovery,real-host,isolation}.test.ts`. Only MCP pages require nextCursor. The existing skills check correctly rejects 17 entries independently of cursor handling.
 - [x] 15.2 Audit and close skill roots with contract profile denials and launch controls. Verify with `bun test apps/core/src/adapters/codex/{contract-skills,contract-network,isolation}.test.ts apps/core/src/lanes/profile/profile.test.ts` using synthetic roots only.
-- [ ] 15.3 Regenerate profile and approval hashes, update the handoff and verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Keep task 4.2 open.
+- [x] 15.3 Regenerate profile and approval hashes, update the handoff and verify with `bun apps/core/src/adapters/codex/run-plan.ts --check` and `bun apps/core/src/adapters/codex/contract-launcher.ts --check`. Keep task 4.2 open.

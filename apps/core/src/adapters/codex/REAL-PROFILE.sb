@@ -92,7 +92,6 @@
 (allow network-outbound (remote ip "localhost:39877"))
 ; ---- Codex home (OD7): usable only by the pinned codex binary; trust config never writable
 (allow file-read* file-write* (subpath "/Users/yangkai.shen/.codex"))
-(deny file-read* (subpath "/Users/yangkai.shen/.codex/skills"))
 (deny file-read* file-write* (require-all (subpath "/Users/yangkai.shen/.codex") (require-not (process-path "/opt/homebrew/Caskroom/codex/0.177.3/bin/codex"))))
 (deny process-exec (require-all (literal "/opt/homebrew/Caskroom/codex/0.177.3/bin/codex") (require-not (process-path "/usr/bin/sandbox-exec")) (require-not (process-path "/opt/homebrew/Caskroom/codex/0.177.3/bin/codex"))))
 (deny file-write*
@@ -113,6 +112,11 @@
   (subpath "/Users/yangkai.shen/.codex/memories")
 )
 ; ---- explicit denies (last match wins): control dir, other lanes, other agents' homes
+; ---- contract: user, system, project ancestors, plugin cache and custom skill roots
+(deny file-read* (subpath "/Users/yangkai.shen/.codex/skills"))
+(deny file-read* (subpath "/Users/yangkai.shen/.agents/skills"))
+(deny file-read* (subpath "/Users/yangkai.shen/.codex/plugins"))
+(deny file-read* (regex #"/skills(/|$)") (regex #"/SKILL\.md$"))
 (deny file-read* file-write* (subpath "/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/node_modules/.real-contract/control"))
 (deny network-outbound (subpath "/Users/yangkai.shen/code/xkcoding/talktalk.lanes/adapter-codex/apps/core/src/adapters/codex/node_modules/.real-contract/control"))
 (deny file-read* file-write* (subpath "/Users/yangkai.shen/.claude") (subpath "/Users/yangkai.shen/.gemini") (subpath "/Users/yangkai.shen/.omp") (subpath "/Users/yangkai.shen/.ssh") (subpath "/Users/yangkai.shen/.aws") (subpath "/Users/yangkai.shen/.config") (subpath "/Users/yangkai.shen/Library/Keychains"))

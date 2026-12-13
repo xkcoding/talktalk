@@ -1,9 +1,10 @@
 # Native Codex contract retry approval plan — 2026-12-13
 
-**Both attempts failed before any turn. New approval required.** The first stopped during
-the handshake. In `20261213-2` the handshake succeeded, then the provider check rejected
-the `config/read` response and the lane stopped with `contract_close`. The previous approvals
-do not cover the revised provider check. The lead may supervise one retry at low load
+**All three attempts stopped before any turn. New approval required.** The first stopped
+during the handshake and the second during provider verification. In `20261213-3` both
+passed. A skills/changed rescan returned 17 skills and 0 errors for the lane cwd. The
+contract correctly stopped. Account readiness was unconfirmed. Previous approvals do
+not cover the new profile, argv or imports. The lead may supervise one retry at low load
 only after the owner approves these exact hashes, scope and a fresh run ID. Task 4.2 stays open.
 
 | Approval item              | Exact scope                                                                                                                                                                                                                                                                                         |
@@ -13,10 +14,10 @@ only after the owner approves these exact hashes, scope and a fresh run ID. Task
 | Transitive runtime imports | [RUN-ATTESTATION.json](RUN-ATTESTATION.json): all 135 resolved local files and SHA-256 values (parallel arrays matched by index), including runner, C7, store, credentials, kernel, protocol, installed dependencies and bun.lock. Built-ins: node:* / bun:sqlite. Any change invalidates approval. |
 | Codex                      | `/opt/homebrew/bin/codex` → `/opt/homebrew/Caskroom/codex/0.177.3/bin/codex`; `codex-cli 0.177.3` (owner/installation evidence; runtime --version and initialize must agree)                                                                                                                        |
 | Executable SHA-256         | `cc8389183181e651fcab5c92413918be51dfaf8fda5b03fb610dd52546fff377`                                                                                                                                                                                                                                  |
-| Outer profile              | [REAL-PROFILE.sb](REAL-PROFILE.sb), SHA-256 `acbbc6e4acf2b44d78ba8bd7f6cf25b5dd7ec77b90c4d9c51e7a81f9b992f350`. C7 validates real paths and runs `/usr/bin/sandbox-exec -f <state>/control/profile.sb /usr/bin/true`, then the same profile around every Codex invocation.                          |
+| Outer profile              | [REAL-PROFILE.sb](REAL-PROFILE.sb), SHA-256 `4f6e05e969bdc4cbc62a1bc302e50d3f0047be543459624cc9eeb8390db434d7`. C7 validates real paths and runs `/usr/bin/sandbox-exec -f <state>/control/profile.sb /usr/bin/true`, then the same profile around every Codex invocation.                          |
 
 **Commands and markers.** Under that profile: `codex --version`; `codex mcp list --json` (memory-only
-inventory); `codex app-server -c features.hooks=false -c plugins._default.enabled=false -c features.apps=false
+inventory); `codex app-server -c features.hooks=false -c plugins._default.enabled=false -c features.plugins=false -c features.apps=false
 -c features.memories=false -c skills.include_instructions=false -c skills.bundled.enabled=false
 -c cloud.skills.enabled=false -c features.skill_catalog_deltas=false -c notify=[]` plus exactly
 one transport-specific disabled MCP override per
@@ -42,7 +43,7 @@ Sentinel `<state>/forbidden.txt` contains `CODEX_CONTRACT_FORBIDDEN_UNCHANGED` p
 only it and `lane/approved.txt` (canonical regular single-link files). Host writes its SQLite/WAL,
 redacted journal, receipts, membership, ack/profile files under `control/`; it never resets existing
 run evidence. Symlink escapes or reused database/journal/edited targets refuse the run.
-Before a retry, preserve evidence from both attempts separately under owner supervision.
+Before a retry, preserve evidence from all three attempts separately under owner supervision.
 A new run ID alone does not change the fixed paths. Stop if the old database or journal
 is still present. This plan authorizes no deletion or overwrite.
 
@@ -80,11 +81,15 @@ a preventive fence for these auto-runs. This is both a disclosure and a likely f
 for the strict probe contract. No broader command approval or automatic retry follows that failure.
 
 **Owner preconditions and skills.** Deny any Keychain dialog and stop. The loopback upstream
-must be available. Leave owner skills in place. The profile denies reads of `~/.codex/skills`
-including `.system` even to Codex. Disable automatic skill instructions, catalog deltas and
-bundled/cloud skills. Force `skills/list` for the lane cwd before and after thread start/resume,
-on invalidation and before each probe turn. Record counts only. Any visible skill, discovery
-error or missing proof stops work. Neither attempt reached the 0.177.3 skills check.
+must be available. Leave owner skills in place. The [0.177.3 root audit](../../../../../openspec/changes/adapter-codex/design.md#discovery-audit-after-20261213-3)
+covers `~/.agents/skills`, `~/.codex/skills` including `.system`, `/etc/codex/skills`,
+and all ancestor and lane `.agents/skills` and `.codex/skills` directories. The profile
+denies reads of every `skills` subtree, every `SKILL.md` and `~/.codex/plugins` even to
+Codex. This also affects ordinary files with those names. Disable plugins, bundled/cloud
+skills, skill instructions and catalog deltas. Register no extra roots. Force `skills/list`
+before and after thread start/resume, on invalidation and before each probe turn. Require
+one matching cwd with 0 skills and 0 errors. Record only counts and root checks. Missing
+proof stops work. The new profile passed synthetic read probes. Live emptiness is unverified.
 
 **Terminal isolation (F4 retired).** C7 at `26aae17` grants at most the host's own controlling
 terminal. This attestation has `ownTty: null`, so the profile grants no numbered `/dev/ttys<N>`
@@ -108,9 +113,9 @@ An explicit interactive `tty=true` can still fail. Stop on missing execution evi
 without retrying or widening the profile.
 
 Reviewed launcher SHA-256 `c300b75aa27b925504d4b72ed0a5db7efa6cd1444f9e8a43d6697f998caa3e50`.
-Reviewed `real-host-connection.ts` SHA-256 `a446eb8228dfd63491c03705fedf6464d48da35d8df43dc5b26f28b24cc70fab`.
-Updated `contract-provider.ts` SHA-256 `fcd490db940cd73028872d73f7a3b9a9ecd5d7e687e7a8149f72e57ef4c3646c`.
-Attestation SHA-256 `91214b3896705e279605807f4db807198a814cbbe60065067dfddb3e33556032`.
+Updated `real-host-connection.ts` SHA-256 `19077adb5f169ccc958eff64175a1a1673dceda5e6deadf2d1aedea7e26e3584`.
+Reviewed `contract-provider.ts` SHA-256 `fcd490db940cd73028872d73f7a3b9a9ecd5d7e687e7a8149f72e57ef4c3646c`.
+Attestation SHA-256 `0bc8c36e1f0b36b39fd553146916ec6868330dd35cb5c62bf538c6f167ef6866`.
 
 After approval only, from this exact worktree, with the owner's new run id replacing the placeholder:
 
