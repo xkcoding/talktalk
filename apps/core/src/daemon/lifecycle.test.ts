@@ -194,13 +194,8 @@ test("removed PATH entries cannot block startup, override a repair or prevent up
   }
 });
 
-function lifecycleRoot() {
-  fs.mkdirSync(path.resolve("target"), { recursive: true });
-  return shortRoot(process.env["TT_TEST_SOCKET_ROOT"] || path.resolve("target"));
-}
-
 test.each(["SIGTERM", "SIGINT"])("serve accepts %s before recovery or bind", async (signal) => {
-  const root = lifecycleRoot();
+  const root = shortRoot();
   try {
     const script = `
       import {serve} from "${import.meta.resolveSync("./serve.ts")}";
@@ -243,7 +238,7 @@ test("INV-DAEMON-002 a manual or unknown lock holder must not silence launchd", 
 });
 
 test("startup deadline cannot exit during a graceful drain before store close", async () => {
-  const root = lifecycleRoot();
+  const root = shortRoot();
   try {
     // Isolate real process.exit and deliver SIGTERM at the worker handoff.
     const script = `

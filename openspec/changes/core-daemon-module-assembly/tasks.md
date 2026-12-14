@@ -7,7 +7,7 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 
 ## 0. Daemon CI fixtures
 
-- [x] 0.1 Create the target parent in a shared lifecycle test helper before allocating either temporary root. Verify from a checkout without target/: `bun test apps/core/src/daemon/lifecycle.test.ts -t 'serve accepts|startup deadline' --seed=37` (three passes).
+- [x] 0.1 Created the target parent before lifecycle mkdtemp to fix ENOENT on fresh main checkouts. Superseded by 0.2, which uses private socket roots. Task 6.8 removes the redundant mkdir while preserving the original red evidence. Verify from a checkout without target/: `bun test apps/core/src/daemon/lifecycle.test.ts -t 'serve accepts|startup deadline' --seed=37` (three passes).
 - [x] 0.2 Prefer TT_TEST_SOCKET_ROOT and fall back to a private short system temporary directory when daemon socket paths cannot fit. Verify: `TT_TEST_SOCKET_ROOT="$PWD/target" bun test apps/core/src/daemon/socket-root.test.ts apps/core/src/daemon/instance.test.ts apps/core/src/daemon/startup.test.ts apps/core/src/daemon/e2e-lifecycle.test.ts apps/core/src/daemon/acceptance.test.ts` from a deep checkout.
 
 ## 1. Registry check
@@ -32,7 +32,7 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 ## 5. Gates
 
 - [x] 5.1 Existing daemon behaviour unchanged with the empty production graph. Verify: `bun test apps/core/src/daemon/e2e-lifecycle.test.ts apps/core/src/daemon/acceptance.test.ts apps/core/src/daemon/shell-contract.test.ts`.
-- [ ] 5.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste the `check:fast` summary table in the PR (AGENTS R9).
+- [x] 5.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste the `check:fast` summary table in the PR (AGENTS R9).
 
 ## 6. Independent review
 
@@ -43,4 +43,4 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 - [x] 6.5 LOW-3 Await registration and reverse teardown, including failed startup. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/lifecycle.test.ts`.
 - [x] 6.6 LOW-4 Attribute owner surface failures before bind. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/serve-assembly.test.ts`.
 - [x] 6.7 LOW-5 Preserve the active phase for registry errors outside the executor check. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/registry.test.ts`.
-- [ ] 6.8 Remove the superseded lifecycle target helper. Verify from a checkout without target/ using `TT_TEST_SOCKET_ROOT="$PWD" bun test apps/core/src/daemon/lifecycle.test.ts -t 'serve accepts|startup deadline' --seed=37 && test ! -e target`.
+- [x] 6.8 Remove the superseded lifecycle target helper. Verify from a checkout without target/ using `TT_TEST_SOCKET_ROOT="$PWD" bun test apps/core/src/daemon/lifecycle.test.ts -t 'serve accepts|startup deadline' --seed=37 && test ! -e target`.
