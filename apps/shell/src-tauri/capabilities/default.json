@@ -1,13 +1,22 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main webview only: core defaults plus owner-channel commands; other webviews in the main window get none.",
+  "description": "Main webview only. Core defaults, owner channel and daemon lifecycle.",
   "webviews": ["main"],
   "permissions": [
     "core:default",
     "allow-channel-connect",
     "allow-channel-subscribe",
     "allow-channel-command",
-    "allow-channel-close"
+    "allow-channel-close",
+    "allow-install-or-repair",
+    "allow-core-kickstart",
+    "allow-stop",
+    "allow-update",
+    "allow-uninstall",
+    "allow-status",
+    "allow-detect-path",
+    "allow-version-check",
+    "allow-daemon-banner"
   ]
 }

@@ -32,7 +32,7 @@ The installer SHALL render the core's plist with exactly these keys: `Label` (`<
 The installer SHALL write the plist file only when the rendered bytes differ from the installed file. It SHALL write atomically (temporary file, then rename) and SHALL NOT touch the file otherwise (INV-DAEMON-001). Start, restart, update and kickstart paths SHALL NOT write the plist.
 
 #### Scenario: Unchanged plist is left alone
-- **WHEN** install-or-repair runs and the rendered bytes equal the installed file
+- **WHEN** install-or-repair runs and the rendered bytes equal the installed file and any loaded job points to the same program
 - **THEN** the file's inode and modification time are unchanged and no `bootout` is issued
 
 #### Scenario: Update and restart never write the plist
@@ -55,11 +55,15 @@ Install-or-repair SHALL leave the system in this state: plist in sync, job loade
 - **THEN** only `bootstrap` runs, with no plist write
 
 #### Scenario: Job loaded and plist in sync
-- **WHEN** install-or-repair runs in that state
+- **WHEN** install-or-repair runs in that state and the loaded program matches
 - **THEN** no launchctl mutation and no file write happens
 
+#### Scenario: Loaded program is stale
+- **WHEN** the installed plist is correct but the loaded job points to an old program
+- **THEN** the shell offers repair and on owner confirmation reloads the job without rewriting the plist
+
 #### Scenario: App moved
-- **WHEN** the running app's core path differs from `Program` in the installed plist
+- **WHEN** the running app's core path differs from `Program` in the installed plist and the owner accepts the repair prompt
 - **THEN** the plist is re-pointed once (bytes change), the job is booted out, awaited gone, and bootstrapped, and the state is in sync afterwards
 
 #### Scenario: Bootout does not finish
@@ -72,6 +76,22 @@ Install-or-repair SHALL leave the system in this state: plist in sync, job loade
 
 ### Requirement: Update replaces the binary and restarts gracefully
 Update SHALL replace the core binary atomically, then stop the running core with a graceful signal, wait for it to exit within the drain bound and start it with `launchctl kickstart`. If the core does not exit within the bound, update SHALL fall back to `launchctl kickstart -k`. Update SHALL NOT write the plist.
+
+#### Scenario: Both builds already installed
+- **WHEN** a sibling plist exists and the current job's plist and program match the running bundle
+- **THEN** the shell allows a verified staged update or the bounded automatic restart under the shared lock without changing either plist
+
+#### Scenario: Stage validation
+- **WHEN** the owner chooses a staged update
+- **THEN** the shell verifies the code signature before executing the candidate and requires a newer semantic version with the same protocol major. Failure leaves the service and files untouched.
+
+#### Scenario: Interrupted promotion
+- **WHEN** a staged update resumes after interruption with a rollback or swap link left behind
+- **THEN** the shell revalidates the transition, cleans redundant links or resumes the restart with rollback available, preserves unrelated backup data and refuses unsafe paths
+
+#### Scenario: Staged restart fails
+- **WHEN** signaling, restart or confirmation of the running program fails after promotion
+- **THEN** the shell restores the old file, retains the candidate for diagnosis, attempts to restart a previously running service observed stopped, and reports failure
 
 #### Scenario: Graceful update
 - **WHEN** a new core binary is in place and the running core exits on SIGTERM within the bound
@@ -92,10 +112,18 @@ Uninstall SHALL list running lanes and, if any, require the owner's confirmation
 - **WHEN** the owner chooses uninstall
 - **THEN** the job is gone from `launchctl print`, the plist file is removed, the control directory is intact, and the result carries a note about the remaining background-item record
 
+#### Scenario: Uninstall with a sibling plist
+- **WHEN** both builds are installed and the owner uninstalls one
+- **THEN** the shared lock still serializes the operation and the sibling plist neither blocks removal nor gets removed
+
 #### Scenario: Uninstall with running lanes
 - **WHEN** the owner chooses uninstall while two lanes are running
 - **THEN** the owner is asked to confirm ending both lanes; after confirmation the job is booted out, `lanes stop-all` reports both lane ids stopped, no lane host or agent process remains, and the plist is removed
 - **AND** if the owner declines, nothing is booted out, stopped or removed
+
+#### Scenario: Incomplete lane cleanup
+- **WHEN** stop-all exits with a structured incomplete report
+- **THEN** the shell shows each surviving lane ID and its PIDs and keeps the plist for a manual retry
 
 #### Scenario: Uninstall when nothing is installed
 - **WHEN** uninstall runs and neither the plist nor the job exists
@@ -111,6 +139,10 @@ A core that exits with a non-zero status or by signal SHALL be started again by 
 #### Scenario: Requested stop stays stopped
 - **WHEN** the owner stops the core through the app (SIGTERM, graceful exit with status 0)
 - **THEN** launchd does not restart it, the shell shows `core.disconnected` with 启动, and pressing 启动 starts it with `launchctl kickstart`
+
+#### Scenario: Stop during crash backoff
+- **WHEN** the owner stops a loaded job while launchd is waiting to spawn the core
+- **THEN** the shell boots the job out, waits for absence and leaves the plist intact. Explicit start bootstraps it again.
 
 #### Scenario: Status report
 - **WHEN** the shell asks for daemon status
@@ -128,15 +160,19 @@ The plist SHALL set `AbandonProcessGroup` true, and the core's shutdown path SHA
 - **THEN** the shutdown sequence sends no signal to any process other than its own tasks
 
 ### Requirement: Single instance per control directory
-A second `serve` for the same control directory SHALL exit with status 0 before it opens the database, creates the socket or deletes any file, and SHALL log which instance is running (INV-DAEMON-002). The exclusive lock SHALL be held by the process, so a crashed instance leaves no stale lock.
+A second `serve` for the same control directory SHALL exit before it opens the database, creates the socket or deletes any file, and SHALL log which instance is running (INV-DAEMON-002). It SHALL exit 0 only for a confirmed launchd holder and non-zero otherwise. The exclusive lock SHALL be held by the process, so a crashed instance leaves no stale lock.
 
 #### Scenario: Two cores started together
 - **WHEN** two `serve` processes start at the same moment on one control directory
-- **THEN** exactly one keeps running and the other exits 0 without having touched the database or the socket path
+- **THEN** exactly one keeps running and the other exits without having touched the database or the socket path
 
 #### Scenario: Manual run beside the agent
 - **WHEN** the owner runs `talktalk-core serve` while the LaunchAgent core is running
 - **THEN** the manual process exits 0 with a message naming the running pid, and the running core is unaffected
+
+#### Scenario: Agent loses the lock to a manual process
+- **WHEN** the lock holder is manual or cannot be matched to an app-owned launchd PID
+- **THEN** the contender exits non-zero so launchd can retry after the lock is released. Contention does not increment the startup failure counter.
 
 #### Scenario: Crashed instance
 - **WHEN** a core was killed with SIGKILL and left a socket file behind
@@ -144,6 +180,14 @@ A second `serve` for the same control directory SHALL exit with status 0 before 
 
 ### Requirement: Graceful shutdown
 On SIGTERM or SIGINT the core SHALL reject new commands with protocol error `unavailable` (retryable; message "shutting down"), stop claiming outbox rows, wait for in-flight effects up to the drain bound, close the socket, checkpoint and close the database, and exit with status 0. Effects still in flight at the bound SHALL be left for recovery to resolve by their class (INV-OUTBOX-002).
+
+#### Scenario: Stop during startup
+- **WHEN** SIGTERM or SIGINT arrives during startup or draining fails after a requested stop
+- **THEN** the core closes acquired resources where possible and exits 0 without requesting crash recovery
+
+#### Scenario: Startup completes after a stop request
+- **WHEN** a startup stop timer is pending and the worker hands off to graceful shutdown
+- **THEN** the core cancels the startup timer before draining so it cannot exit before checkpoint and close
 
 #### Scenario: Drain completes
 - **WHEN** SIGTERM arrives with one idempotent effect in flight that finishes within the bound
@@ -163,6 +207,11 @@ The core SHALL keep PATH and proxy in a settings file (mode 0600, in the control
 #### Scenario: Child environment comes from settings
 - **WHEN** the core started by launchd (minimal inherited PATH) spawns a child with settings PATH `[/opt/homebrew/bin, /usr/bin]`
 - **THEN** the child's `PATH` is exactly `/opt/homebrew/bin:/usr/bin` and the inherited value is absent
+
+#### Scenario: A saved directory disappears
+- **WHEN** a directory disappears after a successful update
+- **THEN** the core logs the skipped entry, serves owner commands and excludes it from new child environments
+- **AND** if none remain it uses the safe default `/usr/bin:/bin`. Replaying a receipt must preserve a manual file repair.
 
 #### Scenario: Invalid PATH entry
 - **WHEN** a settings update lists a relative entry, an entry with `..`, a non-directory, or a world-writable directory
@@ -192,7 +241,7 @@ The shell host SHALL be able to propose a PATH from the owner's login shell (bou
 - **THEN** it is killed, the result is `detect_timeout`, and the owner can enter the list by hand
 
 ### Requirement: Startup sequence and readiness
-`serve` SHALL run in this order: acquire the instance lock, load and validate settings, open the store and check its integrity, run `recovery.run` with a boot id, register modules, open the owner socket. The socket SHALL accept connections only after recovery has finished. A failure in any step SHALL exit non-zero with a typed reason in the log.
+`serve` SHALL run in this order: acquire the instance lock, load and validate settings, open the store and check its integrity, run `recovery.run` with a boot id, register modules, open the owner socket. The socket SHALL accept connections only after recovery has finished.
 
 #### Scenario: Normal start
 - **WHEN** `serve` starts on a healthy control directory
@@ -200,11 +249,19 @@ The shell host SHALL be able to propose a PATH from the owner's login shell (bou
 
 #### Scenario: Corrupt database
 - **WHEN** the integrity check fails
-- **THEN** the core exits non-zero with `store_integrity_failed`, opens no socket, and the shell banner shows the reason
+- **THEN** the first attempt exits non-zero with `store_integrity_failed`, opens no socket, and the shell banner shows the reason
 
 #### Scenario: Empty module list
 - **WHEN** no module is registered (before the slice-exit change registers them)
 - **THEN** the core still serves `hello`, `welcome` and the version handshake
+
+### Requirement: Bounded startup retries
+A startup failure SHALL log its typed reason and store only the code and consecutive count beside the log. The first two identical failures SHALL exit non-zero. On the third, the core SHALL exit 0 to stop the automatic launchd loop. If the counter cannot be safely persisted, it SHALL stop automatic retries immediately.
+
+#### Scenario: Repeated failure
+- **WHEN** three successive attempts fail for the same reason
+- **THEN** the main window shows the reason and offers manual start, even if the control directory could not be opened
+- **AND** a different failure resets the count to one and readiness clears the record
 
 ### Requirement: Version handshake and bounded restart
 After connecting, the shell SHALL compare the running core's `coreVersion` and protocol major with the version of the core binary in its own bundle. If the bundled core is newer, the shell SHALL run update automatically at most once per pair (app version, running core version) (INV-DAEMON-005). Any other mismatch SHALL produce a banner and no automatic action.
@@ -223,10 +280,18 @@ After connecting, the shell SHALL compare the running core's `coreVersion` and p
 
 #### Scenario: Protocol major differs
 - **WHEN** `hello` fails with the protocol-major typed error from C5
-- **THEN** the shell applies the same comparison, shows a banner, and sends no command to the core
+- **THEN** the shell uses the permanent protocol mismatch disconnect to show a manual-update banner and sends no command to the core. No compatible welcome is available for a version comparison.
 
 ### Requirement: Logs are bounded and redacted
 The core SHALL write structured logs to `~/Library/Logs/<app>/core.log` with size-based rotation and a fixed total cap, and SHALL pass free-text fields through the credential redaction filter. Log lines SHALL NOT contain the owner token or any credential value (INV-CRED-001). Launchd's own stdout/stderr file SHALL be capped at start.
+
+#### Scenario: Private launchd logs
+- **WHEN** the shell installs, repairs or starts the job
+- **THEN** the owner log directory has mode 0700 and launchd.log has mode 0600 before launch. Existing contents are preserved and unsafe paths refused.
+
+#### Scenario: Symlinked log ancestor
+- **WHEN** a parent of the app's log directory is a symbolic link, as with macOS `/var`
+- **THEN** the shell and core accept the resolved parent, reject a symlink at the app log directory or `launchd.log` itself and preserve owner and permission checks
 
 #### Scenario: Rotation
 - **WHEN** the log reaches the per-file cap
@@ -235,6 +300,10 @@ The core SHALL write structured logs to `~/Library/Logs/<app>/core.log` with siz
 #### Scenario: Secret in an error message
 - **WHEN** an exception message contains a string matching a secret pattern
 - **THEN** the line written to the log has it redacted
+
+#### Scenario: Repeated contention
+- **WHEN** the LaunchAgent repeatedly loses the lock to a manual core
+- **THEN** each contender caps its launchd diagnostic at the configured file limit without opening or rotating the holder's core log
 
 #### Scenario: Oversized launchd file
 - **WHEN** the launchd stdout/stderr file exceeds its cap at start

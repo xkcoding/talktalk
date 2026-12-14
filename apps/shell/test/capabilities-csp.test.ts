@@ -10,6 +10,15 @@ const ALLOWED_PERMISSIONS = new Set([
   "allow-channel-subscribe",
   "allow-channel-command",
   "allow-channel-close",
+  "allow-install-or-repair",
+  "allow-core-kickstart",
+  "allow-stop",
+  "allow-update",
+  "allow-uninstall",
+  "allow-status",
+  "allow-detect-path",
+  "allow-version-check",
+  "allow-daemon-banner",
 ]);
 
 function extractRegisteredCommands(mainRs: string): string[] {
@@ -151,7 +160,7 @@ describe("Tauri capabilities and CSP audit", () => {
       const permissions = Array.isArray(doc["permissions"]) ? doc["permissions"].map(permissionId) : [];
       const onlyMain = windows.length === 0 && webviews.length === 1 && webviews[0] === "main";
       for (const perm of permissions) {
-        if (!perm.startsWith("allow-channel-")) continue;
+        if (!perm.startsWith("allow-")) continue;
         if (onlyMain) grantedToMain.add(perm);
         else grantedOutsideMain.push(`${file}:${perm}:windows=${windows.join(",")}:webviews=${webviews.join(",")}`);
       }

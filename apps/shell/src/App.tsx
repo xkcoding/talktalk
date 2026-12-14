@@ -1,9 +1,11 @@
+import { Button } from "@heroui/react";
 import { encodeUlid } from "@talktalk/protocol";
 import { isTauri } from "@tauri-apps/api/core";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { BannerHost, type BannerItem } from "./app/BannerHost.tsx";
 import { AppFrame, createModuleRegistry } from "./app/index.ts";
+import { ServiceActions } from "./app/ServiceActions.tsx";
 import { registerWorkSurfaces } from "./lanes/register.tsx";
 import { labelOf, STATUS } from "./status/index.ts";
 import { createShellChannelClient } from "./transport/channel.ts";
@@ -14,6 +16,7 @@ import {
   type CoreConnectionState,
 } from "./transport/connection.ts";
 import { createStartActionController, createTauriCoreControl } from "./transport/core-control.ts";
+import { useDaemonBanner } from "./transport/daemon-banner.ts";
 
 const DevStateCatalogue =
   import.meta.env.VITE_CATALOGUE === "1"
@@ -132,6 +135,15 @@ function LiveTauriShell() {
   }, [conn, nowMs]);
 
   const stale = isConnectionStale(conn);
+  const { message: daemonNote, repair, setNotice } = useDaemonBanner(conn.status === "core.disconnected");
+  const [needsRepair, setNeedsRepair] = useState(false);
+  const offerRepair = repair || needsRepair;
+  const start = () => {
+    void startController.trigger(offerRepair).then((outcome) => {
+      if (outcome) setNeedsRepair(!outcome.ok && outcome.kind === "repair");
+      return undefined;
+    });
+  };
   const coreBanner = visibleCoreBanner(conn, nowMs);
   const startState = startController.getState();
 
@@ -143,17 +155,15 @@ function LiveTauriShell() {
       since: coreBanner.sinceMs,
       ...(coreBanner.reason !== undefined ? { reason: coreBanner.reason } : {}),
       ...(conn.staleSince !== null ? { asOf: conn.staleSince } : {}),
-      ...(startState.error !== null ? { detailNote: startState.error } : {}),
-      ...(coreBanner.canStart
+      detailNote: daemonNote ?? startState.error,
+      ...(offerRepair || coreBanner.canStart
         ? {
             action: {
-              label: "启动",
+              label: offerRepair ? "修复并启动" : "启动",
               busy: startState.busy,
               inactive: startState.inactive,
               inactiveReason: startState.inactiveReason,
-              onPress: () => {
-                void startController.trigger();
-              },
+              onPress: start,
             },
           }
         : {}),
@@ -168,7 +178,21 @@ function LiveTauriShell() {
       stale={stale}
       asOf={conn.staleSince}
       liveAnnouncement={liveAnnouncement}
-      banner={<BannerHost items={bannerItems} />}
+      trailing={<ServiceActions notify={setNotice} />}
+      banner={
+        coreBanner === null && daemonNote ? (
+          <output className="shell-banner text-ui">
+            {daemonNote}
+            {offerRepair && (
+              <Button size="sm" variant="tertiary" isPending={startState.busy} onPress={start}>
+                修复并启动
+              </Button>
+            )}
+          </output>
+        ) : (
+          <BannerHost items={bannerItems} />
+        )
+      }
     />
   );
 }

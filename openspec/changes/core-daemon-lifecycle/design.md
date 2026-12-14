@@ -45,6 +45,18 @@ the wire protocol, UI.
   environment, which is also the safer behaviour.
 
 ### D3. Update is stop, then start; `kickstart -k` is the fallback
+- A staged update verifies both signatures with codesign before reading versions. Identity-signed
+  builds enforce the installed designated requirement. Ad-hoc development builds have no stable
+  signer identity (ADR 0001 §4). With an ad-hoc installed build, an ad-hoc signed candidate can
+  pass signature verification. This checks integrity only and cannot authenticate a publisher.
+  The owner must initiate promotion. Require a newer semantic version and a compatible protocol major.
+- Keep the old inode under a non-overwriting rollback link and leave the candidate in place
+  until launchctl reports the bundled program running. A failed transition restores the old path.
+  Under the mutation lock, redundant rollback and swap links can be recognized by device and
+  inode. If the candidate already occupies the live path, revalidate it against the retained
+  original and resume the restart. Preserve superseded backup bytes as `.rollback.saved` with
+  a numeric suffix on collision. Never follow a leftover symbolic link.
+  Only the opt-in harness repeats a byte-identical signed probe to measure restart cycles.
 - ADR 0001 §4 names `kickstart -k` as the update step, verified in S3b to serve the new build.
   `launchctl(1)` documents `-k` only as "kill the running instance before restarting" and does not
   name the signal. A kill that does not run the core's shutdown path would leave `once` effects
@@ -54,13 +66,20 @@ the wire protocol, UI.
   `launchctl kickstart <target>`; on timeout `kickstart -k` with `forced: true` reported.
 - Why `kickstart` after a clean exit is needed: `SuccessfulExit: false` does not restart a status-0
   exit, which is exactly what makes "owner stopped the core" stay stopped.
-- `ExitTimeOut` is set above the drain bound so launchd's own SIGKILL is the last resort.
+- In `daemon/plist.rs` and `daemon/ops.rs`, the 15-second `ExitTimeOut` sets the shell poll budget
+  to 13 seconds. This leaves five seconds after the eight-second core drain for database and socket
+  close, and reserves two seconds before launchd's own SIGKILL. Waiting exactly eight seconds
+  risked forcing a healthy shutdown during its final checkpoint.
 - Open detail checked by the real-launchd test: that `kill SIGTERM` reaches the core on this macOS.
 
 ### D4. `KeepAlive = {SuccessfulExit: false}`
 - Accepted recommendation of overview §12.1 Q16, verified on the lane side by S4 (lane host survived
   `kickstart -k` of a LaunchAgent with `AbandonProcessGroup = true`). Alternatives: `true` (the owner's stop would be
   undone), none (a crash stays down until the owner notices, which is the failure P1 forbids).
+- A requested stop lasts for the current login session unless the owner explicitly starts the
+  service. Bootout during crash backoff leaves the plist installed. At the next login, launchd
+  loads the plist again and `RunAtLoad` starts the core. Task 3.2 remains a follow-up for the
+  owner's next login under the 2026-12-13 decision.
 - Default `ThrottleInterval` (10 s, `launchd.plist(5)`) is kept; it bounds a crash loop. Crash
   relaunch is untested in S3b §10.5, so it has an opt-in real-launchd test (task 3.1).
 
@@ -73,6 +92,11 @@ the wire protocol, UI.
   lanes if the other regresses.
 
 ### D5a. Uninstall stops lane hosts explicitly
+- Install and repair take the shared LaunchAgents directory lock and refuse a sibling plist.
+  If both plists already exist, each build must still be able to remove its own job. Uninstall,
+  staged update and the once-per-version restart take the same lock without the sibling check.
+  Updates create no new registration and still require an in-sync plist and the loaded program
+  from the current bundle. This keeps a sibling plist from consuming the sole restart attempt.
 - S4: `bootout` of the core leaves `setsid` lane hosts running, so uninstall would leave orphaned
   lanes (and sandboxed agents) with no core to reconnect to.
 - Chosen: uninstall lists running lanes (lane records in the control directory), asks the owner to
@@ -88,8 +112,11 @@ the wire protocol, UI.
 - Alternatives: a pid file (stale after a crash, race on start), probing the socket (a race between
   probe and bind, and a manual run beside launchd would pass it), relying on launchd (it guards one
   job per label, not a manual run).
-- The loser exits **0**: with `SuccessfulExit: false` a non-zero exit would make launchd restart the
-  loser every ten seconds.
+- Lead decision (2026-12-13). The loser exits 0 only if the recorded lock PID matches a top-level
+  PID reported by launchctl for this user's release or dev service. A manual holder, missing PID
+  or inconclusive lookup gives exit 1. Otherwise a launchd contender would stay down permanently
+  after the manual process exits. The lock remains authoritative for admission. The PID only
+  determines the loser's exit status. No launchctl output is logged.
 - The winner removes a stale socket only after it holds the lock.
 
 ### D7. Version handshake compares bundled vs. running core
@@ -100,8 +127,14 @@ the wire protocol, UI.
   interrupt `once` effects without need.
 
 ### D8. Own log rotation
+- Ancestors of the private log directory can be aliases such as macOS `/var`. Resolve the
+  parent and check the app directory and `launchd.log` themselves without following links.
+  Keep the directory owner-only (0700) and output file single-linked and owner-only (0600).
+  The control directory and socket retain their independent path restrictions.
 - launchd does not rotate `StandardOutPath`. The core writes `core.log` with size rotation and a total
-  cap and uses the launchd file for crash output only, truncated at start when over its cap.
+  cap. Before opening that log, a lock loser emits only the typed diagnostic and PID. If the
+  next write would exceed the launchd cap, trim the inherited stderr only after confirming
+  it is the owner's single-link launchd.log. The winner also trims oversized output at start.
 - Alternative: `newsyslog`. Rejected: a system config outside the app (SEC S2).
 
 ### D9. Ports and test layers (ADR 0003 §2.4)
@@ -136,8 +169,8 @@ Provided: Rust `daemon` module (`install_or_repair`, `update`, `start`, `stop`, 
 - [`kill SIGTERM` does not reach the core as expected] → the update falls back to `kickstart -k`;
   the real test reports which path ran.
 - [An app move produces one advisory notification] → expected and rare; the banner says so.
-- [Exit 0 on a lost instance race leaves a launchd job idle] → documented; the shell's status shows
-  `running: false` and 启动 starts it.
+- [Manual holder outlives launchd retries] → launchd throttles contention until the lock is free.
+  Contention never changes the startup failure counter of the active process.
 - [PATH detection runs the owner's rc files] → bounded, killed on timeout, result is only a proposal.
 
 ## Open Questions

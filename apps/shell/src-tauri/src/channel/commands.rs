@@ -104,11 +104,17 @@ impl ChannelBridgeState {
 
 #[tauri::command]
 pub async fn channel_connect(
+    app: tauri::AppHandle,
     state: State<'_, ChannelBridgeState>,
     on_event: Channel<DownstreamEvent>,
 ) -> Result<(), BridgeError> {
     let paths = ControlPaths::resolve_default().ok_or_else(BridgeError::core_not_installed)?;
     let sink: EventSink = Arc::new(move |event: DownstreamEvent| {
+        match daemon_event(&event) {
+            Some(Ok(build)) => talktalk_shell::daemon::host::welcome(app.clone(), build),
+            Some(Err(_)) => talktalk_shell::daemon::host::protocol_mismatch(&app),
+            None => {}
+        }
         let _ = on_event.send(event);
     });
     state
@@ -135,4 +141,30 @@ pub async fn channel_command(
 #[tauri::command]
 pub async fn channel_close(state: State<'_, ChannelBridgeState>) -> Result<(), BridgeError> {
     state.close_session().await
+}
+
+pub(super) fn daemon_event(
+    event: &DownstreamEvent,
+) -> Option<Result<talktalk_shell::daemon::version::Build, &'static str>> {
+    match event {
+        DownstreamEvent::Frame {
+            frame:
+                super::frames::CoreFrame::Welcome {
+                    core_version,
+                    protocol_version,
+                    ..
+                },
+        } => Some(Ok(talktalk_shell::daemon::version::Build {
+            core_version: core_version.clone(),
+            protocol_major: protocol_version.major,
+        })),
+        DownstreamEvent::State {
+            state,
+            cause: Some(cause),
+            ..
+        } if state == "disconnected" && cause == "protocol_mismatch" => {
+            Some(Err("protocol_mismatch"))
+        }
+        _ => None,
+    }
 }
