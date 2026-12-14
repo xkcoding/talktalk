@@ -8,7 +8,7 @@ import { fakePorts } from "../kernel/fakes.ts";
 import { macPeerAPI } from "../transport/peer-native.ts";
 import { UnixClient } from "../transport/testing/client.ts";
 import { assemblyEntry } from "./assembly-fixture.ts";
-import { connect } from "./service-fixture.ts";
+import { connect, shortRoot } from "./service-fixture.ts";
 
 const frame = {
   type: "presence",
@@ -41,7 +41,7 @@ async function refused(root: string, token: string, hello: boolean) {
 
 async function exercise(sink: boolean) {
   // Leave room for run/core.sock within Darwin's 104-byte sun_path.
-  const root = fs.mkdtempSync(path.resolve(".d"));
+  const root = shortRoot();
   const ready = Promise.withResolvers<void>(),
     disconnected = Promise.withResolvers<void>();
   const events: Record<string, unknown>[] = [];

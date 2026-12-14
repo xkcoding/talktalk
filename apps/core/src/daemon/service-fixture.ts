@@ -18,9 +18,8 @@ export function compileCore() {
 }
 
 export function shortRoot() {
-  const base = path.join(repo, "target");
-  fs.mkdirSync(base, { recursive: true });
-  return fs.mkdtempSync(path.join(base, "d"));
+  // Keep run/core.sock within Darwin's 104-byte sun_path even in deep lane worktrees.
+  return fs.mkdtempSync(path.join(repo, ".d"));
 }
 
 export function launch(root: string, program: string) {
