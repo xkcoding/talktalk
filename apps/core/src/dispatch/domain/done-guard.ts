@@ -8,6 +8,7 @@ export type Evidence = {
 };
 export type Completion = {
   current: Candidate;
+  incompleteAccepted?: boolean;
   evidence?: Evidence;
   acceptance?: { by: "owner"; candidate: Candidate; evidenceRef: EvidenceId };
   merge?: { by: "verification"; attemptId: AttemptId; candidate: Candidate; confirmed: boolean };
@@ -22,10 +23,13 @@ export function sameCandidate(a: Candidate, b: Candidate): boolean {
   );
 }
 
-export function canFinish(attemptId: AttemptId, { current, evidence, acceptance, merge }: Completion): boolean {
+export function canFinish(
+  attemptId: AttemptId,
+  { current, evidence, acceptance, merge, incompleteAccepted }: Completion,
+): boolean {
   return (
     fields.candidate.decode(current).ok &&
-    evidence?.outcome === "pass" &&
+    (evidence?.outcome === "pass" || (evidence?.outcome === "infra_fail" && incompleteAccepted === true)) &&
     isIdOf("evidence", evidence.evidenceRef) &&
     sameCandidate(evidence.candidate, current) &&
     acceptance?.by === "owner" &&

@@ -102,6 +102,6 @@ export async function verifyCandidate(
     ...sealed,
     checklist,
     flags,
-    report: { ...report(candidate, evidenceRef, verdict, plan.ids, redactor), free },
+    report: { ...report(candidate, evidenceRef, verdict, plan.ids, redactor), bundleDigest: sealed.ref.digest, free },
   };
 }

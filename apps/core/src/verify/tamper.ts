@@ -24,7 +24,7 @@ export function tamper(facts: Facts) {
   const flags = new Map<string, Flag>();
   for (const [kind, detect] of Object.entries(checks)) {
     for (const hit of detect(facts)) {
-      const id = kind + ":" + sha256(JSON.stringify(hit));
+      const id = sha256(JSON.stringify([kind, hit])).slice(7);
       flags.set(id, { ...hit, kind, id });
     }
   }
