@@ -26,26 +26,37 @@ function rejectedLength(prefix: string): number | undefined {
   }
 }
 
+export function requestedDirectory(base: string, realpath: (base: string) => string = realpathSync): string {
+  try {
+    if (!path.isAbsolute(base)) throw new Error("expected an absolute path");
+    const resolved = realpath(base);
+    if (!statSync(resolved).isDirectory()) throw new Error("expected a directory");
+    return resolved;
+  } catch (error) {
+    throw new Error(`Invalid TT_TEST_SOCKET_ROOT ${JSON.stringify(base)}: ${String(error)}`, { cause: error });
+  }
+}
+
 // Resolve each candidate only when needed. Binding rejects symlinked ancestors.
 export function socketRoot(options: SocketRootOptions = {}): string {
   const { fallbacks = [tmpdir(), "/private/tmp"], realpath = realpathSync, mkdtemp = mkdtempSync } = options;
   const override = "override" in options ? options.override : process.env["TT_TEST_SOCKET_ROOT"];
   const failures: string[] = [];
+  const requested = override ? requestedDirectory(override, realpath) : undefined;
   const candidates = override ? [override, ...fallbacks] : fallbacks;
   for (const [index, base] of candidates.entries()) {
-    const requested = index === 0 && !!override;
+    const preferred = index === 0 ? requested : undefined;
     try {
-      if (requested && !path.isAbsolute(base)) throw new Error("expected an absolute path");
-      const resolved = realpath(base);
-      if (requested && !statSync(resolved).isDirectory()) throw new Error("expected a directory");
-      const prefix = path.join(resolved, SOCKET_ROOT_MARKER);
+      const prefix = path.join(preferred ?? realpath(base), SOCKET_ROOT_MARKER);
       const bytes = rejectedLength(prefix);
       if (bytes === undefined) return mkdtemp(prefix);
       failures.push(`${base} (${bytes} bytes)`);
     } catch (error) {
       const reason = error && typeof error === "object" && "code" in error ? String(error.code) : String(error);
-      if (requested)
-        throw new Error(`Invalid TT_TEST_SOCKET_ROOT ${JSON.stringify(base)}: ${reason}`, { cause: error });
+      if (preferred)
+        throw new Error(`Cannot create root in TT_TEST_SOCKET_ROOT ${JSON.stringify(base)}: ${reason}`, {
+          cause: error,
+        });
       failures.push(`${base} (${reason})`);
     }
   }

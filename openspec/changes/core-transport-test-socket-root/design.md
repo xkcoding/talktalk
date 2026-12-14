@@ -105,9 +105,12 @@ is what the C16 lane needed to diagnose the gap.
 
 ### D5. Regression test from a long working directory
 
-`apps/core/src/transport/socket-root.test.ts` builds real directories of exact byte lengths under
-`realpath("/private/tmp")` (the isolated tmpdir is too long to host a 71-byte path), and removes them
-in `finally`:
+`apps/core/src/transport/socket-root.test.ts` builds exact-length directories under private
+`.tpXXXXXX` scratch directories and removes them in `finally`. Prefer the configured base and
+then the isolated temporary directory. A fixture cannot be shorter than its ancestors. Only
+if neither parent can hold the requested byte length, resolve the system temporary directory
+(`/tmp` on Linux, canonical `/private/tmp` on macOS). A short writable override therefore
+needs no system temporary directory access.
 
 - 71-byte base as override: the old allocator throws (red); the new one returns a root directly
   inside the base with `lanes.sock` at 96 bytes.
