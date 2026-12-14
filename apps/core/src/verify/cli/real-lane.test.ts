@@ -71,29 +71,45 @@ test("offline checkout refuses untracked, dirty, staged, symlinked and reused in
   expect(check).toThrow("reused");
 }, 15000);
 
-test("production wiring refusal names both owners and each required registration matters", () => {
+const message = (error: unknown) => (error instanceof Error ? error.message : "");
+
+test("offline wiring requires each effect and a valid daemon graph", async () => {
   const reason = /C16 slice1-closed-loop-e2e task 1.1 and the C6 serve follow-up/;
-  expect(() => checkWiring()).toThrow(reason);
+  expect(await checkWiring().catch(message)).toMatch(reason);
   const effects = ["dispatch.openLane", "dispatch.stop", "verification.requested", "verification.final"];
   let dir = "";
+  const phases: string[] = [];
   const inspect = (omit?: string) =>
-    checkWiring([
-      {
-        declare(registry) {
-          registry.registerMigrations("demo", [{ version: 1, sql: "CREATE TABLE demo (n INTEGER);" }]);
+    checkWiring(() => ({
+      modules: [
+        {
+          name: "demo",
+          declare(registry) {
+            registry.registerMigrations("demo", [{ version: 1, sql: "CREATE TABLE demo (n INTEGER);" }]);
+          },
+          async start({ store, registry }) {
+            dir = dirname(store.path);
+            expect(statSync(dir).mode & 0o777).toBe(0o700);
+            await Promise.resolve();
+            for (const type of effects.filter((t) => t !== omit)) {
+              registry.registerEffect({ type, class: "once", deadlineMs: 100 });
+              if (omit !== "executor") registry.registerDedicated(type);
+            }
+          },
+          register({ store }) {
+            phases.push(store.bootId ? "recovered" : "early");
+          },
+          stop() {
+            phases.push("stopped");
+          },
         },
-        register({ store }) {
-          dir = dirname(store.path);
-          expect(statSync(dir).mode & 0o777).toBe(0o700);
-          for (const type of effects)
-            if (type !== omit) store.registry.registerEffect({ type, class: "once", deadlineMs: 100 });
-        },
-      },
-    ]);
-  expect(() => inspect()).not.toThrow();
+      ],
+    }));
+  await inspect();
+  expect(phases).toEqual(["recovered", "stopped"]);
   expect(existsSync(dir)).toBe(false);
-  for (const type of effects) {
-    expect(() => inspect(type)).toThrow(reason);
+  for (const type of [...effects, "executor"]) {
+    expect(await inspect(type).catch(message)).toMatch(reason);
     expect(existsSync(dir)).toBe(false);
   }
 });
@@ -306,21 +322,11 @@ function stub() {
   );
   const r = replay();
   const steps: LiveSteps = {
-    async hold(core) {
-      return { ...r.before, corePid: core.pid };
-    },
-    async during() {
-      return r.during;
-    },
-    async reconnect(core) {
-      return { ...r, after: { ...r.after, corePid: core.pid } };
-    },
-    async review() {
-      return proof();
-    },
-    async cancel() {
-      return cancellation();
-    },
+    hold: async (core) => ({ ...r.before, corePid: core.pid }),
+    during: async () => r.during,
+    reconnect: async (core) => ({ ...r, after: { ...r.after, corePid: core.pid } }),
+    review: async () => proof(),
+    cancel: async () => cancellation(),
   };
   const start = () => supervise(run, pin, { entry, signals, steps, scheduler: ports.scheduler });
   const report = join(run, "report.json");

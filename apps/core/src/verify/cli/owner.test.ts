@@ -63,7 +63,7 @@ test("owner socket dispatches distinct attempts and cancels only the second, wit
   try {
     const steps = ownerSteps([
       {
-        register() {},
+        name: "observer",
         liveLane: {
           prepare: async () => ({ repoId: ids.id("repo"), instanceId: ids.id("agent") }),
           pending: async () => ({

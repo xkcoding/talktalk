@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { declareSettings, settingsCommands } from "../../daemon/commands.ts";
-import type { CoreModule } from "../../daemon/module.ts";
+import { startModules } from "../../daemon/lifecycle.ts";
+import { forEachModule, resolveOwnerSurface, type BuildModules } from "../../daemon/module.ts";
+import { CoreRegistry } from "../../daemon/registry.ts";
 import { systemPorts } from "../../kernel/ports.ts";
-import { modules } from "../../modules.ts";
-import { Registry } from "../../store/registry.ts";
+import { buildModules } from "../../modules.ts";
+import { runRecovery } from "../../store/recovery.ts";
 import { Store } from "../../store/store.ts";
 import { registerTransport } from "../../transport/helper-registry.ts";
 import { checkoutState, supervisor } from "./checkout.ts";
@@ -45,25 +47,46 @@ export function checkCheckout(root: string, id: string) {
   return run;
 }
 
-export function checkWiring(list: readonly CoreModule[] = modules, parent = tmpdir()) {
+const childEnv = () => ({});
+
+export async function checkWiring(build: BuildModules = buildModules, parent = tmpdir()) {
   if (realpathSync(parent) !== parent) throw new Refusal("unsafe wiring directory");
   const dir = mkdtempSync(join(parent, "u1-wiring-"));
   try {
-    const registry = new Registry();
+    const ports = systemPorts();
+    const graph = build(ports);
+    const registry = graph.registry ?? new CoreRegistry();
+    registry.beginAssembly();
     registerTransport(registry);
     declareSettings(registry);
-    for (const module of list) module.declare?.(registry);
-    const store = Store.open({ path: join(dir, "core.db"), registry, ports: systemPorts() });
+    await forEachModule(graph, (module) => module.declare?.(registry));
+    registry.sealSchema();
+    const store = Store.open({ path: join(dir, "core.db"), registry, ports });
     try {
-      const commands = settingsCommands(
-        dir,
-        store,
-        () => false,
-        () => true,
+      let closeFailed = false;
+      const started = await startModules(
+        graph.modules,
+        (module) => module.start?.({ store, registry, childEnv }),
+        () => {
+          closeFailed = true;
+        },
       );
-      for (const module of list) module.register({ store, commands, childEnv: () => ({}) });
+      try {
+        registry.check();
+        await runRecovery(store);
+        const commands = settingsCommands(
+          dir,
+          store,
+          () => false,
+          () => true,
+        );
+        await forEachModule(graph, (module) => module.register?.({ store, commands, childEnv }));
+        resolveOwnerSurface(graph);
+      } finally {
+        await started.close();
+      }
       const required = ["dispatch.openLane", "dispatch.stop", "verification.requested", "verification.final"];
-      if (required.every((type) => registry.effect(type))) return;
+      if (!closeFailed && required.every((type) => registry.effect(type))) return;
     } finally {
       store.close();
     }
@@ -79,12 +102,12 @@ if (import.meta.main) {
   try {
     const request = parseRun(Bun.argv.slice(2), process.env);
     const run = checkCheckout(process.cwd(), request.id);
-    checkWiring(modules, join(process.cwd(), "node_modules"));
+    await checkWiring(buildModules, join(process.cwd(), "node_modules"));
     checkSockets(run);
     checkPins(process.cwd(), request.manifest);
     if (request.mode === "--run") {
       const entry = join(process.cwd(), "apps/core/src/main.ts");
-      if (!(await supervise(run, request.manifest, { entry, steps: ownerSteps(modules) })))
+      if (!(await supervise(run, request.manifest, { entry, steps: ownerSteps(buildModules(systemPorts()).modules) })))
         throw new Refusal("live observations failed");
     }
   } catch (error) {

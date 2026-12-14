@@ -35,7 +35,7 @@ tests close the SQLite store and throw from the hook, then reopen the same path 
 ## 5. Gates
 
 - [x] 5.1 R5 conformance of this change. Verify: `bun apps/core/src/verify/cli/lint-tasks.ts openspec/changes`
-- [ ] 5.2 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast`
+- [x] 5.2 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast`
 
 ## Workflow follow-up
 
