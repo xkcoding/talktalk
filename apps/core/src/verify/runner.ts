@@ -11,8 +11,8 @@ export type SandboxInput = {
   env: Record<string, string>;
   registries: readonly string[];
   signal: AbortSignal;
-  /** Stop the command deadline before collecting bounded OS diagnostics. */
   onStart?: (pid: number) => void;
+  /** Stop the command deadline before collecting bounded OS diagnostics. */
   onExit?: () => void;
 };
 export function denialSummary(observed: number, unavailable = false) {
@@ -86,7 +86,7 @@ export async function runChecks(
         env,
         registries: phase === "prepare" ? (config.registries ?? []) : [],
         signal: combined,
-        ...(phase === "check" ? { onStart: hooks.checkStarted } : {}),
+        ...(phase === "check" ? { onStart: () => hooks.checkStarted() } : {}),
         onExit: cancel,
       });
       result = await Promise.race([run, timeout.promise]);

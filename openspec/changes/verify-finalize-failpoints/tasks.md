@@ -12,7 +12,7 @@ tests close the SQLite store and throw from the hook, then reopen the same path 
 ## 2. Check-started hook
 
 - [x] 2.1 Add `onStart` to `SandboxInput`; `seatbelt()` calls it once after the child is spawned and before awaiting its exit. The real-Seatbelt test runs a check that writes a marker file only after a short delay, and asserts that at `onStart` the child PID is alive and the marker is absent, then present after exit. Verify: `TT_REAL_SANDBOX=1 bun test apps/core/src/verify/runner.test.ts`
-- [x] 2.2 `runChecks` passes `onStart: hooks.checkStarted` for check-phase commands only; `Execution` and `VerificationSettings` carry optional hooks defaulting to `noHooks`. Fake-sandbox test: a prepare plus two checks fire the hook exactly twice. Verify: `bun test apps/core/src/verify/runner.test.ts`
+- [x] 2.2 `runChecks` calls `hooks.checkStarted()` from `onStart` for check-phase commands only; `Execution` and `VerificationSettings` carry optional hooks defaulting to `noHooks`. Fake-sandbox test: a prepare plus two checks fire the hook exactly twice. Verify: `bun test apps/core/src/verify/runner.test.ts`
 - [x] 2.3 Crash while a check runs: the hook closes the store and throws; after reopening, `verificationService.recover()` re-runs on the same `candidateSha`, no `verification.result` existed before the stop, exactly one exists after, bound to the same four fields. Verify: `bun test apps/core/src/verify/orchestrator.test.ts`
 
 ## 3. Finalize hooks
@@ -51,3 +51,4 @@ tests close the SQLite store and throw from the hook, then reopen the same path 
 - [x] 6.2 MED-2 Verify clean packed checkouts and detect changes without spawning Git in preflight. Verify: `bun test apps/core/src/verify/cli/checkout.test.ts`
 - [x] 6.3 MED-3 Compose fixture and journal observers only in the e2e wrapper. Verify: `bun test apps/core/src/verify/cli/owner.test.ts apps/core/src/verify/cli/real-lane.test.ts`
 - [x] 6.4 LOW-1 Keep both attempts and the restart on private homes. Document why C7 needs separate authorization. Verify: `bun test apps/core/src/verify/cli/real-lane.test.ts`
+- [x] 6.5 LOW-2 Invoke checkStarted without the sandbox PID and document onExit at its declaration. Verify: `bun test apps/core/src/verify/runner.test.ts`

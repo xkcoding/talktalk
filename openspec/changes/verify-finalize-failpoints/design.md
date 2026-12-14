@@ -62,7 +62,7 @@ onto them: `checkStarted → verify.mid_run`, `finalStep("archive","after") → 
 
 `SandboxInput` gains `onStart?: () => void`, symmetric with `onExit`. `seatbelt()` calls it once,
 synchronously, after `Bun.spawn` returned a child with a PID and before awaiting `child.exited`.
-`runChecks` passes `onStart: hooks.checkStarted` only for `phase === "check"`; prepare gets none.
+`runChecks` forwards only check starts to `hooks.checkStarted()`. The sandbox PID stays at the sandbox boundary.
 
 - Alternative: fire in `runChecks` before calling `sandbox(...)`. Rejected: the child may not exist yet,
   so a crash would not prove "after the real check child started" (gap row).

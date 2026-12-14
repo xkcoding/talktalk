@@ -292,6 +292,7 @@ if (process.env["TT_REAL_SANDBOX"] === "1")
 
 test("only the two checks report starts after prepare", async () => {
   const starts: string[] = [];
+  const argumentsSeen: unknown[][] = [];
   let command = "";
   await runChecks(
     fakePorts(1),
@@ -304,7 +305,14 @@ test("only the two checks report starts after prepare", async () => {
     config,
     ["tsc", "git diff --exit-code"],
     new AbortController().signal,
-    { ...noHooks, checkStarted: () => starts.push(command) },
+    {
+      ...noHooks,
+      checkStarted(...args: unknown[]) {
+        starts.push(command);
+        argumentsSeen.push(args);
+      },
+    },
   );
   expect(starts).toEqual(["tsc", "git diff --exit-code"]);
+  expect(argumentsSeen).toEqual([[], []]);
 });
