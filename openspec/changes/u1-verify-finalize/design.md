@@ -73,6 +73,10 @@ verification, UI.
   `failed(tests)` (OD5, INV-DISPATCH-006). C12 keeps no fix-round counter. `infra_fail` is retried up to twice on the same candidate,
   then evidence status is `incomplete` and the task goes to `awaiting_review` with a flag requiring
   acknowledgement.
+- A check timeout counts as `code_fail` unless the core can independently establish an
+  infrastructure failure. A deliberately hanging check and a slow check on an overloaded machine
+  can look identical. This keeps a candidate from forcing an acknowledgeable incomplete result by
+  hanging, at the cost of potentially spending a C11 fix round on valid code when the host is busy.
 - Alternative: fail the task. Rejected: `failed` means the agent's work failed; here our tooling did.
 - Alternative: leave it in `verifying`. Rejected: silent.
 - `unclear` has no producer in Slice 1 (external checks are not run). The classifier and the

@@ -70,5 +70,5 @@ The lead records the live results under C16 before ticking 6.1.
 - [x] 7.1 N1 Count only trusted sandbox reports and keep candidate output out of classification. Verify: `TT_REAL_SANDBOX=1 bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts`.
 - [x] 7.2 M1 Flag preloads, check scripts, runner inputs and newly added tests for owner review. Document residual gaps. Verify: `bun test apps/core/src/verify/tamper.test.ts apps/core/src/verify/orchestrator.test.ts apps/core/src/verify/acceptance.test.ts`.
 - [x] 7.3 N2 Run checks with oversized diffs and report unavailable diff coverage separately. Verify: `bun test apps/core/src/verify/orchestrator.test.ts apps/core/src/verify/accept.test.ts`.
-- [ ] 7.4 N3 Document the timeout trade-off for a busy host. Verify: `grep -c 'overloaded machine' openspec/changes/u1-verify-finalize/design.md`.
+- [x] 7.4 N3 Document the timeout trade-off for a busy host. Verify: `grep -c 'overloaded machine' openspec/changes/u1-verify-finalize/design.md`.
 - [ ] 7.5 N4 Decide interrupted finalize outcomes in the transaction and retain partially applied work as unknown. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/finalize-crash.test.ts`.
