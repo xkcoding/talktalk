@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { mkdtempSync, realpathSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, mkdtempSync, realpathSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -260,3 +260,31 @@ test("log launch failure preserves independent proxy observations", async () => 
     notices: ["sandbox_denials", "denial_count_unavailable"],
   });
 });
+
+if (process.env["TT_REAL_SANDBOX"] === "1")
+  test("Seatbelt reports the live check child once before completion", async () => {
+    const dir = make();
+    const marker = join(dir, "finished");
+    const starts: number[] = [];
+    const result = await seatbelt(
+      make(),
+      fakePorts(1).scheduler,
+    )({
+      dir,
+      temp: make(),
+      env: { PATH: "/usr/bin:/bin" },
+      phase: "check",
+      registries: [],
+      signal: new AbortController().signal,
+      // Only the check workload delays its write. The test synchronizes on start and exit.
+      argv: ["/bin/sh", "-c", "sleep 0.2 && echo $$ > finished"],
+      onStart(pid) {
+        process.kill(pid, 0);
+        expect(existsSync(marker)).toBe(false);
+        starts.push(pid);
+      },
+    });
+    expect(starts).toHaveLength(1);
+    expect(result.exit).toBe(0);
+    expect(readFileSync(marker, "utf8").trim()).toBe(String(starts[0]));
+  }, 15000);

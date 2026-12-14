@@ -11,6 +11,7 @@ export type SandboxInput = {
   registries: readonly string[];
   signal: AbortSignal;
   /** Stop the command deadline before collecting bounded OS diagnostics. */
+  onStart?: (pid: number) => void;
   onExit?: () => void;
 };
 export function denialSummary(observed: number, unavailable = false) {
