@@ -181,7 +181,14 @@ export function repairTurn(
   };
 }
 
-type Report = Evidence & { failureClass?: string; summary?: string };
+type Report = Evidence & {
+  bundleDigest?: string;
+  free?: boolean;
+  incomplete?: boolean;
+  inputsUnavailable?: boolean;
+  failureClass?: string;
+  summary?: string;
+};
 export function verificationResult(
   id: string,
   attempt: AttemptId,
@@ -201,9 +208,15 @@ export function verificationResult(
     )
       return { result: { ignored: true }, audit: [{ entity: "task", id, decider: rule, reason: "stale_candidate" }] };
     const { candidate, evidenceRef, outcome } = report;
-    const evidence = { candidate, evidenceRef, outcome };
+    const evidence = {
+      candidate,
+      evidenceRef,
+      outcome,
+      ...(report.bundleDigest ? { bundleDigest: report.bundleDigest } : {}),
+    };
     if (t.a.state === "outcome_unknown")
       return { result: {}, ...update(t, t.a, rule, { evidence, collectEvidence: false }) };
+    if (report.free) return { result: {}, ...update(t, move(t.a, "awaiting_review"), rule, { evidence }) };
     if (
       outcome === "code_fail" &&
       (!report.failureClass || ["tests", "lint", "typecheck", "code"].includes(report.failureClass))
@@ -217,12 +230,20 @@ export function verificationResult(
       };
     }
     const next =
-      outcome === "pass"
+      outcome === "pass" || (outcome === "infra_fail" && report.incomplete)
         ? move(t.a, "awaiting_review")
         : outcome === "infra_fail"
           ? t.a
           : move(t.a, "outcome_unknown", "verify_unclear");
-    return { result: {}, ...update(t, next, rule, { evidence }) };
+    return {
+      result: {},
+      ...update(t, next, rule, {
+        evidence,
+        ...(report.inputsUnavailable
+          ? { text: "验证输入读取失败或超出限制，未能完成验证。请检查候选版本和仓库。" }
+          : {}),
+      }),
+    };
   };
 }
 

@@ -5,6 +5,7 @@
 import { isErrorCode, isRetryable, type ErrorCode, type Json, type ProtocolError } from "@talktalk/protocol";
 
 const STORE_ERROR_WIRE = {
+  finalize_preflight_failed: "precondition_failed",
   command_id_conflict: "conflict",
   stale_version: "conflict",
   stale_claim_epoch: "stale_epoch",

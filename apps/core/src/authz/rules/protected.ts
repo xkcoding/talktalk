@@ -72,7 +72,7 @@ const TRUST_NAMES = new Set([
 ]);
 
 /** Agent instructions and settings, git hooks, CI workflows: `AGENTS.md`, `CLAUDE.md`, agent dirs, lefthook, `.git/hooks`, `.git/config`. */
-function trustPath(path: string): boolean {
+export function trustPath(path: string): boolean {
   const parts = segments(path);
   const name = parts.at(-1) ?? "";
   return (

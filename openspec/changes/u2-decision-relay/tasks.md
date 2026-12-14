@@ -53,7 +53,7 @@ All tests run under the isolation preload (ADR 0003 §2.4) with the injected Clo
 ## 6. Integration checks
 
 - [x] 6.1 Run the module suite with `--rerun-each 10`; verify with `bun test apps/core/src/app/approval --rerun-each 10`.
-- [x] 6.2 Run `openspec validate --all --strict` and `bun run check:fast`. Both must exit 0. Record the results here as directed by the owner.
+- [x] 6.2 Verify: `openspec validate --all --strict` and `bun run check:fast`. Both must exit 0. Record the results here as directed by the owner.
 
   **Post-review PASS at `568a2a82`.** The lead ran both gates outside the lane sandbox.
   `openspec validate --all --strict` exited 0 (18/18). `bun run check:fast` exited 0

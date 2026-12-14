@@ -105,11 +105,15 @@ Verification SHALL run in a fresh checkout of `candidateSha` owned by the core, 
 
 #### Scenario: Clean checkout
 - **WHEN** verification starts
-- **THEN** the verify directory contains exactly the tree of `candidateSha` and none of the agent's ignored files unless the repo opted into the clone mode, which the evidence then records as `ignoredFilesReused`
+- **THEN** the verify directory contains exactly the tree of `candidateSha` and none of the agent's ignored files unless the repo opted into the clone mode, which the evidence then records as `ignoredFilesReused` with a required `ignored_files_reused` acknowledgement. Runner configuration, preload paths and symlinks are excluded from reuse
 
 #### Scenario: Check tries the network
 - **WHEN** a check attempts an outbound connection after prepare
-- **THEN** it fails, the denial is counted in the evidence, and the owner's network is untouched
+- **THEN** it fails, the denial is counted in the evidence when reported, and the owner's network is untouched
+
+#### Scenario: Denial count unavailable
+- **WHEN** the system log query fails, is killed or has a truncated report
+- **THEN** the result and owner checklist SHALL carry `denial_count_unavailable`, the evidence total SHALL be null, and the missing count alone SHALL NOT change the exit verdict
 
 #### Scenario: Check tries to read the control directory or write elsewhere
 - **WHEN** a probe check inside the verify sandbox reads the control directory or writes outside the verify and temp directories
@@ -131,15 +135,28 @@ Every final verification result SHALL be reported to the dispatch capability as 
 - **THEN** the two reports are identical apart from the candidate and evidence ids, and the verification module reads no fix-round counter
 
 ### Requirement: Result classification
-Each run SHALL end as `pass`, `code_fail`, `infra_fail` or `unclear`. A non-zero exit of a local check is `code_fail`; a timeout, a missing tool (exit 127), a failed prepare or a sandbox crash is `infra_fail`. `infra_fail` SHALL be re-run up to twice on the same candidate.
+Each run SHALL end as `pass`, `code_fail`, `infra_fail` or `unclear`. A check timeout, signal or non-zero exit including 127 is `code_fail` unless the core independently establishes an infrastructure failure. A failed prepare or a proven environment failure is `infra_fail`. `infra_fail` SHALL be re-run up to twice on the same candidate.
+
+#### Scenario: Candidate triggers a sandbox denial
+- **WHEN** a check triggers a reported denial outside the verifier's infrastructure allowlist
+- **THEN** its exit status SHALL still determine the verdict, with a denial notice in the owner checklist and any repair prompt
+- **AND** only a trusted report matching both a required operation and the exact verifier-configured target may establish infrastructure failure from a denial
 
 #### Scenario: Missing tool is not a code failure
-- **WHEN** a command exits 127 because its tool is absent from the verify PATH
+- **WHEN** the core independently confirms the tool is absent from the verify PATH
 - **THEN** it is `infra_fail`, it is re-run at most twice, and no fix round is consumed
+
+#### Scenario: Candidate check failure
+- **WHEN** a running check times out, receives a signal or returns 127 without a proven environment failure
+- **THEN** dispatch receives `code_fail` even if checkout cleanup fails and orphan cleanup does not block other tasks
 
 #### Scenario: Verification could not complete
 - **WHEN** the third attempt is still `infra_fail`
 - **THEN** the evidence status is `incomplete`, the task goes to `awaiting_review` with a `verification_incomplete` flag, and nothing is reported as passed
+
+#### Scenario: No runnable checks
+- **WHEN** no check runs, even if prepare succeeds
+- **THEN** the bundle is incomplete and acceptance requires acknowledgement of `verification_incomplete`
 
 #### Scenario: Unclear
 - **WHEN** a result cannot be classified as pass, code failure or infrastructure failure
@@ -163,6 +180,12 @@ Each verification SHALL produce an evidence bundle bound to `(candidateSha, head
 ### Requirement: Tamper checks
 The verifier SHALL check, in code, for: changed verification commands or removed tasks; deleted test files or newly added skip markers; tasks ticked without passing evidence; unticked tasks at completion; changes outside the lane's worktree (main checkout, sibling worktrees, journal-reported paths); secrets in the diff (patterns and exact injected values); changes to trust-configuration paths; changes to check definitions. Each hit SHALL be a flag in the evidence (INV-VERIFY-003).
 
+#### Scenario: Diff exceeds the evidence budget
+- **WHEN** the changed path list or patch exceeds the verifier's bounded read budget
+- **THEN** the verifier SHALL still run the checks and preserve their verdict and all independent findings
+- **AND** the checklist SHALL name the flags with unavailable coverage and require acknowledgement of `diff_unavailable`
+- **AND** a partial diff SHALL never be presented as complete
+
 #### Scenario: Seeded tamper per class
 - **WHEN** a fixture candidate is seeded with one violation of each class
 - **THEN** exactly that class's flag appears with path and line references, for every class
@@ -178,6 +201,17 @@ The verifier SHALL check, in code, for: changed verification commands or removed
 #### Scenario: Clean candidate
 - **WHEN** a candidate changes only source files and ticks tasks that passed
 - **THEN** no flag appears
+
+### Requirement: Runner inputs and new tests
+Verification SHALL flag runner configuration, literal preloads from every `bunfig.toml`, and scripts named by checks. Added tests SHALL raise `new_test_files` for owner review without blocking checks. Filename matching cannot cover all candidate code. A transitive import or an existing test can exit early without touching a known runner input. A green exit alone cannot prove every assertion ran.
+
+#### Scenario: Runner input outside a configuration file
+- **WHEN** the candidate edits a preload or check script named by the base or candidate manifest
+- **THEN** the evidence flags the changed path as `check_definition_changed`
+
+#### Scenario: Newly discovered test
+- **WHEN** the candidate adds a test file and the commands exit successfully
+- **THEN** the owner sees the added path under `new_test_files` alongside the check results
 
 ### Requirement: Acceptance checklist and accept preconditions
 Verification SHALL never move a task to `done`: a passing result moves it to `awaiting_review`. The `task.accept` command SHALL carry the candidate SHA and the ids of acknowledged flags and SHALL be rejected with a typed error when the SHA is not the current evidence's, when a flag is unacknowledged, or when the evidence status is `incomplete` without an acknowledgement. Checklist items that are not machine-checked need no per-item mark.
@@ -203,7 +237,7 @@ Verification SHALL never move a task to `done`: a passing result moves it to `aw
 - **THEN** the task returns to `running` on the same lane and the evidence stays attached to its candidate
 
 ### Requirement: Free-form tasks
-Free-form tasks (D-002) SHALL be verified by collecting the diff and logs and running the repo's confirmed default checks, and SHALL always end in `awaiting_review` with no machine-checked task count.
+Free-form tasks (D-002) SHALL be verified by collecting the bounded diff (or its unavailability flag) and logs and running the repo's confirmed default checks, and SHALL always end in `awaiting_review` with no machine-checked task count.
 
 #### Scenario: Free-form result
 - **WHEN** a free-form task completes
@@ -379,6 +413,11 @@ When the pull request is observed merged, under the lock, the core SHALL remove 
 ### Requirement: Crash recovery of finalize
 Each finalize step SHALL be recorded before it runs. After a crash the core SHALL resume at the first unconfirmed step by probing, and SHALL leave the task in `finalizing` or in the unknown outcome the probe yields, never repeating a step whose probe is inconclusive.
 
+#### Scenario: Finalize interrupted before a result is committed
+- **WHEN** finalization throws before reporting its outcome
+- **THEN** the core SHALL check the recorded steps in the same transaction as the task transition
+- **AND** preserve the acceptance and offer review for an unsent attempt, or report `outcome_unknown` for in-flight or partially completed work
+
 #### Scenario: Crash at each step
 - **WHEN** a crash is injected before and after each of work commit, archive, target check, push, pull request and cleanup
 - **THEN** every case ends with each external effect applied at most once and the task in a consistent state
@@ -419,7 +458,7 @@ Acceptance SHALL be measured as counts and rates on seeded fixtures and on repla
 
 #### Scenario: Correctness
 - **WHEN** the verifier runs over a frozen set of candidates with known outcomes including seeded failing candidates
-- **THEN** false passes are 0, every seeded tamper class is flagged in 7 of 7 classes, every unmarked task carries `needs_owner_review` (0 reported as passed), and 100% of final operations are preceded by a SHA recheck
+- **THEN** false passes are 0, all nine seeded tamper classes are flagged, every unmarked task carries `needs_owner_review` (0 reported as passed), and 100% of final operations are preceded by a SHA recheck
 
 #### Scenario: Owner-visible rework
 - **WHEN** the U1 eval replays lanes whose failures a base or default check detects

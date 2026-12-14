@@ -20,15 +20,17 @@ const fits = (root: string): boolean => {
 };
 
 // Socket paths must stay under macOS's 104-byte sun_path whatever the checkout depth (lane
-// worktrees are deep), so the root never derives from cwd: the isolated tmp dir when the longest
-// socket path fits there, else /private/tmp. Real paths only: binding rejects symlinked ancestors.
+// worktrees are deep). Use the requested base exclusively when provided, otherwise
+// prefer the isolated temp directory. Binding rejects symlinked ancestors.
 function socketRoot(): string {
-  const bases = [realpathSync(tmpdir()), realpathSync("/private/tmp")];
-  const base = bases.find((dir) => fits(path.join(dir, ".transport-XXXXXX")));
+  const override = process.env["TT_TEST_SOCKET_ROOT"];
+  const prefix = ".transport-";
+  const bases = override ? [realpathSync(override)] : [realpathSync(tmpdir()), realpathSync("/private/tmp")];
+  const base = bases.find((dir) => fits(path.join(dir, prefix + "XXXXXX")));
   if (base === undefined) {
     throw new Error(`no socket root keeps <root>/run/lanes.sock under 104 bytes; tried ${bases.join(", ")}`);
   }
-  return mkdtempSync(path.join(base, ".transport-"));
+  return mkdtempSync(path.join(base, prefix));
 }
 
 test.each([

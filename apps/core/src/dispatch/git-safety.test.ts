@@ -1,12 +1,13 @@
-import { test, expect } from "bun:test";
+import { test, expect, mock, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync, mkdirSync, writeFileSync, symlinkSync, unlinkSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { createFakeTime } from "../kernel/fakes.ts";
 import { systemPorts } from "../kernel/ports.ts";
 import { naming } from "./dispatch-txn.ts";
 import { checkedIndex } from "./git-identity.ts";
-import { git, run } from "./git.ts";
+import { git, GitOutputLimit, run } from "./git.ts";
 import { repository } from "./testing.ts";
 import { createTree } from "./worktree.ts";
 
@@ -90,6 +91,40 @@ test("INV-DISPATCH-012 a helper holding both Git pipes cannot extend the process
   const state = (await new Response(child.stdout).text()).trim();
   await child.exited;
   expect(state === "" || state.startsWith("Z")).toBe(true);
+});
+
+test.each(["timeout", "overflow"] as const)("INV-DISPATCH-012 group EPERM preserves %s", async (mode) => {
+  const time = createFakeTime();
+  const child = {
+    pid: 42,
+    kill: mock(() => {}),
+    exited: Promise.withResolvers<number>().promise,
+    stdout: new Blob(["partial"]).stream(),
+    stderr: new Blob([]).stream(),
+  };
+  const processes: { spawn(cmd: string[]): Pick<Bun.Subprocess, "pid" | "kill" | "exited" | "stdout" | "stderr"> } =
+    Bun;
+  const spawn = spyOn(processes, "spawn").mockReturnValueOnce(child);
+  const timer = spyOn(systemPorts().scheduler, "after").mockImplementationOnce((ms, callback) =>
+    time.scheduler.after(ms, callback),
+  );
+  const group = spyOn(process, "kill").mockImplementationOnce(() => {
+    throw Object.assign(new Error("kill() failed: EPERM"), { code: "EPERM" });
+  });
+  try {
+    const pending = run(".", ["git", "status"], {}, undefined, 100, mode === "overflow" ? 1 : Infinity);
+    if (mode === "timeout") time.advance(100);
+    const result = await pending.catch((error: unknown) => error);
+    if (mode === "overflow") expect(result).toBeInstanceOf(GitOutputLimit);
+    else expect(result).toMatchObject({ ok: false, interrupted: true, output: "", bytes: Buffer.alloc(0) });
+    expect(group).toHaveBeenCalledWith(-child.pid, "SIGKILL");
+    expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(time.pending()).toBe(0);
+  } finally {
+    group.mockRestore();
+    timer.mockRestore();
+    spawn.mockRestore();
+  }
 });
 
 test("INV-DISPATCH-012 timer ticks while Git waits on a FIFO", async () => {

@@ -3,7 +3,7 @@ import { errorFrom, fields, s, type AttemptId, type EvidenceId } from "@talktalk
 import type { Registry } from "../store/registry.ts";
 import type { Handler, JsonObject } from "../store/types.ts";
 import { interrupt } from "./cancel.ts";
-import { sameCandidate, type Candidate } from "./domain/done-guard.ts";
+import { acceptanceSchema, sameCandidate, type Candidate } from "./domain/done-guard.ts";
 import { fixRoundsExhausted, repair } from "./domain/fix-rounds.ts";
 import { denied } from "./domain/owner-commands.ts";
 import { finish, move, fence } from "./domain/task-machine.ts";
@@ -18,26 +18,54 @@ export function passing(t: Current) {
     c = candidateOf(t);
   return c && e.ok && sameCandidate(c, e.value.candidate) ? e.value : undefined;
 }
-type Action = { type: "accept"; candidateSha: string } | { type: "sendBack"; note: string } | { type: "discard" };
+const incomplete = s.object({
+  outcome: s.literal("infra_fail"),
+  candidate: fields.candidate,
+  evidenceRef: s.id("evidence"),
+});
+function finalEvidence(t: Current, ack = false) {
+  const p = passing(t);
+  if (p) return p;
+  const e = incomplete.decode(t.row.fields["evidence"]),
+    c = candidateOf(t);
+  return (ack || t.row.fields["incompleteAccepted"] === true) && e.ok && c && sameCandidate(c, e.value.candidate)
+    ? e.value
+    : undefined;
+}
+type Action =
+  | { type: "accept"; candidateSha: string; bundleDigest?: string; ackIncomplete?: boolean }
+  | { type: "sendBack"; note: string }
+  | { type: "discard" };
 export function review(id: string, action: Action): Handler<JsonObject> {
   return (ctx) => {
     if (ctx.command.actor !== "owner") return denied();
     const t = current(ctx, id);
-    if (!t || t.a.state !== "awaiting_review") return invalid();
+    if (
+      !t ||
+      (t.a.state !== "awaiting_review" &&
+        !(t.a.state === "awaiting_merge" && t.a.reason === "ci_failed" && action.type === "sendBack"))
+    )
+      return invalid();
     if (action.type === "discard") return { result: {}, ...interrupt(t, move(t.a, "cancelled"), "discard", "owner") };
+    if (t.row.fields["cleanupHeld"]) return invalid();
     if (action.type === "sendBack") {
       if (pastDeadline(t, ctx.nowMs)) return { reject: errorFrom("precondition_failed", "Attempt budget expired") };
       if (t.row.fields["sessionEnded"])
         return { reject: errorFrom("precondition_failed", "Session ended", { details: { reason: "session_ended" } }) };
       return { result: {}, ...repairTurn(t, repair(t.a, "sendBack", 0, true), action.note) };
     }
-    const evidence = passing(t);
+    const sealed = s.object({ bundleDigest: fields.digest }).decode(t.row.fields["evidence"]);
+    if (sealed.ok && action.bundleDigest !== sealed.value.bundleDigest) return invalid();
+    const evidence = finalEvidence(t, sealed.ok && action.ackIncomplete);
     if (!evidence || action.candidateSha !== evidence.candidate.candidateSha) return invalid();
     const { candidate, evidenceRef } = evidence,
       a = move(t.a, "finalizing");
     return {
       result: {},
-      ...update(t, a, "owner", { acceptance: { by: "owner", candidate, evidenceRef } }),
+      ...update(t, a, "owner", {
+        incompleteAccepted: evidence.outcome === "infra_fail",
+        acceptance: { by: "owner", candidate, evidenceRef },
+      }),
       effects: [
         {
           type: "finalize.requested",
@@ -103,7 +131,7 @@ export function finalize(id: string, attempt: AttemptId, candidate: Candidate, r
   return (ctx) => {
     if (ctx.command.actor !== "module:verification") return denied();
     const t = current(ctx, id),
-      p = t && passing(t);
+      p = t && finalEvidence(t);
     if (!t || !p || attempt !== t.a.attemptId || !sameCandidate(candidate, p.candidate)) return invalid();
     const a = t.a,
       rule = "rule:dispatch.finalize";
@@ -151,9 +179,7 @@ export function finalize(id: string, attempt: AttemptId, candidate: Candidate, r
           }),
         };
       case "mergeConfirmed": {
-        const accepted = s
-          .object({ by: s.literal("owner"), candidate: fields.candidate, evidenceRef: s.id("evidence") })
-          .decode(t.row.fields["acceptance"]);
+        const accepted = acceptanceSchema.decode(t.row.fields["acceptance"]);
         if (
           !accepted.ok ||
           !sameCandidate(accepted.value.candidate, candidate) ||
@@ -163,6 +189,7 @@ export function finalize(id: string, attempt: AttemptId, candidate: Candidate, r
         const done = finish(a, {
           current: candidate,
           evidence: p,
+          incompleteAccepted: t.row.fields["incompleteAccepted"] === true,
           acceptance: accepted.value,
           merge: { by: "verification", confirmed: true, attemptId: attempt, candidate },
         });

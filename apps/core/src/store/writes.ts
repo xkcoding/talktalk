@@ -6,6 +6,7 @@ import type { EffectId } from "@talktalk/protocol";
 
 import { insertAudit, json, type WriteScope } from "./audit.ts";
 import { StoreError } from "./errors.ts";
+import { applyLeases } from "./lease-writes.ts";
 import { assertOutboxTransition } from "./outbox-states.ts";
 import { applyRecords } from "./records.ts";
 import type { Transition } from "./registry.ts";
@@ -271,27 +272,7 @@ function applyTimersAndLeases(scope: WriteScope, writes: InternalWrites): void {
       id,
     );
   }
-  for (const op of writes.leases ?? []) {
-    if (op.op === "acquire") {
-      scope.sql.write(
-        "lease.acquire",
-        `INSERT INTO leases (name, holder, epoch, until_ms, boot_id) VALUES (?, ?, 1, ?, ?)
-         ON CONFLICT (name) DO UPDATE SET holder = excluded.holder, epoch = epoch + 1, until_ms = excluded.until_ms,
-           boot_id = excluded.boot_id`,
-        op.name,
-        op.holder,
-        scope.nowMs + op.ttlMs,
-        scope.bootId,
-      );
-    } else {
-      scope.sql.write(
-        "lease.release",
-        "UPDATE leases SET holder = NULL, until_ms = 0 WHERE name = ? AND epoch = ?",
-        op.name,
-        op.epoch,
-      );
-    }
-  }
+  applyLeases(scope, writes.leases ?? []);
 }
 
 function applyOutboxSets(scope: WriteScope, writes: InternalWrites): ChangeEvent[] {

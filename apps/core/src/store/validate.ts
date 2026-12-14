@@ -106,7 +106,13 @@ function leasesAndTimers(ctx: ReadContext, writes: InternalWrites, seen: Set<str
           epoch: lease.epoch,
         });
       }
-    } else if (lease === undefined || lease.holder === null || lease.epoch !== op.epoch) {
+    } else if (
+      lease === undefined ||
+      lease.holder === null ||
+      lease.epoch !== op.epoch ||
+      (op.op === "renew" &&
+        (lease.holder !== op.holder || lease.until <= ctx.nowMs || !Number.isSafeInteger(op.ttlMs) || op.ttlMs <= 0))
+    ) {
       return failure("stale_lease_epoch", `lease ${op.name}: epoch ${op.epoch} is not the current holder's`, {
         name: op.name,
         presented: op.epoch,

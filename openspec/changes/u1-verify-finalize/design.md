@@ -40,6 +40,9 @@ verification, UI.
   not deterministic, and models never define scope (P3).
 - Consequence: the 255 historical tasks the baseline counts as executable are classed by their clause
   form; some become `unmarked`. The eval replay (step 07) reports both counts.
+- The R5 linter checks all active changes repository-wide. After the rebase, we normalised
+  the verification wording in `core-daemon-lifecycle` and `u2-decision-relay` once, keeping
+  the commands and the linter rules unchanged.
 
 ### D2. Base commands only
 - The base `tasks.md` is stored by C11 at dispatch. The candidate's copy is compared, never run.
@@ -73,6 +76,26 @@ verification, UI.
   `failed(tests)` (OD5, INV-DISPATCH-006). C12 keeps no fix-round counter. `infra_fail` is retried up to twice on the same candidate,
   then evidence status is `incomplete` and the task goes to `awaiting_review` with a flag requiring
   acknowledgement.
+- A sandbox denial is a diagnostic. The checklist and the repair prompt report observed denials,
+  including those from a check that returned zero. The check's exit status determines its verdict
+  unless a trusted per-run Seatbelt report matches one of these verifier-owned needs in
+  `apps/core/src/verify/sandbox.ts` and `runner.ts`:
+  - `file-read-data` on the exact Git executable resolved by `xcrun`.
+  - `file-read-data` on the private temporary directory itself, configured as both `HOME` and
+    `TMPDIR` for temporary files and caches. No candidate-selected child or shared cache qualifies.
+  - `network-outbound` to the exact `127.0.0.1` address and port of this run's registry proxy,
+    during prepare only. Checks need no network. A hidden address, another port, or a proxy
+    rejection of an arbitrary request is insufficient.
+  The verifier keeps counts and discards event details. It never infers a violation from check output.
+- If `sandbox-exec` starts but cannot apply the profile, its nonzero exit is `code_fail` and spends a fix round
+  when one remains. The verifier cannot trust stderr to distinguish that failure from candidate output.
+- Each check waits about 1–3 seconds for `log show` (measured 1.0–2.8 s in round 2).
+  This happens after the command deadline is cancelled. A failed query or a kill at the three-second
+  limit leaves the count unavailable, with a notice and no effect on the check verdict.
+- A check timeout counts as `code_fail` unless the core can independently establish an
+  infrastructure failure. A deliberately hanging check and a slow check on an overloaded machine
+  can look identical. This keeps a candidate from forcing an acknowledgeable incomplete result by
+  hanging, at the cost of potentially spending a C11 fix round on valid code when the host is busy.
 - Alternative: fail the task. Rejected: `failed` means the agent's work failed; here our tooling did.
 - Alternative: leave it in `verifying`. Rejected: silent.
 - `unclear` has no producer in Slice 1 (external checks are not run). The classifier and the
@@ -89,6 +112,15 @@ verification, UI.
   worktrees, and journal-reported write paths. Trust-configuration paths come from the matcher C9
   owns (one list, shared); check-definition files come from default-check detection plus the repo's
   configured globs.
+- Resolve literal preload paths relative to each Bun configuration and script paths relative
+  to their package or check root. Inspect both revisions so removing a reference cannot hide
+  a change to its former target. The gate wrappers, shared gate scripts, lockfile, environment
+  files and local tool shims are also check definitions. Report added tests for owner review
+  even when they contain no recognizable skip marker.
+- Filename matching is a heuristic. It cannot cover all candidate code. A runner can load
+  a computed path, a package alias, an indirect import or a modified existing test that exits
+  before assertions run. The verifier does not execute candidate code to discover inputs.
+  A green exit and no flags leave that risk for owner review and independent CI.
 - Limit, stated honestly: a write outside the worktree that the sandbox allowed and the journal
   did not report is not detectable here; the lane sandbox is the control for that (INV-SEC-001).
 

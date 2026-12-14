@@ -38,7 +38,7 @@ Owned paths: `apps/core/src/modules.ts`, `e2e/slice1/**` (including `core-entry.
 
 ## 6. Real-Codex contract run
 
-- [ ] 6.1 Opt-in harness: five scenarios, `not_exercised` handling, conformance comparison with the fake, redacted report. Verify: `bun test e2e/slice1/test/real-skip.test.ts` (without `TT_REAL_AGENTS=1` the run is skipped and exits 0; the comparison function fails on a differing sequence); the real run is `manual:` `TT_REAL_AGENTS=1 bun run e2e:slice1:real` by the lead, the summary is pasted in the PR.
+- [ ] 6.1 Opt-in harness: five scenarios, `not_exercised` handling, conformance comparison with the fake, redacted report. Verify: `bun test e2e/slice1/test/real-skip.test.ts` (without `TT_REAL_AGENTS=1` the run is skipped and exits 0; the comparison function fails on a differing sequence); the real run is `manual:` `TT_REAL_AGENTS=1 bun run e2e:slice1:real` by the lead, the summary is pasted in the PR. The lead's real-Codex run must also prove all three observations in the [C12 task 5.6 run plan](../u1-verify-finalize/RUN-PLAN.md). The lane reaches `awaiting_review` with matching `candidateSha`, `headSha`, `dirtyDigest` and `targetSha` from the pinned candidate through the evidence bundle. On a second attempt, owner cancellation stops the agent with zero subsequent agent-bound sends. The same live agent survives a mid-turn core `SIGKILL` and restart with exactly-once journal replay.
 - [ ] 6.2 No foreign data reads by the harness. Verify: `bun run lint` is clean over `e2e/` (rule `talktalk/no-foreign-data-paths`).
 
 ## 7. Exit

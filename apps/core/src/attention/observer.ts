@@ -82,7 +82,12 @@ function observeAttention(
     if (row?.state === "delivery_failed" && item.state === "answered" && item.displayState === "sending") {
       next = reduceItem(item, { type: "delivery_failed", at: ctx.at, reason: "agent_disconnected" });
       retained = true;
-    } else if (wanted && item.state === "open" && t.from === t.to) {
+    } else if (
+      wanted &&
+      item.state === "open" &&
+      t.from === t.to &&
+      (t.to !== "awaiting_merge" || t.fromReason === t.reason)
+    ) {
       retained = true;
     } else if (item.state === "open" || (item.state === "answered" && item.displayState === "sending")) {
       next =

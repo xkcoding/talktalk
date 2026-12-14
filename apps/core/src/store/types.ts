@@ -140,6 +140,7 @@ export interface ReadContext {
   record(kind: string, id: string): RecordRow | undefined;
   records(kind: string): readonly RecordRow[];
   outbox(id: string): OutboxRow | undefined;
+  outboxFor(type: string, subject: string): readonly OutboxRow[];
   timer(id: string): TimerRow | undefined;
   lease(name: string): LeaseRow | undefined;
   /** The unacknowledged unattended-unknown marker of an outbox row, if any. */
@@ -213,6 +214,13 @@ export type TimerOp =
   | { readonly op: "disarm"; readonly id: string };
 
 export type LeaseOp =
+  | {
+      readonly op: "renew";
+      readonly name: string;
+      readonly holder: string;
+      readonly epoch: number;
+      readonly ttlMs: number;
+    }
   | { readonly op: "acquire"; readonly name: string; readonly holder: string; readonly ttlMs: number }
   | { readonly op: "release"; readonly name: string; readonly epoch: number };
 
