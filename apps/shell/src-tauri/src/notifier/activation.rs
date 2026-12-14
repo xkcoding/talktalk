@@ -308,3 +308,30 @@ fn canonical_marker_in_an_open_event_counts_once() -> Result<(), Box<dyn std::er
     fs::remove_dir_all(root)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod acl {
+    use tauri::ipc::Origin;
+
+    #[test]
+    fn only_main_can_listen_for_activation() -> Result<(), serde_json::Error> {
+        let mut context = crate::app_context();
+        let authority = context.runtime_authority_mut();
+        for (window, webview, expected) in [
+            ("main", "main", true),
+            ("other", "other", false),
+            ("main", "secondary", false),
+        ] {
+            let allowed = authority
+                .resolve_access("plugin:event|listen", window, webview, &Origin::Local)
+                .is_some();
+            assert_eq!(allowed, expected, "event listen for {window}/{webview}");
+        }
+        // A new label beyond the probes above also requires review: Any listeners
+        // can receive a targeted emit.
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../../capabilities/default.json"))?;
+        assert_eq!(capability["webviews"], serde_json::json!(["main"]));
+        Ok(())
+    }
+}
