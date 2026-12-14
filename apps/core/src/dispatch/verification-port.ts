@@ -181,7 +181,7 @@ export function repairTurn(
   };
 }
 
-type Report = Evidence & { failureClass?: string; summary?: string };
+type Report = Evidence & { incomplete?: boolean; failureClass?: string; summary?: string };
 export function verificationResult(
   id: string,
   attempt: AttemptId,
@@ -217,7 +217,7 @@ export function verificationResult(
       };
     }
     const next =
-      outcome === "pass"
+      outcome === "pass" || (outcome === "infra_fail" && report.incomplete)
         ? move(t.a, "awaiting_review")
         : outcome === "infra_fail"
           ? t.a
