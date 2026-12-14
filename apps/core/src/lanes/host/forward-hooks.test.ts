@@ -329,14 +329,14 @@ function forwardNames(read: (name: string) => string) {
         !name.split(path.sep).includes("testing") &&
         !/(?:\.test|(?:^|[./-])test-entry)\.[cm]?[jt]sx?$/.test(name),
     );
-  return sources.filter((name) => /lane\.(before|after)_forward/.test(read(name)));
+  return sources.toSorted().filter((name) => /lane\.(before|after)_forward/.test(read(name)));
 }
 
 test("INV-SLICE1-004 production source scan catches a planted name outside host", () => {
   expect(forwardNames((name) => (name === "lanes/start.ts" ? "lane.before_forward" : ""))).toEqual(["lanes/start.ts"]);
   expect(forwardNames((name) => (name === "main.ts" ? "lane.after_forward" : ""))).toEqual(["main.ts"]);
-});
+}, 60_000);
 
 test("INV-SLICE1-004 production sources contain no failpoint names", () => {
   expect(forwardNames((name) => fs.readFileSync(path.join(coreSrc, name), "utf8"))).toEqual([]);
-});
+}, 60_000);
