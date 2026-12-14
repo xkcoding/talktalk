@@ -7,6 +7,7 @@ import { inflateSync } from "node:zlib";
 
 import { checkedIndex } from "../../dispatch/git-identity.ts";
 import { readRegular } from "../../dispatch/regular-file.ts";
+import { packedCommit } from "./packed-commit.ts";
 
 export const supervisor = "apps/core/src/verify/cli/real-lane.ts";
 function bytes(path: string) {
@@ -27,13 +28,25 @@ function metadata(root: string) {
   return { admin, common: resolve(admin, "../..") };
 }
 
+function resolveRef(common: string, ref: string) {
+  const path = join(common, ref);
+  if (lstatSync(path, { throwIfNoEntry: false })) return bytes(path).toString().trim();
+  for (const line of bytes(join(common, "packed-refs")).toString().split("\n")) {
+    if (line.slice(40) === " " + ref) return line.slice(0, 40);
+  }
+  throw Error("Missing ref");
+}
+
 function headTree(admin: string, common: string) {
   const head = bytes(join(admin, "HEAD")).toString().trim();
   const ref = /^ref: (refs\/heads\/[a-zA-Z0-9._/-]+)$/.exec(head)?.[1];
   if (ref?.includes("..")) throw Error("ref");
-  const id = ref ? bytes(join(common, ref)).toString().trim() : head;
+  const id = ref ? resolveRef(common, ref) : head;
   if (!/^[a-f0-9]{40}$/.test(id)) throw Error("HEAD");
-  const commit = inflateSync(bytes(join(common, "objects", id.slice(0, 2), id.slice(2))));
+  const path = join(common, "objects", id.slice(0, 2), id.slice(2));
+  const commit = lstatSync(path, { throwIfNoEntry: false })
+    ? inflateSync(bytes(path))
+    : packedCommit(common, id, bytes);
   if (sha(commit).toString("hex") !== id) throw Error("commit");
   return /^commit \d+\0tree ([a-f0-9]{40})\n/.exec(commit.toString())?.[1];
 }

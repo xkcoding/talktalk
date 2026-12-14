@@ -48,3 +48,4 @@ tests close the SQLite store and throw from the hook, then reopen the same path 
 ## 6. Independent review
 
 - [x] 6.1 MED-1 Check pins before inspecting any module. Limit offline wiring to declaration and registration without startup or recovery. Verify: `bun test apps/core/src/verify/cli/real-lane.test.ts apps/core/src/verify/cli/preflight.test.ts`
+- [x] 6.2 MED-2 Verify clean packed checkouts and detect changes without spawning Git in preflight. Verify: `bun test apps/core/src/verify/cli/checkout.test.ts`
