@@ -90,7 +90,8 @@ flush does not establish that the agent acted on the input.
 ### D4. Threading and the production default
 
 - `LaneHostOptions.forwardHooks?: ForwardHooks`; `LaneHost` exposes `readonly forwardHooks`
-  resolved to `options.forwardHooks ?? NO_FORWARD_HOOKS`.
+  resolved to `options.forwardHooks ?? NO_FORWARD_HOOKS`. The constructor makes the binding
+  non-writable and non-configurable at runtime, preserving the identity of the injected hooks.
 - `RunLaneHostOptions.forwardHooks?: ForwardHooks`, passed through to `new LaneHost` (run.ts L60).
 - `startSandboxedLaneHost(envelope, launch, exit?, terminalOf?, forwardHooks?)`: a trailing
   optional parameter, so the existing calls (entry.ts L248, entry.test.ts L94) are unchanged.

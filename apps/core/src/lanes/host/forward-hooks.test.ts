@@ -214,6 +214,16 @@ test("INV-LANE-002 a pending flush delays afterForward and a failed flush report
   expect(rig.events).toStrictEqual([before, stdin]);
 });
 
+test("INV-SLICE1-004 callers cannot replace the resolved forward hooks at runtime", async () => {
+  const rig = await hostRig();
+  closeStores.push(() => rig.store.close());
+  const original = rig.host.forwardHooks;
+  const replacement = { ...original };
+  expect(Reflect.set(rig.host, "forwardHooks", replacement)).toBe(false);
+  expect(Reflect.defineProperty(rig.host, "forwardHooks", { value: replacement })).toBe(false);
+  expect(rig.host.forwardHooks).toBe(original);
+});
+
 test("INV-SLICE1-004 LaneHost and runLaneHost share the frozen no-op", async () => {
   const rig = await hostRig();
   closeStores.push(() => rig.store.close());

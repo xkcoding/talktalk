@@ -77,6 +77,8 @@ export class LaneHost {
   constructor(options: LaneHostOptions) {
     this.options = options;
     this.forwardHooks = options.forwardHooks ?? NO_FORWARD_HOOKS;
+    // TypeScript readonly alone still permits replacement from JavaScript.
+    Object.defineProperty(this, "forwardHooks", { writable: false, configurable: false });
     this.members = options.members ?? new LaneMembers(options.processes ?? systemProcessTable);
     this.on("lane.welcome", (frame, link) => this.#welcome(frame, link));
     this.on("lane.ack", (frame) => void this.options.forwarder.acknowledge(frame.offset));
