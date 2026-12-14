@@ -17,7 +17,8 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 **2026-12-13 20:04.** The owner and lead confirmed the attributed desktop banner after
 selecting Desktop and Temporary in 躬行 notification settings. See [D1](design.md#desktop-banner-investigation-macos-26-2026-12-13).
-With the current grant, skip the onboarding steps and use the signed build unchanged.
+Use the [click checklist](README.md#12--click-to-relaunch) for 1.2. With the current grant,
+skip the onboarding steps and use the signed build unchanged.
 
 1. Quit any earlier talktalk shell with Command-Q. Unlock the screen, turn off Focus and
    open the already verified onboarding build from this worktree. Keep it unchanged throughout.
