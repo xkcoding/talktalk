@@ -116,9 +116,17 @@ The table uses only the final run of 82 posts.
 ## 6. Gates
 
 - [x] 6.1 Name INV-CLOSED-001..003 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
-- [ ] 6.2 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
+- [x] 6.2 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
 
-### Verification record for 6.2 (2026-12-12)
+### Verification record for 6.2 (2026-12-13)
+
+- `openspec validate --all --strict` passed 18/18 and `bun run check:fast` exited 0.
+  Format, lint, type checking, affected tests, ten repetitions of seven changed test
+  files and Rust passed. The gate skipped CSS motion because no CSS changed.
+- `committed --config committed.toml origin/main..HEAD` passed. No timeouts changed.
+  The lead and CI retain the separate full `bun run check` rerun.
+
+### Earlier gate attempts (2026-12-12)
 
 - `openspec validate --all --strict` passed 18/18. The branch commit check passed.
 - `bun run check:fast` failed twice. The second run (seed 1445323459) passed 1,705 tests.
@@ -131,4 +139,4 @@ The table uses only the final run of 82 posts.
   The wide-directory fixture also reported a null child exit code. The registry passed
   during 6.1 but timed out again alongside interleaving. No test limits were changed.
   The lead attributed the isolated timeouts to concurrent machine load and deferred new
-  full gate runs to the lead and CI. Leave 6.2 open until those runs pass.
+  full gate runs to the lead and CI.
