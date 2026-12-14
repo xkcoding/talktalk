@@ -12,8 +12,18 @@ product=$(plutil -extract productName raw -o - "$config")
 version=$(plutil -extract version raw -o - "$config")
 icon=$(plutil -extract bundle.icon.0 raw -o - "$config")
 out="$CARGO_TARGET_DIR/notifier"
-helper="$out/Notifier.app"
 shell="$CARGO_TARGET_DIR/release/bundle/macos/$product.app"
+nested="$shell/Contents/Helpers/Notifier.app"
+
+check_placement() {
+  local copies
+  copies=$(find "$CARGO_TARGET_DIR" -name Notifier.app -prune -print)
+  if [[ $copies != "$nested" || ! -x "$nested/Contents/MacOS/notifier" ]]; then
+    echo "Expected only the nested Notifier.app under target/" >&2
+    printf '%s\n' "$copies" >&2
+    exit 1
+  fi
+}
 
 sign_bundle() {
   /usr/bin/codesign --force -s - --identifier "$2" \
@@ -21,9 +31,14 @@ sign_bundle() {
   /usr/bin/codesign --verify --strict "$1"
 }
 
-stage_helper() {
+stage_helper() (
   cargo build --release --locked -p talktalk-notifier
+  [[ ! -L $CARGO_TARGET_DIR && ! -L $out ]]
   mkdir -p "$out"
+  local stage helper
+  stage=$(mktemp -d "${TMPDIR:-/tmp}/talktalk-notifier.XXXXXXXX")
+  trap 'rm -rf "$stage"' EXIT
+  helper="$stage/Notifier.app"
   bun --cwd=apps/shell run tauri icon "src-tauri/$icon" --output "$out/icons"
   local contents="$helper/Contents"
   mkdir -p "$contents/MacOS" "$contents/Resources"
@@ -36,26 +51,34 @@ stage_helper() {
   plutil -insert CFBundleShortVersionString -string "$version" "$plist"
   plutil -lint "$plist"
   sign_bundle "$helper" "$identifier.notifier"
-}
+  # Tauri copies the signed Contents tree. Leave no standalone app for
+  # LaunchServices, including the staging copy from older builds.
+  rm -rf "$out/Notifier.app" "$out/Contents"
+  mv "$contents" "$out/Contents"
+)
 
+if [[ $# == 1 && $1 == --check ]]; then
+  check_placement
+  exit 0
+fi
 if [[ $# == 1 && $1 == --stage ]]; then
   # The unsigned CI bundle still needs a runnable arm64 executable.
   stage_helper
   exit 0
 fi
 if [[ $# != 0 ]]; then
-  echo "Usage: bash apps/notifier/bundle.sh [--stage]" >&2
+  echo "Usage: bash apps/notifier/bundle.sh [--stage|--check]" >&2
   exit 2
 fi
 
 bun --cwd=apps/shell run tauri build --bundles app --no-sign
 sign_bundle "$shell" "$identifier"
 /usr/bin/codesign --verify --strict --deep "$shell"
-nested="$shell/Contents/Helpers/Notifier.app"
+check_placement
 details=$(/usr/bin/codesign -dv --verbose=2 "$nested" 2>&1)
 grep -Fx "Identifier=$identifier.notifier" <<<"$details"
 grep -Fx 'Signature=adhoc' <<<"$details"
-cmp "$helper/Contents/MacOS/notifier" "$nested/Contents/MacOS/notifier"
+cmp "$out/Contents/MacOS/notifier" "$nested/Contents/MacOS/notifier"
 state=$("$nested/Contents/MacOS/notifier" status)
 case "$state" in
   authorized|provisional|denied|not_determined) printf '%s\n' "$state" ;;

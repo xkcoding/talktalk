@@ -29,10 +29,22 @@ Use that same build. Rebuilding can change its ad hoc identity.
 
 ## 1.2 · Click to relaunch
 
-1. Record the starting screen, open item count and oldest open item if available. In an
+1. Check for duplicate registrations before posting. Compare Spotlight's matches with
+   `$app/Contents/Helpers/Notifier.app` in this worktree.
+
+   ```sh
+   bash apps/notifier/bundle.sh --check
+   mdfind 'kMDItemCFBundleIdentifier == "dev.talktalk.shell.notifier"'
+   ```
+
+   A standalone copy or a helper in another worktree can make click routing ambiguous.
+   If you find one, record the conflicting paths and pause the click test. Leave other
+   builds intact. Spotlight lists indexed copies and cannot confirm which app macOS
+   will launch. Record an empty result as inconclusive.
+2. Record the starting screen, open item count and oldest open item if available. In an
    assembled shell with multiple items, note their order and states. The onboarding build
    has no queue. Record unavailable observations explicitly.
-2. Quit 躬行 with Command-Q. Confirm neither process check prints a PID. If one does, identify
+3. Quit 躬行 with Command-Q. Confirm neither process check prints a PID. If one does, identify
    the existing run before proceeding. Do not kill unrelated processes.
 
    ```sh
@@ -41,11 +53,11 @@ Use that same build. Rebuilding can change its ad hoc identity.
    bash apps/notifier/owner-check.sh --banner
    ```
 
-3. Wait for `Request accepted` and the return of the shell prompt. Look for the top-right
+4. Wait for `Request accepted` and the return of the shell prompt. Look for the top-right
    dark tile, **躬行 · 通知验证** and **通知测试已完成，等待你确认。** Click the body of
    this new banner once while visible. Do not use a menu action or manually open the app.
    If it expires, record the miss and repeat with a fresh banner.
-4. Record whether the enclosing app came forward, the landing screen and any unexpected
+5. Record whether the enclosing app came forward, the landing screen and any unexpected
    window or prompt. Check the process list immediately after launch and again after the
    helper's 10-second fallback timeout. Expect one shell PID and no helper PID.
 
@@ -57,7 +69,7 @@ Use that same build. Rebuilding can change its ad hoc identity.
    pgrep -f Notifier.app
    ```
 
-5. Confirm the click alone did not answer, resolve or otherwise mutate an item. If notification
+6. Confirm the click alone did not answer, resolve or otherwise mutate an item. If notification
    activation is recognized, verify the needs-you queue opens at the oldest remaining open
    item, or shows the empty state when none remain. Record before/after counts, selected
    item, process results, screenshots and any unobservable checks for D6. Today's absolute

@@ -149,3 +149,7 @@ notifications were needed for this reporting check.
   during 6.1 but timed out again alongside interleaving. No test limits were changed.
   The lead attributed the isolated timeouts to concurrent machine load and deferred new
   full gate runs to the lead and CI.
+
+## 7. Post-rebase review (2026-12-14)
+
+- [x] 7.1 A. Leave only the nested helper in this build and document the duplicate registration check for 1.2. Verify: `VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh && bash apps/notifier/bundle.sh --check && rg "mdfind.*kMDItemCFBundleIdentifier" openspec/changes/notify-when-shell-closed/README.md`.
