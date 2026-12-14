@@ -55,7 +55,7 @@ export function parseTasks(markdown: string) {
       fence = marker;
       continue;
     }
-    const match = /^\s*(?:[-+*]|\d+[.)])\s+\[([ xX])\](?:\s+(.*)|$)/.exec(raw);
+    const match = /^\s*(?:[-+*]|\d+[.)])\s+\[([ xX])\](?:\s+(.*)|$)/s.exec(raw);
     if (match) {
       finish();
       current = { line: index + 1, text: match[2]?.trim() ?? "", checked: match[1] !== " " };

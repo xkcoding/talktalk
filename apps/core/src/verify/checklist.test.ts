@@ -1,9 +1,13 @@
 import { test, expect } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import * as fc from "fast-check";
 
 import { planChecks, project } from "./checklist.ts";
 import { attempts } from "./classify.ts";
+import { flagLine, replay } from "./cli/print-checklist.ts";
 import { defaultsFor } from "./default-checks.ts";
 const defaults = defaultsFor([], "repo", "example", [{ command: "tsc", source: "owner" }]);
 const run = (exit: number) =>
@@ -50,4 +54,20 @@ test("three checked of twelve despite green defaults", async () => {
     notices: ["confirm_default_checks"],
   });
   expect(checklist.rows.filter((t) => t.status === "needs_owner_review")).toHaveLength(9);
+});
+
+test("checklist escapes carriage returns and ANSI controls in base text", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "review-"));
+  const tasks = "- [ ] 1 Verify: `tsc`\n- [ ] 2 manual: check\rhide\n- [ ] 3 manual: \u001b[2Jclear";
+  writeFileSync(join(dir, "verification.json"), JSON.stringify({ tasks, command: "tsc", exit: 0 }));
+  const { text } = await replay(dir);
+  expect(text.includes("\u001b")).toBe(false);
+  expect(text.includes("\r")).toBe(false);
+  expect(text).toContain("check\\rhide");
+});
+
+test("flag wording distinguishes changed commands and file-only findings", () => {
+  const hit = { id: "x", path: "bunfig.toml", line: 4 };
+  expect(flagLine({ ...hit, kind: "verification_command_changed", taskId: "2" })).toContain("任务 2 验证命令已变更");
+  expect(flagLine({ ...hit, kind: "check_definition_changed" })).toBe("□ bunfig.toml:4 检查配置已变更");
 });
