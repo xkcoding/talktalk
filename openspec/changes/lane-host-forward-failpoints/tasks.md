@@ -28,5 +28,7 @@ fake-agent.ts}` and this change directory. C6's `apps/core/src/main.ts` is not e
 
 ## 4. Review and gates
 
-- [ ] 4.1 Consumer confirmation (design Risks, second item). manual: the lead confirms that C16's e2e entry can compose the lane-host subcommand with hooks mapped from `lane.before_forward` and `lane.after_forward`, and can arm them in the lane-host process without edits to C7 or C11 paths; the answer is recorded under this task.
+- [x] 4.1 Consumer confirmation (design Risks, second item). manual: the lead confirms that C16's e2e entry can compose the lane-host subcommand with hooks mapped from `lane.before_forward` and `lane.after_forward`, and can arm them in the lane-host process without edits to C7 or C11 paths; the answer is recorded under this task.
+  - Lead confirmed via the owner on 2026-12-14 that C16 can own the e2e `lane-host` subcommand without further C7 or C11 edits. Pass hooks as the fifth argument of `startSandboxedLaneHost`, mapping `beforeForward` to `lane.before_forward` and `afterForward` to `lane.after_forward`. Arm the selected write inside that child via a control socket derived from `envelope.controlDir`.
+  - A temporary consumer probe exercised both mappings in separate sandboxed host runs. The unrelated write succeeded, the targeted write returned `no_lane_host`, and the recorded hit matched the host PID, outbox id and epoch in each run. C16 owns the full e2e journey.
 - [ ] 4.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
