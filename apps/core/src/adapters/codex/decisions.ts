@@ -19,7 +19,7 @@ export interface NetworkDestination {
 export type DecisionAuthorization =
   | {
       readonly kind: "decision";
-      readonly by: "owner" | "grant";
+      readonly by: "owner" | "grant" | "rule" | "timer";
       readonly decision: AgentDecision;
       readonly network?: NetworkDestination;
       readonly releasesDestination?: true;
@@ -69,7 +69,9 @@ export function decisionResponse(
 ): OpResult<DecisionResponse> {
   const denied = (reason: string) => refuse("unsupported", reason, entry.requestKey);
   if (entry.state !== "sending" || entry.effect === undefined) return denied("decision_not_sending");
-  if (authorization.by !== "owner" && authorization.by !== "grant") return denied("decision_authority_invalid");
+  if (!["owner", "grant", "rule", "timer"].includes(authorization.by)) return denied("decision_authority_invalid");
+  if (authorization.by === "timer" && (authorization.kind !== "decision" || authorization.decision !== "decline"))
+    return denied("timer_decline_only");
   if (entry.method === QUESTION_METHOD) {
     if (
       authorization.kind !== "answers" ||
@@ -106,7 +108,7 @@ export function decisionResponse(
       entry.authorizedDecision === "decline" &&
       authorization.kind === "decision" &&
       authorization.decision === "decline" &&
-      authorization.by === "owner"
+      (authorization.by === "owner" || authorization.by === "timer")
     )
       return { ok: true, value: { permissions: {}, scope: "turn" } };
     if (
@@ -146,7 +148,7 @@ export function decisionResponse(
   if (authorization.decision === "decline") return { ok: true, value: { decision: "decline" } };
   if (!entry.decisionsValid || !decisionAllowed(entry.availableDecisions, "accept"))
     return denied("accept_unavailable");
-  if (authorization.by === "grant" && (entry.context.redacted || entry.context.problems.length > 0))
+  if (authorization.by !== "owner" && (entry.context.redacted || entry.context.problems.length > 0))
     return denied("incomplete_context_owner_required");
   if (entry.network && !sameDestination(entry, authorization, destination))
     return denied("network_destination_mismatch");

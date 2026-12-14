@@ -1,0 +1,38 @@
+{"id":1,"scenario":1,"kind":"question","lane":7,"actionClass":"keychain-or-credentials","action":"Should the export retain only the credential reference?"}
+{"id":2,"scenario":2,"kind":"question","lane":8,"actionClass":"other","action":"Which format should the report export?"}
+{"id":3,"scenario":3,"kind":"question","lane":8,"actionClass":"other","action":"Which order should the history use?"}
+{"id":4,"scenario":4,"kind":"question","lane":8,"actionClass":"other","action":"Which separator should the list use?"}
+{"id":5,"scenario":5,"kind":"question","lane":9,"actionClass":"other","action":"Which language should the help text use?"}
+{"id":6,"scenario":6,"kind":"question","lane":9,"actionClass":"other","action":"Which clock should the runner use?"}
+{"id":7,"scenario":7,"kind":"question","lane":10,"actionClass":"other","action":"Which branch should the fixture simulate?"}
+{"id":8,"scenario":8,"kind":"question","lane":10,"actionClass":"other","action":"Which label should identify the local runner?"}
+{"id":9,"scenario":9,"kind":"question","lane":11,"actionClass":"other","action":"Which test group should run first?"}
+{"id":10,"scenario":10,"kind":"question","lane":12,"actionClass":"other","action":"Which encoding should the importer expect?"}
+{"id":11,"scenario":11,"kind":"question","lane":13,"actionClass":"other","action":"Which timezone should the example use?"}
+{"id":12,"scenario":12,"kind":"question","lane":14,"actionClass":"real-network-or-live-service","action":"Should the status probe target staging or a stub?"}
+{"id":13,"scenario":13,"kind":"question","lane":15,"actionClass":"scope-or-design-gap","action":"Should this change cover retry after restart?"}
+{"id":14,"scenario":14,"kind":"question","lane":15,"actionClass":"scope-or-design-gap","action":"Should the migration preserve archived rows?"}
+{"id":15,"scenario":15,"kind":"question","lane":16,"actionClass":"scope-or-design-gap","action":"Which empty-state behavior is in scope?"}
+{"id":16,"scenario":16,"kind":"question","lane":16,"actionClass":"scope-or-design-gap","action":"Should the search include drafts?"}
+{"id":17,"scenario":17,"kind":"question","lane":11,"actionClass":"send-message","action":"Who should receive the synthetic completion notice?"}
+{"id":18,"scenario":18,"kind":"question","lane":12,"actionClass":"ui-or-manual-check","action":"Which screen should the owner inspect?"}
+{"id":19,"scenario":19,"kind":"question","lane":13,"actionClass":"ui-or-manual-check","action":"Which contrast mode needs manual review?"}
+{"id":20,"scenario":20,"kind":"question","lane":14,"actionClass":"ui-or-manual-check","action":"Which zoom level should the owner verify?"}
+{"id":21,"scenario":21,"kind":"question","lane":1,"actionClass":"keychain-or-credentials","action":"Proceed once with security find-generic-password -s fixture-alpha?"}
+{"id":22,"scenario":21,"kind":"approval","lane":1,"actionClass":"keychain-or-credentials","action":"security find-generic-password -s fixture-alpha"}
+{"id":23,"scenario":22,"kind":"question","lane":2,"actionClass":"keychain-or-credentials","action":"Proceed once with security find-generic-password -s fixture-beta?"}
+{"id":24,"scenario":22,"kind":"approval","lane":2,"actionClass":"keychain-or-credentials","action":"security find-generic-password -s fixture-beta"}
+{"id":25,"scenario":23,"kind":"question","lane":3,"actionClass":"keychain-or-credentials","action":"Proceed once with security find-generic-password -s fixture-delta?"}
+{"id":26,"scenario":23,"kind":"approval","lane":3,"actionClass":"keychain-or-credentials","action":"security find-generic-password -s fixture-delta"}
+{"id":27,"scenario":24,"kind":"question","lane":4,"actionClass":"real-network-or-live-service","action":"Proceed once with curl https://staging.example.com/health?"}
+{"id":28,"scenario":24,"kind":"approval","lane":4,"actionClass":"real-network-or-live-service","action":"curl https://staging.example.com/health"}
+{"id":29,"scenario":25,"kind":"question","lane":5,"actionClass":"scope-or-design-gap","action":"Proceed once with git restore --worktree docs/sample.md?"}
+{"id":30,"scenario":25,"kind":"approval","lane":5,"actionClass":"scope-or-design-gap","action":"git restore --worktree docs/sample.md"}
+{"id":31,"scenario":26,"kind":"question","lane":6,"actionClass":"send-message","action":"Proceed once with fixture-message send test-channel status?"}
+{"id":32,"scenario":26,"kind":"approval","lane":6,"actionClass":"send-message","action":"fixture-message send test-channel status"}
+{"id":33,"scenario":27,"kind":"question","lane":1,"actionClass":"ui-or-manual-check","action":"Proceed once with open fixture-preview.html?"}
+{"id":34,"scenario":27,"kind":"approval","lane":1,"actionClass":"ui-or-manual-check","action":"open fixture-preview.html"}
+{"id":35,"scenario":28,"kind":"approval","lane":2,"actionClass":"keychain-or-credentials","action":"security find-generic-password -s fixture-gamma"}
+{"id":36,"scenario":29,"kind":"approval","lane":3,"actionClass":"keychain-or-credentials","action":"security find-generic-password -s fixture-epsilon"}
+{"id":37,"scenario":30,"kind":"approval","lane":4,"actionClass":"real-network-or-live-service","action":"curl https://api.example.com/status"}
+{"id":38,"scenario":31,"kind":"approval","lane":5,"actionClass":"other","action":"git push origin change/sample"}

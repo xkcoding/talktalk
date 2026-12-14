@@ -37,7 +37,26 @@ Answers are `once` effects on the attempt's serial key with the protocol's send-
 | **G-13** (C0, owner confirms at sign-off) | Transition `approval.sending → superseded` with reasons `cleared`, `task_ended` | The owner answered, but the agent cleared the request or the attempt ended before the answer went in flight; the send gate superseded the write. Without it the approval would have to claim `delivery_failed` (wrong: nothing failed, nothing should be resent) or stay `sending` forever |
 | **G-18** (C0, proposed, approved by the owner 2026-12-10) | Entity `question`: `pending` → sending, superseded; `sending` → answered, delivery_failed, superseded; `answered` terminal; `superseded` reasons `task_ended`, `cleared`; `delivery_failed` reason `agent_disconnected` → sending; row `question` on topic `questions`; owner command `question.resend` | The question card (D1 `needs-you`) needs the same honest lifecycle as approvals: sending, acknowledged, cleared, failed delivery |
 
-No reason `no_ack` is added: a live connection with our write and no ack stays `sending` (the shell shows "等待对方确认" after 15 s); attempt end or connection loss turns it into `delivery_failed(agent_disconnected)`. These are owner decisions at the `protocol` gate; this change does not apply until `protocol` carries them.
+**Owner sign-off, 2026-12-13.** In chat with the lead, the owner approved the following
+transitions from `delivery_failed` in `7407239c` (`packages/protocol/src/states.ts` and
+`design/system/status.json`). Further registry changes require separate owner approval.
+
+| Entity | Approved destinations from `delivery_failed` |
+|---|---|
+| `approval` | `sending`, `allowed_once`, `allowed_for_task`, `denied`, `superseded` |
+| `question` | `sending`, `answered`, `superseded` |
+
+Only the ordered lane journal can prove that the agent received our write. D2 requires a
+matching `out` before the acknowledgement. The recorded decision comes from that write,
+even when the owner has since queued a different reply. A resolution without a preceding
+write proves a clear and leads to `superseded(cleared)`. Only the owner may request a
+resend to `sending` while the request remains open on a live connection. Journal catch-up
+never sends another answer.
+
+A write awaiting acknowledgement on a live connection stays in `sending`. The shell
+shows "等待对方确认" after 15 seconds. If the attempt ends or the connection is lost
+before acknowledgement, the state becomes `delivery_failed(agent_disconnected)`.
+This requires no new `no_ack` reason.
 
 ### D5. Expiry: per-instance TTL, decline on expiry
 
@@ -60,6 +79,47 @@ Approval items: dedupe key `approval:<requestKey>` (protocol C0, overview §2.11
 ### D9. Secrets in answers
 
 Owner answers pass `credentials` redaction (INV-CRED-003). A hit blocks the send: talktalk has no safe way to pass a secret mid-turn except forward injection at lane start (overview §2.12, R-A11), which needs a credential ref in the mandate (tier 3) and a new attempt.
+
+### D10. Review of concurrent requests and delivery evidence
+
+- **Control version (D3).** The dispatch contract (C11 D2, C0 D18) increments
+  `controlVersion` only on cancellation, retry, verification, finalization, unknown
+  outcome, success or failure. Waiting for another owner answer does not increment
+  it. Dispatch must include `endAttempt` for the outgoing attempt in the transaction
+  that invalidates its sends, before any interrupt. The send gate alone only
+  supersedes an effect. An isolated version bump while an owner reply is queued
+  would strand the card in `sending`. The dispatch implementation is absent in
+  this checkout, so this transaction boundary remains an integration requirement.
+  Rebinding that reply to a new control version would defeat cancellation.
+- **Same item (D7).** The scenario “Agent re-requests the same item” requires
+  answering only the newer RPC. The prior pending request's local `resolved` with
+  reason `newer` retires its route. It carries no write evidence and implies no
+  acknowledgement from Codex. Sending even a decline to the old RPC could affect
+  the replacement action. If an adapter needs two independent answers, it must
+  preserve distinct item identities or report a protocol incompatibility.
+- **Network release.** A single Codex `accept` may release other outstanding
+  requests to that destination. The card warns before Allow once, including
+  when the port is unknown. The relay sends one RPC response and waits for the
+  agent to clear peers individually. An unknown port cannot support a task grant.
+- **Pending peers (D6).** “Two requests for the same network destination” permits
+  a peer to remain pending. A task grant applies automatically to later matching
+  requests. It also invalidates queued intents, which are re-decided under D6.
+  A card already waiting for the owner has no queued intent. Keeping it pending
+  preserves the owner's ability to deny that particular request until Codex
+  explicitly clears it.
+
+A fresh question after the owner has chosen an answer requires a new choice.
+Only concurrent pending questions share a choice. A timed-out `tt ask` carries
+one pickup opportunity, reserved by the next matching call in the same transaction.
+A failed card retains its original resend identity even when a fresh prompt takes
+its place in the queue.
+
+A failed automatic reply raises an owner decision without a new automatic timer.
+Its original effect may already have reached the lane. Later ordered evidence
+can settle a failed delivery directly (D2), including a deadline's unknown effect.
+Only an owner command can resend. Each decision effect stores the rule or grant
+reference, owner or timer at enqueue time. The renderer accepts timer declines
+only and applies the same incomplete-context restrictions to rules and grants.
 
 ## Interfaces consumed
 
