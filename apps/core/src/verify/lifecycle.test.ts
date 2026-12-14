@@ -7,6 +7,7 @@ import { acceptanceSchema } from "../dispatch/domain/done-guard.ts";
 import { git, run } from "../dispatch/git.ts";
 import { accept } from "./accept.ts";
 import { finalizeSequence } from "./finalize.ts";
+import { noHooks } from "./hooks.ts";
 import { journey } from "./journey.ts";
 import { observePullRequests } from "./observe.ts";
 test("accepted task runs actual work, archive, target, push and PR once", async () => {
@@ -214,3 +215,18 @@ test.each(["late flight", "archive committed"])(
   },
   30000,
 );
+
+test("driver forwards both boundaries in finalize order", async () => {
+  const r = await journey();
+  const seen: string[] = [];
+  r.options.hooks = { ...noHooks, finalStep: (step, when) => seen.push(step + " " + when) };
+  try {
+    await r.start();
+    await r.drain();
+    expect(seen).toEqual(
+      ["work", "archive", "target", "push", "pr"].flatMap((step) => [step + " before", step + " after"]),
+    );
+  } finally {
+    r.close();
+  }
+}, 30000);

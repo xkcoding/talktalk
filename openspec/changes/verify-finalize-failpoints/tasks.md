@@ -17,7 +17,7 @@ tests close the SQLite store and throw from the hook, then reopen the same path 
 
 ## 3. Finalize hooks
 
-- [ ] 3.1 Add optional `hooks` to `FinalOptions`; `lifecycle.ts` `drive` passes `finalStep` (default no-op) to `finalizeSequence`. A recording hook in the `journey()` fixture sees `before` and `after` for work, archive, target, push and pr in order. Verify: `bun test apps/core/src/verify/lifecycle.test.ts`
+- [x] 3.1 Add optional `hooks` to `FinalOptions`; `lifecycle.ts` `drive` passes `finalStep` (default no-op) to `finalizeSequence`. A recording hook in the `journey()` fixture sees `before` and `after` for work, archive, target, push and pr in order. Verify: `bun test apps/core/src/verify/lifecycle.test.ts`
 - [ ] 3.2 Stop at `("archive","after")` and at `("push","after")` through the driver, reopen, run C1 recovery and `lifecycle.recover()`: one archive commit, one push to the bare remote, one `pr create` call on the fake `gh`, task `awaiting_merge`. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/finalize-crash.test.ts`
 - [ ] 3.3 In `finalPort` `probe`, return not confirmed at the archive step while `archiveProbeInconclusive()` is true. Test: stop after the archive commit, restart with the hook true; task `outcome_unknown(archive_unconfirmed)`, open `unknown_outcome` item, worktree and local branch exist, no push, zero `pr create` calls; with the hook false the same commit is confirmed. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/archive.test.ts`
 - [ ] 3.4 Regression with no hooks injected: the whole C12 verify suite passes unchanged. Verify: `bun test apps/core/src/verify`

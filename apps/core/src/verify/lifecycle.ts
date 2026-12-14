@@ -11,6 +11,7 @@ import type { Handler, JsonObject, FieldPatch } from "../store/types.ts";
 import { sealIndex } from "./accept.ts";
 import { finalPort, indexFor, type FinalOptions } from "./final-port.ts";
 import { finalizeSequence, finalizeStarted, registerSteps, type Fact, type Stage } from "./finalize.ts";
+import { hooksFor } from "./hooks.ts";
 import { internal, lockName } from "./lock.ts";
 
 const rule = "rule:verification.finalize";
@@ -127,6 +128,7 @@ export function lifecycle(store: Store, options: Settings) {
     const archive = fields.sha.decode(t.row.fields["archiveSha"]);
     const cleanup = t.row.fields["cleanupReady"] === true;
     const pushed = fields.sha.decode(t.row.fields["pushedSha"]);
+    const settings = options(t);
     const result = await finalizeSequence(
       store,
       {
@@ -143,7 +145,8 @@ export function lifecycle(store: Store, options: Settings) {
         ...(prior.ok ? { pr: prior.value.number } : {}),
         preconditions: [{ kind: "attempt.current", ref: id, expected: fence(t.a) }],
       },
-      finalPort(store, t.place, options(t)),
+      finalPort(store, t.place, settings),
+      hooksFor(settings).finalStep,
     );
     if (result.status === "waiting") {
       store.ports.scheduler.after(1000, () => start(id));

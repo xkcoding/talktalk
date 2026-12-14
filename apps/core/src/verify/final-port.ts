@@ -12,6 +12,7 @@ import { archive, probeArchive, workCommit } from "./archive.ts";
 import { evidenceFiles, sha256 } from "./evidence.ts";
 import type { Fact, FinalPort, Stage } from "./finalize.ts";
 import { safeGit } from "./git-safe.ts";
+import type { VerifyHooks } from "./hooks.ts";
 import { internal } from "./lock.ts";
 import { observe } from "./observe.ts";
 import type { verificationService } from "./orchestrator.ts";
@@ -19,6 +20,7 @@ import { probePr, probePush, pullRequest, push, type Gh } from "./push-pr.ts";
 import { targetMoved } from "./target-moved.ts";
 
 export type FinalOptions = {
+  hooks?: VerifyHooks;
   control: string;
   root: string;
   redactor: Redactor;
