@@ -15,6 +15,7 @@ import { hostRig } from "../testing/host.ts";
 import { LANE_A, tempDir } from "../testing/support.ts";
 import { LaneHost } from "./lane-host.ts";
 import { lineRedactor } from "./redact.ts";
+import { runLaneHost } from "./run.ts";
 
 const EOF_MARKER = '{"eof":true}\n';
 
@@ -178,4 +179,38 @@ test("INV-LANE-002 a throwing stdin reports failure and skips afterForward", asy
   const rig = await recordingRig(true);
   expect(await rig.write()).toEqual({ written: false, code: "lane_closed" });
   expect(rig.events).toStrictEqual([before, stdin]);
+});
+
+test("INV-SLICE1-004 LaneHost and runLaneHost share the frozen no-op", async () => {
+  const rig = await hostRig();
+  closeStores.push(() => rig.store.close());
+  expect(rig.host.forwardHooks).toBeDefined();
+  const { NO_FORWARD_HOOKS } = await import("./forward-hooks.ts");
+  expect(Object.isFrozen(NO_FORWARD_HOOKS)).toBe(true);
+  expect(rig.host.forwardHooks).toBe(NO_FORWARD_HOOKS);
+  const root = shortRoot();
+  roots.push(root);
+  const running = await runLaneHost({
+    ...rig.host.options,
+    envelope: { ...fakeLaneStart(root, LANE_A).envelope, token: rig.host.options.token },
+    launcher: {
+      launch: () => {
+        throw new Error("no agent needed");
+      },
+    },
+    exit: () => undefined,
+  });
+  try {
+    expect(running.host.forwardHooks).toBe(NO_FORWARD_HOOKS);
+  } finally {
+    await running.stop("shutdown");
+  }
+});
+
+test("INV-SLICE1-004 production host sources contain no failpoint names", () => {
+  const sources = fs.readdirSync(import.meta.dir).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
+  expect(sources).toContain("entry.ts");
+  for (const name of sources) {
+    expect(fs.readFileSync(path.join(import.meta.dir, name), "utf8")).not.toMatch(/lane\.(before|after)_forward/);
+  }
 });

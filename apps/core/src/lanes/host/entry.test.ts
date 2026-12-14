@@ -1,16 +1,17 @@
 // The production lane-host composition: launch settings parsing, and on macOS a sandboxed lane
 // with its filtering proxy, explicit environment and pinned stand-in agent.
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
 import { otherTerminal } from "../../../../../packages/testkit/src/sandbox/harness.ts";
+import { SocketFrames } from "../frames.ts";
 import { controllingTty } from "../profile/tty.ts";
 import { hashToken, writeLaneRecord } from "../records.ts";
 import { ATTEMPT, nextEvent, shortRoot, startTestCore, TASK } from "../testing/core.ts";
 import { laneFs } from "../testing/lane-fs.ts";
 import { describeOnMacOS, LANE_A } from "../testing/support.ts";
-import { parseLaunch, startSandboxedLaneHost, type LaneLaunch } from "./entry.ts";
+import { laneHostMain, parseLaunch, startSandboxedLaneHost, type LaneLaunch } from "./entry.ts";
 import type { LaneEnvelope } from "./envelope.ts";
 
 const roots: string[] = [];
@@ -46,14 +47,7 @@ describe("launch settings", () => {
 const ttyRules = (profile: string): string[] => profile.split("\n").filter((rule) => rule.includes("ttys"));
 const ownTtyRule = (device: string): string => `(allow file-read* file-write* file-ioctl (literal "${device}"))`;
 
-/**
- * Starts the production sandboxed lane host for a fresh lane with a stand-in agent that reports
- * whether it read the owner token, and its proxy and tt socket; returns that report and the profile.
- */
-async function runHost(
-  edit: (launch: LaneLaunch) => LaneLaunch = (launch) => launch,
-  terminalOf?: (pid: number) => string | null,
-): Promise<{ reported: unknown; profile: string; input: ReturnType<typeof laneFs>["input"] }> {
+async function setupHost() {
   const root = shortRoot();
   roots.push(root);
   const { launch, input } = launchFor(root);
@@ -90,6 +84,18 @@ async function runHost(
     secrets: {},
     launch: {},
   };
+  return { core, launch, input, envelope };
+}
+
+/**
+ * Starts the production sandboxed lane host for a fresh lane with a stand-in agent that reports
+ * whether it read the owner token, and its proxy and tt socket; returns that report and the profile.
+ */
+async function runHost(
+  edit: (launch: LaneLaunch) => LaneLaunch = (launch) => launch,
+  terminalOf?: (pid: number) => string | null,
+): Promise<{ reported: unknown; profile: string; input: ReturnType<typeof laneFs>["input"] }> {
+  const { core, launch, input, envelope } = await setupHost();
   const line = nextEvent(core.endpoint, (event) => event.kind === "applied" && event.record.dir === "in");
   const running = await startSandboxedLaneHost(envelope, edit(launch), () => undefined, terminalOf);
   stops.push(async () => {
@@ -149,5 +155,55 @@ describeOnMacOS("sandboxed lane host on macOS", () => {
     stops.push(() => claimed.close());
     const { profile } = await runHost(claimingTerminal(claimed.device), () => null);
     expect(ttyRules(profile)).toEqual([]);
+  }, 30_000);
+});
+
+describeOnMacOS("production entry", () => {
+  test("INV-SLICE1-004 laneHostMain ignores launch faults and delivers and reports once", async () => {
+    const { core, launch, input, envelope } = await setupHost();
+    const log = path.join(input.worktree, "receipts");
+    fs.writeFileSync(
+      input.agentRealPath,
+      [
+        "#!/bin/sh",
+        "while IFS= read -r line; do",
+        '  [ "$line" = end ] && exit 0',
+        `  echo "$line" >> "${log}"`,
+        "done",
+      ].join("\n"),
+    );
+    const ready = nextEvent(core.endpoint, (event) => event.kind === "connected");
+    const read = async () => JSON.stringify({ ...envelope, launch: { ...launch, forwardFault: "before" } });
+    // An entry ignoring its reader must fail here, never read the test runner's stdin or exit it.
+    const stdin = spyOn(Bun.stdin, "text").mockRejectedValue(new Error("entry ignored the input reader"));
+    try {
+      const running = await laneHostMain(read);
+      try {
+        const { NO_FORWARD_HOOKS } = await import("./forward-hooks.ts");
+        expect(running.host.forwardHooks).toBe(NO_FORWARD_HOOKS);
+        await ready;
+        const agent = running.host.agent;
+        if (!agent) throw new Error("stand-in did not start");
+        const sent = spyOn(SocketFrames.prototype, "send");
+        try {
+          const ids = { outboxId: "effect_01JF00000000000000000000R1", claimEpoch: 1 } as const;
+          expect(await core.endpoint.write(LANE_A, { ...ids, line: "answer" })).toEqual({ written: true });
+          // A sentinel on the same pipe drains all preceding writes before the count.
+          agent.process.write("end\n");
+          expect(await agent.done).toMatchObject({ code: 0 });
+          expect(fs.readFileSync(log, "utf8")).toBe("answer\n");
+          expect(sent.mock.calls.filter(([frame]) => Reflect.get(frame, "type") === "lane.writeResult")).toEqual([
+            [{ type: "lane.writeResult", ...ids, written: true }],
+          ]);
+        } finally {
+          sent.mockRestore();
+        }
+      } finally {
+        await running.stop("shutdown");
+      }
+    } finally {
+      stdin.mockRestore();
+      core.stop();
+    }
   }, 30_000);
 });
