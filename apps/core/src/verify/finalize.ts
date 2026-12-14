@@ -3,7 +3,7 @@ import { fields, s, type Infer, type TaskId, type EvidenceId } from "@talktalk/p
 import { probeHandler, resultHandler } from "../store/outbox-rules.ts";
 import type { Registry } from "../store/registry.ts";
 import type { Store } from "../store/store.ts";
-import type { Precondition } from "../store/types.ts";
+import type { Precondition, ReadContext } from "../store/types.ts";
 import { acquire, guard, internal, owns, registerLock, release, renew, type Lock } from "./lock.ts";
 
 export const sequence = ["work", "archive", "target", "push", "pr", "cleanup"] as const;
@@ -58,6 +58,15 @@ type FinalJob = {
   preconditions: Precondition[];
 };
 const type = "verification.final";
+// Only an unsent attempt can be offered again as a simple owner retry.
+export function finalizeStarted(ctx: ReadContext, id: TaskId, evidenceRef: EvidenceId) {
+  return ctx.outboxFor(type, id).some((row) => {
+    if (row.status === "in_flight") return true;
+    if (row.status !== "done" && row.status !== "unknown" && row.status !== "failed") return false;
+    const stage = input.decode(row.payload);
+    return !stage.ok || stage.value.evidenceRef === evidenceRef;
+  });
+}
 export function registerSteps(registry: Registry, probe: FinalPort["probe"]) {
   registerLock(registry);
   registry.registerEffect({

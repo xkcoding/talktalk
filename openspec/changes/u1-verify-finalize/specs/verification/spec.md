@@ -404,6 +404,11 @@ When the pull request is observed merged, under the lock, the core SHALL remove 
 ### Requirement: Crash recovery of finalize
 Each finalize step SHALL be recorded before it runs. After a crash the core SHALL resume at the first unconfirmed step by probing, and SHALL leave the task in `finalizing` or in the unknown outcome the probe yields, never repeating a step whose probe is inconclusive.
 
+#### Scenario: Finalize interrupted before a result is committed
+- **WHEN** finalization throws before reporting its outcome
+- **THEN** the core SHALL check the recorded steps in the same transaction as the task transition
+- **AND** preserve the acceptance and offer review for an unsent attempt, or report `outcome_unknown` for in-flight or partially completed work
+
 #### Scenario: Crash at each step
 - **WHEN** a crash is injected before and after each of work commit, archive, target check, push, pull request and cleanup
 - **THEN** every case ends with each external effect applied at most once and the task in a consistent state

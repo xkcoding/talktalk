@@ -140,6 +140,7 @@ export interface ReadContext {
   record(kind: string, id: string): RecordRow | undefined;
   records(kind: string): readonly RecordRow[];
   outbox(id: string): OutboxRow | undefined;
+  outboxFor(type: string, subject: string): readonly OutboxRow[];
   timer(id: string): TimerRow | undefined;
   lease(name: string): LeaseRow | undefined;
   /** The unacknowledged unattended-unknown marker of an outbox row, if any. */

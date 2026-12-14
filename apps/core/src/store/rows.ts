@@ -154,6 +154,7 @@ export function createReadContext(input: ContextInput): ReadContext {
     record: (kind, id) => readRecord(sql, registry, kind, id),
     records: (kind) => listRecords(sql, registry, kind),
     outbox: (id) => readOutbox(sql, id),
+    outboxFor: (type, subject) => listOutbox(sql, "effect_type = ? AND subject = ?", type, subject),
     timer: (id) => readTimer(sql, id),
     lease: (name) => readLease(sql, name),
     unattended: (outboxId) => listUnattended(sql, outboxId)[0],

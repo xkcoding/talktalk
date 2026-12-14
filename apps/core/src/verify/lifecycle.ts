@@ -10,7 +10,7 @@ import type { Store } from "../store/store.ts";
 import type { Handler, JsonObject, FieldPatch } from "../store/types.ts";
 import { sealIndex } from "./accept.ts";
 import { finalPort, indexFor, type FinalOptions } from "./final-port.ts";
-import { finalizeSequence, registerSteps, type Fact, type Stage } from "./finalize.ts";
+import { finalizeSequence, finalizeStarted, registerSteps, type Fact, type Stage } from "./finalize.ts";
 import { internal, lockName } from "./lock.ts";
 
 const rule = "rule:verification.finalize";
@@ -158,13 +158,11 @@ export function lifecycle(store: Store, options: Settings) {
     if (!initial || initial.a.state !== "finalizing") return;
     const work = drive(id)
       .catch(async () => {
-        const unresolved = store.outbox
-          .inFlight()
-          .some((row) => row.type === "verification.final" && row.subject === id);
         const result = await store.commit(internal(store, "finalize.interrupted"), (ctx) => {
           const t = current(ctx, id);
           if (!t || !matches(t.a, fence(initial.a)) || t.a.state !== "finalizing") return { result: {} };
-          if (unresolved)
+          const proof = acceptanceSchema.decode(t.row.fields["acceptance"]);
+          if (!proof.ok || finalizeStarted(ctx, id, proof.value.evidenceRef))
             return {
               result: {},
               ...update(t, move(t.a, "outcome_unknown", "verify_unclear"), rule, {

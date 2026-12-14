@@ -3,8 +3,10 @@ import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readItem } from "../attention/records.ts";
+import { acceptanceSchema } from "../dispatch/domain/done-guard.ts";
 import { git, run } from "../dispatch/git.ts";
 import { accept } from "./accept.ts";
+import { finalizeSequence } from "./finalize.ts";
 import { journey } from "./journey.ts";
 import { observePullRequests } from "./observe.ts";
 test("accepted task runs actual work, archive, target, push and PR once", async () => {
@@ -131,3 +133,84 @@ test("an existing closed lane PR blocks for owner input without a new PR", async
     r.close();
   }
 }, 30000);
+
+test.each(["late flight", "archive committed"])(
+  "interrupted finalize sees %s",
+  async (mode) => {
+    const r = await journey();
+    const { store, service, control } = r;
+    const path = control + "/evidence";
+    let hidden = false;
+    function hideEvidence() {
+      renameSync(path, path + "-offline");
+      hidden = true;
+    }
+    try {
+      await r.start();
+      const task = r.read();
+      const taskId = task.a.taskId;
+      const proof = acceptanceSchema.decode(task.row.fields["acceptance"]);
+      if (!proof.ok) throw Error("Missing acceptance");
+      const { candidate, evidenceRef } = proof.value;
+      if (mode === "late flight") {
+        hideEvidence();
+        const commit = store.commit.bind(store);
+        // A second driver acquires the released lease before the interrupt is serialized.
+        store.commit = async (command, handler) => {
+          if (command.name === "finalize.interrupted") {
+            await finalizeSequence(
+              store,
+              {
+                taskId,
+                evidenceRef,
+                name: "final:" + task.place.gitCommonDir,
+                tip: candidate.headSha,
+                target: candidate.targetSha,
+                preconditions: [],
+              },
+              {
+                check: async () => true,
+                run: async () => ({ status: "ok" }),
+                probe: async () => undefined,
+              },
+              () => {
+                throw Error("worker lost");
+              },
+            ).catch((error: unknown) => {
+              if (!(error instanceof Error && error.message === "worker lost")) throw error;
+            });
+          }
+          return commit(command, handler);
+        };
+      } else {
+        store.onCommitted(() => {
+          if (
+            !hidden &&
+            store.outbox.rows().some((row) => row.status === "done" && row.serialKey?.endsWith(":archive"))
+          )
+            hideEvidence();
+        });
+      }
+      service.start(taskId);
+      await service.idle();
+      if (mode === "late flight")
+        expect(store.outbox.inFlight().map((row) => row.type)).toEqual(["verification.final"]);
+      else expect(await r.git.head()).not.toBe(candidate.headSha);
+      expect(r.read().a.state).toBe("outcome_unknown");
+      expect(r.read().a.reason).toBe("verify_unclear");
+      expect(r.read().row.fields["acceptance"]).toEqual(task.row.fields["acceptance"]);
+      expect(
+        store
+          .snapshot(["attention"])
+          .records.map(readItem)
+          .find((i) => i.state === "open")?.kind,
+      ).toBe("unknown_outcome");
+      expect(await r.git.remoteTip()).toBeUndefined();
+      expect(r.fake.calls).toHaveLength(0);
+    } finally {
+      if (hidden) renameSync(path + "-offline", path);
+      r.close();
+    }
+  },
+  30000,
+);
