@@ -67,6 +67,23 @@ top-right banner with the dark product tile, title **躬行 · 通知验证** an
 **通知测试已完成，等待你确认。** No code, signature or identifier change was needed.
 This verifies 1.1. Click relaunch, the first prompt and repeated visual attribution remain separate.
 
+**Attribution and delivery limits.** Under the owner's 2026-12-12 ad hoc signing decision,
+the banner name and icon are bound only to the bundle ID `dev.talktalk.shell.notifier`.
+The displayed identity cannot authenticate a publisher or distinguish copies in different
+worktrees. The deep signature check in D3 verifies the integrity of the local bundle.
+
+Task 5.1 measured a terminal-launched Bun process running `acceptance.ts`. The harness
+supplied the expected core executable path to the poster and invoked the signed helper
+with an explicit empty environment (`env: {}`). The current bundle contains no
+`Contents/MacOS/talktalk-core`. Delivery from the product launchd agent remains unverified.
+The earlier S5 LaunchAgent experiment used a spike build.
+
+On 2026-12-14, after the staging change in 7.1, two runs of
+`bash apps/notifier/owner-check.sh --status` outside the sandbox verified both ad hoc
+signatures and IDs but returned `status=not_determined`. The previous build returned
+`authorized` outside the sandbox. The cause is unknown. Neither check requested permission
+or posted a notification. The 2026-12-13 delivery measurements apply to that earlier build.
+
 **Earlier observation.** The owner delegated the GUI checks to the lead. With the shell closed,
 `bash apps/notifier/owner-check.sh --status` verified the deep seal, both ad hoc signatures,
 `dev.talktalk.shell` and `dev.talktalk.shell.notifier`. The helper reported `authorized`.

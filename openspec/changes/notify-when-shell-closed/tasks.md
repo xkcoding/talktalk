@@ -156,3 +156,4 @@ notifications were needed for this reporting check.
 - [x] 7.2 B. Reject control characters in every post field before checking helper availability. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts -t "control characters"`.
 - [x] 7.3 C. Isolate throwing availability listeners from the helper result and other listeners. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts -t "throwing availability listener"`.
 - [x] 7.4 D. Document same-key replacement after an ambiguous timeout and the limit of the banner evidence. Verify: `rg -U "one Notification Center entry[\s\S]*second banner.*not measured" openspec/changes/notify-when-shell-closed/design.md`.
+- [x] 7.5 E. Document ad hoc attribution and the launch context of the 5.1 measurements. Verify: `rg -U "bound only to the bundle ID[\s\S]*terminal-launched Bun[\s\S]*launchd agent remains unverified" openspec/changes/notify-when-shell-closed/design.md`.
