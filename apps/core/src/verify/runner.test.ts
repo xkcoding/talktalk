@@ -5,9 +5,9 @@ import { join } from "node:path";
 
 import { repository } from "../dispatch/testing.ts";
 import { fakePorts } from "../kernel/fakes.ts";
-import { classify } from "./classify.ts";
+import { attempts, classify } from "./classify.ts";
 import { runChecks, type SandboxInput } from "./runner.ts";
-import { seatbelt } from "./sandbox.ts";
+import { seatbelt, denialReport } from "./sandbox.ts";
 import { verifyDirectories } from "./verify-dir.ts";
 const config = { timeoutMs: 5000, prepare: "install", registries: ["registry.invalid"] };
 const workspace = { dir: "/work", temp: "/temp" };
@@ -169,3 +169,58 @@ if (process.env["TT_REAL_SANDBOX"] === "1")
     },
     15000,
   );
+
+if (process.env["TT_REAL_SANDBOX"] === "1")
+  test.each([
+    ["cat /Library/Preferences/.GlobalPreferences.plist; exit 1", "code_fail"],
+    ["touch /Users/Shared/x; exit 1", "code_fail"],
+    ["cat /Library/Preferences/.GlobalPreferences.plist; exit 0", "pass"],
+  ] as const)(
+    "real candidate denial keeps exit verdict: %s",
+    async (command, outcome) => {
+      const result = await seatbelt(
+        make(),
+        fakePorts(1).scheduler,
+      )({
+        dir: make(),
+        temp: make(),
+        env: { PATH: "/usr/bin:/bin" },
+        phase: "check",
+        registries: [],
+        signal: new AbortController().signal,
+        argv: ["/bin/sh", "-c", command],
+      });
+      expect(result.denials).toBeGreaterThan(0);
+      const verdict = await attempts(async () => [
+        { ...result, command, phase: "check", durationMs: 1, timedOut: false },
+      ]);
+      expect(verdict.outcome).toBe(outcome);
+      expect(verdict.history).toHaveLength(1);
+      expect(result).toMatchObject({ notices: ["sandbox_denials"] });
+    },
+    15000,
+  );
+
+const needs = { git: "/toolchain/git", temp: "/private/tmp/check", proxyPort: 9123 };
+const logReport = (action: string) => ({
+  stdout: new Response(JSON.stringify({ eventMessage: "Sandbox: tool(42) deny(1) " + action + "\nttverify42" }) + "\n")
+    .body!,
+  exited: Promise.resolve(0),
+  signalCode: null,
+});
+test.each([
+  ["file-read-data /toolchain/git", "infra_fail"],
+  ["file-write-data /toolchain/git", "code_fail"],
+  ["file-read-data /toolchain/git-other", "code_fail"],
+  ["file-read-data /private/tmp/check", "infra_fail"],
+  ["file-read-data /private/tmp/check/other", "code_fail"],
+  ["network-outbound remote:127.0.0.1:9123", "infra_fail"],
+  ["network-outbound remote:127.0.0.1:9124", "code_fail"],
+  ["network-outbound remote:*:9123", "code_fail"],
+] as const)("denial policy matches exact verifier need: %s", async (action, outcome) => {
+  const result = await denialReport(logReport(action), "ttverify42", needs);
+  expect(result.denials).toBe(1);
+  expect(
+    classify([{ ...result, exit: 1, command: "tsc", output: "", phase: "check", durationMs: 1, timedOut: false }]),
+  ).toBe(outcome);
+});

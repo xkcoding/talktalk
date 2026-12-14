@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import { systemPorts, type Scheduler } from "../kernel/ports.ts";
 import { startLaneProxy } from "../lanes/proxy/proxy.ts";
-import type { SandboxRun, SandboxInput } from "./runner.ts";
+import { denialNotices, type SandboxRun, type SandboxInput } from "./runner.ts";
 
 function pathLiteral(path: string) {
   if (path === "/" || !path.startsWith("/") || realpathSync(path) !== path || /["\\\r\n\0]/.test(path))
@@ -74,24 +74,38 @@ async function bounded(stream: ReadableStream<Uint8Array>) {
 // Query only kernel Seatbelt reports for this invocation, including descendants.
 // Unified logging can omit events. An unavailable report never proves a denial.
 // Discard the messages themselves: paths may contain sensitive candidate data.
-async function violations(tag: string, started: number) {
+async function violations(tag: string, started: number, needs: Needs) {
+  return denialReport(showLog(tag, started), tag, needs);
+}
+function showLog(tag: string, started: number) {
   const predicate =
     'processID == 0 AND subsystem == "com.apple.sandbox.reporting" AND category == "violation" AND eventMessage CONTAINS "' +
     tag +
     '"';
-  const log = Bun.spawn(
-    ["/usr/bin/log", "show", "--style", "ndjson", "--start", "@" + started, "--predicate", predicate],
-    {
-      cwd: "/",
-      env: { PATH: "/usr/bin:/bin" },
-      stdin: "ignore",
-      stderr: "ignore",
-      stdout: "pipe",
-      timeout: 3000,
-      killSignal: "SIGKILL",
-    },
+  return Bun.spawn(["/usr/bin/log", "show", "--style", "ndjson", "--start", "@" + started, "--predicate", predicate], {
+    cwd: "/",
+    env: { PATH: "/usr/bin:/bin" },
+    stdin: "ignore",
+    stderr: "ignore",
+    stdout: "pipe",
+    timeout: 3000,
+    killSignal: "SIGKILL",
+  });
+}
+type Needs = { git: string; temp: string; proxyPort?: number | undefined };
+type Log = Pick<ReturnType<typeof showLog>, "stdout" | "exited" | "signalCode">;
+function required(operation: string, target: string, needs: Needs) {
+  if (operation === "file-read-data") return target === needs.git || target === needs.temp;
+  return (
+    operation === "network-outbound" &&
+    needs.proxyPort !== undefined &&
+    target === "remote:127.0.0.1:" + needs.proxyPort
   );
-  let count = 0;
+}
+
+export async function denialReport(log: Log, tag: string, needs: Needs) {
+  let denials = 0,
+    infrastructure = false;
   const reader = log.stdout.pipeThrough(new TextDecoderStream()).getReader();
   let pending = "";
   for (;;) {
@@ -102,19 +116,21 @@ async function violations(tag: string, started: number) {
     for (const line of lines) {
       if (!line) continue;
       const event: unknown = JSON.parse(line);
-      if (
-        event &&
-        typeof event === "object" &&
-        "eventMessage" in event &&
-        typeof event.eventMessage === "string" &&
-        event.eventMessage.endsWith(tag) &&
-        / deny\(\d+\) (?:file-read-data|file-write[^ ]*|network-outbound)\b/.test(event.eventMessage)
-      )
-        count++;
+      if (!event || typeof event !== "object" || !("eventMessage" in event) || typeof event.eventMessage !== "string")
+        continue;
+      const message = event.eventMessage;
+      if (!message.endsWith("\n" + tag)) continue;
+      const match =
+        /^Sandbox: [^()\n]+\(\d+\) deny\(\d+\) (file-read-data|file-write[^ ]*|network-outbound) (.*)$/.exec(
+          message.slice(0, -tag.length - 1),
+        );
+      if (!match) continue;
+      denials++;
+      infrastructure ||= required(match[1] ?? "", match[2] ?? "", needs);
     }
   }
   await log.exited;
-  return count;
+  return { denials, infrastructure };
 }
 
 // The only network grant lasts for prepare and is the C7 CONNECT proxy.
@@ -123,7 +139,8 @@ export function seatbelt(control: string, scheduler: Scheduler, tools: readonly 
   const { clock, ids } = systemPorts();
   const resolved = Bun.spawnSync(["/usr/bin/xcrun", "--find", "git"], { env: { PATH: "/usr/bin:/bin" }, cwd: "/" });
   if (!resolved.success) throw Error("Developer Git unavailable");
-  const gitBin = dirname(realpathSync(resolved.stdout.toString().trim()));
+  const git = realpathSync(resolved.stdout.toString().trim());
+  const gitBin = dirname(git);
   return async (input) => {
     input.signal.throwIfAborted();
     let denials = 0;
@@ -175,8 +192,19 @@ export function seatbelt(control: string, scheduler: Scheduler, tools: readonly 
         },
       );
       input.onExit?.();
-      denials += await violations(tag, started).catch(() => 0);
-      return { exit: child.signalCode ? null : code, output: out + err, denials };
+      const report = await violations(tag, started, {
+        git,
+        temp: input.temp,
+        proxyPort: proxy?.port,
+      }).catch(() => ({ denials: 0, infrastructure: false }));
+      denials += report.denials;
+      return {
+        exit: child.signalCode ? null : code,
+        output: out + err,
+        denials,
+        infrastructure: report.infrastructure,
+        notices: denialNotices(denials),
+      };
     } finally {
       proxy?.stop();
     }

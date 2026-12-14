@@ -13,7 +13,10 @@ export type SandboxInput = {
   /** Stop the command deadline before collecting bounded OS diagnostics. */
   onExit?: () => void;
 };
-type Exit = { infrastructure?: boolean; exit: number | null; output: string; denials: number };
+export function denialNotices(denials: number) {
+  return denials > 0 ? ["sandbox_denials"] : [];
+}
+type Exit = { notices?: string[]; infrastructure?: boolean; exit: number | null; output: string; denials: number };
 export type SandboxRun = (input: SandboxInput) => Promise<Exit>;
 export type Result = Exit & { phase: SandboxInput["phase"]; command: string; durationMs: number; timedOut: boolean };
 export type RunConfig = {

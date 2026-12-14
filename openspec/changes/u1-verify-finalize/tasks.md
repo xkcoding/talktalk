@@ -55,7 +55,7 @@ The lead records the live results under C16 before ticking 6.1.
 
 - [x] 6.1 M1 Flag runner configuration changes at any project depth. Verify: `bun test apps/core/src/verify/tamper.test.ts`.
 - [x] 6.2 M2 Distinguish check failures from proven infrastructure failures and isolate cleanup failures. Verify: `bun test apps/core/src/verify/classify.test.ts apps/core/src/verify/orchestrator.test.ts apps/core/src/verify/verify-dir.test.ts apps/core/src/verify/accept.test.ts apps/core/src/verify/acceptance.test.ts`.
-- [x] 6.3 M3 Run Git against read-only metadata in Seatbelt and classify sandbox denials as infrastructure failures. Verify: `TT_REAL_SANDBOX=1 bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts`.
+- [x] 6.3 M3 Run Git against read-only metadata in Seatbelt and classify sandbox denials as infrastructure failures (narrowed by 8.1 to verifier-owned needs). Verify: `TT_REAL_SANDBOX=1 bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts`.
 - [x] 6.4 M4 Bound Git input and diff processing and publish input failures for owner review. Verify: `bun test apps/core/src/verify/orchestrator.test.ts`.
 - [x] 6.5 M5 Restrict ignored-file reuse to safe asynchronous copies and require acknowledgement. Verify: `bun test apps/core/src/verify/verify-dir.test.ts apps/core/src/verify/accept.test.ts`.
 - [x] 6.6 L1 Attribute target-move acceptance to the rule under the original owner authorization. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/cleanup.test.ts`.
@@ -72,3 +72,9 @@ The lead records the live results under C16 before ticking 6.1.
 - [x] 7.3 N2 Run checks with oversized diffs and report unavailable diff coverage separately. Verify: `bun test apps/core/src/verify/orchestrator.test.ts apps/core/src/verify/accept.test.ts`.
 - [x] 7.4 N3 Document the timeout trade-off for a busy host. Verify: `grep -c 'overloaded machine' openspec/changes/u1-verify-finalize/design.md`.
 - [x] 7.5 N4 Decide interrupted finalize outcomes in the transaction and retain partially applied work as unknown. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/finalize-crash.test.ts`.
+
+## 8. Round 2 re-review
+
+- [x] 8.1 P1 Classify checks by exit status, restrict infrastructure denials to verifier-owned needs and show notices to dispatch and the owner. Verify: `TT_REAL_SANDBOX=1 bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts apps/core/src/verify/checklist.test.ts apps/core/src/verify/evidence.test.ts`.
+- [ ] 8.2 P2 Distinguish an unavailable Seatbelt report from a measured zero in results, notices and evidence. Verify: `bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts apps/core/src/verify/evidence.test.ts`.
+- [ ] 8.3 P3 Document profile-application failures and the measured Seatbelt report cost. Verify: `grep -c 'sandbox-exec.*code_fail.*fix round' openspec/changes/u1-verify-finalize/design.md && grep -c 'log show.*1.0–2.8 s' openspec/changes/u1-verify-finalize/design.md`.

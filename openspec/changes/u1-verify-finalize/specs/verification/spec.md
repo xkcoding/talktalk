@@ -133,6 +133,11 @@ Every final verification result SHALL be reported to the dispatch capability as 
 ### Requirement: Result classification
 Each run SHALL end as `pass`, `code_fail`, `infra_fail` or `unclear`. A check timeout, signal or non-zero exit including 127 is `code_fail` unless the core independently establishes an infrastructure failure. A failed prepare or a proven environment failure is `infra_fail`. `infra_fail` SHALL be re-run up to twice on the same candidate.
 
+#### Scenario: Candidate triggers a sandbox denial
+- **WHEN** a check triggers a reported denial outside the verifier's infrastructure allowlist
+- **THEN** its exit status SHALL still determine the verdict, with a denial notice in the owner checklist and any repair prompt
+- **AND** only a trusted report matching both a required operation and the exact verifier-configured target may establish infrastructure failure from a denial
+
 #### Scenario: Missing tool is not a code failure
 - **WHEN** the core independently confirms the tool is absent from the verify PATH
 - **THEN** it is `infra_fail`, it is re-run at most twice, and no fix round is consumed

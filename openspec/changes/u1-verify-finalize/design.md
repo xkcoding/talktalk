@@ -73,6 +73,17 @@ verification, UI.
   `failed(tests)` (OD5, INV-DISPATCH-006). C12 keeps no fix-round counter. `infra_fail` is retried up to twice on the same candidate,
   then evidence status is `incomplete` and the task goes to `awaiting_review` with a flag requiring
   acknowledgement.
+- A sandbox denial is a diagnostic. The checklist and the repair prompt report observed denials,
+  including those from a check that returned zero. The check's exit status determines its verdict
+  unless a trusted per-run Seatbelt report matches one of these verifier-owned needs in
+  `apps/core/src/verify/sandbox.ts` and `runner.ts`:
+  - `file-read-data` on the exact Git executable resolved by `xcrun`.
+  - `file-read-data` on the private temporary directory itself, configured as both `HOME` and
+    `TMPDIR` for temporary files and caches. No candidate-selected child or shared cache qualifies.
+  - `network-outbound` to the exact `127.0.0.1` address and port of this run's registry proxy,
+    during prepare only. Checks need no network. A hidden address, another port, or a proxy
+    rejection of an arbitrary request is insufficient.
+  The verifier keeps counts and discards event details. It never infers a violation from check output.
 - A check timeout counts as `code_fail` unless the core can independently establish an
   infrastructure failure. A deliberately hanging check and a slow check on an overloaded machine
   can look identical. This keeps a candidate from forcing an acknowledgeable incomplete result by

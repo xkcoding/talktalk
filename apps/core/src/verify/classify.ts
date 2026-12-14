@@ -7,7 +7,7 @@ import type { Result } from "./runner.ts";
 type Outcome = Evidence["outcome"];
 export function classify(results: Result[]): Outcome {
   if (!results.some((r) => r.phase === "check")) return "infra_fail";
-  if (results.some((r) => r.denials > 0 || r.infrastructure || (r.phase === "prepare" && (r.exit !== 0 || r.timedOut))))
+  if (results.some((r) => r.infrastructure || (r.phase === "prepare" && (r.exit !== 0 || r.timedOut))))
     return "infra_fail";
   if (results.some((r) => r.timedOut || r.exit === null)) return "code_fail";
   if (results.some((r) => !Number.isInteger(r.exit) || Number(r.exit) < 0)) return "unclear";
@@ -24,6 +24,9 @@ export async function attempts(run: () => Promise<Result[]>) {
   }
 }
 export type Verdict = Awaited<ReturnType<typeof attempts>>;
+export function denialCount(verdict: Verdict) {
+  return verdict.history.reduce((count, run) => run.reduce((sum, result) => sum + result.denials, count), 0);
+}
 export function report(
   candidate: Candidate,
   evidenceRef: EvidenceId,
@@ -34,9 +37,11 @@ export function report(
   const { outcome, incomplete, results } = verdict;
   const failed = results.filter((r) => r.exit !== 0 || r.timedOut);
   const taskIds = [...new Set(failed.flatMap((r) => ids.get(r.command) ?? []))];
-  const summary = failed
-    .map((r) => [...(ids.get(r.command) ?? ["default"]), redactor.text(r.output).slice(-2048)].join(" "))
-    .join("\n");
+  const count = denialCount(verdict);
+  const summary = [
+    ...(count ? ["sandbox_denials=" + count] : []),
+    ...failed.map((r) => [...(ids.get(r.command) ?? ["default"]), redactor.text(r.output).slice(-2048)].join(" ")),
+  ].join("\n");
   return {
     candidate,
     evidenceRef,

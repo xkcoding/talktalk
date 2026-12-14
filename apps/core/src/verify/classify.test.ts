@@ -4,7 +4,9 @@ import { tid } from "../authz/testing/builders.ts";
 import { sampleCandidate, verifying } from "../dispatch/verification-fixture.ts";
 import { verificationResult } from "../dispatch/verification-port.ts";
 import { Redactor } from "../secrets/redaction.ts";
+import { planChecks, project } from "./checklist.ts";
 import { attempts, report, classify } from "./classify.ts";
+import { defaultsFor } from "./default-checks.ts";
 import type { Result } from "./runner.ts";
 
 const check = (patch: Partial<Result> = {}): Result => ({
@@ -19,8 +21,8 @@ const check = (patch: Partial<Result> = {}): Result => ({
 });
 test.each([
   [{}, "pass"],
-  [{ denials: 1, exit: 1 }, "infra_fail"],
-  [{ denials: 1, exit: 0 }, "infra_fail"],
+  [{ denials: 1, exit: 1 }, "code_fail"],
+  [{ denials: 1, exit: 0 }, "pass"],
   [{ exit: 2 }, "code_fail"],
   [{ exit: 127 }, "code_fail"],
   [{ exit: null }, "code_fail"],
@@ -85,4 +87,14 @@ test.each([
 test("empty and prepare-only runs cannot pass", () => {
   expect(classify([])).toBe("infra_fail");
   expect(classify([check({ phase: "prepare" })])).toBe("infra_fail");
+});
+
+test.each([0, 1])("candidate denial with exit %i reaches review or the fix loop without retry", async (exit) => {
+  const verdict = await attempts(async () => [check({ denials: 2, exit })]);
+  expect(verdict.history).toHaveLength(1);
+  const plan = planChecks("", "", defaultsFor([], "repo", "example", []));
+  expect(project(plan, verdict).checklist.notices).toContain("sandbox_denials");
+  const result = report(sampleCandidate, tid("evidence", 1), verdict, new Map(), redactor);
+  expect(result.incomplete).toBe(false);
+  if (exit) expect(result.summary).toContain("sandbox_denials=2");
 });
