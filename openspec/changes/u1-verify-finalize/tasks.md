@@ -45,3 +45,7 @@ tests (offline). Locks, leases and timeouts use the injected Clock and Scheduler
 - [ ] 5.3 Owner review of the checklist wording and the accept flow with a recorded fake journey. manual: the owner reads the checklist printed by `bun apps/core/src/verify/cli/print-checklist.ts fixtures/golden` and confirms that unchecked tasks are visibly separate from machine-checked ones.
 - [ ] 5.4 Register INV-VERIFY-001..004 and INV-FINAL-001..004 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
 - [ ] 5.5 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
+
+Moved from `u1-dispatch-lanes` task 7.3 by owner decision on 2026-12-13. The acceptance criteria are unchanged.
+
+- [ ] 5.6 After C12 is wired, the lead runs one real change end to end with the real Codex CLI in a sandboxed lane (opt-in contract run, `TT_REAL_AGENTS=1`). The owner delegated execution to the lead on 2026-12-13. A reviewed plan is required and any wider scope returns to the owner. Verify: manual: the lead confirms the lane reached `awaiting_review` with evidence bound to the candidate, a cancel on a second run stopped the agent with no later send, and a core restart mid-run left the agent running

@@ -46,7 +46,8 @@ export function safeEnvName(name: string): boolean {
   return (
     /^[A-Z_][A-Z0-9_]{0,127}$/.test(name) &&
     !RESERVED.has(name) &&
-    !RESERVED_PREFIX.test(name) &&
+    // C11 permits the owner-confirmed npm token, never npm configuration variables.
+    (name === "NPM_TOKEN" || !RESERVED_PREFIX.test(name)) &&
     !/(?:^|_)PROXY$/.test(name)
   );
 }

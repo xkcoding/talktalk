@@ -1,0 +1,154 @@
+import { test, expect } from "bun:test";
+
+import { encodeRequestKey } from "@talktalk/protocol";
+
+import { startRun } from "../../../../packages/testkit/src/agents/scenarios.ts";
+import { script, emit, expectTurnStart } from "../../../../packages/testkit/src/agents/script.ts";
+import { Redactor } from "../secrets/redaction.ts";
+import { OutboxWorker } from "../store/worker.ts";
+import { active } from "./active-fixture.ts";
+import { move } from "./domain/task-machine.ts";
+import { registerOutbound, enqueueAgentSend } from "./outbound.ts";
+import { review } from "./review-actions.ts";
+import { current, update } from "./rows.ts";
+import { verifying, sampleCandidate } from "./verification-fixture.ts";
+
+test("INV-DISPATCH-010 only registered dispatch executors perform adapter writes", async () => {
+  const sources = new Bun.Glob("**/*.ts");
+  const calls = /(?<!\.)\.\s*(?:send|respond|interrupt)\s*\(/g;
+  const counts: Record<string, number> = {};
+  for (const file of sources.scanSync({ cwd: import.meta.dir })) {
+    if (file.endsWith(".test.ts")) continue;
+    const code = await Bun.file(import.meta.dir + "/" + file).text();
+    const n = code
+      .replace(/\bendpoint\.send\([\w.]+, \{ type: "lane\.(?:closeTt|stop)"/g, "hostControl(")
+      .match(calls)?.length;
+    if (n) counts[file] = n;
+  }
+  expect(counts).toEqual({ "session-start.ts": 1, "outbound.ts": 3 });
+});
+test.each(["wait", "cancel", "clear"] as const)("INV-DISPATCH-010 send gate handles %s", async (mode) => {
+  const { store, a, registry, command, origin } = await active();
+  const key = encodeRequestKey(a.laneId, 1, 2);
+  try {
+    const run = await startRun(
+      "in-process",
+      script("send", [emit("session/started", { sessionId: "s" }), expectTurnStart(1, "fix")]),
+      { identity: origin },
+    );
+    await run.log.until("session.started");
+    registerOutbound(
+      registry,
+      {
+        redactor: new Redactor(),
+        live: new Map([[a.attemptId, run.session]]),
+        start: async () => ({ ok: true, value: run.session }),
+      },
+      { deliver: async () => "no_waiter" },
+      { unknown: () => ({}), result: () => ({}) },
+    );
+    const r = await store.commit(command("queue"), (ctx) => {
+      const t = current(ctx, a.taskId);
+      if (!t) throw new Error("No task");
+      const effect =
+        mode === "clear"
+          ? enqueueAgentSend(t, "answer", { key, answer: { kind: "decision", decision: "accept", requestKey: key } })
+          : enqueueAgentSend(t, "turn", { key: "fix", text: "fix" });
+      return { result: {}, effects: [effect], ...update(t, a, "fixture", { requests: [{ key }] }) };
+    });
+    expect(r.ok).toBe(true);
+    const change = await store.commit(command("transition"), (ctx) => {
+      const t = current(ctx, a.taskId);
+      if (!t) throw new Error("No task");
+      return {
+        result: {},
+        ...update(t, move(a, mode === "cancel" ? "cancelled" : "waiting_approval"), "fixture", { requests: [] }),
+      };
+    });
+    expect(change.ok).toBe(true);
+    const worker = new OutboxWorker(store, { id: "test" });
+    await worker.drain();
+    await worker.idle();
+    expect(worker.failures).toEqual([]);
+    expect(
+      store.outbox.rows().find((effect) => effect.type === (mode === "clear" ? "agent.answer" : "agent.turn")),
+    ).toMatchObject({
+      class: "once",
+      serialKey: "attempt:" + a.attemptId,
+      status: mode === "wait" ? "done" : "superseded",
+    });
+    expect(run.writes.writes).toHaveLength(mode === "wait" ? 1 : 0);
+    expect(registry.effectClass("agent.interrupt")).toBe("idempotent");
+  } finally {
+    store.close();
+  }
+});
+test("INV-DISPATCH-010 prior generation rejected even with same control and mandate versions", async () => {
+  const { store, a, command } = await active();
+  try {
+    const queued = await store.commit(command("stale"), (ctx) => {
+      const t = current(ctx, a.taskId);
+      if (!t) throw new Error("No attempt");
+      return {
+        result: {},
+        effects: [
+          enqueueAgentSend({ ...t, a: { ...a, generation: a.generation + 1 } }, "turn", {
+            key: "stale",
+            text: "stale",
+          }),
+        ],
+      };
+    });
+    expect(queued.ok).toBe(true);
+    const row = store.outbox.claimable()[0];
+    if (!row) throw new Error("No effect");
+    const epoch = await store.outbox.claim(row.id, "w", 1000);
+    expect(await store.outbox.markInFlight(row.id, epoch ?? 0, "w")).toEqual({ ok: false, reason: "superseded" });
+  } finally {
+    store.close();
+  }
+});
+
+test.each(["fix", "sendBack"])("INV-DISPATCH-006 definitive %s turn refusal clears the pending turn", async (mode) => {
+  const { store, registry, report, command, a, read } = await verifying();
+  const worker = new OutboxWorker(store, { id: "turn-failure" });
+  try {
+    registerOutbound(
+      registry,
+      {
+        redactor: new Redactor(),
+        live: new Map(),
+        start: async () => {
+          throw new Error("unexpected");
+        },
+      },
+      { deliver: async () => "no_waiter" },
+      { unknown: () => ({}), result: () => ({}) },
+    );
+    if (mode === "fix") await report("code_fail");
+    else {
+      await report("pass");
+      expect(
+        (await store.commit(command("task.sendBack"), review(a.taskId, { type: "sendBack", note: "revise" }))).ok,
+      ).toBe(true);
+    }
+    expect(read()?.fields["turnPending"]).toBe(true);
+    worker.start();
+    await worker.idle();
+    expect(
+      store.outbox
+        .rows()
+        .filter((r) => r.type === "agent.turn")
+        .map((r) => r.status),
+    ).toEqual(["failed"]);
+    expect(read()).toMatchObject({
+      state: "failed",
+      reason: "agent_exit",
+      fields: { turnPending: false, sessionEnded: true, evidence: { candidate: sampleCandidate } },
+    });
+    expect(store.outbox.rows().filter((r) => r.type === "dispatch.stop")).toHaveLength(1);
+  } finally {
+    worker.stop();
+    store.close();
+  }
+});

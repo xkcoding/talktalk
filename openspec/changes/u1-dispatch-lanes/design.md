@@ -61,6 +61,10 @@ overview §2.2 class table).
   pending requests on interruption, which we want to happen after, not during, our send.
 - Source: overview §2.6.3 "Cancel vs. send", RC3.
 
+The lead approved the C1 onInFlight extension. Its writes and the send-gate transition
+commit together. A hook exception or a refused write rolls back the hook and supersedes
+the claim with an audit reason. Publication occurs after the commit fault point.
+
 ### D4. Gate = read-only precheck + in-transaction DB re-check
 
 The precheck runs outside the transaction (it spawns `openspec validate` and `git`), returns
@@ -76,6 +80,9 @@ content at `baseSha` (TOCTOU closed because the worktree is created from that im
 - Source: overview §2.8.2 "Dispatch gate", DP-04, Q3.
 
 ### D5. Worktree naming and probe
+
+The writer assigns N from the number of prior attempt records for the repository and change plus
+one. This keeps names unique across tasks even when review discard leaves the first tree intact.
 
 `git worktree add <root>/<repo>.worktrees/<change-id>-g<N> -b change/<change-id>[-g<N>] <baseSha>`,
 run by the core outside lanes; `probeable` with probe = path exists ∧ `git -C <path> rev-parse HEAD`
@@ -106,7 +113,38 @@ interval is a setting with a code default; no bound on re-sampling, because the 
 
 ### D7. Candidate commit built with a temporary index and pinned by a hidden ref
 
-`GIT_INDEX_FILE=<tmp> git add -A && git write-tree && git commit-tree <tree> -p <headSha>`, then
+Core Git commands pin the recorded common and worktree admin directories. Each lane call checks
+the gitfile, commondir, reverse link and branch. A changed identity fails closed. The primary
+checkout must have a Git directory and lane-local configuration is unsupported. Hooks and
+attribute drivers are disabled. Core Git also ignores the commit graph and multi-pack index
+because lanes can write object metadata. Before invoking Git, check both primary and lane
+storage for alternate object databases and non-regular ref and object files. Traverse
+each object and ref tree once per operation, including nested digest calls. Recheck
+identity, alternate databases and index paths on every command. For an owner checkout using shared objects, record the SHA-256 of the regular
+`objects/info/alternates` file at base validation. An omitted digest means it was
+absent. Store only the digest in the attempt and worktree effect. A changed file,
+including creation or removal, fails with owner instructions. The first owner dispatch pins the repository state in its durable attempt record before
+any lane can run. All subsequent dispatches compare the file against stored attempts
+by repository id or checkout path, including retired and terminal attempts. The same
+check runs in the writer to serialize competing first dispatches. A different baseline
+requires owner intervention. Dispatch never refreshes it from the checkout. Run asynchronous commands in dedicated process groups with concurrent output drains.
+The deadline covers exit and both drains. Kill the group and discard partial output
+without waiting for helper-held pipes after expiration. Pin the index for index
+operations and disable split-index creation. Reject sharedindex.* entries even
+without a link. Walk the SHA-1 index entries (versions 2–4) and extension frames,
+rejecting split-index links and any bytes left before the checksum. Kill local Git commands after five seconds
+and fetch after thirty seconds. Worktree add has a 90-second bound inside its 120-second
+effect deadline, leaving time for probes and cleanup. An interrupted executor verifies
+the recorded identity before cleanup and reports any unsafe remainder to the owner.
+Before removal the new admin directory must point back to the recorded worktree
+and no sibling may claim the same path. Ignore an unpruned sibling only when
+resolving the target named by its readable gitdir file returns `ENOENT`. Missing
+metadata, other lookup errors and ambiguous ownership leave both the checkout
+and the branch for owner inspection.
+A crash probe is read-only and rejects both lock markers and a missing index. Discard interrupted output even when probing for a missing ref. The transport allowlist is HTTPS, SSH and file for local remotes.
+
+Hash the tracked and non-ignored bytes with `git hash-object --no-filters --stdin`, build a private
+index with `git update-index -z --index-info`, run `git write-tree` and `git commit-tree`, then
 `git update-ref refs/talktalk/candidates/<attemptId>/<n> <candidateSha>`. The agent's index, files
 and branch are untouched. The hidden ref keeps the commit reachable until cleanup (default `gc`
 prunes unreachable objects after `gc.pruneExpire`, two weeks — https://git-scm.com/docs/git-gc), and
@@ -139,15 +177,31 @@ resolution" for agent sends). Then the dispatch recovery hook: for each non-term
 whether its lane host answers with the lane id; reconnect and catch up the journal (applied once per
 offset); then run resolvers; then classify lost lanes per spec ("Lost lanes are classified on
 recovery") following overview §8.2; then re-arm quiescence and budget timers (C1 does the arming).
+A confirmed probeable host resolves its epoch through a fresh liveness probe even outside
+boot. The continuation rechecks the attempt fence in the transaction. A replay that
+does not reach the host head in 30 seconds fails with `replay_timeout` and releases
+the listener. Attachment and resolution of that attempt's sends each have a separate
+30-second deadline (`attach_timeout`, `resolve_timeout`). Five unanswered C7 probes,
+a deadline or a failed lane restore or transport defer only that lane. During send resolution, conflict and invalid_transition mean the fact is inconclusive or the effect already moved. A typed command refusal such as observer_failed defers only its attempt. Unexpected exceptions propagate. An unavailable or persistently busy store stops boot even during fallback. If the classification
+commit is refused, a separate command records the refusal code and defers the same
+attempt. A second refusal goes to the recovery error list. Dispatch records `reconnectPending` and publishes the reason and owner item
+count. For running work it enters `blocked(owner_input)` so C10 opens an attention item. Other
+states keep their existing review or approval and expose the reconnect warning on the lane.
+After a replay or attachment failure, late traffic still advances the journal cursor
+and records turn facts. It cannot by itself confirm an attached session or release
+the reconnect block. A later unanswered probe cannot downgrade that requirement.
+The next recovery retries the same lane. After replay and attachment it clears the marker and
+resumes only a block created by recovery, leaving unrelated owner requests intact.
 C12's hook (re-verify `verifying` attempts) runs after dispatch's.
 - Source: overview §8.2, T11, RA6.
 
 ### D10. Credential injection in memory only
 
 At lane start: `credentials.resolveForInjection(mandate.scope.secrets)` (C3) → values in memory →
-sent to the lane host over its authenticated socket (C7) → agent spawn env only; never argv, files
+sent to the lane host through the one-shot stdin envelope (C7) → agent spawn env only; never argv, files
 or the lane host's own environment (another same-UID process could read a process environment).
-Values are registered with C3's exact-value redactor for the lane's life. After a core restart the
+The approved C3 exception permits only the exact `NPM_TOKEN` name in the reserved npm
+namespace. All mandate and entitlement checks apply. Values are registered with C3's exact-value redactor for the lane's life. After a core restart the
 core re-reads them from the Keychain for redaction only; if that fails, evidence is flagged
 "exact-value redaction unavailable" so the owner reviews it (C12 tamper check cannot use exact
 match).
@@ -156,9 +210,15 @@ match).
 ### D11. Budgets from the mandate
 
 `maxTurns` counts agent turns of the attempt; `wallClock` is a durable timer from attempt start on
-the injected Clock. Exhaustion enqueues an interrupt and moves to `failed(timeout)` (reason from
+the injected Clock. Review and finalize waits preserve passed work. The original deadline still
+prevents new turns after a wait. During active work exhaustion enqueues an interrupt and moves to `failed(timeout)` (reason from
 G-6). Fix rounds use `min(budget.maxFixRounds, 2)` persisted on the attempt.
 - Source: overview §2.7 mandate `budget`, OD5, INV-DISPATCH-006, §12.3 G-6.
+
+After the deadline a merge conflict stays `blocked(merge_conflict)` with the passing evidence.
+The lane shows one open owner item and explains that the owner can inspect the worktree,
+cancel and dispatch again. Check the deadline at both the finalize report and rebase timer.
+The timer is bound to the conflict episode so a progress update cannot silently suppress it.
 
 ### D12. Transitions are published; attention is wired later
 
@@ -170,10 +230,11 @@ overview §11.2); C16 wires the modules.
 
 ### D13. Model-based and crash tests
 
-Fake agents and replay transcripts come from C2's testkit; a real lane host process from C7 with a
-fake stdio agent is used for the restart tests; crashes are injected by restarting the core on the
-same DB file (in-process) and by SIGKILL of the core or lane-host child process. Interleavings use
-C1's seeded scheduler with fast-check (ADR 0003 §2.4).
+The C1 seeded scheduler drives real outbox gates and dispatch commands with a C2 recording
+port. The durability campaign uses a separate SQLite writer for each seed, SIGKILL inside
+the start executor and simulated Git, lane and verifier ports. The integration matrix uses
+real Git and the C7 test host with a fake stdio agent. Each core process owns both the
+dispatch database and the C7 endpoint. See the change README for commands and evidence.
 
 ## Interfaces consumed (by capability)
 

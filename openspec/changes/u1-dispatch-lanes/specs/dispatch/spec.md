@@ -98,12 +98,30 @@ SHALL run without that mandate.
 ### Requirement: Worktree creation
 The core SHALL create the attempt's worktree outside any lane at
 `<worktreeRoot>/<repo>.worktrees/<change-id>-g<N>` (default root: the repository's parent; Q3) on
-branch `change/<change-id>` for generation 1 and `change/<change-id>-g<N>` otherwise, from the
+branch `change/<change-id>` for N = 1 and `change/<change-id>-g<N>` otherwise, from the
 recorded base commit, as a `probeable` effect whose probe checks path, branch and HEAD.
+N SHALL count attempts across tasks for this repository and change. Attempt generation remains
+local to each task.
+
+#### Scenario: Fresh dispatch after review discard
+- **GIVEN** the first task was discarded at review and its worktree was kept
+- **WHEN** the owner dispatches the same change again
+- **THEN** the new task starts at generation 1 with suffix `-g2` and the first tree remains intact
 
 #### Scenario: Worktree created from the base commit
-- **WHEN** the worktree effect completes for generation 1 of change `x` at base `abc123`
+- **WHEN** the worktree effect completes for the first attempt of change `x` at base `abc123`
 - **THEN** the worktree exists at the expected path on branch `change/x` with HEAD `abc123`
+
+#### Scenario: Interrupted checkout
+- **WHEN** the worktree add process is interrupted
+- **THEN** the live executor SHALL fail setup and remove only its own partial checkout and unchanged attempt branch after confirming identity
+- **AND** a mismatched or duplicate admin claim SHALL leave both checkout and branch intact with an owner-visible warning
+- **AND** recovery SHALL never confirm a worktree with an index lock, a worktree lock or a missing index
+
+#### Scenario: A sibling worktree was removed without pruning its registration
+- **WHEN** the core verifies removal and a sibling's readable gitdir file points to a missing target
+- **THEN** the core SHALL ignore that stale target and leave its registration untouched
+- **AND** a live duplicate claim, unreadable metadata or any other resolution error SHALL still prevent removal
 
 #### Scenario: Crash during worktree creation
 - **GIVEN** the core crashed with the worktree effect `in_flight`
@@ -301,6 +319,30 @@ file), `candidateSha` (a commit of the full worktree built with a temporary inde
 (fetched target branch). Building it SHALL not move any branch, touch the agent's index or files, and
 SHALL pin the commit under `refs/talktalk/candidates/<attemptId>/<n>` (INV-DISPATCH-012).
 
+#### Scenario: Unsafe Git storage
+- **WHEN** the alternates file differs from the recorded dispatch state or the repository has an unsafe alternates file, a special file or symlink in refs or objects, or a Git command exceeds its deadline
+- **THEN** the core SHALL refuse the operation without using its output for a candidate
+
+#### Scenario: Owner checkout borrows Git objects
+- **GIVEN** the owner's clone already uses a regular objects/info/alternates file
+- **WHEN** the core dispatches and creates a worktree
+- **THEN** it SHALL record the file digest and allow the unchanged configuration
+- **AND** it SHALL refuse later changes with an owner-readable reason
+
+#### Scenario: A finished lane modifies the repository alternates
+- **GIVEN** the first owner dispatch pinned the repository's alternates digest or absence in the core store
+- **WHEN** a lane changes the file and ends before another dispatch
+- **THEN** the core SHALL refuse the new dispatch before Git reads the repository and explain the change to the owner
+- **AND** the dispatch transaction SHALL reject a conflicting baseline even if validation raced the first dispatch
+
+#### Scenario: A Git helper holds a pipe open
+- **WHEN** a helper inherits an output pipe and the command deadline expires
+- **THEN** the core SHALL kill the dedicated process group and return failure without waiting for EOF or using partial output
+
+#### Scenario: A shared index can block Git
+- **WHEN** the admin directory contains a sharedindex.* entry, the index contains a split-index link, or the extension walk misses the checksum boundary
+- **THEN** the core SHALL reject the index before reading any shared index and run Git asynchronously with a deadline
+
 #### Scenario: Candidate leaves the lane untouched
 - **GIVEN** a worktree with one staged and one untracked file
 - **WHEN** the candidate is created
@@ -426,6 +468,18 @@ When an attempt exceeds `mandate.budget.maxTurns` or `mandate.budget.wallClock`,
 enqueue an interrupt and move the task to `failed(timeout)` with the exceeded limit named
 (INV-DISPATCH-014).
 
+The wall-clock limit applies to setup, agent work, agent input waits and verification. After a
+pass, expiry SHALL preserve review and finalize states including merge conflicts and divergence.
+An expired attempt SHALL NOT start a send-back or an automatic rebase turn.
+
+#### Scenario: Deadline before an automatic rebase
+- **WHEN** the budget has expired when a merge conflict is reported or before its rebase timer fires
+- **THEN** the task stays `blocked(merge_conflict)` with passing evidence, an open owner item and instructions to inspect, cancel and dispatch again, without a new turn or fix round
+
+#### Scenario: Deadline while waiting for review
+- **WHEN** the deadline passes in `awaiting_review`
+- **THEN** the passing evidence remains available to accept or discard and no interrupt is sent
+
 #### Scenario: Wall-clock budget exhausted while the agent keeps writing
 - **GIVEN** a quiescence check that keeps finding changes
 - **WHEN** the attempt's wall-clock budget expires on the injected Clock
@@ -471,6 +525,34 @@ current tip recorded as its base, and a fresh session; the previous attempt's wo
 Stopping or restarting the core SHALL NOT stop lane hosts or agents. On restart, after the store's
 recovery, the core SHALL reconnect every lane whose host answers with its lane id, catch up its
 journal, and continue each task from its persisted state (references INV-DISPATCH-007).
+
+#### Scenario: A host stays alive but does not reconnect
+- **GIVEN** two running attempts, one with a live host that stops responding
+- **WHEN** the reconnect probes, journal catch-up, or attachment time out or reject, lane restoration fails, send resolution times out, or a lane write is refused on a healthy store
+- **THEN** the core SHALL keep that agent, mark its lane pending reconnection, open one owner attention item, and continue recovery of the other lane and later hooks
+- **AND** another recovery SHALL reuse the open item until the lane reconnects, then clear it without re-sending a turn
+
+#### Scenario: An individual send resolution is refused
+- **WHEN** the store refuses an attempt's resolution command on a healthy store
+- **THEN** recovery SHALL keep that send unknown, defer only that attempt with its refusal code, and run later hooks
+- **AND** an inconclusive fact or an effect that already left unknown SHALL require no deferral
+
+#### Scenario: Store unavailable during recovery
+- **WHEN** a recovery write, fallback or send resolution encounters an unavailable or persistently busy store
+- **THEN** recovery SHALL stop before later hooks run
+
+#### Scenario: Late journal traffic after a timeout
+- **WHEN** journal entries arrive after catch-up or attachment timed out
+- **THEN** the core SHALL record the entries and keep the warning until successful attachment or exit classification
+
+#### Scenario: The lane makes progress in the same core process
+- **WHEN** a lane pending only a probe advances its task or reports current progress through its bound session
+- **THEN** the projection SHALL clear the restart warning and its extra attention count while preserving unrelated owner requests
+
+#### Scenario: A completed turn is recovered after a deferred reconnect
+- **GIVEN** only reconnection blocks a running attempt and its agent finishes while the core is down
+- **WHEN** the next recovery replays the completed turn with no outstanding items or uncertain sends
+- **THEN** the core SHALL resume sampling for verification without sending another turn
 
 #### Scenario: Core restart while the agent works
 - **GIVEN** a running attempt whose agent emits 20 messages while the core is down

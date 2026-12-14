@@ -88,6 +88,8 @@ export class Store {
     this.#reader = openReader(options.path);
     this.outbox = new Outbox({
       writer,
+      afterCommit: () => this.#hooks.afterCommit?.(),
+      publish: (applied) => this.#afterCommit(applied),
       registry: options.registry,
       clock: options.ports.clock,
       newId: (prefix) => options.ports.ids.id(prefix),

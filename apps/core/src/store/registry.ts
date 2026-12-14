@@ -83,6 +83,8 @@ export interface EffectRegistration {
   readonly retry?: RetryPolicy;
   /** Required for `probeable`. */
   readonly probe?: ProbeRegistration;
+  /** Validated after the send gate succeeds, committed atomically with in_flight. */
+  readonly onInFlight?: OutboxHook;
   /** Raise the owner-facing item for an `unknown` row (C10). */
   readonly onUnknown?: OutboxHook;
   /** Interpret an accepted result (`completed` / `failed`). */
