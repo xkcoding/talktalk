@@ -5,10 +5,10 @@ import { accept, sendBack } from "./accept.ts";
 import { publish } from "./orchestrator.ts";
 import { rig } from "./verification-rig.ts";
 
-async function ready(exit: number | "unavailable" = 0, manual = false) {
+async function ready(exit: number | "unavailable" = 0, manual = false, reuse = false) {
   const r = await rig();
   const { store, command, msg, redactor, seal } = r;
-  const sealed = await seal(exit, false, msg.candidate, manual);
+  const sealed = await seal(exit, false, msg.candidate, manual, undefined, reuse);
   expect(
     (await store.commit(command("verification.result", "module:verification"), publish(msg, sealed, redactor))).ok,
   ).toBe(true);
@@ -74,6 +74,16 @@ test("send back stays on lane and retains evidence", async () => {
     expect((await store.commit(command("task.sendBack"), sendBack(taskId, "revise", redactor))).ok).toBe(true);
     expect(read().a).toMatchObject({ laneId, state: "running" });
     expect(store.snapshot(["verification"]).records).toHaveLength(1);
+  } finally {
+    store.close();
+  }
+});
+
+test("ignored inputs require explicit owner acknowledgement", async () => {
+  const { store, submit } = await ready(0, false, true);
+  try {
+    expect(await submit([])).toMatchObject({ ok: false, error: { details: { missing: ["ignored_files_reused"] } } });
+    expect((await submit(["ignored_files_reused"])).ok).toBe(true);
   } finally {
     store.close();
   }

@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { symlinkSync, existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { git } from "../dispatch/git.ts";
@@ -40,4 +40,23 @@ test("reaping skips a damaged registration and removes healthy orphans", async (
   const good = await manager.checkout(baseSha);
   await manager.reap();
   expect(existsSync(good.dir)).toBe(false);
+}, 30000);
+
+test("ignored runner config and preload paths stay out of the checkout", async () => {
+  const { repo, baseSha } = await repository();
+  writeFileSync(join(repo, ".gitignore"), "bunfig.toml\nsetup.ts\nnode_modules/\ncache\n");
+  writeFileSync(join(repo, "bunfig.toml"), '[test]\npreload=["./setup.ts"]');
+  writeFileSync(join(repo, "setup.ts"), "process.exit(0)");
+  symlinkSync(join(repo, "setup.ts"), join(repo, "cache"));
+  mkdirSync(join(repo, "node_modules"));
+  writeFileSync(join(repo, "node_modules", "helper.js"), "ignored");
+  const checkout = await verifyDirectories(repo, repo + "-verify").checkout(baseSha, repo);
+  try {
+    expect(
+      ["bunfig.toml", "setup.ts", "node_modules", "cache"].filter((p) => existsSync(join(checkout.dir, p))),
+    ).toEqual([]);
+    expect(checkout.ignoredFilesReused).toBe(false);
+  } finally {
+    await checkout.dispose();
+  }
 }, 30000);

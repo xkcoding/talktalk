@@ -105,7 +105,7 @@ Verification SHALL run in a fresh checkout of `candidateSha` owned by the core, 
 
 #### Scenario: Clean checkout
 - **WHEN** verification starts
-- **THEN** the verify directory contains exactly the tree of `candidateSha` and none of the agent's ignored files unless the repo opted into the clone mode, which the evidence then records as `ignoredFilesReused`
+- **THEN** the verify directory contains exactly the tree of `candidateSha` and none of the agent's ignored files unless the repo opted into the clone mode, which the evidence then records as `ignoredFilesReused` with a required `ignored_files_reused` acknowledgement. Runner configuration, preload paths and symlinks are excluded from reuse
 
 #### Scenario: Check tries the network
 - **WHEN** a check attempts an outbound connection after prepare

@@ -131,7 +131,8 @@ export function verificationService(
         ports: store.ports,
         evidenceRef: store.ports.ids.id("evidence"),
         records: store.snapshot(["verification"]).records,
-        checkout: () => directories(place, root).checkout(sha, options.cloneIgnored ? place : undefined),
+        checkout: (allowCache) =>
+          directories(place, root).checkout(sha, allowCache && options.cloneIgnored ? place : undefined),
       },
       () => gitInputs(place, sha, root, options.baseline, options.writes, options.logs, options.free),
       signal,

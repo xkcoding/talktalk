@@ -61,6 +61,7 @@ export async function rig(
     sha = candidate,
     manual = false,
     recording?: { tasks: string; candidate: string },
+    ignoredFilesReused = false,
   ) =>
     verifyCandidate(
       {
@@ -80,7 +81,7 @@ export async function rig(
         candidate: sha,
         evidenceRef: ports.ids.id("evidence"),
         checkout: () =>
-          Promise.resolve({ dir: control, temp: control, ignoredFilesReused: false, dispose: () => Promise.resolve() }),
+          Promise.resolve({ dir: control, temp: control, ignoredFilesReused, dispose: () => Promise.resolve() }),
       },
       {
         free,

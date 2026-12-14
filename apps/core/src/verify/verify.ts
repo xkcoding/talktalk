@@ -25,7 +25,9 @@ export type Execution = {
   taskId: TaskId;
   candidate: Candidate;
   evidenceRef: EvidenceId;
-  checkout: () => Promise<
+  checkout: (
+    allowCache: boolean,
+  ) => Promise<
     Pick<SandboxInput, "dir" | "temp" | "gitAccess"> & { ignoredFilesReused: boolean; dispose: () => Promise<void> }
   >;
 };
@@ -54,7 +56,8 @@ export async function verifyCandidate(ex: Execution, load: Source | (() => Promi
       inputs.ready ??= prepare(ex, typeof load === "function" ? await load() : load);
       signal.throwIfAborted();
       const { plan } = inputs.ready;
-      const workspace = await ex.checkout();
+      const allowCache = ![config.prepare ?? "", ...plan.commands].some((command) => /preload|cache/i.test(command));
+      const workspace = await ex.checkout(allowCache);
       try {
         ignoredFilesReused ||= workspace.ignoredFilesReused;
         return await runChecks(ports, ex.sandbox, workspace, config, plan.commands, signal);
@@ -123,6 +126,8 @@ function seal(
         definitions: config.policy?.checkFiles ?? [],
       })
     : [];
+  if (ignoredFilesReused)
+    flags.push({ kind: "ignored_files_reused", id: "ignored_files_reused", path: "cache", line: 1 });
   const { checklist } = project(plan, verdict, flags, free);
   if (!source) checklist.notices.splice(0, checklist.notices.length, "verification_incomplete", "inputs_unavailable");
   if (cleanupFailed) checklist.notices.push("checkout_cleanup_failed");
