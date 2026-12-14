@@ -42,4 +42,4 @@ Dependencies: C15 `notify-when-shell-closed` archived first. Task 3.6 waits for 
 
 ## 5. Gates
 
-- [ ] 5.1 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
+- [x] 5.1 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
