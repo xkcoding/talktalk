@@ -2,7 +2,7 @@
 
 All tests run under the isolation preload (ADR 0003 §2.4). Paths touched:
 `apps/core/src/transport/native.test.ts`, `apps/core/src/transport/testing/**`,
-`apps/core/src/transport/socket-root.test.ts`, `apps/core/src/transport/README.md` and this change
+`apps/core/src/transport/socket-root.test.ts`, `apps/core/src/transport/README.md`, `.gitignore` and this change
 directory. Production transport sources (`bind.ts`, `bind-native.ts`, `listener-native.ts`,
 `server.ts`, `peer-native.ts` and the rest outside `testing/`) MUST NOT change. Red first (AGENTS
 R11): the regression test in 2.2 must fail on the unchanged allocator, and the failure is quoted in
@@ -35,3 +35,4 @@ the commit body.
 - [x] 5.2 MED-2 Reject relative, missing, non-directory and unusable explicit bases. Only an existing directory over budget may fall back. Update the spec and design. Verify: `bun test apps/core/src/transport/socket-root.test.ts -t MED-2` and `openspec validate core-transport-test-socket-root --strict`
 - [x] 5.3 LOW-1 Place private scratch under the requested base or isolated temporary directory. Use a shorter base only for exact-length fixtures that cannot fit. Verify: `bun test apps/core/src/transport/socket-root.test.ts -t LOW-1`
 - [x] 5.4 LOW-2 Require an absolute probe root with exactly `.tp` and six ASCII alphanumeric characters. Verify: `bun test apps/core/src/transport/socket-root.test.ts -t LOW-2`
+- [x] 5.5 LOW-4 Ignore current and legacy socket directories left by killed tests in `.gitignore`. Verify: `git check-ignore -q .tpABC123/store.sqlite && git check-ignore -q .transport-ABC123/run/core.sock`
