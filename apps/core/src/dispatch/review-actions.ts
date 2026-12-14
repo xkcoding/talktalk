@@ -3,7 +3,7 @@ import { errorFrom, fields, s, type AttemptId, type EvidenceId } from "@talktalk
 import type { Registry } from "../store/registry.ts";
 import type { Handler, JsonObject } from "../store/types.ts";
 import { interrupt } from "./cancel.ts";
-import { sameCandidate, type Candidate } from "./domain/done-guard.ts";
+import { acceptanceSchema, sameCandidate, type Candidate } from "./domain/done-guard.ts";
 import { fixRoundsExhausted, repair } from "./domain/fix-rounds.ts";
 import { denied } from "./domain/owner-commands.ts";
 import { finish, move, fence } from "./domain/task-machine.ts";
@@ -179,9 +179,7 @@ export function finalize(id: string, attempt: AttemptId, candidate: Candidate, r
           }),
         };
       case "mergeConfirmed": {
-        const accepted = s
-          .object({ by: s.literal("owner"), candidate: fields.candidate, evidenceRef: s.id("evidence") })
-          .decode(t.row.fields["acceptance"]);
+        const accepted = acceptanceSchema.decode(t.row.fields["acceptance"]);
         if (
           !accepted.ok ||
           !sameCandidate(accepted.value.candidate, candidate) ||

@@ -1,6 +1,6 @@
 import { s, fields, type TaskId } from "@talktalk/protocol";
 
-import { sameCandidate } from "../dispatch/domain/done-guard.ts";
+import { acceptanceSchema, sameCandidate } from "../dispatch/domain/done-guard.ts";
 import { move, fence } from "../dispatch/domain/task-machine.ts";
 import { trigger } from "../dispatch/quiescence.ts";
 import { finalize, registerFinalize } from "../dispatch/review-actions.ts";
@@ -13,13 +13,12 @@ import { finalPort, indexFor, type FinalOptions } from "./final-port.ts";
 import { finalizeSequence, registerSteps, type Fact, type Stage } from "./finalize.ts";
 import { internal, lockName } from "./lock.ts";
 
-const acceptance = s.object({ by: s.literal("owner"), candidate: fields.candidate, evidenceRef: s.id("evidence") });
 const rule = "rule:verification.finalize";
 function finishStep(stage: Stage, status: Fact["status"]): Handler<JsonObject> {
   return (ctx) => {
     const { taskId: id, evidenceRef, mergeRef, archive } = stage;
     const t = current(ctx, id);
-    const confirmed = acceptance.decode(t?.row.fields["acceptance"]);
+    const confirmed = acceptanceSchema.decode(t?.row.fields["acceptance"]);
     const candidate = t && candidateOf(t);
     if (
       !t ||
@@ -74,7 +73,14 @@ function finishStep(stage: Stage, status: Fact["status"]): Handler<JsonObject> {
       merged = {
         candidate: next,
         evidence: { ...proof, outcome: incomplete ? "infra_fail" : "pass", bundleDigest: digest },
-        acceptance: status === "ok" ? { ...proof, by: "owner" } : undefined,
+        acceptance:
+          status === "ok"
+            ? {
+                ...proof,
+                by: "rule:verification.target-moved",
+                original: confirmed.value.by === "owner" ? confirmed.value : confirmed.value.original,
+              }
+            : undefined,
       };
     }
     if (status === "awaiting_review")
@@ -103,7 +109,7 @@ export function lifecycle(store: Store, options: Settings) {
   async function drive(id: TaskId) {
     const t = task(id);
     if (!t || t.a.state !== "finalizing") return;
-    const proof = acceptance.decode(t.row.fields["acceptance"]);
+    const proof = acceptanceSchema.decode(t.row.fields["acceptance"]);
     if (!proof.ok) throw Error("Missing authorization");
     const { candidate, evidenceRef } = proof.value;
     const index = indexFor(store, evidenceRef, id);
