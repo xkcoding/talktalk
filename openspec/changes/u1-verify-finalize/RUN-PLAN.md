@@ -1,6 +1,6 @@
 # Task 5.6 — supervised real Codex lane
 
-**Proposed on 2026-12-13. Awaiting lead review. No live run or acceptance recorded.**
+**Handed off to [C16 task 6.1](../slice1-closed-loop-e2e/tasks.md#6-real-codex-contract-run) by owner decision on 2026-12-14. C16 must satisfy this reviewed plan. The completion instructions for 5.6 below now apply to 6.1. No live run or acceptance recorded.**
 
 The owner delegated execution to the lead. This is the [C11 handoff](../u1-dispatch-lanes/README.md#73-real-agent-run-blocked-on-c12).
 The lead reviews the plan and runtime inputs, supervises both attempts, then records the

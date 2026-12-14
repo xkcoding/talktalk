@@ -47,6 +47,6 @@ tests (offline). Locks, leases and timeouts use the injected Clock and Scheduler
 - [x] 5.5 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
 
 Moved from `u1-dispatch-lanes` task 7.3 by owner decision on 2026-12-13. The acceptance criteria are unchanged.
-The [5.6 run plan](RUN-PLAN.md) is ready for lead review. Record the lead's results in [verify.md](verify.md) before ticking 5.6.
+The lead records the live results under C16 before ticking 6.1.
 
-- [ ] 5.6 After C12 is wired, the lead runs one real change end to end with the real Codex CLI in a sandboxed lane (opt-in contract run, `TT_REAL_AGENTS=1`). The owner delegated execution to the lead on 2026-12-13. A reviewed plan is required and any wider scope returns to the owner. Verify: manual: the lead confirms the lane reached `awaiting_review` with evidence bound to the candidate, a cancel on a second run stopped the agent with no later send, and a core restart mid-run left the agent running
+- [x] 5.6 Handed off to slice1-closed-loop-e2e task 6.1 (owner decision 2026-12-14); criteria unchanged; not run here because the core has no production wiring until C16. Verify: manual: compare [C16 task 6.1](../slice1-closed-loop-e2e/tasks.md#6-real-codex-contract-run) with [RUN-PLAN.md](RUN-PLAN.md) and confirm it retains candidate binding, cancellation with no later agent-bound sends, and agent survival across core restart with replay.
