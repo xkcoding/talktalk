@@ -26,6 +26,7 @@ const fact = s.object({
     "archive_unconfirmed",
     "merge_conflict",
     "remote_diverged",
+    "pr_closed",
     "awaiting_review",
     "reverifyFailed",
     "verify_unclear",

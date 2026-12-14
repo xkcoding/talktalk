@@ -43,6 +43,15 @@ function finishStep(stage: Stage, status: Fact["status"]): Handler<JsonObject> {
         }),
         ...trigger(t, ""),
       };
+    if (status === "pr_closed")
+      return {
+        result: {},
+        ...update(t, move(t.a, "blocked", "owner_input"), rule, {
+          ...saved,
+          finalizeBlock: "pr_closed",
+          text: `此分支的拉取请求 #${stage.pr} 已关闭，请核对后再处理。`,
+        }),
+      };
     if (status === "merge_conflict" || status === "remote_diverged")
       return transition({ type: "blocked", reason: status });
     if (status === "reverifyFailed" && mergeRef) return transition({ type: "reverifyFailed", evidenceRef: mergeRef });

@@ -112,3 +112,22 @@ test.each(["drive", "check"])(
   },
   30000,
 );
+
+test("an existing closed lane PR blocks for owner input without a new PR", async () => {
+  const r = await journey();
+  try {
+    r.fake.items.push({ ...r.fake.pr, state: "CLOSED" });
+    await r.start();
+    await r.drain();
+    expect(r.read().a).toMatchObject({ state: "blocked", reason: "owner_input" });
+    expect(r.read().row.fields["finalizeBlock"]).toBe("pr_closed");
+    const open = r.store
+      .snapshot(["attention"])
+      .records.map(readItem)
+      .find((i) => i.state === "open");
+    expect(open?.context.text).toContain("已关闭");
+    expect(r.fake.calls.map((args) => args[1])).toEqual(["list"]);
+  } finally {
+    r.close();
+  }
+}, 30000);

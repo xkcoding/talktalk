@@ -62,5 +62,5 @@ The lead records the live results under C16 before ticking 6.1.
 - [x] 6.7 L2 Require acknowledgement when no check ran. Verify: `bun test apps/core/src/verify/classify.test.ts apps/core/src/verify/accept.test.ts`.
 - [x] 6.8 L3 Render accurate checklist flags and escape terminal controls. Verify: `bun test apps/core/src/verify/checklist.test.ts`.
 - [x] 6.9 L4 Make finalize exceptions and transient recheck failures visible and retryable without losing acceptance. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/finalize-crash.test.ts`.
-- [ ] 6.10 L5 Block on an existing closed pull request for the lane branch. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/push-pr.test.ts`.
+- [x] 6.10 L5 Block on an existing closed pull request for the lane branch. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/push-pr.test.ts`.
 - [ ] 6.11 L6 Document the separate Git and GitHub authentication requirements for publication. Verify: `bun test apps/core/src/verify/git-safe.test.ts`.

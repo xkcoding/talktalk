@@ -129,6 +129,15 @@ export async function probePr(lane: Location, info: Publication, gh: Gh) {
 export async function pullRequest(lane: Location, info: Publication, gh: Gh, redactor: Redactor) {
   if (!(await probePush(lane, info.tip))) return undefined;
   const existing = await list(lane, gh);
+  const [prior] = existing;
+  if (
+    existing.length === 1 &&
+    prior?.state === "CLOSED" &&
+    prior.headRefName === lane.branch &&
+    !prior.isCrossRepository &&
+    (!info.prNumber || info.prNumber === prior.number)
+  )
+    return { closed: prior.number };
   const number = matching(lane, info, existing);
   if (existing.length || info.prNumber) {
     if (!number) return undefined;

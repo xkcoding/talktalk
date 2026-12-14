@@ -143,6 +143,7 @@ export function finalPort(store: Store, lane: Location, options: FinalOptions): 
         }
         case "pr": {
           const pr = await pullRequest(lane, publication(stage), gh, redactor);
+          if (typeof pr === "object") return { status: "pr_closed", pr: pr.closed };
           if (pr) files.append(index, "pr", { pr, tip });
           return pr ? { status: "ok", pr } : { status: "unknown" };
         }
