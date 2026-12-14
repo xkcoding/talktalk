@@ -49,7 +49,7 @@ The core endpoint SHALL distinguish an unsent write from a sent write whose resu
 - **THEN** the endpoint returns `{ written: "unknown", code: "outcome_unknown" }`
 
 #### Scenario: Reply before close
-- **WHEN** the endpoint receives a matching `lane.writeResult` before the connection closes
+- **WHEN** the endpoint receives a matching `lane.writeResult` on the sending connection before it closes
 - **THEN** it returns `{ written: true }` for success or preserves the reported failure and code
 
 ### Requirement: Deferred tt answer delivery outcomes
@@ -64,8 +64,12 @@ The core endpoint SHALL distinguish an unsent deferred answer from a sent answer
 - **THEN** `deliver` returns `"outcome_unknown"`
 
 #### Scenario: Matching delivery reply before close
-- **WHEN** the endpoint receives `lane.ttDelivery` for the same call id before close
+- **WHEN** the endpoint receives `lane.ttDelivery` for the same call id on the sending connection before close
 - **THEN** `deliver` returns `"delivered"` for a positive reply and `"no_waiter"` for a negative reply
+
+#### Scenario: Identical keys on two connections
+- **WHEN** lanes A and B have pending writes and deferred answers with identical keys, only B replies and A disconnects
+- **THEN** only B's results are confirmed and both requests sent to A resolve as unknown
 
 ### Requirement: Production never interrupts a forward
 The production lane-host entry SHALL compose the no-op interruption points, and nothing in production (environment, envelope, sockets, agent or `tt` input) SHALL be able to replace them. Production source files SHALL contain no failpoint names. (INV-SLICE1-004)

@@ -4,7 +4,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 no sleeps or polling loops, fake agents only. Tests are colocated as `*.test.ts` under
 `apps/core/src/lanes/**` and name their invariant id in the test title. Red first (R11): every test
 of group 2 is written and run against the unchanged code before group 3, and its failure is quoted
-in the commit body and the PR. Paths touched: `apps/core/src/lanes/{endpoint/endpoint.ts,endpoint/write.test.ts,frames.ts}`,
+in the commit body and the PR. Paths touched: `apps/core/src/lanes/{endpoint/endpoint.ts,endpoint/pending.ts,endpoint/write.test.ts,frames.ts}`,
 `apps/core/src/lanes/host/{agent.ts,forward-hooks.ts,
 lane-host.ts,run.ts,entry.ts}`, their tests, `apps/core/src/lanes/testing/{host-entry.ts,
 fake-agent.ts}` and this change directory. C6's `apps/core/src/main.ts` is not edited.
@@ -51,6 +51,6 @@ fake-agent.ts}` and this change directory. C6's `apps/core/src/main.ts` is not e
 ## 7. Independent re-review
 
 - [x] 7.1 MED-1. Serialize writes per agent, preserve a definite refusal before acceptance and report uncertain flush failures as unknown. Reproduce two large writes to a blocked reader that exits after the first line. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts apps/core/src/lanes/host/writes.test.ts`.
-- [ ] 7.2 MED-3. Bind pending replies to the sending connection and test two lanes using identical write and delivery keys. Verify: `bun test apps/core/src/lanes/endpoint`.
+- [x] 7.2 MED-3. Bind pending replies to the sending connection and test two lanes using identical write and delivery keys. Verify: `bun test apps/core/src/lanes/endpoint`.
 - [ ] 7.3 LOW-1. Distinguish the 512 KiB crash receipt check from the blocked-pipe tests in the test comment and design D3. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "padding bytes|blocked reader"`.
 - [ ] 7.4 LOW-2. Give the recursive production source guard an explicit CI timeout without retries. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "production source" --rerun-each 10`.

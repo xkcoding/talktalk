@@ -79,7 +79,7 @@ None.
 
 ## Scope and non-goals
 
-In scope: `apps/core/src/lanes/{endpoint/endpoint.ts,frames.ts}`,
+In scope: `apps/core/src/lanes/{endpoint/endpoint.ts,endpoint/pending.ts,frames.ts}`,
 `apps/core/src/lanes/host/{agent.ts,lane-host.ts,run.ts,entry.ts}`, their tests, and the test-only
 helpers `apps/core/src/lanes/testing/{host-entry.ts,fake-agent.ts}`.
 
@@ -103,7 +103,7 @@ owner-approved external checks (not in Slice 1).
   the core gets no `lane.writeResult` and the endpoint returns `written: "unknown"`. C16 task 4.3 verifies
   the absence of automatic resends after core recovery.
 - For writes and deferred answers, disconnect before a complete send returns `no_lane_host`.
-  Losing the reply after send reports `outcome_unknown`. A matching reply before close
+  Losing the reply after send reports `outcome_unknown`. A matching reply on the sending connection before close
   preserves the confirmed write result or the host's `delivered` / `no_waiter` response.
 - The production entry's lane host holds `NO_FORWARD_HOOKS` (identity check), and production source
   files contain neither failpoint name.

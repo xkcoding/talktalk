@@ -224,18 +224,19 @@ export class LaneEndpoint {
         return;
       case "lane.writeResult":
         this.#writes.settle(
+          connection.port,
           `${frame.outboxId}:${frame.claimEpoch}`,
           frame.written ? { written: true } : { written: false, code: frame.error?.code ?? "internal" },
         );
         return;
       case "lane.status":
-        if (frame.nonce !== null) this.#statuses.settle(frame.nonce, frame);
+        if (frame.nonce !== null) this.#statuses.settle(connection.port, frame.nonce, frame);
         return;
       case "lane.processes":
-        this.#processes.settle(frame.requestId, frame.pids);
+        this.#processes.settle(connection.port, frame.requestId, frame.pids);
         return;
       case "lane.ttDelivery":
-        this.#deliveries.settle(frame.callId, frame.delivered);
+        this.#deliveries.settle(connection.port, frame.callId, frame.delivered);
         return;
       case "lane.tt":
         void this.#tt(connection, frame);

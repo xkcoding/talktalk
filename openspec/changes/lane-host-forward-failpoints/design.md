@@ -158,7 +158,10 @@ scope to deferred `tt` answers, which have the same ambiguity. Both methods use
 `#sendForReply` to register a waiter before sending. Neither passes a timeout to
 `endpoint/pending.ts`, so an absent result means the connection closed. A matching
 `lane.writeResult` (outbox id and claim epoch) or `lane.ttDelivery` (call id) settles
-the waiter once, even if the connection closes immediately afterwards.
+the waiter once, even if the connection closes immediately afterwards. A match requires
+the same authenticated connection. `Pending` indexes each key under its sending frame
+port, so another lane or a replacement connection cannot settle the original request.
+The same rule protects probe and process replies.
 
 | State at close | `write` (`lane.write`) | `deliver` (`lane.ttReply`) |
 | --- | --- | --- |

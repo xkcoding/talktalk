@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 
-import { encodeFrame, FRAME_LIMITS, PROTOCOL_VERSION } from "@talktalk/protocol";
+import { encodeFrame, FRAME_LIMITS, PROTOCOL_VERSION, type LaneId } from "@talktalk/protocol";
 
 import { SocketFrames } from "../frames.ts";
+import { hashToken, writeLaneRecord } from "../records.ts";
 import { nextEvent } from "../testing/core.ts";
-import { hostRig, TOKEN_A } from "../testing/host.ts";
-import { LANE_A } from "../testing/support.ts";
+import { hostRig, TOKEN_A, TOKEN_B } from "../testing/host.ts";
+import { LANE_A, LANE_B } from "../testing/support.ts";
+import type { LaneEndpoint } from "./endpoint.ts";
 
 const request = { outboxId: "effect_01JF00000000000000000000R1", claimEpoch: 1, line: "answer" } as const;
 const frame = encodeFrame({ type: "lane.write", ...request });
@@ -16,8 +18,7 @@ const answer = { ok: true, value: { answer: { optionId: "yes" } } } as const;
 const answerFrame = encodeFrame({ type: "lane.ttReply", callId, ...answer });
 
 /** Use real framing and control exactly how many bytes the socket accepts. */
-async function connected() {
-  const { endpoint, store } = await hostRig();
+async function attach(endpoint: LaneEndpoint, laneId: LaneId, laneToken: string) {
   let room = Infinity;
   let sent = "";
   const port = new SocketFrames(
@@ -33,12 +34,12 @@ async function connected() {
     FRAME_LIMITS.lane,
   );
   const receive = (message: object) => port.data(new TextEncoder().encode(encodeFrame(message)));
-  const ready = nextEvent(endpoint, (event) => event.kind === "connected");
+  const ready = nextEvent(endpoint, (event) => event.kind === "connected" && event.laneId === laneId);
   endpoint.accept(port);
   receive({
     type: "lane.hello",
-    laneId: LANE_A,
-    laneToken: TOKEN_A,
+    laneId,
+    laneToken,
     protocolVersion: PROTOCOL_VERSION,
     hostPid: 4242,
     agentPid: null,
@@ -48,12 +49,9 @@ async function connected() {
   await ready;
   sent = "";
   return {
-    write: (claimEpoch = 1) => endpoint.write(LANE_A, { ...request, claimEpoch }),
-    deliver: () => endpoint.deliver(LANE_A, callId, answer),
-    close: () => {
-      port.ended();
-      store.close();
-    },
+    write: (claimEpoch = 1) => endpoint.write(laneId, { ...request, claimEpoch }),
+    deliver: () => endpoint.deliver(laneId, callId, answer),
+    close: () => port.ended(),
     sent: () => sent,
     allow(bytes: number) {
       room = bytes;
@@ -62,6 +60,40 @@ async function connected() {
     receive,
   };
 }
+
+async function connected() {
+  const { endpoint, store } = await hostRig();
+  const lane = await attach(endpoint, LANE_A, TOKEN_A);
+  return {
+    ...lane,
+    close() {
+      lane.close();
+      store.close();
+    },
+  };
+}
+
+test("INV-OUTBOX-002 another lane cannot confirm writes or deliveries with identical keys", async () => {
+  const { endpoint, store, controlDir } = await hostRig();
+  writeLaneRecord(controlDir, {
+    laneId: LANE_B,
+    tokenHash: hashToken(TOKEN_B),
+    hostPid: null,
+    hostStart: null,
+    agentRealPath: null,
+  });
+  const a = await attach(endpoint, LANE_A, TOKEN_A);
+  const b = await attach(endpoint, LANE_B, TOKEN_B);
+  const pendingA = Promise.all([a.write(), a.deliver()]);
+  const pendingB = Promise.all([b.write(), b.deliver()]);
+  b.receive({ type: "lane.writeResult", outboxId: request.outboxId, claimEpoch: 1, written: true });
+  b.receive({ type: "lane.ttDelivery", callId, delivered: true });
+  a.close();
+  b.close();
+  store.close();
+  expect(await pendingB).toEqual([{ written: true }, "delivered"]);
+  expect(await pendingA).toEqual([lost, "outcome_unknown"]);
+});
 
 test("INV-OUTBOX-002 close before send reports no_lane_host without a write frame", async () => {
   const lane = await connected();
