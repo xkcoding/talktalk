@@ -63,4 +63,4 @@ The lead records the live results under C16 before ticking 6.1.
 - [x] 6.8 L3 Render accurate checklist flags and escape terminal controls. Verify: `bun test apps/core/src/verify/checklist.test.ts`.
 - [x] 6.9 L4 Make finalize exceptions and transient recheck failures visible and retryable without losing acceptance. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/finalize-crash.test.ts`.
 - [x] 6.10 L5 Block on an existing closed pull request for the lane branch. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/push-pr.test.ts`.
-- [ ] 6.11 L6 Document the separate Git and GitHub authentication requirements for publication. Verify: `bun test apps/core/src/verify/git-safe.test.ts`.
+- [x] 6.11 L6 Document the separate Git and GitHub authentication requirements for publication. Verify: `bun test apps/core/src/verify/git-safe.test.ts` and `awk '/HOME/{h=1} /SSH_AUTH_SOCK/{a=1} /credential[.]helper=/{c=1} /gh auth status/{g=1} END{print "publication prerequisites:",h+a+c+g,"of 4"; exit h+a+c+g!=4}' openspec/changes/u1-verify-finalize/RUN-PLAN.md`.

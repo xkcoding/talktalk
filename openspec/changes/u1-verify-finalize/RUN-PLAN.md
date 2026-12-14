@@ -118,6 +118,23 @@ set the real-agent flag globally.
   with scrubbed environment, private temp home, no prepare or ignored-file reuse.
   No acceptance, archive, push, PR, merge, discard or branch deletion.
 
+## Publication prerequisites outside this run
+
+C16 must stop at review. The local bare remote and fake forge cannot demonstrate
+hosted push or pull request access. The core's `run()` omits `HOME` and
+`SSH_AUTH_SOCK`, disables global Git configuration and terminal prompts, and
+`safeGit` clears helpers with `credential.helper=`. A working interactive shell
+login does not establish that the daemon can authenticate.
+
+Before any separately authorized publication, verify noninteractive Git access
+to the intended remote and branch through an explicitly approved SSH agent
+socket or HTTPS credential helper. Verify the intended GitHub CLI account and
+repository permissions separately with `gh auth status` and read-only checks
+under the daemon's actual environment. The CLI needs its approved login context.
+Keep both authentication paths outside the lane and verifier. Never read login
+files, print tokens or pass through the entire shell environment. If preflight
+fails, stop before acceptance and return the missing authorization to the owner.
+
 ## A — restart in flight, then prove candidate binding
 
 1. After the first real `turn/start` is acknowledged, hold the exact marker edit
