@@ -1,0 +1,3 @@
+bundle id:                  躬行 (0xe7cc)
+path:                       /Example Worktree/target/notifier/Notifier.app (0x38654)
+identifier:                 dev.talktalk.shell.notifier

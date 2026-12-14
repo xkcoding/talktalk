@@ -207,6 +207,18 @@ nested ad hoc helper. That initial run alone could not establish desktop present
   main webview's button invokes the command. No build script calls `request`.
 
 ### D6. Click handling
+- **Known registration risk for 1.2 and C16 6.1 (2026-12-14).** After the staging fix,
+  the build contained exactly one helper at `talktalk.app/Contents/Helpers/Notifier.app`.
+  A read-only `lsregister -dump` filtered to `dev.talktalk.shell.notifier` returned one
+  record, for the deleted `target/notifier/Notifier.app`. The nested path was absent
+  from LaunchServices. The rebuilt helper had reported `not_determined` twice after
+  the previous build reported `authorized`.
+- If macOS resolves the sender or click target by bundle ID through that stale record,
+  it could explain the permission reading or prevent relaunch. Causality is unverified.
+  No registration repair or click trial was performed during this review. Does a fresh
+  install register the nested helper without help? Capture the filtered result before
+  any manual repair in the [1.2 checklist](README.md#12--click-to-relaunch) and carry it
+  into C16 6.1. A successful owner repair alone cannot answer that question.
 - The helper registers its delegate on a no-argument LaunchServices launch, handles only
   the default notification action, and derives the enclosing bundle from the executable.
   A launch without a response expires after 10 seconds. The current absolute-path open

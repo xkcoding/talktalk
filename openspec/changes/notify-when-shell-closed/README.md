@@ -2,7 +2,8 @@
 
 The lead runs the commands with the owner at the Mac. Start in the root of this worktree.
 The signed onboarding build passed the single-banner check on 2026-12-13 at 20:04.
-Use that same build. Rebuilding can change its ad hoc identity.
+The 2026-12-14 rebuild reported `not_determined`. Run the read-only registration check
+under 1.2 first, before invoking the helper. Keep the build unchanged during the checks.
 
 ## Before either check
 
@@ -29,18 +30,38 @@ Use that same build. Rebuilding can change its ad hoc identity.
 
 ## 1.2 · Click to relaunch
 
-1. Check for duplicate registrations before posting. Compare Spotlight's matches with
-   `$app/Contents/Helpers/Notifier.app` in this worktree.
+1. **Read-only registration check.** Run this from the worktree root before the status
+   check above. The first command checks disk placement. The pipeline lists every
+   LaunchServices path for exactly `dev.talktalk.shell.notifier`. Never save the raw dump.
 
    ```sh
+   set -o pipefail
+   lsregister="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+   nested="$PWD/target/release/bundle/macos/talktalk.app/Contents/Helpers/Notifier.app"
    bash apps/notifier/bundle.sh --check
-   mdfind 'kMDItemCFBundleIdentifier == "dev.talktalk.shell.notifier"'
+   "$lsregister" -dump | bun apps/notifier/registrations.ts
    ```
 
-   A standalone copy or a helper in another worktree can make click routing ambiguous.
-   If you find one, record the conflicting paths and pause the click test. Leave other
-   builds intact. Spotlight lists indexed copies and cannot confirm which app macOS
-   will launch. Record an empty result as inconclusive.
+   Expect one `OK` at the nested path and exit 0. `MISSING` flags a path absent on disk.
+   `UNEXPECTED` flags a different path, including another worktree. Pause on any failure,
+   including zero or multiple records. Record the filtered output before any repair.
+   On a fresh install, capture this result before manual registration for C16 6.1.
+
+   **Owner-only repair, optional.** These commands change LaunchServices. Only the owner
+   may run them. For the observed stale record, first verify the printed path matches
+   `$stale` below, the file is gone and the nested helper exists. Leave other worktrees
+   alone. Skip the unregister command if there is no stale record.
+
+   ```sh
+   stale="$PWD/target/notifier/Notifier.app"
+   "$lsregister" -u "$stale"
+   "$lsregister" -f "$nested"
+   bash apps/notifier/owner-check.sh --status
+   ```
+
+   Repeat the read-only check and record the status. Resume the common preflight only
+   with one correct registration. Require `status=authorized` before posting. Keep
+   manual repair evidence separate from the unassisted fresh-install result.
 2. Record the starting screen, open item count and oldest open item if available. In an
    assembled shell with multiple items, note their order and states. The onboarding build
    has no queue. Record unavailable observations explicitly.

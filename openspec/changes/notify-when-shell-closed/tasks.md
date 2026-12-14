@@ -152,8 +152,9 @@ notifications were needed for this reporting check.
 
 ## 7. Post-rebase review (2026-12-14)
 
-- [x] 7.1 A. Leave only the nested helper in this build and document the duplicate registration check for 1.2. Verify: `VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh && bash apps/notifier/bundle.sh --check && rg "mdfind.*kMDItemCFBundleIdentifier" openspec/changes/notify-when-shell-closed/README.md`.
+- [x] 7.1 A. Leave only the nested helper on disk in this build. Verify: `bash apps/notifier/bundle.sh --check`. The 1.2 registration check was superseded by 7.6. The stale registration remains open for the owner in 1.2.
 - [x] 7.2 B. Reject control characters in every post field before checking helper availability. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts -t "control characters"`.
 - [x] 7.3 C. Isolate throwing availability listeners from the helper result and other listeners. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts -t "throwing availability listener"`.
 - [x] 7.4 D. Document same-key replacement after an ambiguous timeout and the limit of the banner evidence. Verify: `rg -U "one Notification Center entry[\s\S]*second banner.*not measured" openspec/changes/notify-when-shell-closed/design.md`.
 - [x] 7.5 E. Document ad hoc attribution and the launch context of the 5.1 measurements. Verify: `rg -U "bound only to the bundle ID[\s\S]*terminal-launched Bun[\s\S]*launchd agent remains unverified" openspec/changes/notify-when-shell-closed/design.md`.
+- [x] 7.6 F. Check all LaunchServices helper paths read-only, document owner-only repair and carry the fresh-install risk into 1.2 and C16 6.1. Verify: `bun test apps/notifier/test/registrations.test.ts` and `rg "lsregister.*-dump" openspec/changes/notify-when-shell-closed/README.md`.
