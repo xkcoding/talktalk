@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { repository } from "../dispatch/testing.ts";
 import { fakePorts } from "../kernel/fakes.ts";
 import { attempts, classify } from "./classify.ts";
+import { noHooks } from "./hooks.ts";
 import { runChecks, type SandboxInput } from "./runner.ts";
 import { seatbelt, denialReport } from "./sandbox.ts";
 import { verifyDirectories } from "./verify-dir.ts";
@@ -288,3 +289,22 @@ if (process.env["TT_REAL_SANDBOX"] === "1")
     expect(result.exit).toBe(0);
     expect(readFileSync(marker, "utf8").trim()).toBe(String(starts[0]));
   }, 15000);
+
+test("only the two checks report starts after prepare", async () => {
+  const starts: string[] = [];
+  let command = "";
+  await runChecks(
+    fakePorts(1),
+    async (input) => {
+      command = input.argv[2]!;
+      input.onStart?.(42);
+      return { exit: 0, output: "", denials: 0 };
+    },
+    workspace,
+    config,
+    ["tsc", "git diff --exit-code"],
+    new AbortController().signal,
+    { ...noHooks, checkStarted: () => starts.push(command) },
+  );
+  expect(starts).toEqual(["tsc", "git diff --exit-code"]);
+});

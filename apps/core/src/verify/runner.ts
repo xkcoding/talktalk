@@ -1,4 +1,5 @@
 import type { Ports } from "../kernel/ports.ts";
+import { noHooks, type VerifyHooks } from "./hooks.ts";
 import { commandPolicy, type CheckPolicy } from "./policy.ts";
 
 export type SandboxInput = {
@@ -49,6 +50,7 @@ export async function runChecks(
   config: RunConfig,
   commands: readonly string[],
   signal: AbortSignal,
+  hooks: VerifyHooks = noHooks,
 ) {
   const results: Result[] = [];
   const { dir, temp } = workspace;
@@ -84,6 +86,7 @@ export async function runChecks(
         env,
         registries: phase === "prepare" ? (config.registries ?? []) : [],
         signal: combined,
+        ...(phase === "check" ? { onStart: hooks.checkStarted } : {}),
         onExit: cancel,
       });
       result = await Promise.race([run, timeout.promise]);
