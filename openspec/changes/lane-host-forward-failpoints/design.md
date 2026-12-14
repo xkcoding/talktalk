@@ -107,9 +107,13 @@ read by production code. Rejected: a test backdoor in the shipped core (C16 D1, 
 ### D5. Test-only arming
 
 `testing/host-entry.ts` reads `launch.forwardFault` (`"before" | "after"`, optional) from the raw
-envelope and passes hooks whose matching method calls `process.abort()` for the first write. The
-production `parseLaunch` (entry.ts L152–L183) only copies known keys, so the field could not reach
-production hooks even if sent. The fake agent gains `--recv-log <file>`: it appends each stdin line
+envelope. It calls `process.abort()` on any write that reaches the selected hook. There is no
+write counter or outbox filter. Refusals reach neither hook. A failed stdin write skips the
+after hook, so a later successful write can still trigger it. C16 supplies its own hooks to
+target a specific outbox id and epoch.
+
+Production `parseLaunch` in `host/entry.ts` only copies known keys and `laneHostMain` supplies
+no hooks. The fake agent accepts `--recv-log <file>` and appends each stdin line
 to the file with a synchronous append before handling it, and appends `{"eof":true}` when stdin
 ends, so the test can wait for the agent to finish (an `fs.watch` wait, no polling loop; ADR 0003
 §2.4) and then count receipts without racing the pipe.
