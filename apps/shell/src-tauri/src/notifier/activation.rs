@@ -1,3 +1,88 @@
+//! A click carries no item data. Only the marker in this copy of the app counts.
+use std::path::{Path, PathBuf};
+use tauri::Url;
+
+const MAIN: &str = "main";
+
+fn marker_path(exe: &Path) -> Option<PathBuf> {
+    let helper = super::helper_path(exe)?;
+    Some(
+        helper
+            .parent()?
+            .parent()?
+            .join("Resources/notification-activation"),
+    )
+}
+
+fn local_path(url: &Url) -> Option<PathBuf> {
+    if url.scheme() != "file"
+        || !matches!(url.host_str(), None | Some("" | "localhost"))
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    url.to_file_path().ok()
+}
+
+fn is_marker(url: &Url, marker: &Path) -> bool {
+    local_path(url).as_deref() == Some(marker)
+}
+
+enum Open<'a> {
+    Reopen,
+    Urls(&'a [Url]),
+}
+
+fn activation_input(event: Open<'_>, marker: Option<&Path>) -> Option<Input> {
+    let Open::Urls(urls) = event else { return None };
+    let marker = marker?;
+    // Reject non-local URLs and metadata before touching the filesystem.
+    urls.iter()
+        .filter_map(local_path)
+        .filter_map(|path| path.canonicalize().ok())
+        .filter_map(|path| Url::from_file_path(path).ok())
+        .any(|url| is_marker(&url, marker))
+        .then_some(Input::Click)
+}
+
+enum Input {
+    Click,
+    Ready,
+    PageStarted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Effect {
+    Front(&'static str),
+    Emit(&'static str, &'static str, ()),
+}
+
+#[derive(Default)]
+struct Activation {
+    ready: bool,
+    pending: bool,
+}
+
+impl Activation {
+    fn decide(&mut self, input: Input) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        match input {
+            Input::Click => {
+                effects.push(Effect::Front(MAIN));
+                self.pending = true;
+            }
+            Input::Ready => self.ready = true,
+            Input::PageStarted => self.ready = false,
+        }
+        if self.ready && self.pending {
+            self.pending = false;
+            effects.push(Effect::Emit(MAIN, "notification-activated", ()));
+        }
+        effects
+    }
+}
+
 #[cfg(test)]
 mod recognise {
     use super::*;
@@ -110,4 +195,35 @@ mod state {
         assert!(recorded.is_empty());
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn canonical_marker_in_an_open_event_counts_once() -> Result<(), Box<dyn std::error::Error>> {
+    use std::{fs, os::unix::fs::symlink};
+    use tauri::Url;
+    let root = std::env::temp_dir().join(format!("activation-{}", std::process::id()));
+    fs::create_dir(&root)?;
+    let exe = root.join("本地 测试.app/Contents/MacOS/shell");
+    let marker = marker_path(&exe).ok_or("missing path")?;
+    let sibling = marker.with_file_name("other");
+    let link = root.join("alias");
+    fs::create_dir_all(marker.parent().ok_or("missing resources")?)?;
+    fs::write(&marker, [])?;
+    fs::write(&sibling, [])?;
+    symlink(&marker, &link)?;
+    let alias = Url::from_file_path(&link).map_err(|_| "bad link URL")?;
+    let other = Url::from_file_path(sibling).map_err(|_| "bad sibling URL")?;
+    let mut query = alias.clone();
+    query.set_query(Some("ignored"));
+    let target = marker.canonicalize()?;
+    let matches = |urls: &[Url]| activation_input(Open::Urls(urls), Some(&target));
+    assert!(matches(&[other.clone(), query]).is_none());
+    let urls = [other, alias.clone(), alias];
+    assert!(matches!(matches(&urls), Some(Input::Click)));
+    assert!(activation_input(Open::Urls(&urls), None).is_none());
+    fs::remove_file(marker)?;
+    assert!(matches(&urls).is_none());
+    fs::remove_dir_all(root)?;
+    Ok(())
 }
