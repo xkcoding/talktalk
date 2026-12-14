@@ -1,0 +1,5 @@
+{
+  "tasks": "- [ ] 1 类型检查。Verify: `tsc`\n- [ ] 2 手动检查。manual: 关闭窗口后确认仍能收到通知\n- [ ] 3 确认深色模式下的文字清晰可读\n- [ ] 4 检查外部服务。Verify: `curl https://example.invalid/health`",
+  "command": "tsc",
+  "exit": 0
+}

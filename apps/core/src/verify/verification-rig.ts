@@ -55,7 +55,13 @@ export async function rig(
   await change(candidate);
   const msg = { attempt: fence(read().a), candidate };
   const control = dirname(store.path);
-  const seal = async (exit = 0, free = false, sha = candidate, manual = false) =>
+  const seal = async (
+    exit = 0,
+    free = false,
+    sha = candidate,
+    manual = false,
+    recording?: { tasks: string; candidate: string },
+  ) =>
     verifyCandidate(
       {
         ports,
@@ -76,12 +82,16 @@ export async function rig(
       {
         free,
         path: "tasks.md",
-        baseTasks: manual
-          ? Array.from({ length: 9 }, (_, i) => "- [ ] " + i + " manual: read").join("\n")
-          : "- [ ] 1 Verify: `tsc`",
-        candidateTasks: manual
-          ? Array.from({ length: 9 }, (_, i) => "- [ ] " + i + " manual: read").join("\n")
-          : "- [x] 1 Verify: `tsc`",
+        baseTasks:
+          recording?.tasks ??
+          (manual
+            ? Array.from({ length: 9 }, (_, i) => "- [ ] " + i + " manual: read").join("\n")
+            : "- [ ] 1 Verify: `tsc`"),
+        candidateTasks:
+          recording?.candidate ??
+          (manual
+            ? Array.from({ length: 9 }, (_, i) => "- [ ] " + i + " manual: read").join("\n")
+            : "- [x] 1 Verify: `tsc`"),
         diff: "changes",
         logs: "log record",
         detected: [],
