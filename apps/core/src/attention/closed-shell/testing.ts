@@ -24,6 +24,7 @@ export function posterFixture(execPath = "/A B/talktalk.app/Contents/MacOS/talkt
     },
     spawn(argv, env) {
       calls.push({ argv, env });
+      if (argv.some((arg) => arg.includes("\0"))) throw new TypeError("ERR_INVALID_ARG_VALUE");
       const signing = argv[0] === "/usr/bin/codesign";
       const nested = argv.at(-1)?.endsWith("Notifier.app");
       const stderr = nested

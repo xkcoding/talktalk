@@ -5,6 +5,22 @@ import { POST_BOUND_MS } from "./poster.ts";
 import { posterFixture } from "./testing.ts";
 
 const input = { identifier: "notify:a", title: "躬行 · 任务", body: "不要记录文本 $(echo 1)" };
+test.each(["identifier", "title", "body"] as const)(
+  "reject control characters in %s before helper access",
+  async (field) => {
+    const f = posterFixture();
+    let recoveries = 0;
+    f.poster.subscribeAvailable(() => recoveries++);
+    for (const control of ["\0", "\n", "\u007f", "\u0085"]) {
+      expect(await f.poster.post({ ...input, [field]: input[field] + control })).toBe("failed");
+    }
+    expect(f.control.checks).toBe(0);
+    expect(f.calls).toEqual([]);
+    expect(await f.poster.post(input)).toBe("posted");
+    expect(recoveries).toBe(0);
+  },
+);
+
 test.each([
   [0, "posted"],
   [1, "failed"],

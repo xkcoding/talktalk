@@ -161,6 +161,8 @@ export class ClosedShellPoster implements NotificationPoster {
   }
 
   async post({ identifier: id, title, body }: Content): Promise<PostResult> {
+    // A malformed candidate must never trigger a helper recovery event.
+    if ([id, title, body].some((arg) => /\p{Cc}/u.test(arg))) return "failed";
     const result = await this.#exec(["post", "--id", id, "--title", title, "--body", body]);
     if (typeof result === "string") return result;
     switch (result.code) {

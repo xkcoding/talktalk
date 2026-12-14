@@ -153,3 +153,4 @@ notifications were needed for this reporting check.
 ## 7. Post-rebase review (2026-12-14)
 
 - [x] 7.1 A. Leave only the nested helper in this build and document the duplicate registration check for 1.2. Verify: `VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh && bash apps/notifier/bundle.sh --check && rg "mdfind.*kMDItemCFBundleIdentifier" openspec/changes/notify-when-shell-closed/README.md`.
+- [x] 7.2 B. Reject control characters in every post field before checking helper availability. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts -t "control characters"`.
