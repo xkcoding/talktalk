@@ -10,7 +10,7 @@ fake-agent.ts}` and this change directory. C6's `apps/core/src/main.ts` is not e
 
 ## 1. Artifacts
 
-- [ ] 1.1 Write proposal, design, the `lane-host` spec delta and tasks. Verify: `openspec validate lane-host-forward-failpoints --strict`
+- [x] 1.1 Write proposal, design, the `lane-host` spec delta and tasks. Verify: `openspec validate lane-host-forward-failpoints --strict`
 
 ## 2. Red-first tests and test support
 
