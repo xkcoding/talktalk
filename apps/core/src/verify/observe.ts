@@ -2,6 +2,7 @@ import { fields, s, prObservationKey, type TaskId, type CiState, type PrState } 
 
 import { move } from "../dispatch/domain/task-machine.ts";
 import { current, decodeTask, update, type Location } from "../dispatch/rows.ts";
+import { Redactor } from "../secrets/redaction.ts";
 import { isRecord } from "../store/record.ts";
 import type { Store } from "../store/store.ts";
 import type { Handler, JsonObject } from "../store/types.ts";
@@ -46,7 +47,13 @@ export async function observe(gh: Gh, number: number): Promise<Observation> {
   };
 }
 
-export function observed(id: TaskId, number: number, tip: string, fact: Observation): Handler<JsonObject> {
+export function observed(
+  id: TaskId,
+  number: number,
+  tip: string,
+  fact: Observation,
+  redactor = new Redactor(),
+): Handler<JsonObject> {
   return (ctx) => {
     const t = current(ctx, id);
     const pr = prNumber.decode(t?.row.fields["pr"]);
@@ -74,7 +81,13 @@ export function observed(id: TaskId, number: number, tip: string, fact: Observat
         ? update(t, move(t.a, "failed", "pr_closed"), decider, patch)
         : fact.state === "merged" && fact.merge
           ? update(t, move(t.a, "finalizing"), decider, { ...patch, cleanupReady: true })
-          : update(t, t.a, decider, patch);
+          : update(t, { ...t.a, reason: fact.ci === "red" ? "ci_failed" : null }, decider, {
+              ...patch,
+              text:
+                fact.ci === "red"
+                  ? "检查失败，送回修复：" + redactor.text(fact.failed.join("、")).slice(0, 3500)
+                  : undefined,
+            });
     return {
       result: {},
       ...writes,
@@ -96,6 +109,7 @@ export function observePullRequests(
   gh: (place: Location) => Gh,
   onMerged: (id: TaskId) => void,
   intervalMs = 60000,
+  redactor = new Redactor(),
 ) {
   const active = new Map<TaskId, Promise<void>>();
   const failures: unknown[] = [];
@@ -107,7 +121,7 @@ export function observePullRequests(
     if (!t || t.a.state !== "awaiting_merge" || !pr.ok || !tip.ok) return;
     const number = pr.value.number;
     const fact = await observe(gh(t.place), number);
-    const result = await store.commit(internal(store, "pr.observed"), observed(id, number, tip.value, fact));
+    const result = await store.commit(internal(store, "pr.observed"), observed(id, number, tip.value, fact, redactor));
     if (!result.ok) throw Error(result.error.code);
     if (fact.state === "merged" && fact.merge && !result.value["ignored"]) onMerged(id);
   }

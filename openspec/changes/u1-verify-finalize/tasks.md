@@ -35,7 +35,7 @@ tests (offline). Locks, leases and timeouts use the injected Clock and Scheduler
 ## 4. After the pull request
 
 - [x] 4.1 PR observation (timer and owner refresh), the `pr.observed` key with `ciState`, notify-once-on-green, closed-unmerged handling. Verify: `bun test apps/core/src/verify/observe.test.ts`.
-- [ ] 4.2 CI failure item, redacted bounded CI log, send-back, and the second accept that reuses the archive and the pull request. Verify: `bun test apps/core/src/verify/ci-failure.test.ts`.
+- [x] 4.2 CI failure item, redacted bounded CI log, send-back, and the second accept that reuses the archive and the pull request. Verify: `bun test apps/core/src/verify/ci-failure.test.ts`.
 - [ ] 4.3 Guarded cleanup (clean worktree at the pushed tip, merge facts, squash case, extra local work, refusal without confirmation). Verify: `bun test apps/core/src/verify/cleanup.test.ts` (INV-FINAL-001).
 
 ## 5. Acceptance and gates

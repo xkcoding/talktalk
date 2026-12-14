@@ -83,6 +83,9 @@ function finishStep(stage: Stage, status: Fact["status"]): Handler<JsonObject> {
         ...saved,
         ...merged,
         pushedSha: stage.tip,
+        lastObservation: undefined,
+        observedHead: undefined,
+        text: undefined,
         pr: { number: stage.pr, ci: "pending" },
       }),
     };

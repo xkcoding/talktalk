@@ -40,7 +40,12 @@ export function review(id: string, action: Action): Handler<JsonObject> {
   return (ctx) => {
     if (ctx.command.actor !== "owner") return denied();
     const t = current(ctx, id);
-    if (!t || t.a.state !== "awaiting_review") return invalid();
+    if (
+      !t ||
+      (t.a.state !== "awaiting_review" &&
+        !(t.a.state === "awaiting_merge" && t.a.reason === "ci_failed" && action.type === "sendBack"))
+    )
+      return invalid();
     if (action.type === "discard") return { result: {}, ...interrupt(t, move(t.a, "cancelled"), "discard", "owner") };
     if (action.type === "sendBack") {
       if (pastDeadline(t, ctx.nowMs)) return { reject: errorFrom("precondition_failed", "Attempt budget expired") };

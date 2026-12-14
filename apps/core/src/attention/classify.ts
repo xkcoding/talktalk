@@ -29,7 +29,7 @@ export function classifyItem(ctx: ReadContext, row: StateRow): { readonly item: 
         ? "credential"
         : row.entity === "source"
           ? "source"
-          : row.state === "awaiting_review"
+          : row.state === "awaiting_review" || (row.state === "awaiting_merge" && row.reason === "ci_failed")
             ? "review"
             : row.state === "awaiting_merge"
               ? "merge"
