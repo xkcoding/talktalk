@@ -48,10 +48,11 @@ export interface EndpointOptions {
   readonly maxQueuedRecords?: number;
 }
 
+/** Check written explicitly. An unknown outcome may already have reached the agent. */
 export type WriteOutcome =
   | { readonly written: true }
   | { readonly written: false; readonly code: string }
-  | { readonly written: false; readonly code: "no_lane_host" };
+  | { readonly written: "unknown"; readonly code: "lane_host_lost_after_send" };
 
 export type EndpointEvent =
   | { readonly kind: "connected" | "closed"; readonly laneId: LaneId; readonly hello: Hello }
@@ -253,13 +254,19 @@ export class LaneEndpoint {
     if (reply !== "deferred") connection.port.send({ type: "lane.ttReply", callId: call.callId, ...reply });
   }
 
-  /** Sends a fenced write; resolves with the lane host's written / refused / failed result. */
+  /** A lost reply after send leaves delivery unknown and cannot authorize a retry. */
   write(laneId: LaneId, write: { outboxId: EffectId; claimEpoch: number; line: string }): Promise<WriteOutcome> {
     const connection = this.#connections.get(laneId);
-    if (connection === undefined) return Promise.resolve({ written: false, code: "no_lane_host" });
+    const unsent = { written: false, code: "no_lane_host" } as const;
+    if (connection === undefined || connection.port.closed) return Promise.resolve(unsent);
     const done = this.#writes.wait(`${write.outboxId}:${write.claimEpoch}`, connection.port);
-    connection.port.send({ type: "lane.write", ...write });
-    return done.then((outcome) => outcome ?? { written: false, code: "no_lane_host" });
+    let sent = false;
+    connection.port.send({ type: "lane.write", ...write }, () => {
+      sent = true;
+    });
+    return done.then(
+      (outcome) => outcome ?? (sent ? { written: "unknown", code: "lane_host_lost_after_send" } : unsent),
+    );
   }
 
   /** Probes a lane host; `undefined` when it does not answer within `boundMs` (lost or not connected). */

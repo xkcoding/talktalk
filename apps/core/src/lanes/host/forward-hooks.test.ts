@@ -81,7 +81,10 @@ test.each([
         if (receipts().endsWith(EOF_MARKER)) eof.resolve();
       });
       try {
-        expect(await core.endpoint.write(LANE_A, { ...ids, line })).toEqual({ written: false, code: "no_lane_host" });
+        expect(await core.endpoint.write(LANE_A, { ...ids, line })).toEqual({
+          written: "unknown",
+          code: "lane_host_lost_after_send",
+        });
         await closed;
         if (!receipts().endsWith(EOF_MARKER)) await eof.promise;
         const expected = (forwardFault === "before" ? "" : line + "\n") + EOF_MARKER;

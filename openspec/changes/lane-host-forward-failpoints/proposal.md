@@ -39,6 +39,12 @@ lane.before_forward" (`e2e/slice1/failpoints.ts` on `change/slice1-closed-loop-e
 
 ## What changes
 
+- **Owner-approved scope addition (2026-12-14).** C7's `LaneEndpoint.write` previously used
+  `no_lane_host` both before send and after losing a reply. Reopening a possibly delivered
+  answer can deliver it twice. Return `{ written: "unknown", code: "lane_host_lost_after_send" }`
+  for a complete write frame sent without a reply before disconnect. Reserve `no_lane_host`
+  for an unsent frame. A separate downstream change owns C8 and C13 handling of ambiguity
+  (route to the owner, never resend automatically).
 - A `ForwardHooks` port on the lane host with two synchronous methods, `beforeForward` and
   `afterForward`, each receiving the write's `outboxId` and `claimEpoch`. `beforeForward` runs after
   the write's `out` record is durable and before the agent's stdin is written; `afterForward` runs
@@ -66,16 +72,17 @@ None.
 ### Modified Capabilities
 
 - `lane-host` (introduced by C7 `lane-host-sandbox`, not yet archived): adds the forward interruption
-  points and the production no-op guarantee.
+  points, the production no-op guarantee and a distinct endpoint outcome for lost replies.
 
 ## Scope and non-goals
 
-In scope: `apps/core/src/lanes/host/{agent.ts,lane-host.ts,run.ts,entry.ts}`, their tests, and the test-only
+In scope: `apps/core/src/lanes/{endpoint/endpoint.ts,frames.ts}`,
+`apps/core/src/lanes/host/{agent.ts,lane-host.ts,run.ts,entry.ts}`, their tests, and the test-only
 helpers `apps/core/src/lanes/testing/{host-entry.ts,fake-agent.ts}`.
 
 Non-goals: arming failpoints across processes or the failpoint name table (C16); the core-side
 `outcome_unknown` / `delivery_failed` mapping (C11/C13); a project-wide failpoint port in
-`kernel/ports.ts` (C1's path); any change to fencing, journaling, forwarding order or write results;
+`kernel/ports.ts` (C1's path); changes to fencing, journaling, forwarding order or wire replies;
 owner-approved external checks (not in Slice 1).
 
 ## Guardrails and human review points
@@ -90,8 +97,10 @@ owner-approved external checks (not in Slice 1).
 
 - `beforeForward` aborting the lane host leaves exactly one durable `out` record for the write and
   0 receipts at the agent; `afterForward` leaves one `out` record and exactly 1 receipt; in both,
-  the core gets no `lane.writeResult` (its write resolves `no_lane_host`). C16 task 4.3 verifies
+  the core gets no `lane.writeResult` and the endpoint returns `written: "unknown"`. C16 task 4.3 verifies
   the absence of automatic resends after core recovery.
+- Disconnect before a complete send returns `no_lane_host`. A matching reply before close
+  preserves the confirmed success, refusal or failure.
 - The production entry's lane host holds `NO_FORWARD_HOOKS` (identity check), and production source
   files contain neither failpoint name.
 - `openspec validate --all --strict` and `bun run check:fast` exit 0.

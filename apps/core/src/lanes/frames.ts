@@ -4,7 +4,8 @@ import { encodeFrame, FrameDecoder } from "@talktalk/protocol";
 import type { Socket } from "bun";
 
 export interface FramePort {
-  send(frame: object): void;
+  /** Signal when the transport accepts the complete frame, including its newline. */
+  send(frame: object, onSent?: () => void): void;
   close(): void;
   onLine(listener: (line: string) => void): void;
   onClose(listener: () => void): void;
@@ -27,14 +28,19 @@ class Listeners {
   }
 }
 
+interface FrameSocket {
+  write(bytes: Uint8Array): number;
+  end(): void;
+}
+
 /** The socket side of a frame port; install as the socket's `data` and route its handlers here. */
 export class SocketFrames implements FramePort {
-  readonly #socket: Socket<SocketFrames>;
+  readonly #socket: FrameSocket;
   readonly #decoder: FrameDecoder;
   readonly #listeners = new Listeners();
-  #pending: Uint8Array = new Uint8Array(0);
+  readonly #pending: { bytes: Uint8Array; onSent: (() => void) | undefined }[] = [];
 
-  constructor(socket: Socket<SocketFrames>, maxBytes: number) {
+  constructor(socket: FrameSocket, maxBytes: number) {
     this.#socket = socket;
     this.#decoder = new FrameDecoder(maxBytes);
   }
@@ -43,15 +49,11 @@ export class SocketFrames implements FramePort {
     return this.#listeners.closed;
   }
 
-  send(frame: object): void {
+  send(frame: object, onSent?: () => void): void {
     if (this.closed) return;
     const bytes = new TextEncoder().encode(encodeFrame(frame));
-    if (this.#pending.length > 0) {
-      this.#pending = concat(this.#pending, bytes);
-      return;
-    }
-    const written = this.#socket.write(bytes);
-    if (written < bytes.length) this.#pending = bytes.subarray(Math.max(0, written));
+    this.#pending.push({ bytes, onSent });
+    if (this.#pending.length === 1) this.drain();
   }
 
   close(): void {
@@ -83,22 +85,23 @@ export class SocketFrames implements FramePort {
 
   /** Socket handler: the kernel buffer has room again. */
   drain(): void {
-    if (this.#pending.length === 0) return;
-    const written = this.#socket.write(this.#pending);
-    this.#pending = this.#pending.subarray(Math.max(0, written));
+    while (!this.closed) {
+      const next = this.#pending[0];
+      if (!next) return;
+      const written = this.#socket.write(next.bytes);
+      if (written < next.bytes.length) {
+        next.bytes = next.bytes.subarray(Math.max(0, written));
+        return;
+      }
+      this.#pending.shift();
+      next.onSent?.();
+    }
   }
 
   /** Socket handler: closed or errored. */
   ended(): void {
     this.#listeners.close();
   }
-}
-
-function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const out = new Uint8Array(a.length + b.length);
-  out.set(a, 0);
-  out.set(b, a.length);
-  return out;
 }
 
 /** Socket handlers that route to the `SocketFrames` installed in `open`. */
@@ -124,12 +127,13 @@ export function framePair(): [FramePort, FramePort] {
     get closed() {
       return own.closed;
     },
-    send(frame) {
+    send(frame, onSent) {
       if (own.closed) return;
       const line = JSON.stringify(frame);
       queueMicrotask(() => {
         if (!peer.closed) peer.line(line);
       });
+      onSent?.();
     },
     close() {
       own.close();

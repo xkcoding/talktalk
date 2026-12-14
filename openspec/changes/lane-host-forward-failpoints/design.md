@@ -15,10 +15,8 @@ See proposal.md (Why). The write path is `LaneHost.#write` in
 5. `reply()` sends `lane.writeResult` with `written: true` (L127).
 
 The core treats an `out` record as correlation metadata, not as delivery proof
-(`apps/core/src/dispatch/journal-facts.ts` L28–L31), and `LaneEndpoint.write` resolves
-`{written: false, code: "no_lane_host"}` when the connection closes with no result
-(`apps/core/src/lanes/endpoint/endpoint.ts` L257–L263). So the two windows C16 needs are "between
-2–3 and 4" and "between 4 and 5".
+(`apps/core/src/dispatch/journal-facts.ts` L28–L31). The two windows C16 needs are between
+steps 3 and 4 and between steps 4 and 5. In both, the core already sent the write frame.
 
 Composition: `runLaneHost` (`host/run.ts` L49–L115) builds the `LaneHost` (L60–L72) for both the
 production entry and the test entry; `startSandboxedLaneHost` (`host/entry.ts` L187–L241) is the
@@ -31,8 +29,8 @@ endpoint on a real store; `restart.test.ts` shows the established child-process 
 
 ## Goals / Non-Goals
 
-**Goals:** two deterministic interruption points on the write path; zero production effect; tests
-that prove 0 and exactly 1 agent receipts at EOF after a lane host abort.
+**Goals:** two deterministic interruption points with inert production hooks, tests that prove
+0 and exactly 1 agent receipts at EOF, and an explicit endpoint outcome for a lost reply.
 
 **Non-Goals:** how C16's e2e flavour arms a point inside a lane-host process; a repository-wide
 failpoint registry; any change to what the lane host journals, forwards or replies.
@@ -123,7 +121,7 @@ ends, so the test can wait for the agent to finish (an `fs.watch` wait, no polli
 `apps/core/src/lanes/host/forward-hooks.test.ts`, following `restart.test.ts`: an in-process test
 core (`startTestCore`), a lane started through `startLane` with the test entry and
 `launch.forwardFault`, one `endpoint.write(LANE_A, {outboxId: R, claimEpoch: 1, line})`. The write
-resolves `no_lane_host`; the endpoint emits `closed`; the receipt log reaches its EOF marker; the
+resolves with `written: "unknown"`; the endpoint emits `closed`; the receipt log reaches its EOF marker; the
 journal reopened with `Journal.open` holds one `out` record for (R, 1).
 
 The test core has no outbox worker that could resend and the agent has exited at EOF.
@@ -143,6 +141,30 @@ production composition, `laneHostMain(async () => envelopeJson)` returns a lane 
 all of `apps/core/src` recursively checks production sources for both names, excluding test files, `testing/` directories and test entries. The guard also reads planted names at `lanes/start.ts` and `main.ts`. C16's binary
 check (INV-SLICE1-004) is the end-to-end proof and stays C16's.
 
+### D8. C7 endpoint write outcomes (owner-approved scope addition, 2026-12-14)
+
+`lanes/endpoint/endpoint.ts` used to map both an absent connection and a missing reply to
+`no_lane_host`. That can reopen an answer that reached the agent. Register the waiter before
+sending. A matching `lane.writeResult` settles it once, preserving success and refusal codes.
+For writes, `endpoint/pending.ts` has no timer, so an absent result means the connection closed.
+
+| State at close | Endpoint outcome |
+| --- | --- |
+| No connection or no complete frame sent | `{ written: false, code: "no_lane_host" }` |
+| Complete frame sent, no reply | `{ written: "unknown", code: "lane_host_lost_after_send" }` |
+| Reply received | The reply's written or failed result |
+
+Calling `send` alone is insufficient. `lanes/frames.ts` can buffer a partial frame or queue
+several behind it. Track completion per frame when the socket accepts its terminating newline
+(`packages/protocol/src/framing.ts`). The in-memory pair accepts a whole frame at enqueue.
+This boundary proves only that delivery was possible. Neither the agent receipt count nor
+the journal can substitute for the missing reply.
+
+The third discriminator keeps the existing boolean variants and wire schema intact.
+Callers must compare `written` explicitly because `"unknown"` is truthy. C8's Codex
+resolution path and C13's question registration (which uses the separate `deliver` API)
+remain unchanged. A downstream change owns routing ambiguity to the owner without a resend.
+
 ## Risks / Trade-offs
 
 - [Pending stdin flush] → D3 waits for completion before the after hook and success reply.
@@ -156,4 +178,4 @@ check (INV-SLICE1-004) is the end-to-end proof and stays C16's.
 
 ## Migration Plan
 
-None: additive, default no-op. Rollback is reverting the change; no data format changes.
+No data format migration. Consumers of the endpoint must distinguish all three outcomes (D8).

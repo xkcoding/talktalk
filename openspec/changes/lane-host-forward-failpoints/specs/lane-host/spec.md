@@ -11,11 +11,11 @@ The lane host SHALL offer two interruption points on each admitted core write: o
 
 #### Scenario: Lane host lost before the forward
 - **WHEN** the lane host is ended at the point before the forward while handling a write (R, 1)
-- **THEN** the lane journal holds exactly one `out` record for (R, 1), the agent has received the line 0 times, and the core receives no write result for (R, 1) (its write resolves as no lane host)
+- **THEN** the lane journal holds exactly one `out` record for (R, 1), the agent has received the line 0 times, and the endpoint reports an unknown outcome for (R, 1)
 
 #### Scenario: Lane host lost after the forward
 - **WHEN** the lane host is ended at the point after the forward while handling a write (R, 1)
-- **THEN** the lane journal holds exactly one `out` record for (R, 1), the agent has received the line exactly 1 time, and the core receives no write result for (R, 1)
+- **THEN** the lane journal holds exactly one `out` record for (R, 1), the agent has received the line exactly 1 time, and the endpoint reports an unknown outcome for (R, 1)
 
 #### Scenario: Refused write reaches no point
 - **WHEN** a write with a claim epoch older than the newest seen for its row, or a write while the journal is unavailable, arrives with both points armed
@@ -28,6 +28,21 @@ The lane host SHALL offer two interruption points on each admitted core write: o
 #### Scenario: Stdin write fails after the first point
 - **WHEN** the stdin write throws or the pending flush rejects after the first point
 - **THEN** the core receives the failed result for (R, 1) as before and the second point does not run
+
+### Requirement: Endpoint write outcomes
+The core endpoint SHALL distinguish an unsent write from a sent write whose result was lost. An unknown outcome SHALL NOT authorize an automatic resend. (INV-OUTBOX-002)
+
+#### Scenario: Closed before send
+- **WHEN** there is no connection or it closes before the complete `lane.write` frame is sent
+- **THEN** the endpoint returns `{ written: false, code: "no_lane_host" }`
+
+#### Scenario: Closed after send before reply
+- **WHEN** the complete `lane.write` frame has been sent and the connection closes before a matching reply
+- **THEN** the endpoint returns `{ written: "unknown", code: "lane_host_lost_after_send" }`
+
+#### Scenario: Reply before close
+- **WHEN** the endpoint receives a matching `lane.writeResult` before the connection closes
+- **THEN** it returns `{ written: true }` for success or preserves the reported failure and code
 
 ### Requirement: Production never interrupts a forward
 The production lane-host entry SHALL compose the no-op interruption points, and nothing in production (environment, envelope, sockets, agent or `tt` input) SHALL be able to replace them. Production source files SHALL contain no failpoint names. (INV-SLICE1-004)
