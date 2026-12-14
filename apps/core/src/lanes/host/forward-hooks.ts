@@ -9,7 +9,7 @@ interface ForwardWrite {
 export interface ForwardHooks {
   /** The out record is durable and the agent has received no bytes yet. */
   beforeForward(write: ForwardWrite): void;
-  /** The stdin write returned and the result has not been sent to the core. */
+  /** The stdin write and flush succeeded and the result has not been sent to the core. */
   afterForward(write: ForwardWrite): void;
 }
 

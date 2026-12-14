@@ -90,7 +90,7 @@ export class LaneHost {
    * epoch not older than the newest seen for its outbox row; journaled as an `out` record before
    * it is sent; reported as written, refused or failed. The lane host never retries a write.
    */
-  #write(frame: Frame<"lane.write">, link: Link): void {
+  async #write(frame: Frame<"lane.write">, link: Link): Promise<void> {
     const { outboxId, claimEpoch, line } = frame;
     const reply = (error?: ProtocolError) =>
       link.port.send({
@@ -124,7 +124,8 @@ export class LaneHost {
     const write = { outboxId, claimEpoch };
     this.forwardHooks.beforeForward(write);
     try {
-      agent.process.write(`${line}\n`);
+      const pending = agent.process.write(`${line}\n`);
+      if (pending) await pending.flushed;
     } catch {
       void this.record({ dir: "meta", event: "write.failed", detail: { outboxId, claimEpoch } });
       reply(errorFrom("lane_closed", "agent stdin is closed"));

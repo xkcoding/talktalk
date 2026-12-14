@@ -7,7 +7,7 @@ Runs each coding-agent lane under a small trusted process that owns the agent's 
 ## ADDED Requirements
 
 ### Requirement: Forward interruption points
-The lane host SHALL offer two interruption points on each admitted core write: one after the write's `out` journal record is durable and before any byte reaches the agent's stdin, and one after the stdin write and before the write result is sent to the core. Each point SHALL receive only the write's outbox id and claim epoch. A write refused before it is journaled SHALL reach neither point; a write whose stdin write fails SHALL NOT reach the second point.
+The lane host SHALL offer two interruption points on each admitted core write: one after the write's `out` journal record is durable and before any byte reaches the agent's stdin, and one after the stdin write and flush have both succeeded and before the write result is sent to the core. Each point SHALL receive only the write's outbox id and claim epoch. A write refused before it is journaled SHALL reach neither point; a write whose stdin write fails SHALL NOT reach the second point.
 
 #### Scenario: Lane host lost before the forward
 - **WHEN** the lane host is ended at the point before the forward while handling a write (R, 1)
@@ -26,7 +26,7 @@ The lane host SHALL offer two interruption points on each admitted core write: o
 - **THEN** the point's arguments are the outbox id and claim epoch only, and the secret value appears in no argument
 
 #### Scenario: Stdin write fails after the first point
-- **WHEN** the agent's stdin closes between the first point and the stdin write
+- **WHEN** the stdin write throws or the pending flush rejects after the first point
 - **THEN** the core receives the failed result for (R, 1) as before and the second point does not run
 
 ### Requirement: Production never interrupts a forward

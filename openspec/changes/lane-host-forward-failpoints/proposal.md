@@ -70,7 +70,7 @@ None.
 
 ## Scope and non-goals
 
-In scope: `apps/core/src/lanes/host/{lane-host.ts,run.ts,entry.ts}`, their tests, and the test-only
+In scope: `apps/core/src/lanes/host/{agent.ts,lane-host.ts,run.ts,entry.ts}`, their tests, and the test-only
 helpers `apps/core/src/lanes/testing/{host-entry.ts,fake-agent.ts}`.
 
 Non-goals: arming failpoints across processes or the failpoint name table (C16); the core-side
@@ -80,8 +80,8 @@ owner-approved external checks (not in Slice 1).
 
 ## Guardrails and human review points
 
-- Production behaviour is unchanged: the default hooks are a frozen object whose methods return
-  `undefined`, and existing lane-host suites run unmodified.
+- Production uses a frozen no-op by default. Pending stdin I/O delays the write result until
+  flush completion. Existing lane-host suites run unmodified.
 - No environment variable, envelope field or socket in production code can arm a hook; the only way
   to get non-default hooks is a composition root other than `laneHostMain`.
 - Review point: the lead confirms C16 can map its two names onto the methods (task 4.1).
@@ -105,9 +105,7 @@ the environment in production (`docs/security.md`: no test backdoor in the shipp
 
 ## Risks and dependencies
 
-- Risk: `AgentProcess.write` (`host/agent.ts`) calls `stdin.write` then `stdin.flush` without awaiting
-  a returned promise. If Bun ever deferred the flush, an abort in `afterForward` could drop the bytes
-  and the "exactly 1" test would show 0. The test detects that deterministically; design D3 records
-  the fallback.
+- A write larger than the pipe buffer can still be pending when `afterForward` aborts.
+  Design D3 waits for both write and flush completion and tests large-line delivery.
 - Dependency: C7's current code on `main` (lane host, journal, test core and `startLane`). C16 task
   4.3 depends on this change; C11/C13 own the core-side outcome of a lost lane host.

@@ -13,6 +13,7 @@ import { fakeLaneStart, nextEvent, shortRoot, startTestCore } from "../testing/c
 import { FAKE_AGENT_ENTRY } from "../testing/fake-agent.ts";
 import { hostRig } from "../testing/host.ts";
 import { LANE_A, tempDir } from "../testing/support.ts";
+import { spawnAgent } from "./agent.ts";
 import { LaneHost } from "./lane-host.ts";
 import { lineRedactor } from "./redact.ts";
 import { runLaneHost } from "./run.ts";
@@ -35,8 +36,6 @@ test("INV-OUTBOX-002 --recv-log records stdin lines in order through EOF", async
 
 const R: EffectId = "effect_01JF00000000000000000000R1";
 const ids = { outboxId: R, claimEpoch: 1 };
-// Do not echo to the dead host's stdout pipe.
-const line = '{"cmd":"emit","lines":[]}';
 
 function outbound(controlDir: string) {
   const file = openJournalFile(journalPath(controlDir, LANE_A));
@@ -56,9 +55,15 @@ afterAll(() => {
   for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 });
 
-test.each(["before", "after"] as const)(
-  "INV-OUTBOX-002 abort %s forward closes the endpoint with one durable record and the expected receipts at EOF",
-  async (forwardFault) => {
+test.each([
+  ["before", 0],
+  ["after", 0],
+  ["after", 512 * 1024],
+] as const)(
+  "INV-OUTBOX-002 abort %s forward with %i padding bytes checks durable record and receipts at EOF",
+  async (forwardFault, size) => {
+    // Exceed the pipe buffer without echoing to the dead host.
+    const line = JSON.stringify({ cmd: "emit", lines: [], padding: "x".repeat(size) });
     const root = shortRoot();
     roots.push(root);
     const log = path.join(root, "received");
@@ -79,7 +84,9 @@ test.each(["before", "after"] as const)(
         expect(await core.endpoint.write(LANE_A, { ...ids, line })).toEqual({ written: false, code: "no_lane_host" });
         await closed;
         if (!receipts().endsWith(EOF_MARKER)) await eof.promise;
-        expect(receipts()).toBe((forwardFault === "before" ? "" : line + "\n") + EOF_MARKER);
+        const expected = (forwardFault === "before" ? "" : line + "\n") + EOF_MARKER;
+        expect(receipts().length).toBe(expected.length);
+        expect(receipts()).toBe(expected);
         expect(outbound(request.envelope.controlDir)).toEqual([expect.objectContaining({ ...ids, line })]);
       } finally {
         watcher.close();
@@ -94,7 +101,7 @@ test.each(["before", "after"] as const)(
 
 const injected = "synthetic-answer-value";
 
-async function recordingRig(failStdin = false) {
+async function recordingRig(failStdin = false, flush?: () => Promise<number>) {
   const events: unknown[] = [];
   let full = false;
   const rig = await hostRig({
@@ -115,6 +122,7 @@ async function recordingRig(failStdin = false) {
         write(text) {
           events.push(["stdin", text]);
           if (failStdin) throw new Error("closed");
+          return flush ? { flushed: flush() } : undefined;
         },
       }),
     }),
@@ -171,6 +179,41 @@ test("INV-LANE-002 a throwing stdin reports failure and skips afterForward", asy
   expect(rig.events).toStrictEqual([before, stdin]);
 });
 
+test("INV-LANE-002 agent exposes the pending flush when stdout blocks the pipe", async () => {
+  // cat cannot drain a multi-megabyte write until we start reading its output.
+  const agent = spawnAgent({ argv: ["/bin/cat"], cwd: tempDir("pipe"), env: {} });
+  try {
+    const text = "p".repeat(4 * 1024 * 1024);
+    const flushed = agent.write(text)?.flushed;
+    let received = 0;
+    for await (const part of agent.stdout) {
+      received += part.length;
+      if (received >= text.length) break;
+    }
+    await flushed;
+    expect(flushed).toBeInstanceOf(Promise);
+    expect(received).toBe(text.length);
+  } finally {
+    process.kill(agent.pid, "SIGTERM");
+    await agent.exited;
+  }
+});
+
+test("INV-LANE-002 a pending flush delays afterForward and a failed flush reports lane_closed", async () => {
+  const started = Promise.withResolvers<void>();
+  const draining = Promise.withResolvers<number>();
+  const rig = await recordingRig(false, () => {
+    started.resolve();
+    return draining.promise;
+  });
+  const result = rig.write();
+  await started.promise;
+  expect(rig.events).toStrictEqual([before, stdin]);
+  draining.reject(new Error("broken pipe"));
+  expect(await result).toEqual({ written: false, code: "lane_closed" });
+  expect(rig.events).toStrictEqual([before, stdin]);
+});
+
 test("INV-SLICE1-004 LaneHost and runLaneHost share the frozen no-op", async () => {
   const rig = await hostRig();
   closeStores.push(() => rig.store.close());
@@ -201,7 +244,7 @@ const coreSrc = path.resolve(import.meta.dir, "../..");
 
 function forwardNames(read: (name: string) => string) {
   const sources = fs
-    .readdirSync(coreSrc, { recursive: true })
+    .readdirSync(coreSrc, { recursive: true, encoding: "utf8" })
     .filter(
       (name) =>
         /\.(?:[cm]?[jt]sx?|sb|sql|sh)$/.test(name) &&

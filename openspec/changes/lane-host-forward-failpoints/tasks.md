@@ -4,7 +4,7 @@ All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Sched
 no sleeps or polling loops, fake agents only. Tests are colocated as `*.test.ts` under
 `apps/core/src/lanes/**` and name their invariant id in the test title. Red first (R11): every test
 of group 2 is written and run against the unchanged code before group 3, and its failure is quoted
-in the commit body and the PR. Paths touched: `apps/core/src/lanes/host/{forward-hooks.ts,
+in the commit body and the PR. Paths touched: `apps/core/src/lanes/host/{agent.ts,forward-hooks.ts,
 lane-host.ts,run.ts,entry.ts}`, their tests, `apps/core/src/lanes/testing/{host-entry.ts,
 fake-agent.ts}` and this change directory. C6's `apps/core/src/main.ts` is not edited.
 
@@ -37,3 +37,4 @@ fake-agent.ts}` and this change directory. C6's `apps/core/src/main.ts` is not e
 ## 5. Independent review fixes
 - [x] 5.1 Scan production sources throughout `apps/core/src` and prove a planted name in `lanes/start.ts` fails the guard. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "production source"`
 - [x] 5.2 Limit the crash test and spec to observable host loss and receipt counts at EOF. Assign the end-to-end resend check to C16 4.3. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "INV-OUTBOX-002" && openspec validate lane-host-forward-failpoints --strict`
+- [x] 5.3 Await backpressured agent stdin before the after hook and success reply. Verify large-line receipt at EOF and flush rejection with `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "INV-OUTBOX-002|flush"`.

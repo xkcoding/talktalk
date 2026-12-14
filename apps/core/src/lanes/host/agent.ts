@@ -8,8 +8,8 @@ export interface AgentProcess {
   readonly pid: number;
   readonly stdout: ReadableStream<Uint8Array>;
   readonly stderr: ReadableStream<Uint8Array>;
-  /** Writes to the agent's stdin; throws when stdin is closed. */
-  write(text: string): void;
+  /** Returns pending I/O under backpressure. A closed pipe throws or rejects. */
+  write(text: string): void | { readonly flushed: Promise<number> };
   readonly exited: Promise<ExitStatus>;
 }
 
@@ -63,8 +63,9 @@ export function spawnAgent(spec: SpawnSpec): AgentProcess {
     stderr: proc.stderr,
     write(text) {
       if (!open) throw new Error("agent stdin is closed");
-      void stdin.write(text);
-      void stdin.flush();
+      const written = stdin.write(text);
+      const flushed = typeof written === "number" ? stdin.flush() : written.then(() => stdin.flush());
+      return typeof flushed === "number" ? undefined : { flushed };
     },
     exited,
   };

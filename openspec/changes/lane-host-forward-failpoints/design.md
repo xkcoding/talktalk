@@ -3,7 +3,7 @@
 ## Context
 
 See proposal.md (Why). The write path is `LaneHost.#write` in
-`apps/core/src/lanes/host/lane-host.ts` L89–L128, fully synchronous:
+`apps/core/src/lanes/host/lane-host.ts` originally ran synchronously at L89–L128. D3 now handles a pending flush.
 
 1. fence check (L99–L104) and agent-running check (L105–L109), both reply without journaling;
 2. `journal.tryRecord({dir: "out", …})` (L111) appends the `out` record synchronously
@@ -61,8 +61,7 @@ follow the shape already used for the same purpose: C12's `CrashPoint` callback
 e2e entry maps `beforeForward → hit("lane.before_forward")`, `afterForward → hit("lane.after_forward")`.
 
 The write's ids are passed so the e2e side can target one write (the approval answer, not the
-turn start); the line is not passed (security, proposal). Hooks are synchronous because
-`process.abort()` is, and because making `#write` async would reorder replies against later frames.
+turn start); the line is not passed (security, proposal). Hook methods are synchronous. Only a pending stdin write or flush delays the second hook and reply.
 
 ### D2. Hook placement
 
@@ -75,17 +74,18 @@ journal return before either point; a throwing stdin write returns before `after
 Alternative: `beforeForward` between `tryRecord` and `push`. Rejected: it would also leave the core
 without the correlation record, a difference from the real crash window C16 wants to model.
 
-### D3. "After the write" means handed to the stdin sink
+### D3. Finish flushing stdin before the second hook
 
-`AgentProcess.write` (`host/agent.ts`) calls `stdin.write(text)` and `stdin.flush()` and discards
-their results. Bun's `FileSink.flush()` returns `number | Promise<number>` (Bun docs, "File I/O"
-reference, read 2026-12-14): a pending promise means bytes are still buffered in the lane host. For a
-single line into an idle agent's empty pipe the flush completes synchronously, which the
-"exactly 1" test checks on every run. Alternative: change `AgentProcess.write` to return the flush
-result and run `afterForward` once it settles. Rejected for now: it turns `#write` asynchronous and
-changes production reply timing for a test-only point. If the exactly-1 test ever observes 0, the
-fallback is that alternative, applied only to the call order before `afterForward` (task 3.1 notes
-it).
+`host/agent.ts` is shared by the test and sandboxed launchers. Bun's `FileSink.write` and
+`flush` can each return a number or a promise. The launcher flushes immediately after a
+synchronous write or chains the flush after a pending write. It exposes pending completion
+as `{ flushed }` to the host. Synchronous writes still reach both hooks and the reply in
+one turn. If either step rejects, `LaneHost.#write` follows the same failure path as a throw.
+
+Returning immediately after accepting a buffered write can lose the tail of a line at abort.
+A blocked pipe test exercises backpressure, a controlled rejection tests the failure path,
+and the crash suite checks the complete line at EOF with 512 KiB of padding. A successful
+flush does not establish that the agent acted on the input.
 
 ### D4. Threading and the production default
 
@@ -140,7 +140,7 @@ check (INV-SLICE1-004) is the end-to-end proof and stays C16's.
 
 ## Risks / Trade-offs
 
-- [Deferred flush drops bytes in the after case] → exactly-1 test on every run; D3 fallback.
+- [Pending stdin flush] → D3 waits for completion before the after hook and success reply.
 - [C16 cannot arm a point inside a separate lane-host process] → C16's e2e entry composes the
   lane-host subcommand itself (C16 D1) and can derive its control socket from `envelope.controlDir`;
   no C7 change is needed, but the lead confirms the mapping (task 4.1).
