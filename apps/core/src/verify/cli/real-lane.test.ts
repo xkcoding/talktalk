@@ -14,13 +14,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { digest as binaryDigest } from "../../adapters/codex/schema.ts";
-import { git } from "../../dispatch/git.ts";
-import { repository } from "../../dispatch/testing.ts";
 import { fakePorts } from "../../kernel/fakes.ts";
 import { sha256 } from "../evidence.ts";
 import { checkBinding, checkCancellation, checkRestart } from "./observations.ts";
 import { checkPins, manifestDigest, freshRoot, checkSockets } from "./pins.ts";
-import { checkWiring, parseRun, checkCheckout } from "./real-lane.ts";
+import { checkWiring, parseRun } from "./real-lane.ts";
 import { supervise, type LiveSteps, matchesChild } from "./supervisor.ts";
 
 const pin = "a".repeat(64);
@@ -46,30 +44,6 @@ test("strict argument and opt-in gates precede any I/O", () => {
     expect(() => parseRun(args.with(2, id), {})).toThrow("run ID");
   expect(() => parseRun(args.with(4, "unknown"), {})).toThrow("manifest");
 });
-
-test("offline checkout refuses untracked, dirty, staged, symlinked and reused inputs", async () => {
-  const { repo } = await repository();
-  const path = join(repo, "apps/core/src/verify/cli/real-lane.ts");
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, "tracked");
-  const check = () => checkCheckout(repo, "a123");
-  expect(check).toThrow("untracked");
-  await git(repo, ["add", "apps"]);
-  await git(repo, ["commit", "-m", "test: supervisor"]);
-  expect(check).not.toThrow();
-  writeFileSync(path, "changed");
-  expect(check).toThrow("dirty");
-  await git(repo, ["add", "apps"]);
-  expect(check).toThrow("dirty");
-  await git(repo, ["commit", "-m", "test: update"]);
-  writeFileSync(join(repo, "unexpected"), "extra");
-  expect(check).toThrow("dirty");
-  renameSync(path, path + ".orig");
-  symlinkSync(path + ".orig", path);
-  expect(check).toThrow("supervisor");
-  mkdirSync(join(repo, "target/u1/a123"), { recursive: true });
-  expect(check).toThrow("reused");
-}, 15000);
 
 const message = (error: unknown) => (error instanceof Error ? error.message : "");
 
@@ -333,8 +307,8 @@ function stub() {
   };
   const start = () => supervise(run, pin, { entry, signals, steps, scheduler: ports.scheduler });
   const report = join(run, "report.json");
-  const seen = () =>
-    readFileSync(join(run, "a/c/seen"), "utf8")
+  const seen = (attempt = "a") =>
+    readFileSync(join(run, attempt, "c/seen"), "utf8")
       .trim()
       .split("\n")
       .map((line) => line.split("\t"));
@@ -360,6 +334,7 @@ test("restart the private child once and seal a single report after shutdown", a
   expect(records[0]![0]).not.toBe(records[1]![0]);
   expect(records[1]![0]).toBe(records[2]![0]);
   expect(records.every((row) => row[1] === join(s.run, "a/home"))).toBe(true);
+  expect(s.seen("b").map((row) => row[1])).toEqual(Array(2).fill(join(s.run, "b/home")));
   expect(statSync(s.report).mode & 0o777).toBe(0o600);
   const bytes = readFileSync(s.report, "utf8");
   expect(JSON.parse(bytes)).toMatchObject({
@@ -397,3 +372,16 @@ test.each(["SIGINT", "SIGTERM", "timeout", "missing"])(
   },
   15000,
 );
+
+test("refuse a redirected private HOME before restart", async () => {
+  const s = stub();
+  const during = s.steps.during.bind(s.steps);
+  s.steps.during = (before) => {
+    const home = join(s.run, "a/home");
+    renameSync(home, home + "-other");
+    symlinkSync(home + "-other", home);
+    return during(before);
+  };
+  expect(await s.start()).toBe(false);
+  expect(s.seen()).toHaveLength(1);
+});

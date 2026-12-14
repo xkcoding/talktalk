@@ -1,5 +1,5 @@
 import type { EventEmitter } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { systemPorts, type Scheduler } from "../../kernel/ports.ts";
@@ -26,7 +26,18 @@ function launch(entry: string, root: string, signal: AbortSignal) {
   const control = join(root, "c"),
     home = join(root, "home"),
     tmp = join(root, "tmp");
-  for (const dir of [control, home, tmp]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // Revalidate before every launch, including the restart against retained state.
+  for (const dir of [root, control, home, tmp]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const stat = lstatSync(dir);
+    if (
+      !stat.isDirectory() ||
+      realpathSync(dir) !== dir ||
+      stat.uid !== process.getuid?.() ||
+      (stat.mode & 0o777) !== 0o700
+    )
+      throw Error("unsafe private directory");
+  }
   const ready = Promise.withResolvers<void>();
   if (!processStart(process.pid)) throw Error("cannot verify child identities");
   const child = Bun.spawn([process.execPath, entry, "serve"], {

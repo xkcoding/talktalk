@@ -166,8 +166,12 @@ path, runs C1 recovery and `lifecycle.recover()`/`verificationService.recover()`
   separately restartable core; the restart proof is meaningless in one process.
 - Knip: the file is reachable through its test file's imports of the gate and checker functions, as
   `print-checklist.ts` is today; no `knip.jsonc` edit.
-- N1: the supervisor passes the real HOME only into the Codex process environment through C7 and never
-  opens `~/.codex`; `talktalk/no-foreign-data-paths` (`.oxlintrc.json`) applies without an allowlist entry.
+- N1: `verify/cli/supervisor.ts` gives each core its own private HOME and rechecks the directory
+  on restart. The daemon writes logs relative to HOME (`daemon/serve.ts`), so inheriting the
+  owner's HOME could write outside the run root. The supervisor never passes the owner's HOME
+  or reads Codex state. C7 builds the agent environment separately (`lanes/host/env.ts`).
+  If retained login needs an owner home, stop until the owner authorizes a reviewed C7 profile
+  for that access under C12 RUN-PLAN. The foreign-data lint applies without exemptions.
 
 ## Risks / Trade-offs
 
