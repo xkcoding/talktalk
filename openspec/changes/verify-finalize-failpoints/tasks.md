@@ -44,3 +44,7 @@ tests close the SQLite store and throw from the hook, then reopen the same path 
 - C16 drops or defers its "Unclear external check" scenario (owner decision 2026-12-14, external checks
   are not in Slice 1).
 - Archive this change after `u1-verify-finalize`.
+
+## 6. Independent review
+
+- [x] 6.1 MED-1 Check pins before inspecting any module. Limit offline wiring to declaration and registration without startup or recovery. Verify: `bun test apps/core/src/verify/cli/real-lane.test.ts apps/core/src/verify/cli/preflight.test.ts`

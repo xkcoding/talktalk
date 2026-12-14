@@ -3,12 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { declareSettings, settingsCommands } from "../../daemon/commands.ts";
-import { startModules } from "../../daemon/lifecycle.ts";
-import { forEachModule, resolveOwnerSurface, type BuildModules } from "../../daemon/module.ts";
+import { forEachModule, type BuildModules } from "../../daemon/module.ts";
 import { CoreRegistry } from "../../daemon/registry.ts";
+import { fakePorts } from "../../kernel/fakes.ts";
 import { systemPorts } from "../../kernel/ports.ts";
-import { buildModules } from "../../modules.ts";
-import { runRecovery } from "../../store/recovery.ts";
 import { Store } from "../../store/store.ts";
 import { registerTransport } from "../../transport/helper-registry.ts";
 import { checkoutState, supervisor } from "./checkout.ts";
@@ -49,12 +47,13 @@ export function checkCheckout(root: string, id: string) {
 
 const childEnv = () => ({});
 
-export async function checkWiring(build: BuildModules = buildModules, parent = tmpdir()) {
+export async function checkWiring(build?: BuildModules, parent = tmpdir()) {
   if (realpathSync(parent) !== parent) throw new Refusal("unsafe wiring directory");
   const dir = mkdtempSync(join(parent, "u1-wiring-"));
   try {
-    const ports = systemPorts();
-    const graph = build(ports);
+    const ports = fakePorts();
+    const builder = build ?? (await import("../../modules.ts")).buildModules;
+    const graph = builder(ports);
     const registry = graph.registry ?? new CoreRegistry();
     registry.beginAssembly();
     registerTransport(registry);
@@ -63,30 +62,16 @@ export async function checkWiring(build: BuildModules = buildModules, parent = t
     registry.sealSchema();
     const store = Store.open({ path: join(dir, "core.db"), registry, ports });
     try {
-      let closeFailed = false;
-      const started = await startModules(
-        graph.modules,
-        (module) => module.start?.({ store, registry, childEnv }),
-        () => {
-          closeFailed = true;
-        },
+      // Offline inspection never starts executors, recovers work or binds a listener.
+      const commands = settingsCommands(
+        dir,
+        store,
+        () => false,
+        () => true,
       );
-      try {
-        registry.check();
-        await runRecovery(store);
-        const commands = settingsCommands(
-          dir,
-          store,
-          () => false,
-          () => true,
-        );
-        await forEachModule(graph, (module) => module.register?.({ store, commands, childEnv }));
-        resolveOwnerSurface(graph);
-      } finally {
-        await started.close();
-      }
+      await forEachModule(graph, (module) => module.register?.({ store, commands, childEnv }));
       const required = ["dispatch.openLane", "dispatch.stop", "verification.requested", "verification.final"];
-      if (!closeFailed && required.every((type) => registry.effect(type))) return;
+      if (required.every((type) => registry.effect(type))) return builder;
     } finally {
       store.close();
     }
@@ -98,16 +83,26 @@ export async function checkWiring(build: BuildModules = buildModules, parent = t
   throw new Refusal("missing wiring: C16 slice1-closed-loop-e2e task 1.1 and the C6 serve follow-up");
 }
 
+export async function preflight(
+  argv: readonly string[],
+  env: Record<string, string | undefined>,
+  root: string,
+  build?: BuildModules,
+) {
+  const request = parseRun(argv, env);
+  const run = checkCheckout(root, request.id);
+  checkPins(root, request.manifest);
+  const builder = await checkWiring(build, join(root, "node_modules"));
+  checkSockets(run);
+  return { request, run, builder };
+}
+
 if (import.meta.main) {
   try {
-    const request = parseRun(Bun.argv.slice(2), process.env);
-    const run = checkCheckout(process.cwd(), request.id);
-    await checkWiring(buildModules, join(process.cwd(), "node_modules"));
-    checkSockets(run);
-    checkPins(process.cwd(), request.manifest);
+    const { request, run, builder } = await preflight(Bun.argv.slice(2), process.env, process.cwd());
     if (request.mode === "--run") {
       const entry = join(process.cwd(), "apps/core/src/main.ts");
-      if (!(await supervise(run, request.manifest, { entry, steps: ownerSteps(buildModules(systemPorts()).modules) })))
+      if (!(await supervise(run, request.manifest, { entry, steps: ownerSteps(builder(systemPorts()).modules) })))
         throw new Refusal("live observations failed");
     }
   } catch (error) {

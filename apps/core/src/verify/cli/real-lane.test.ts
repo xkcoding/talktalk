@@ -73,7 +73,7 @@ test("offline checkout refuses untracked, dirty, staged, symlinked and reused in
 
 const message = (error: unknown) => (error instanceof Error ? error.message : "");
 
-test("offline wiring requires each effect and a valid daemon graph", async () => {
+test("offline wiring checks every effect without startup or recovery", async () => {
   const reason = /C16 slice1-closed-loop-e2e task 1.1 and the C6 serve follow-up/;
   expect(await checkWiring().catch(message)).toMatch(reason);
   const effects = ["dispatch.openLane", "dispatch.stop", "verification.requested", "verification.final"];
@@ -87,17 +87,17 @@ test("offline wiring requires each effect and a valid daemon graph", async () =>
           declare(registry) {
             registry.registerMigrations("demo", [{ version: 1, sql: "CREATE TABLE demo (n INTEGER);" }]);
           },
-          async start({ store, registry }) {
+          async start() {
+            phases.push("started");
+          },
+          async register({ store }) {
             dir = dirname(store.path);
             expect(statSync(dir).mode & 0o777).toBe(0o700);
             await Promise.resolve();
+            phases.push(store.bootId ? "recovered" : "offline");
             for (const type of effects.filter((t) => t !== omit)) {
-              registry.registerEffect({ type, class: "once", deadlineMs: 100 });
-              if (omit !== "executor") registry.registerDedicated(type);
+              store.registry.registerEffect({ type, class: "once", deadlineMs: 100 });
             }
-          },
-          register({ store }) {
-            phases.push(store.bootId ? "recovered" : "early");
           },
           stop() {
             phases.push("stopped");
@@ -106,9 +106,9 @@ test("offline wiring requires each effect and a valid daemon graph", async () =>
       ],
     }));
   await inspect();
-  expect(phases).toEqual(["recovered", "stopped"]);
+  expect(phases).toEqual(["offline"]);
   expect(existsSync(dir)).toBe(false);
-  for (const type of [...effects, "executor"]) {
+  for (const type of effects) {
     expect(await inspect(type).catch(message)).toMatch(reason);
     expect(existsSync(dir)).toBe(false);
   }

@@ -129,13 +129,15 @@ path, runs C1 recovery and `lifecycle.recover()`/`verificationService.recover()`
    canonical, a socket path of 104 bytes or more, a manifest digest that differs from the recomputed
    import closure (reusing `importInventory` from `apps/core/src/adapters/codex/run-plan.ts`), a Codex
    binary that differs from `generator-manifest.json`, and absent core wiring.
-2. **Wiring check**: `CoreModule` has no name (`daemon/module.ts`), so the entry declares and
-   registers the production module list (`apps/core/src/modules.ts`) against a throwaway store in a
-   private temp directory (no network, no child process) and requires the effect types
+2. **Wiring check**: after the import and binary pins pass, load the production `buildModules`
+   from `apps/core/src/modules.ts`. Use deterministic ports and a disposable private SQLite store.
+   Inspect only `declare` and `register` with an empty child environment. Never call `start`, recovery,
+   the owner surface or a worker. Executor readiness belongs to daemon startup, since checking it
+   offline would require running module code that may start processes. Require the effect types
    `dispatch.openLane` (`dispatch/termination.ts`), `dispatch.stop` (`dispatch/cancel.ts`),
    `verification.requested` (`dispatch/verification-port.ts`) and `verification.final`
    (`verify/finalize.ts`). Otherwise it refuses, naming `C16 slice1-closed-loop-e2e task 1.1 and the
-   C6 serve follow-up`. Today `modules` is empty, so it refuses. This lets the file merge now while
+   C6 serve follow-up`. Today the builder returns no modules, so it refuses. This lets the file merge now while
    RUN-PLAN's "stop before live execution until wiring is present" holds mechanically.
 3. **Live orchestration** (`--run` only): spawns the production core (`main.ts serve`) as a child with a
    private control directory and HOME under `target/u1/<run-id>/`, drives attempts A and B over the
