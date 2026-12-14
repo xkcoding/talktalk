@@ -123,7 +123,9 @@ export function safeGit(lane: Location) {
   return {
     head: () => rev("HEAD"),
     branchTip: () => rev(ref, "repo"),
-    status: () => text(["status", "--porcelain=v1", "-z", "--untracked-files=all"]),
+    list: (id: string) => text(["ls-tree", "-rz", sha(id), "--", "openspec"]),
+    blob: (id: string) => text(["cat-file", "blob", sha(id)]),
+    status: () => text(["status", "--no-renames", "--porcelain=v1", "-z", "--untracked-files=all"]),
     tree: (id: string) => rev(sha(id) + "^{tree}"),
     parent: (id: string) => rev(sha(id) + "^"),
     paths: (id: string) => text(["diff-tree", "--no-renames", "--no-commit-id", "--name-only", "-z", "-r", sha(id)]),
