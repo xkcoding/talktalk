@@ -23,7 +23,7 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 
 - [x] 3.1 Change `CoreModule` (`apps/core/src/daemon/module.ts`) to `name`, optional `declare`, `start`, `register` and `stop`; add `ModuleGraph` and `BuildModules`. Change `serve(root, build, coreVersion, home?, ports?)` to resolve ports (default `systemPorts()`), call `build(ports)` in the assemble phase after the lock, use the graph's registry or a new `CoreRegistry`, construct `OwnerTokenFile` with the system random source, and pass `start`, `check` and module `stop` to `startCore`. Update `launchd-probe.ts` and the `serve` callers in `lifecycle.test.ts` and `log.test.ts` to a builder. Verify: `bun test apps/core/src/daemon/lifecycle.test.ts apps/core/src/daemon/log.test.ts apps/core/src/daemon/assembly.test.ts -t "ports"` where the new port tests assert the default ports are the system clock, scheduler and random, and that the lock loser never calls the builder.
 - [x] 3.2 Production entry: `main.ts` `Serve` becomes `(dir, build: BuildModules) => Promise<number>` with no ports parameter, and `serve` is called without ports. Wire the production builder per the owner's answer to the open question in `proposal.md`. Verify: `bun test apps/core/src/daemon/argv.test.ts` where the serve case asserts the builder yields a graph with no modules and no owner surface; it fails before the change because the callback receives an array.
-- [x] 3.3 Source scan for INV-SLICE1-004 on C6 paths: a test reads `main.ts`, `daemon/serve.ts`, `daemon/lifecycle.ts`, `daemon/module.ts` and `daemon/registry.ts` and asserts no import of `kernel/fakes` and no `failpoint` string. Verify: `bun test apps/core/src/daemon/assembly.test.ts -t "no fakes or failpoints in production sources"`.
+- [x] 3.3 Scan the production bundle for INV-SLICE1-004 (expanded in 6.1). Verify: `bun test apps/core/src/daemon/assembly.test.ts -t "no fakes or failpoints in production bundle"`.
 
 ## 4. Owner surface
 
@@ -32,4 +32,15 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 ## 5. Gates
 
 - [x] 5.1 Existing daemon behaviour unchanged with the empty production graph. Verify: `bun test apps/core/src/daemon/e2e-lifecycle.test.ts apps/core/src/daemon/acceptance.test.ts apps/core/src/daemon/shell-contract.test.ts`.
-- [x] 5.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste the `check:fast` summary table in the PR (AGENTS R9).
+- [ ] 5.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste the `check:fast` summary table in the PR (AGENTS R9).
+
+## 6. Independent review
+
+- [x] 6.1 MED-1 Check the production serve argument count and scan the actual Bun bundle. Verify `bun test apps/core/src/daemon/argv.test.ts apps/core/src/daemon/assembly.test.ts`.
+- [ ] 6.2 MED-2 Record the lead's option A decision on the C6 placeholder. Verify `grep -F '2026-12-14' openspec/changes/core-daemon-module-assembly/proposal.md | grep 'option A'`.
+- [ ] 6.3 LOW-1 Isolate owner token entropy from mutable module ports. Verify `bun test apps/core/src/daemon/serve-assembly.test.ts`.
+- [ ] 6.4 LOW-2 Reject schema declarations after store open. Verify `bun test apps/core/src/daemon/registry.test.ts apps/core/src/daemon/assembly.test.ts`.
+- [ ] 6.5 LOW-3 Await registration and reverse teardown, including failed startup. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/lifecycle.test.ts`.
+- [ ] 6.6 LOW-4 Attribute owner surface failures before bind. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/serve-assembly.test.ts`.
+- [ ] 6.7 LOW-5 Preserve the active phase for registry errors outside the executor check. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/registry.test.ts`.
+- [ ] 6.8 Remove the superseded lifecycle target helper. Verify from a checkout without target/ using `TT_TEST_SOCKET_ROOT="$PWD" bun test apps/core/src/daemon/lifecycle.test.ts -t 'serve accepts|startup deadline' --seed=37 && test ! -e target`.

@@ -140,8 +140,8 @@ The following SHALL never happen, and the tests named in the tasks SHALL catch t
 - **THEN** every declared effect type has exactly one way to run, so no pending row is silently skipped by the worker
 
 #### Scenario: Fake ports or failpoints in production
-- **WHEN** the production entry and daemon sources are searched
-- **THEN** they contain no reference to the fake kernel ports and no failpoint name, and the production entry passes no ports
+- **WHEN** the production entry runs and its Bun bundle is searched
+- **THEN** the bundle contains no reference to the fake kernel ports and no failpoint name, and the production entry passes no ports
 
 #### Scenario: Predictable owner token
 - **WHEN** ports are injected

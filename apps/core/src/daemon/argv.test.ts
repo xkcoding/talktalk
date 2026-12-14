@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import { PROTOCOL_VERSION } from "@talktalk/protocol";
 
@@ -42,4 +45,33 @@ test("serve receives only a directory and the empty production builder", async (
       return 7;
     }),
   ).toBe(7);
+});
+
+test("production entry calls serve with exactly three arguments", async () => {
+  const outdir = fs.mkdtempSync(path.join(os.tmpdir(), "entry-"));
+  try {
+    await Bun.build({
+      entrypoints: [import.meta.resolveSync("../main.ts")],
+      target: "bun",
+      outdir,
+      plugins: [
+        {
+          name: "observe-serve",
+          setup(build) {
+            build.onLoad({ filter: /\/daemon\/serve\.ts$/ }, () => ({
+              loader: "js",
+              contents: "export function serve(...args) { console.log(args.length); return 0; }",
+            }));
+          },
+        },
+      ],
+    });
+    const child = Bun.spawnSync([process.execPath, path.join(outdir, "main.js"), "serve"], {
+      env: { ...process.env, TALKTALK_CONTROL_DIR: outdir },
+    });
+    expect(child.exitCode).toBe(0);
+    expect(child.stdout.toString().trim()).toBe("3");
+  } finally {
+    fs.rmSync(outdir, { recursive: true, force: true });
+  }
 });

@@ -226,9 +226,17 @@ test("injected ports and graph registry reach store, recovery, registration and 
   );
 });
 
-test("INV-SLICE1-004 no fakes or failpoints in production sources", async () => {
-  for (const file of ["../main.ts", "serve.ts", "lifecycle.ts", "module.ts", "registry.ts"]) {
-    const source = await Bun.file(path.join(import.meta.dir, file)).text();
-    expect(source, file).not.toMatch(/kernel\/fakes|failpoint/i);
+test("INV-SLICE1-004 no fakes or failpoints in production bundle", async () => {
+  const outdir = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-"));
+  try {
+    const result = Bun.spawnSync(
+      [process.execPath, "build", import.meta.resolveSync("../main.ts"), "--target=bun", "--outdir", outdir],
+      { env: { ...process.env } },
+    );
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    const bundle = await Bun.file(path.join(outdir, "main.js")).text();
+    expect(bundle.match(/fakePorts|createFakeTime|kernel\/fakes|assemblyEntry|failpoint/i)?.[0]).toBeUndefined();
+  } finally {
+    fs.rmSync(outdir, { recursive: true, force: true });
   }
 });
