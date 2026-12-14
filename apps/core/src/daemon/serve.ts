@@ -112,6 +112,7 @@ export async function serve(
       const secret = SecretValue.fromText(token);
       redactor.register(secret);
       secret.dispose();
+      const surface = graph.ownerSurface?.();
       const server = await serveEndpoint({
         root,
         endpoint: "owner",
@@ -124,7 +125,8 @@ export async function serve(
         commands,
         safe,
         auth: new Authenticator(uid, token, new HelperRegistry(store), ports),
-        projection: projection({ row: () => [], deleted: () => [] }),
+        projection: projection(surface?.records ?? { row: () => [], deleted: () => [] }),
+        ...(surface?.presence ? { presence: surface.presence } : {}),
         laneWelcome: async () => {
           throw new Error("owner_only");
         },
