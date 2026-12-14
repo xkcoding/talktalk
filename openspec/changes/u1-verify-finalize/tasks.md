@@ -43,7 +43,7 @@ tests (offline). Locks, leases and timeouts use the injected Clock and Scheduler
 - [x] 5.1 Seeded-fixture acceptance run for the spec's correctness and finalize-safety metrics (false passes, tamper classes, unmarked tasks, SHA rechecks, duplicate effects). Verify: `bun test apps/core/src/verify/acceptance.test.ts` passes and prints the counts the spec lists.
 - [x] 5.2 R5 conformance report for the repository's own changes (executable-or-manual share per change). Verify: `bun apps/core/src/verify/cli/lint-tasks.ts openspec/changes` exits 0 and prints 100% for every change.
 - [ ] 5.3 Owner review of the checklist wording and the accept flow with a recorded fake journey. manual: the owner reads the checklist printed by `bun apps/core/src/verify/cli/print-checklist.ts fixtures/golden` and confirms that unchecked tasks are visibly separate from machine-checked ones.
-- [ ] 5.4 Register INV-VERIFY-001..004 and INV-FINAL-001..004 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
+- [x] 5.4 Register INV-VERIFY-001..004 and INV-FINAL-001..004 in test titles. Verify: `bun test packages/protocol/test/invariant-registry.test.ts` (after C0 registers them from this spec).
 - [ ] 5.5 Final gates. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
 
 Moved from `u1-dispatch-lanes` task 7.3 by owner decision on 2026-12-13. The acceptance criteria are unchanged.
