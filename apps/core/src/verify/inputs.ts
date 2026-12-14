@@ -9,6 +9,9 @@ import { sha256 } from "./evidence.ts";
 import type { FileDelta } from "./tamper/types.ts";
 import { verifyDirectories } from "./verify-dir.ts";
 
+// Bound both the child pipes and the accumulated patches. Never classify a prefix.
+const limit = 512 * 1024;
+const read = (root: GitRoot, args: string[], bytes = limit) => git(root, args, undefined, undefined, bytes);
 function changes(patch: string) {
   const lines: FileDelta["lines"] = [];
   let old = 0,
@@ -32,14 +35,18 @@ function changes(patch: string) {
 }
 async function diffFiles(repo: GitRoot, base: string, candidate: string) {
   const range = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames"];
-  const paths = await git(repo, [...range, "--name-status", "-z", base, candidate, "--"]);
+  const paths = await read(repo, [...range, "--name-status", "-z", base, candidate, "--"]);
   const list = new TextDecoder("utf8", { fatal: true }).decode(paths).split("\0");
+  if (list.length > 2049) throw Error("Too many changed paths");
+  let remaining = limit;
   const files: FileDelta[] = [];
   const patches: string[] = [];
   for (let i = 0; i < list.length - 1; i += 2) {
     const path = list[i + 1];
     if (!path) throw Error("Missing diff path");
-    const patch = (await git(repo, [...range, "-U0", base, candidate, "--", ":(literal)" + path])).toString();
+    const bytes = await read(repo, [...range, "-U0", base, candidate, "--", ":(literal)" + path], remaining);
+    remaining -= bytes.length;
+    const patch = bytes.toString();
     files.push({ path, deleted: list[i] === "D", lines: changes(patch) });
     patches.push(patch);
   }
@@ -65,18 +72,18 @@ export async function gitInputs(
   const repo = primary(place);
   const path = "openspec/changes/" + place.changeId + "/tasks.md";
   const tasks = async (ref: string) => {
-    if (free || !(await git(repo, ["ls-tree", "-z", ref, "--", path])).length) return "";
-    return (await git(repo, ["show", "--no-ext-diff", "--no-textconv", ref + ":" + path])).toString();
+    if (free || !(await read(repo, ["ls-tree", "-z", ref, "--", path])).length) return "";
+    return (await read(repo, ["show", "--no-ext-diff", "--no-textconv", ref + ":" + path])).toString();
   };
   const baseTasks = await tasks(place.baseSha);
   let candidateTasks = await tasks(sha);
   if (!free && !candidateTasks) {
-    const names = (await git(repo, ["ls-tree", "-r", "-z", "--name-only", sha, "--", "openspec/changes/archive"]))
+    const names = (await read(repo, ["ls-tree", "-r", "-z", "--name-only", sha, "--", "openspec/changes/archive"]))
       .toString()
       .split("\0");
     const copies = names.filter((p) => p.endsWith("-" + place.changeId + "/tasks.md"));
     if (copies.length === 1)
-      candidateTasks = (await git(repo, ["show", "--no-ext-diff", "--no-textconv", sha + ":" + copies[0]])).toString();
+      candidateTasks = (await read(repo, ["show", "--no-ext-diff", "--no-textconv", sha + ":" + copies[0]])).toString();
   }
   const delta = await diffFiles(repo, place.baseSha, sha);
   const snapshots = await Promise.all(

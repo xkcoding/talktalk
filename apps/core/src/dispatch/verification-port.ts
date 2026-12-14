@@ -185,6 +185,7 @@ type Report = Evidence & {
   bundleDigest?: string;
   free?: boolean;
   incomplete?: boolean;
+  inputsUnavailable?: boolean;
   failureClass?: string;
   summary?: string;
 };
@@ -234,7 +235,15 @@ export function verificationResult(
         : outcome === "infra_fail"
           ? t.a
           : move(t.a, "outcome_unknown", "verify_unclear");
-    return { result: {}, ...update(t, next, rule, { evidence }) };
+    return {
+      result: {},
+      ...update(t, next, rule, {
+        evidence,
+        ...(report.inputsUnavailable
+          ? { text: "验证输入读取失败或超出限制，未能完成验证。请检查候选版本和仓库。" }
+          : {}),
+      }),
+    };
   };
 }
 

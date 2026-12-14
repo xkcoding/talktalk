@@ -4,11 +4,16 @@ import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { systemPorts } from "../kernel/ports.ts";
 import { verifyRemoval, checkedIndex, gitOperation, pinned, type GitRoot } from "./git-identity.ts";
 
-async function drain(reader: ReadableStreamDefaultReader<Uint8Array>) {
+async function drain(reader: ReadableStreamDefaultReader<Uint8Array>, remaining: number, overflow: () => void) {
   const chunks: Uint8Array[] = [];
   for (;;) {
     const chunk = await reader.read();
     if (chunk.done) return Buffer.concat(chunks);
+    remaining -= chunk.value.byteLength;
+    if (remaining < 0) {
+      overflow();
+      return Buffer.alloc(0);
+    }
     chunks.push(chunk.value);
   }
 }
@@ -19,6 +24,7 @@ export async function run(
   extra: Record<string, string> = {},
   input?: Uint8Array,
   timeoutMs = 30000,
+  maxBytes = Infinity,
 ) {
   const r = Bun.spawn(cmd, {
     cwd,
@@ -46,9 +52,18 @@ export async function run(
   // Include the drains in the deadline and never wait for EOF after it.
   const cancel = systemPorts().scheduler.after(timeoutMs, () => deadline.resolve(null));
   try {
-    const finished = Promise.all([r.exited, drain(stdout), drain(stderr)] as const);
+    let exceeded = false;
+    const overflow = () => {
+      exceeded = true;
+      deadline.resolve(null);
+    };
+    const finished = Promise.all([
+      r.exited,
+      drain(stdout, maxBytes, overflow),
+      drain(stderr, maxBytes, overflow),
+    ] as const);
     const result = await Promise.race([finished, deadline.promise]);
-    if (result && !r.signalCode) {
+    if (result && !exceeded && !r.signalCode) {
       const [exitCode, bytes, errors] = result;
       return { ok: exitCode === 0, bytes, output: bytes.toString() + errors.toString() };
     }
@@ -60,6 +75,7 @@ export async function run(
       void stdout.cancel();
       void stderr.cancel();
     }
+    if (exceeded) throw Error("Git output limit exceeded");
     return { ok: false, interrupted: true, bytes: Buffer.alloc(0), output: "" };
   } finally {
     cancel();
@@ -108,7 +124,13 @@ async function overrides(root: GitRoot) {
 }
 
 export const tryGit = gitOperation(invokeGit);
-async function invokeGit(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
+async function invokeGit(
+  root: GitRoot,
+  args: string[],
+  env?: Record<string, string>,
+  input?: Uint8Array,
+  maxBytes?: number,
+) {
   const flags = ["status", "worktree", "checkout", "add", "ls-files", "fetch"].includes(args[0] ?? "")
     ? await overrides(root)
     : [];
@@ -128,13 +150,20 @@ async function invokeGit(root: GitRoot, args: string[], env?: Record<string, str
     { ...env, ...identity, ...index, GIT_NO_REPLACE_OBJECTS: "1", GIT_ALLOW_PROTOCOL: "https:ssh:file" },
     input,
     checkout ? 90000 : args[0] === "fetch" ? 30000 : 5000,
+    maxBytes,
   );
   if (result.interrupted && !checkout) throw new Error("Git command interrupted");
   return result;
 }
 
-export async function git(root: GitRoot, args: string[], env?: Record<string, string>, input?: Uint8Array) {
-  const result = await tryGit(root, args, env, input);
+export async function git(
+  root: GitRoot,
+  args: string[],
+  env?: Record<string, string>,
+  input?: Uint8Array,
+  maxBytes?: number,
+) {
+  const result = await tryGit(root, args, env, input, maxBytes);
   if (!result.ok) throw new Error("Git command failed: " + args[0]);
   return result.bytes;
 }

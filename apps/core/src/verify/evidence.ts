@@ -23,7 +23,7 @@ type Bundle = Binding & {
   defaultChecks: "confirmed" | "unconfirmed";
   defaults: string[];
   ignoredFilesReused: boolean;
-  baseTasks: string;
+  baseTasks: string | null;
   configuration: unknown;
   tools: Record<string, string>;
   flags: readonly { id: string }[];
@@ -85,7 +85,7 @@ export function evidenceFiles(root: string, redactor: Redactor) {
         history,
         denials,
         status: verdict.incomplete ? "incomplete" : verdict.outcome,
-        baseTasksDigest: sha256(baseTasks),
+        baseTasksDigest: baseTasks === null ? null : sha256(baseTasks),
         configDigest: sha256(JSON.stringify(configuration)),
         noDefaults: !bundle.defaults.length,
       });

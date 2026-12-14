@@ -120,8 +120,6 @@ export function verificationService(
   const execute: Execute = async (msg, place, repoId, signal) => {
     const options = settings(place, msg);
     const sha = msg.candidate.candidateSha;
-    const source = await gitInputs(place, sha, root, options.baseline, options.writes, options.logs, options.free);
-    const manager = directories(place, root);
     return verifyCandidate(
       {
         ...options,
@@ -133,9 +131,9 @@ export function verificationService(
         ports: store.ports,
         evidenceRef: store.ports.ids.id("evidence"),
         records: store.snapshot(["verification"]).records,
-        checkout: () => manager.checkout(sha, options.cloneIgnored ? place : undefined),
+        checkout: () => directories(place, root).checkout(sha, options.cloneIgnored ? place : undefined),
       },
-      source,
+      () => gitInputs(place, sha, root, options.baseline, options.writes, options.logs, options.free),
       signal,
     );
   };

@@ -5,7 +5,7 @@ import type { Ports } from "../kernel/ports.ts";
 import type { Redactor } from "../secrets/redaction.ts";
 import type { RecordRow } from "../store/types.ts";
 import { planChecks, project } from "./checklist.ts";
-import { attempts, report } from "./classify.ts";
+import { attempts, report, type Verdict } from "./classify.ts";
 import { defaultsFor } from "./default-checks.ts";
 import { evidenceFiles } from "./evidence.ts";
 import type { gitInputs } from "./inputs.ts";
@@ -29,13 +29,10 @@ export type Execution = {
     Pick<SandboxInput, "dir" | "temp" | "gitAccess"> & { ignoredFilesReused: boolean; dispose: () => Promise<void> }
   >;
 };
-export async function verifyCandidate(
-  ex: Execution,
-  source: Awaited<ReturnType<typeof gitInputs>>,
-  signal: AbortSignal,
-) {
-  const { ports, candidate, redactor, evidenceRef, config } = ex;
-  const { baseTasks, candidateTasks, detected, free, files, path, outside } = source;
+type Source = Awaited<ReturnType<typeof gitInputs>>;
+function prepare(ex: Execution, source: Source) {
+  const { baseTasks, candidateTasks, detected, free } = source;
+  const { config } = ex;
   const defaults = defaultsFor(
     ex.records,
     ex.repoId,
@@ -44,11 +41,19 @@ export async function verifyCandidate(
     config.policy,
   );
   const plan = planChecks(free ? "" : baseTasks, free ? "" : candidateTasks, defaults, config.policy);
+  return { source, defaults, plan };
+}
+export async function verifyCandidate(ex: Execution, load: Source | (() => Promise<Source>), signal: AbortSignal) {
+  const { ports, config } = ex;
+  const inputs: { ready?: ReturnType<typeof prepare> } = {};
   let ignoredFilesReused = false,
     cleanupFailed = false;
   const verdict = await attempts(async () => {
     signal.throwIfAborted();
     try {
+      inputs.ready ??= prepare(ex, typeof load === "function" ? await load() : load);
+      signal.throwIfAborted();
+      const { plan } = inputs.ready;
       const workspace = await ex.checkout();
       try {
         ignoredFilesReused ||= workspace.ignoredFilesReused;
@@ -65,11 +70,13 @@ export async function verifyCandidate(
       signal.throwIfAborted();
       return [
         {
-          command: "checkout",
+          command: inputs.ready ? "checkout" : "inputs",
           phase: "prepare",
           durationMs: 0,
           exit: null,
-          output: "verification environment unavailable",
+          output: inputs.ready
+            ? "verification environment unavailable"
+            : "verification inputs unavailable or over limit",
           denials: 0,
           timedOut: false,
         },
@@ -77,17 +84,47 @@ export async function verifyCandidate(
     }
   });
   signal.throwIfAborted();
+  try {
+    return seal(ex, verdict, inputs.ready, ignoredFilesReused, cleanupFailed);
+  } catch (error) {
+    // Oversize or unsafe candidate data must not prevent a minimal safe report.
+    if (!(error instanceof Error && ["Evidence redaction refused", "redaction_limit"].includes(error.message)))
+      throw error;
+    return seal(
+      ex,
+      { history: [], results: [], outcome: "infra_fail", incomplete: true },
+      undefined,
+      ignoredFilesReused,
+      cleanupFailed,
+    );
+  }
+}
+function seal(
+  ex: Execution,
+  verdict: Verdict,
+  ready: ReturnType<typeof prepare> | undefined,
+  ignoredFilesReused: boolean,
+  cleanupFailed: boolean,
+) {
+  const { candidate, redactor, evidenceRef, config } = ex;
+  const source = ready?.source;
+  const defaults = ready?.defaults ?? defaultsFor([], ex.repoId, undefined, []);
+  const plan = ready?.plan ?? planChecks("", "", defaults);
+  const free = source?.free ?? false;
   const { passed } = project(plan, verdict);
-  const flags = tamper({
-    tasks: plan.tasks,
-    path,
-    passed,
-    files,
-    outside,
-    redactor,
-    definitions: config.policy?.checkFiles ?? [],
-  });
+  const flags = source
+    ? tamper({
+        tasks: plan.tasks,
+        path: source.path,
+        passed,
+        files: source.files,
+        outside: source.outside,
+        redactor,
+        definitions: config.policy?.checkFiles ?? [],
+      })
+    : [];
   const { checklist } = project(plan, verdict, flags, free);
+  if (!source) checklist.notices.splice(0, checklist.notices.length, "verification_incomplete", "inputs_unavailable");
   if (cleanupFailed) checklist.notices.push("checkout_cleanup_failed");
   const reviewFlags = flags.map((f) => Object.assign({ type: "tamper_flag" }, f));
   const extra = verdict.incomplete ? [{ id: "verification_incomplete" }] : [];
@@ -96,7 +133,7 @@ export async function verifyCandidate(
     candidate,
     evidenceRef,
     verdict,
-    baseTasks,
+    baseTasks: source?.baseTasks ?? null,
     configuration: { config, defaults },
     tools: ex.tools,
     flags: [...reviewFlags, ...extra],
@@ -104,12 +141,17 @@ export async function verifyCandidate(
     defaults: defaults.checks.map((c) => c.command),
     ignoredFilesReused,
     checklist,
-    ...(free ? { diff: source.diff, logs: source.logs } : {}),
+    ...(source?.free ? { diff: source.diff, logs: source.logs } : {}),
   });
   return {
     ...sealed,
     checklist,
     flags,
-    report: { ...report(candidate, evidenceRef, verdict, plan.ids, redactor), bundleDigest: sealed.ref.digest, free },
+    report: {
+      ...report(candidate, evidenceRef, verdict, plan.ids, redactor),
+      bundleDigest: sealed.ref.digest,
+      free,
+      inputsUnavailable: !source,
+    },
   };
 }

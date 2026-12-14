@@ -66,6 +66,7 @@ export function detectDefaults(root: string) {
       continue;
     }
     if (!stat.isFile()) continue;
+    if (stat.size > 1024 * 1024) throw Error("Default configuration too large");
     const add = (command: string) => detected.push({ command, source });
     if (source === "package.json") {
       const pkg: unknown = JSON.parse(readRegular(path, stat).toString());

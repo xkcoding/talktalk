@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 
 import { digest } from "../dispatch/digest.ts";
+import { git } from "../dispatch/git.ts";
 import { repository } from "../dispatch/testing.ts";
 import { registerVerification } from "../dispatch/verification-port.ts";
 import { InjectedCrash } from "../store/testing/faults.ts";
@@ -180,3 +181,53 @@ test("damaged checkout cannot erase failing checks or block recovery", async () 
     r.store.close();
   }
 }, 30000);
+
+test.each(["missing", "oversize"])(
+  "input failure %s produces bound incomplete evidence and an owner item",
+  async (mode) => {
+    const { repo, baseSha } = await repository();
+    let candidateSha = "d".repeat(40);
+    if (mode === "oversize") {
+      await Bun.write(repo + "/large", "x".repeat(2 ** 20));
+      await git(repo, ["add", "large"]);
+      await git(repo, ["commit", "-m", "test: oversized patch"]);
+      candidateSha = (await git(repo, ["rev-parse", "HEAD"])).toString().trim();
+    }
+    const candidate = { ...(await digest(repo)), headSha: baseSha, targetSha: baseSha, candidateSha };
+    const r = await rig({}, undefined, candidate, repo);
+    let calls = 0;
+    const service = verificationService(
+      r.store,
+      r.redactor,
+      () => ({
+        control: r.control,
+        config: { timeoutMs: 1000 },
+        tools: {},
+        baseline: [],
+        writes: [],
+        logs: "",
+        sandbox: async () => {
+          calls++;
+          return { exit: 0, output: "", denials: 0 };
+        },
+      }),
+      repo + "-verify",
+    );
+    try {
+      await service.recover();
+      await service.idle();
+      expect(calls).toBe(0);
+      expect(r.read().a.state).toBe("awaiting_review");
+      expect(r.read().row.fields["text"]).toContain("验证输入");
+      expect(r.store.snapshot(["verification"]).records[0]?.fields).toMatchObject({
+        candidate,
+        incomplete: true,
+        flags: ["verification_incomplete"],
+      });
+      expect(r.store.snapshot(["attention"]).records).toHaveLength(1);
+    } finally {
+      r.store.close();
+    }
+  },
+  30000,
+);
