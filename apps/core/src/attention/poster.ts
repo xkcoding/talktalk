@@ -2,6 +2,7 @@ import type { Row } from "@talktalk/protocol";
 
 export type PostResult =
   | "posted"
+  | "invalid_content"
   | "permission_denied"
   | "permission_not_determined"
   | "poster_unavailable"

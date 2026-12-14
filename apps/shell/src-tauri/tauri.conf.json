@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "identifier": "dev.talktalk.shell",
   "build": {
-    "beforeBuildCommand": "bun run build",
+    "beforeBuildCommand": "bun run build && bash ../notifier/bundle.sh --stage",
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
@@ -26,6 +26,11 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
-    "icon": ["icons/icon.png"]
+    "icon": ["icons/icon.png"],
+    "macOS": {
+      "files": {
+        "Helpers/Notifier.app/Contents": "../../../target/notifier/Contents"
+      }
+    }
   }
 }

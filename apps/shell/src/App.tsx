@@ -6,7 +6,11 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { BannerHost, type BannerItem } from "./app/BannerHost.tsx";
 import { AppFrame, createModuleRegistry } from "./app/index.ts";
 import { ServiceActions } from "./app/ServiceActions.tsx";
+import { createVisibleSubjectsRegistry } from "./app/visible-subjects.ts";
 import { registerWorkSurfaces } from "./lanes/register.tsx";
+import { createNotifications, type Notifications } from "./notifications/controller.ts";
+import { NotificationOnboarding } from "./notifications/Notifications.tsx";
+import { createTauriNotificationBridge, tauriNotifier } from "./notifications/tauri.ts";
 import { labelOf, STATUS } from "./status/index.ts";
 import { createShellChannelClient } from "./transport/channel.ts";
 import {
@@ -92,6 +96,32 @@ function createLiveChannelClient() {
     },
     ids: createLiveIds(),
   });
+}
+
+// Opt-in product-bundle check before C16 assembles onboarding. The owner
+// channel stays disconnected and the standard onboarding action owns the prompt.
+function NotifierOnboardingCheck() {
+  const [controller, setController] = useState<Notifications>();
+  useEffect(() => {
+    const notifications = createNotifications(
+      createLiveChannelClient(),
+      createVisibleSubjectsRegistry(),
+      createTauriNotificationBridge(async () => {
+        throw new Error("Settings are unavailable during onboarding");
+      }),
+      tauriNotifier,
+    );
+    let mounted = true;
+    void notifications.ready.then(() => {
+      if (mounted) setController(notifications);
+      return undefined;
+    });
+    return () => {
+      mounted = false;
+      notifications.dispose();
+    };
+  }, []);
+  return controller ? <NotificationOnboarding controller={controller} /> : null;
 }
 
 function LiveTauriShell() {
@@ -261,6 +291,7 @@ export function App() {
   }
 
   if (isTauri()) {
+    if (import.meta.env["VITE_NOTIFIER_ONBOARDING"] === "1") return <NotifierOnboardingCheck />;
     return <LiveTauriShell />;
   }
 

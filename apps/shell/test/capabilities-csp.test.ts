@@ -19,6 +19,7 @@ const ALLOWED_PERMISSIONS = new Set([
   "allow-detect-path",
   "allow-version-check",
   "allow-daemon-banner",
+  "allow-notifier-request",
 ]);
 
 function extractRegisteredCommands(mainRs: string): string[] {
@@ -138,7 +139,7 @@ describe("Tauri capabilities and CSP audit", () => {
     const registered = extractRegisteredCommands(mainRs).toSorted();
     const manifest = extractManifestCommands(buildRs).toSorted();
 
-    expect(registered.length).toBeGreaterThan(0);
+    expect(new Set(["core:default", ...registered.map(commandPermissionId)])).toEqual(ALLOWED_PERMISSIONS);
     expect(manifest).toEqual(registered);
 
     const capDir = path.join(TAURI_DIR, "capabilities");

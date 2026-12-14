@@ -74,7 +74,7 @@ The poster SHALL map exit 0 to `posted`, the denied code to `permission_denied`,
 - **THEN** the result is `failed`, the code is logged, and `notificationPermission` is unchanged
 
 ### Requirement: One identifier per event
-The poster SHALL pass C10's notification key (`notify:<entity>:<id>:<state>:<since>`) as the request identifier, so posting the same event again replaces the delivered notification instead of adding one (S5: same identifier replaces, a new one adds).
+The poster SHALL pass C10's notification key unchanged (including item, episode and CI event keys) as the request identifier, so posting the same event again replaces the delivered notification instead of adding one (S5: same identifier replaces, a new one adds).
 
 #### Scenario: Re-post after a lost result
 - **WHEN** the core restarts after the helper posted but before the result was recorded, and the candidate is posted again
@@ -144,7 +144,7 @@ Clicking a notification SHALL relaunch the helper (macOS delivers the click to t
 - **THEN** the app shows the remaining items, or the empty-state poem if none remain
 
 ### Requirement: Nested placement verified before use; fallback (b)
-Before any other task is applied, the nested helper SHALL be shown on a built product bundle to register its own bundle id and post, and a banner click to relaunch it and open the main app. If nested placement fails, the apply SHALL stop and the owner SHALL decide on fallback (b), the hidden shell launch of S5 (design D7), specified in a follow-up change, not here.
+Before accepting delivery, the nested helper SHALL be shown on a built product bundle to register its own bundle id and post, and a banner click to relaunch it and open the main app. The owner permits implementation and checks independent of granted permission while these manual checks remain open. If nested placement fails, the apply SHALL stop and the owner SHALL decide on fallback (b), the hidden shell launch of S5 (design D7), specified in a follow-up change, not here.
 
 #### Scenario: Placement verified
 - **WHEN** task 1.1 runs on a built bundle

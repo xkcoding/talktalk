@@ -1,7 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import type { NotificationBridge } from "./controller.ts";
+import type { NotificationBridge, NotifierRequestPort } from "./controller.ts";
+
+export const tauriNotifier: NotifierRequestPort = {
+  request: () => invoke("notifier_request"),
+};
 
 interface NativeWindow {
   isFocused(): Promise<boolean>;

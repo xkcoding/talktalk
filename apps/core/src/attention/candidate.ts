@@ -261,14 +261,19 @@ export class NotificationWorker {
       if (current.status !== "claimed" || current.epoch !== candidate.epoch || current.leaseUntil <= ctx.nowMs)
         return { value: null };
       const denied = permissionResult(result);
+      // Invalid text cannot improve on retry. Preserve the existing durable failure
+      // format and the actual attempt count so older readers can still show the issue.
+      const invalid = result === "invalid_content";
+      const exhausted = invalid || (!denied && current.attempts >= 3);
       const next: Candidate = {
         ...current,
-        status: result === "posted" ? "posted" : !denied && current.attempts >= 3 ? "exhausted" : "pending",
-        result,
+        status: result === "posted" ? "posted" : exhausted ? "exhausted" : "pending",
+        result: invalid ? "failed" : result,
         leaseUntil: 0,
         attempts: denied ? current.attempts - 1 : current.attempts,
         ...(denied ? { permissionRevision: permission.revision, permissionEpoch: permission.epoch } : {}),
-        nextAt: denied ? ctx.nowMs : ctx.nowMs + (this.#options.backoffMs ?? 1000) * 2 ** (current.attempts - 1),
+        nextAt:
+          denied || invalid ? ctx.nowMs : ctx.nowMs + (this.#options.backoffMs ?? 1000) * 2 ** (current.attempts - 1),
       };
       return { value: null, writes: { records: [update(row, next, "result")] } };
     });

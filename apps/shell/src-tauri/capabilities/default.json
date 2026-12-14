@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main webview only. Core defaults, owner channel and daemon lifecycle.",
+  "description": "Main webview only. Core defaults, owner channel, daemon lifecycle and notification permission.",
   "webviews": ["main"],
   "permissions": [
     "core:default",
@@ -17,6 +17,7 @@
     "allow-status",
     "allow-detect-path",
     "allow-version-check",
-    "allow-daemon-banner"
+    "allow-daemon-banner",
+    "allow-notifier-request"
   ]
 }
