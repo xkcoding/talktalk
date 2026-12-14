@@ -43,7 +43,8 @@ export async function verifyCandidate(
     config.policy,
   );
   const plan = planChecks(free ? "" : baseTasks, free ? "" : candidateTasks, defaults, config.policy);
-  let ignoredFilesReused = false;
+  let ignoredFilesReused = false,
+    cleanupFailed = false;
   const verdict = await attempts(async () => {
     signal.throwIfAborted();
     try {
@@ -52,7 +53,12 @@ export async function verifyCandidate(
         ignoredFilesReused ||= workspace.ignoredFilesReused;
         return await runChecks(ports, ex.sandbox, workspace, config, plan.commands, signal);
       } finally {
-        await workspace.dispose();
+        try {
+          await workspace.dispose();
+        } catch {
+          // Never replace a completed check with a checkout error.
+          cleanupFailed = true;
+        }
       }
     } catch {
       signal.throwIfAborted();
@@ -81,6 +87,7 @@ export async function verifyCandidate(
     definitions: config.policy?.checkFiles ?? [],
   });
   const { checklist } = project(plan, verdict, flags, free);
+  if (cleanupFailed) checklist.notices.push("checkout_cleanup_failed");
   const reviewFlags = flags.map((f) => Object.assign({ type: "tamper_flag" }, f));
   const extra = verdict.incomplete ? [{ id: "verification_incomplete" }] : [];
   const sealed = evidenceFiles(ex.control, redactor).write({

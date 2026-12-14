@@ -36,7 +36,8 @@ export function project(plan: ReturnType<typeof planChecks>, verdict: Verdict, f
     const checked =
       runnable && !verdict.incomplete && verdict.outcome !== "unclear" && checks.every((c) => results.has(c.command));
     if (!checked) unchecked.push(task.id);
-    const success = checked && checks.every((c) => results.get(c.command)?.exit === 0);
+    const success =
+      checked && checks.every((c) => results.get(c.command)?.exit === 0 && !results.get(c.command)?.timedOut);
     if (success) passed.add(task.id);
     const status = success
       ? "passed"

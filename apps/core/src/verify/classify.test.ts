@@ -20,9 +20,9 @@ const check = (patch: Partial<Result> = {}): Result => ({
 test.each([
   [{}, "pass"],
   [{ exit: 2 }, "code_fail"],
-  [{ exit: 127 }, "infra_fail"],
-  [{ exit: null }, "infra_fail"],
-  [{ timedOut: true }, "infra_fail"],
+  [{ exit: 127 }, "code_fail"],
+  [{ exit: null }, "code_fail"],
+  [{ timedOut: true }, "code_fail"],
   [{ phase: "prepare", exit: 1 }, "infra_fail"],
   [{ exit: -1 }, "unclear"],
 ] as const)("exit %j -> %s", (input, outcome) => expect(classify([check(input)])).toBe(outcome));
@@ -60,12 +60,12 @@ test("code failures are independent of the dispatch budget", async () => {
   }
 });
 test.each([
-  [127, 3, "awaiting_review"],
+  [127, 1, "running"],
   [-1, 1, "outcome_unknown"],
 ] as const)("dispatch handles final exit %i", async (exit, count, state) => {
   const verdict = await attempts(() => Promise.resolve([check({ exit })]));
   expect(verdict.history).toHaveLength(count);
-  expect(verdict.incomplete).toBe(exit === 127);
+  expect(verdict.incomplete).toBe(false);
   const { a, store, command, read } = await verifying();
   try {
     const r = await store.commit(

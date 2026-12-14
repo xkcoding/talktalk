@@ -47,7 +47,10 @@ export function verifyDirectories(repo: GitRoot, root: string) {
   return {
     async reap() {
       for (const entry of readdirSync(base, { withFileTypes: true })) {
-        if (entry.isDirectory() && /^verify-[A-Za-z0-9]{6}$/.test(entry.name)) await remove(join(base, entry.name));
+        if (entry.isDirectory() && /^verify-[A-Za-z0-9]{6}$/.test(entry.name))
+          await remove(join(base, entry.name)).catch(() => {
+            // Leave an unverifiable registration alone and continue with other orphans.
+          });
       }
     },
     async checkout(sha: string, cloneFrom?: GitRoot) {

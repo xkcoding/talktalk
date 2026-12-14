@@ -148,3 +148,35 @@ test("dispatch outbox reaches the exact Git tree and the C10 observer", async ()
     store.close();
   }
 }, 30000);
+
+test("damaged checkout cannot erase failing checks or block recovery", async () => {
+  const { repo, baseSha } = await repository();
+  const candidate = { ...(await digest(repo)), candidateSha: baseSha, targetSha: baseSha };
+  const r = await rig({}, undefined, candidate, repo);
+  const service = verificationService(
+    r.store,
+    r.redactor,
+    () => ({
+      control: r.control,
+      config: { timeoutMs: 1000 },
+      tools: {},
+      baseline: [],
+      writes: [],
+      logs: "",
+      sandbox: async ({ dir }) => {
+        await Bun.write(dir + "/.git", "damaged");
+        return { exit: 1, denials: 0, output: "check failed" };
+      },
+    }),
+    repo + "-verify",
+  );
+  try {
+    await service.handle("verification.requested", r.msg, "run");
+    await service.idle();
+    expect(r.read().a.state).toBe("running");
+    expect(r.read().row.fields["evidence"]).toMatchObject({ outcome: "code_fail" });
+    await service.recover();
+  } finally {
+    r.store.close();
+  }
+}, 30000);

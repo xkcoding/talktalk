@@ -131,11 +131,15 @@ Every final verification result SHALL be reported to the dispatch capability as 
 - **THEN** the two reports are identical apart from the candidate and evidence ids, and the verification module reads no fix-round counter
 
 ### Requirement: Result classification
-Each run SHALL end as `pass`, `code_fail`, `infra_fail` or `unclear`. A non-zero exit of a local check is `code_fail`; a timeout, a missing tool (exit 127), a failed prepare or a sandbox crash is `infra_fail`. `infra_fail` SHALL be re-run up to twice on the same candidate.
+Each run SHALL end as `pass`, `code_fail`, `infra_fail` or `unclear`. A check timeout, signal or non-zero exit including 127 is `code_fail` unless the core independently establishes an infrastructure failure. A failed prepare or a proven environment failure is `infra_fail`. `infra_fail` SHALL be re-run up to twice on the same candidate.
 
 #### Scenario: Missing tool is not a code failure
-- **WHEN** a command exits 127 because its tool is absent from the verify PATH
+- **WHEN** the core independently confirms the tool is absent from the verify PATH
 - **THEN** it is `infra_fail`, it is re-run at most twice, and no fix round is consumed
+
+#### Scenario: Candidate check failure
+- **WHEN** a running check times out, receives a signal or returns 127 without a proven environment failure
+- **THEN** dispatch receives `code_fail` even if checkout cleanup fails and orphan cleanup does not block other tasks
 
 #### Scenario: Verification could not complete
 - **WHEN** the third attempt is still `infra_fail`

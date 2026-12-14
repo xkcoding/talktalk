@@ -23,7 +23,7 @@ test("seeded candidates and recorded owner journey", async () => {
       [0, "pass"],
       [1, "code_fail"],
       [2, "code_fail"],
-      [127, "infra_fail"],
+      [127, "code_fail"],
       [-1, "unclear"],
     ] as const;
     for (const [exit, expected] of cases) {

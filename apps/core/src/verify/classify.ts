@@ -6,8 +6,9 @@ import type { Result } from "./runner.ts";
 
 type Outcome = Evidence["outcome"];
 export function classify(results: Result[]): Outcome {
-  if (results.some((r) => r.timedOut || r.exit === null || r.exit === 127 || (r.phase === "prepare" && r.exit !== 0)))
+  if (results.some((r) => r.infrastructure || (r.phase === "prepare" && (r.exit !== 0 || r.timedOut))))
     return "infra_fail";
+  if (results.some((r) => r.timedOut || r.exit === null)) return "code_fail";
   if (results.some((r) => !Number.isInteger(r.exit) || Number(r.exit) < 0)) return "unclear";
   return results.some((r) => r.exit !== 0) ? "code_fail" : "pass";
 }
@@ -30,7 +31,7 @@ export function report(
   redactor: Redactor,
 ) {
   const { outcome, incomplete, results } = verdict;
-  const failed = results.filter((r) => r.exit !== 0);
+  const failed = results.filter((r) => r.exit !== 0 || r.timedOut);
   const taskIds = [...new Set(failed.flatMap((r) => ids.get(r.command) ?? []))];
   const summary = failed
     .map((r) => [...(ids.get(r.command) ?? ["default"]), redactor.text(r.output).slice(-2048)].join(" "))

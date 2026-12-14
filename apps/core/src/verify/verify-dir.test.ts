@@ -31,3 +31,13 @@ test("detached checkout uses exactly the candidate and restart reaps only privat
   expect(existsSync(join(root, "keep"))).toBe(true);
   expect((await git(repo, ["worktree", "list"])).toString()).not.toContain(root);
 }, 30000);
+
+test("reaping skips a damaged registration and removes healthy orphans", async () => {
+  const { repo, baseSha } = await repository();
+  const manager = verifyDirectories(repo, repo + "-verify");
+  const bad = await manager.checkout(baseSha);
+  writeFileSync(join(bad.dir, ".git"), "invalid");
+  const good = await manager.checkout(baseSha);
+  await manager.reap();
+  expect(existsSync(good.dir)).toBe(false);
+}, 30000);

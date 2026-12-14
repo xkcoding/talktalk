@@ -56,7 +56,7 @@ export async function rig(
   const msg = { attempt: fence(read().a), candidate };
   const control = dirname(store.path);
   const seal = async (
-    exit = 0,
+    exit: number | "unavailable" = 0,
     free = false,
     sha = candidate,
     manual = false,
@@ -69,7 +69,10 @@ export async function rig(
         redactor,
         config: { timeoutMs: 100 },
         tools: { bun: Bun.version },
-        sandbox: () => Promise.resolve({ exit, output: "result", denials: 0 }),
+        sandbox: async () => {
+          if (exit === "unavailable") throw Error("Sandbox unavailable");
+          return { exit, output: "result", denials: 0 };
+        },
         records: store.snapshot(["verification"]).records,
         repoId: "repo",
         changeId: "example",

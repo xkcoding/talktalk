@@ -88,7 +88,11 @@ export function orchestrator(store: Store, redactor: Redactor, execute: Execute)
       const reaped = new Set<string>();
       for (const t of tasks)
         if (t && !reaped.has(t.place.gitCommonDir)) {
-          await reap(t.place);
+          try {
+            await reap(t.place);
+          } catch {
+            // A damaged repository must not prevent independent attempts from recovering.
+          }
           reaped.add(t.place.gitCommonDir);
         }
       for (const t of tasks) {

@@ -5,7 +5,7 @@ import { accept, sendBack } from "./accept.ts";
 import { publish } from "./orchestrator.ts";
 import { rig } from "./verification-rig.ts";
 
-async function ready(exit = 0, manual = false) {
+async function ready(exit: number | "unavailable" = 0, manual = false) {
   const r = await rig();
   const { store, command, msg, redactor, seal } = r;
   const sealed = await seal(exit, false, msg.candidate, manual);
@@ -54,7 +54,7 @@ test("stale and unacknowledged accepts have no effect, audit names nine unchecke
   }
 });
 test("incomplete requires separate acknowledgement without changing the outcome", async () => {
-  const { store, submit, read, sealed } = await ready(127);
+  const { store, submit, read, sealed } = await ready("unavailable");
   try {
     const ids = sealed.flags.map((f) => f.id);
     expect(await submit(ids)).toMatchObject({

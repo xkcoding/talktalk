@@ -10,7 +10,7 @@ export type SandboxInput = {
   registries: readonly string[];
   signal: AbortSignal;
 };
-type Exit = { exit: number | null; output: string; denials: number };
+type Exit = { infrastructure?: boolean; exit: number | null; output: string; denials: number };
 export type SandboxRun = (input: SandboxInput) => Promise<Exit>;
 export type Result = Exit & { phase: SandboxInput["phase"]; command: string; durationMs: number; timedOut: boolean };
 export type RunConfig = {
@@ -65,7 +65,7 @@ export async function runChecks(
       });
       result = await Promise.race([run, timeout.promise]);
     } catch {
-      result = { exit: null, output: "sandbox unavailable", denials: 0 };
+      result = { infrastructure: !controller.signal.aborted, exit: null, output: "sandbox unavailable", denials: 0 };
     } finally {
       cancel();
     }
