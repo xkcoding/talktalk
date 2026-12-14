@@ -3,7 +3,7 @@ import { commands } from "./tamper/commands.ts";
 import { definitions } from "./tamper/definitions.ts";
 import { outside } from "./tamper/outside.ts";
 import { secrets } from "./tamper/secrets.ts";
-import { tests } from "./tamper/tests.ts";
+import { tests, newTests } from "./tamper/tests.ts";
 import { ticked } from "./tamper/ticked.ts";
 import { trust } from "./tamper/trust.ts";
 import type { Facts, Hit } from "./tamper/types.ts";
@@ -12,6 +12,7 @@ import { unchecked } from "./tamper/unchecked.ts";
 const checks = {
   verification_command_changed: commands,
   tests_weakened: tests,
+  new_test_files: newTests,
   ticked_without_evidence: ticked,
   unchecked_tasks: unchecked,
   outside_worktree: outside,

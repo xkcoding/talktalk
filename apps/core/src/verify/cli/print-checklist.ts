@@ -11,6 +11,7 @@ import { tamper, type Flag } from "../tamper.ts";
 
 const labels: Record<string, string> = {
   verification_command_changed: "验证命令已变更或任务已删除",
+  new_test_files: "新增测试文件，请核对测试内容",
   tests_weakened: "测试已删除或跳过",
   ticked_without_evidence: "已勾选但缺少通过证据",
   unchecked_tasks: "仍未勾选",

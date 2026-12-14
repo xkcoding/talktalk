@@ -89,6 +89,15 @@ verification, UI.
   worktrees, and journal-reported write paths. Trust-configuration paths come from the matcher C9
   owns (one list, shared); check-definition files come from default-check detection plus the repo's
   configured globs.
+- Resolve literal preload paths relative to each Bun configuration and script paths relative
+  to their package or check root. Inspect both revisions so removing a reference cannot hide
+  a change to its former target. The gate wrappers, shared gate scripts, lockfile, environment
+  files and local tool shims are also check definitions. Report added tests for owner review
+  even when they contain no recognizable skip marker.
+- Filename matching is a heuristic. It cannot cover all candidate code. A runner can load
+  a computed path, a package alias, an indirect import or a modified existing test that exits
+  before assertions run. The verifier does not execute candidate code to discover inputs.
+  A green exit and no flags leave that risk for owner review and independent CI.
 - Limit, stated honestly: a write outside the worktree that the sandbox allowed and the journal
   did not report is not detectable here; the lane sandbox is the control for that (INV-SEC-001).
 

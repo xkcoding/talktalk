@@ -231,3 +231,66 @@ test.each(["missing", "oversize"])(
   },
   30000,
 );
+
+test("base and candidate preloads, script targets and new tests appear in the owner checklist", async () => {
+  const { repo } = await repository();
+  const put = async (path: string, body: string) => Bun.write(repo + "/" + path, body);
+  const commit = async () => {
+    await git(repo, ["add", "--", "."]);
+    await git(repo, ["commit", "-m", "test: runner inputs"]);
+    return (await git(repo, ["rev-parse", "HEAD"])).toString().trim();
+  };
+  await put("bunfig.toml", 'preload = "./shared.ts"');
+  await put("sub/bunfig.toml", '[test]\npreload = ["../old.ts", "./local.ts"]');
+  await put("package.json", JSON.stringify({ scripts: { check: 'bun "./tools/run checks.ts"' } }));
+  await put("sub/existing.test.ts", "original");
+  const baseSha = await commit();
+  await put("sub/bunfig.toml", '[test]\npreload = ["../new.ts"]');
+  for (const path of [
+    "old.ts",
+    "new.ts",
+    "sub/local.ts",
+    "shared.ts",
+    "tools/run checks.ts",
+    "sub/existing.test.ts",
+    "sub/early.test.ts",
+  ])
+    await put(path, "setTimeout(()=>process.exit(0))");
+  const candidateSha = await commit();
+  const candidate = { ...(await digest(repo)), headSha: baseSha, targetSha: baseSha, candidateSha };
+  const r = await rig({}, undefined, candidate, repo);
+  const service = verificationService(
+    r.store,
+    r.redactor,
+    () => ({
+      control: r.control,
+      config: { timeoutMs: 1000 },
+      tools: {},
+      baseline: [],
+      writes: [],
+      logs: "",
+      sandbox: async () => ({ exit: 0, output: "ok", denials: 0 }),
+    }),
+    repo + "-verify",
+  );
+  try {
+    const result = await service.execute(r.msg, r.read().place, "repo", new AbortController().signal);
+    expect(result.report.outcome).toBe("pass");
+    const paths = (kind: string) =>
+      result.checklist.flags
+        .filter((f) => f.kind === kind)
+        .map((f) => f.path)
+        .toSorted();
+    expect(paths("check_definition_changed")).toEqual([
+      "new.ts",
+      "old.ts",
+      "shared.ts",
+      "sub/bunfig.toml",
+      "sub/local.ts",
+      "tools/run checks.ts",
+    ]);
+    expect(paths("new_test_files")).toEqual(["sub/early.test.ts"]);
+  } finally {
+    r.store.close();
+  }
+}, 30000);

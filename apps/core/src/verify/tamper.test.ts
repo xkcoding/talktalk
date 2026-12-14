@@ -57,3 +57,24 @@ test("runner configuration changes are check definitions even in nested packages
       .map((f) => f.path),
   ).toEqual(paths);
 });
+
+test("repository gate inputs and nested Bun overrides are check definitions", () => {
+  const paths = [
+    "packages/testkit/src/preload.ts",
+    "scripts/gate",
+    "scripts/check",
+    "scripts/lib/run-gate.ts",
+    "bun.lock",
+    "knip.jsonc",
+    ".dependency-cruiser.cjs",
+    ".env",
+    "ui/.env.test",
+    "jsconfig.json",
+    "apps/web/node_modules/.bin/vitest",
+  ];
+  expect(
+    tamper({ ...clean(), files: paths.map((p) => file(p)) })
+      .filter((f) => f.kind === "check_definition_changed")
+      .map((f) => f.path),
+  ).toEqual(paths);
+});

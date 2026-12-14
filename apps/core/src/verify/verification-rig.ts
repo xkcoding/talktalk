@@ -98,6 +98,7 @@ export async function rig(
             : "- [x] 1 Verify: `tsc`"),
         diff: "changes",
         logs: "log record",
+        runnerInputs: new Set<string>(),
         detected: [],
         files: [],
         outside: { worktree: "/lane", writes: [], snapshots: [] },

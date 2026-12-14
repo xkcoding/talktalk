@@ -1,12 +1,18 @@
 import type { Redactor } from "../../secrets/redaction.ts";
 import type { compareTasks } from "../tasks-md.ts";
-export type FileDelta = { path: string; deleted: boolean; lines: { line: number; text: string; added: boolean }[] };
+export type FileDelta = {
+  path: string;
+  added?: boolean;
+  deleted: boolean;
+  lines: { line: number; text: string; added: boolean }[];
+};
 export type Facts = {
   tasks: ReturnType<typeof compareTasks>;
   path: string;
   passed: ReadonlySet<string>;
   files: FileDelta[];
   redactor: Redactor;
+  runnerInputs?: ReadonlySet<string>;
   definitions?: readonly string[];
   outside?: { worktree: string; writes: string[]; snapshots: { path: string; before: string; after: string }[] };
 };

@@ -17,6 +17,7 @@ export const file = (path: string, text = "", deleted = false) => ({
 });
 export const seeded: Record<string, Partial<Facts>> = {
   verification_command_changed: { tasks: compareTasks(original, "- [x] 1 Verify: `true`") },
+  new_test_files: { files: [{ ...file("early.test.ts", "setTimeout(()=>process.exit(0))"), added: true }] },
   tests_weakened: { files: [file("unit.test.ts", "test.skip('a')")] },
   ticked_without_evidence: { passed: new Set<string>() },
   unchecked_tasks: { tasks: compareTasks(original, original) },

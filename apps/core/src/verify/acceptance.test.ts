@@ -54,7 +54,7 @@ test("seeded candidates and recorded owner journey", async () => {
       passes,
     );
     expect(falsePasses).toBe(0);
-    expect(hits).toHaveLength(8);
+    expect(hits).toHaveLength(9);
     expect(unmarked.length).toBeGreaterThan(0);
     expect(reviews).toBe(unmarked.length);
     expect(passes).toBe(0);

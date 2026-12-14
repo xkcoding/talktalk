@@ -6,6 +6,7 @@ import { git } from "../dispatch/git.ts";
 import type { Location } from "../dispatch/rows.ts";
 import { detectDefaults } from "./default-checks.ts";
 import { sha256 } from "./evidence.ts";
+import { runnerInputs } from "./runner-inputs.ts";
 import type { FileDelta } from "./tamper/types.ts";
 import { verifyDirectories } from "./verify-dir.ts";
 
@@ -47,7 +48,7 @@ async function diffFiles(repo: GitRoot, base: string, candidate: string) {
     const bytes = await read(repo, [...range, "-U0", base, candidate, "--", ":(literal)" + path], remaining);
     remaining -= bytes.length;
     const patch = bytes.toString();
-    files.push({ path, deleted: list[i] === "D", lines: changes(patch) });
+    files.push({ path, added: list[i] === "A", deleted: list[i] === "D", lines: changes(patch) });
     patches.push(patch);
   }
   return { files, diff: patches.join("\n") };
@@ -107,6 +108,9 @@ export async function gitInputs(
       candidateTasks,
       logs,
       free,
+      runnerInputs: await runnerInputs(base.dir, delta.files, (name) =>
+        read(repo, ["show", "--no-ext-diff", "--no-textconv", sha + ":" + name]),
+      ),
       detected: detectDefaults(base.dir),
       outside: { worktree: place.worktreePath, writes, snapshots },
     };

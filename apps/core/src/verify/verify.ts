@@ -9,6 +9,7 @@ import { attempts, report, type Verdict } from "./classify.ts";
 import { defaultsFor } from "./default-checks.ts";
 import { evidenceFiles } from "./evidence.ts";
 import type { gitInputs } from "./inputs.ts";
+import { scriptInputs } from "./runner-inputs.ts";
 import { runChecks, type RunConfig, type SandboxInput, type SandboxRun } from "./runner.ts";
 import { tamper } from "./tamper.ts";
 
@@ -116,6 +117,8 @@ function seal(
   const plan = ready?.plan ?? planChecks("", "", defaults);
   const free = source?.free ?? false;
   const { passed } = project(plan, verdict);
+  const targets = new Set(source?.runnerInputs);
+  for (const command of plan.commands) scriptInputs(targets, ".", command);
   const flags = source
     ? tamper({
         tasks: plan.tasks,
@@ -124,6 +127,7 @@ function seal(
         files: source.files,
         outside: source.outside,
         redactor,
+        runnerInputs: targets,
         definitions: config.policy?.checkFiles ?? [],
       })
     : [];

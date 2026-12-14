@@ -187,6 +187,17 @@ The verifier SHALL check, in code, for: changed verification commands or removed
 - **WHEN** a candidate changes only source files and ticks tasks that passed
 - **THEN** no flag appears
 
+### Requirement: Runner inputs and new tests
+Verification SHALL flag runner configuration, literal preloads from every `bunfig.toml`, and scripts named by checks. Added tests SHALL raise `new_test_files` for owner review without blocking checks. Filename matching cannot cover all candidate code. A transitive import or an existing test can exit early without touching a known runner input. A green exit alone cannot prove every assertion ran.
+
+#### Scenario: Runner input outside a configuration file
+- **WHEN** the candidate edits a preload or check script named by the base or candidate manifest
+- **THEN** the evidence flags the changed path as `check_definition_changed`
+
+#### Scenario: Newly discovered test
+- **WHEN** the candidate adds a test file and the commands exit successfully
+- **THEN** the owner sees the added path under `new_test_files` alongside the check results
+
 ### Requirement: Acceptance checklist and accept preconditions
 Verification SHALL never move a task to `done`: a passing result moves it to `awaiting_review`. The `task.accept` command SHALL carry the candidate SHA and the ids of acknowledged flags and SHALL be rejected with a typed error when the SHA is not the current evidence's, when a flag is unacknowledged, or when the evidence status is `incomplete` without an acknowledgement. Checklist items that are not machine-checked need no per-item mark.
 
@@ -427,7 +438,7 @@ Acceptance SHALL be measured as counts and rates on seeded fixtures and on repla
 
 #### Scenario: Correctness
 - **WHEN** the verifier runs over a frozen set of candidates with known outcomes including seeded failing candidates
-- **THEN** false passes are 0, every seeded tamper class is flagged in 7 of 7 classes, every unmarked task carries `needs_owner_review` (0 reported as passed), and 100% of final operations are preceded by a SHA recheck
+- **THEN** false passes are 0, all nine seeded tamper classes are flagged, every unmarked task carries `needs_owner_review` (0 reported as passed), and 100% of final operations are preceded by a SHA recheck
 
 #### Scenario: Owner-visible rework
 - **WHEN** the U1 eval replays lanes whose failures a base or default check detects
