@@ -7,7 +7,7 @@ tests close the SQLite store and throw from the hook, then reopen the same path 
 
 ## 1. Hook object
 
-- [ ] 1.1 Add `VerifyHooks` (check started, finalize step boundary as the existing `CrashPoint`, archive probe inconclusive) and the frozen no-op `noHooks` in `apps/core/src/verify/hooks.ts`; the test asserts the no-op members never throw and return false, an identity test asserts that verification settings and `FinalOptions` without hooks resolve to the same `noHooks` object (by reference) at every read site, and a source scan checks every non-test `apps/core/src/**/*.ts` file for the four C16 failpoint names expecting zero matches (C16 INV-SLICE1-004). Verify: `bun test apps/core/src/verify/hooks.test.ts`
+- [x] 1.1 Add `VerifyHooks` (check started, finalize step boundary as the existing `CrashPoint`, archive probe inconclusive) and the frozen no-op `noHooks` in `apps/core/src/verify/hooks.ts`; the test asserts the no-op members never throw and return false, an identity test asserts that verification settings and `FinalOptions` without hooks resolve to the same `noHooks` object (by reference) at every read site, and a source scan checks every non-test `apps/core/src/**/*.ts` file for the four C16 failpoint names expecting zero matches (C16 INV-SLICE1-004). Verify: `bun test apps/core/src/verify/hooks.test.ts`
 
 ## 2. Check-started hook
 
