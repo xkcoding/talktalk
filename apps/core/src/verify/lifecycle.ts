@@ -58,7 +58,10 @@ function finishStep(stage: Stage, status: Fact["status"]): Handler<JsonObject> {
       if (status === "ok") return transition({ type: "mergeConfirmed" });
       return {
         result: {},
-        ...update(t, move(t.a, "awaiting_review"), rule, { text: "工作区有额外变更，已保留。", cleanupHeld: true }),
+        ...update(t, move(t.a, "awaiting_review"), rule, {
+          text: status === "unpushed" ? "工作区有未推送的提交，已保留。" : "工作区有未提交的改动，已保留。",
+          cleanupHeld: true,
+        }),
       };
     }
     let merged: FieldPatch = {};

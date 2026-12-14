@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import type { EvidenceId, TaskId } from "@talktalk/protocol";
 
 import { digest as readDigest } from "../dispatch/digest.ts";
@@ -11,6 +13,7 @@ import { evidenceFiles, sha256 } from "./evidence.ts";
 import type { Fact, FinalPort, Stage } from "./finalize.ts";
 import { safeGit } from "./git-safe.ts";
 import { internal } from "./lock.ts";
+import { observe } from "./observe.ts";
 import type { verificationService } from "./orchestrator.ts";
 import { probePr, probePush, pullRequest, push, type Gh } from "./push-pr.ts";
 import { targetMoved } from "./target-moved.ts";
@@ -24,7 +27,7 @@ export type FinalOptions = {
   gh: Gh;
   draft?: boolean;
   reverify: (candidate: Candidate) => ReturnType<ReturnType<typeof verificationService>["execute"]>;
-  cleanup: Pick<FinalPort, "run" | "probe">;
+  stopLane: (taskId: TaskId) => Promise<void>;
 };
 export function indexFor(store: Store, id: EvidenceId, taskId: TaskId) {
   const index = sealIndex.decode(
@@ -60,7 +63,11 @@ export function finalPort(store: Store, lane: Location, options: FinalOptions): 
   async function probe(stage: Stage): Promise<Fact | undefined> {
     const { step, tip } = stage;
     const index = binding(stage);
-    if (step === "cleanup") return options.cleanup.probe(stage);
+    if (step === "cleanup") {
+      if (!stage.pr || existsSync(lane.worktreePath) || (await git.branchExists())) return undefined;
+      const fact = await observe(gh, stage.pr);
+      return fact.state === "merged" && fact.merge && fact.head === tip ? { status: "ok" } : undefined;
+    }
     if (step === "work") {
       const head = await git.head();
       if (
@@ -139,8 +146,23 @@ export function finalPort(store: Store, lane: Location, options: FinalOptions): 
           if (pr) files.append(index, "pr", { pr, tip });
           return pr ? { status: "ok", pr } : { status: "unknown" };
         }
-        case "cleanup":
-          return options.cleanup.run(stage);
+        case "cleanup": {
+          if (!stage.pr) return { status: "unknown" };
+          const fact = await observe(gh, stage.pr);
+          if (fact.state !== "merged" || !fact.merge || fact.head !== tip) return { status: "unknown" };
+          const extra = async (): Promise<Fact | undefined> => {
+            if ((await git.head()) !== tip || (await git.branchTip()) !== tip) return { status: "unpushed" };
+            if (await git.status()) return { status: "extra_work" };
+            return undefined;
+          };
+          const before = await extra();
+          if (before) return before;
+          await options.stopLane(stage.taskId);
+          const after = await extra();
+          if (after) return after;
+          await git.removeMerged(tip, fact);
+          return { status: "ok" };
+        }
         default:
           throw Error("Unexpected step");
       }

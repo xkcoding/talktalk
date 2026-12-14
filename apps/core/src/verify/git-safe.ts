@@ -96,7 +96,8 @@ export function safeGit(lane: Location) {
     return run(
       paths.GIT_WORK_TREE,
       [...cmd, ...options(clear), ...args],
-      { ...env, ...paths, GIT_INDEX_FILE: index },
+      // worktree remove runs a nested status in the lane, with its own index.
+      args[0] === "worktree" ? { ...env, ...paths } : { ...env, ...paths, GIT_INDEX_FILE: index },
       undefined,
       120000,
     );
@@ -166,12 +167,22 @@ export function safeGit(lane: Location) {
       if (branch !== lane.branch || (await rev(ref)) !== sha(tip)) throw Error("Invalid push");
       await text(["push", "--no-follow-tags", "--recurse-submodules=no", await origin(), tip + ":" + ref]);
     },
-    remove: async () => {
+    branchExists: async () =>
+      (await text(["for-each-ref", "--format=%(refname)", ref], "repo")).split("\n").includes(ref),
+    removeMerged: async (tip: string, proof: { state: string; head: string; merge: string | null }) => {
+      if (
+        proof.state !== "merged" ||
+        !proof.merge ||
+        sha(tip) !== proof.head ||
+        (await rev(ref, "repo")) !== tip ||
+        (await rev("HEAD")) !== tip ||
+        (await text(["symbolic-ref", "HEAD"])).trim() !== ref ||
+        (await text(["status", "--porcelain=v1", "--untracked-files=all"]))
+      )
+        throw Error("Unconfirmed cleanup");
       verifyRemoval(lane.gitCommonDir, lane.worktreePath);
       await text(["worktree", "remove", "--", lane.worktreePath], "repo");
-    },
-    deleteLocal: async (tip: string, mergedHead: string) => {
-      if (sha(tip) !== mergedHead || (await rev(ref, "repo")) !== tip) throw Error("Unconfirmed local branch");
+      if ((await rev(ref, "repo")) !== tip) throw Error("Unconfirmed local branch");
       if (!(await invoke(["branch", "-d", "--", lane.branch], "repo")).ok)
         await text(["update-ref", "-d", ref, tip], "repo");
     },

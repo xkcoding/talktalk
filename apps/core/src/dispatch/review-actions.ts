@@ -47,6 +47,7 @@ export function review(id: string, action: Action): Handler<JsonObject> {
     )
       return invalid();
     if (action.type === "discard") return { result: {}, ...interrupt(t, move(t.a, "cancelled"), "discard", "owner") };
+    if (t.row.fields["cleanupHeld"]) return invalid();
     if (action.type === "sendBack") {
       if (pastDeadline(t, ctx.nowMs)) return { reject: errorFrom("precondition_failed", "Attempt budget expired") };
       if (t.row.fields["sessionEnded"])

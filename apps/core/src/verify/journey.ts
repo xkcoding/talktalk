@@ -27,7 +27,9 @@ export async function journey() {
       return fake.gh(args);
     },
     reverify: (c) => seal(0, false, c),
-    cleanup: { run: async () => ({ status: "unknown" }), probe: async () => undefined },
+    stopLane: async () => {
+      throw Error("Unexpected cleanup");
+    },
   };
   const service = lifecycle(store, () => options);
   const worker = new OutboxWorker(store, { id: "final" });

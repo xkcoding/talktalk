@@ -31,6 +31,7 @@ const fact = s.object({
     "verify_unclear",
     "unknown",
     "extra_work",
+    "unpushed",
   ] as const),
   tip: s.optional(fields.sha),
   target: s.optional(fields.sha),
