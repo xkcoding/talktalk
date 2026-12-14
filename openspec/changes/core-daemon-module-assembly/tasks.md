@@ -7,7 +7,7 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 
 ## 1. Registry check
 
-- [ ] 1.1 Add `CoreRegistry` (`apps/core/src/daemon/registry.ts`): record effect and executor types through overrides that call `super`, `registerDedicated(type)`, `check()` with typed errors `missing_executor`, `duplicate_executor` (including executor plus dedicated, and the base class duplicate translated), `undeclared_effect`, each naming the type, and sealing after `check()` so `registerEffect`, `registerExecutor`, `registerDedicated` and `registerRecoveryHook` throw `invalid_phase`. Verify: `bun test apps/core/src/daemon/registry.test.ts` covers every case above plus an owner-driven `verification.final` passing; the tests fail before the file exists.
+- [x] 1.1 Add `CoreRegistry` (`apps/core/src/daemon/registry.ts`): record effect and executor types through overrides that call `super`, `registerDedicated(type)`, `check()` with typed errors `missing_executor`, `duplicate_executor` (including executor plus dedicated, and the base class duplicate translated), `undeclared_effect`, each naming the type, and sealing after `check()` so `registerEffect`, `registerExecutor`, `registerDedicated` and `registerRecoveryHook` throw `invalid_phase`. Verify: `bun test apps/core/src/daemon/registry.test.ts` covers every case above plus an owner-driven `verification.final` passing; the tests fail before the file exists.
 
 ## 2. Boot phases
 

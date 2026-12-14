@@ -1,0 +1,65 @@
+import { Registry, type EffectRegistration, type Executor, type RecoveryHook } from "../store/registry.ts";
+
+type RegistryCode = "missing_executor" | "duplicate_executor" | "undeclared_effect" | "invalid_phase";
+
+export class RegistryError extends Error {
+  readonly code: RegistryCode;
+  readonly subject: string;
+
+  constructor(code: RegistryCode, type: string) {
+    super(`${code} ${type}`);
+    this.code = code;
+    this.subject = type;
+  }
+}
+
+/** Track names here. The store's registry remains authoritative for the actual bindings. */
+export class CoreRegistry extends Registry {
+  readonly #types = new Set<string>();
+  readonly #dedicated = new Set<string>();
+  #sealed = false;
+
+  #assertOpen(name: string) {
+    if (this.#sealed) throw new RegistryError("invalid_phase", name);
+  }
+
+  override registerEffect(effect: EffectRegistration) {
+    this.#assertOpen(effect.type);
+    super.registerEffect(effect);
+    this.#types.add(effect.type);
+  }
+
+  override registerExecutor(type: string, executor: Executor) {
+    this.#assertOpen(type);
+    try {
+      super.registerExecutor(type, executor);
+    } catch (error) {
+      if (error instanceof TypeError && super.executor(type)) throw new RegistryError("duplicate_executor", type);
+      throw error;
+    }
+    this.#types.add(type);
+  }
+
+  registerDedicated(type: string) {
+    this.#assertOpen(type);
+    if (this.#dedicated.has(type)) throw new RegistryError("duplicate_executor", type);
+    this.#dedicated.add(type);
+    this.#types.add(type);
+  }
+
+  override registerRecoveryHook(name: string, order: number, fn: RecoveryHook) {
+    this.#assertOpen(name);
+    super.registerRecoveryHook(name, order, fn);
+  }
+
+  check() {
+    this.#sealed = true;
+    for (const type of this.#types) {
+      if (!super.effect(type)) throw new RegistryError("undeclared_effect", type);
+      const generic = super.executor(type) !== undefined;
+      const dedicated = this.#dedicated.has(type);
+      if (generic && dedicated) throw new RegistryError("duplicate_executor", type);
+      if (!generic && !dedicated) throw new RegistryError("missing_executor", type);
+    }
+  }
+}
