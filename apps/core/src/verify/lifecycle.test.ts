@@ -6,7 +6,8 @@ import { readItem } from "../attention/records.ts";
 import { acceptanceSchema } from "../dispatch/domain/done-guard.ts";
 import { git, run } from "../dispatch/git.ts";
 import { accept } from "./accept.ts";
-import { finalizeSequence } from "./finalize.ts";
+import { finalPort } from "./final-port.ts";
+import { finalizeSequence, type Stage } from "./finalize.ts";
 import { noHooks } from "./hooks.ts";
 import { journey, restartFinal } from "./journey.ts";
 import { observePullRequests } from "./observe.ts";
@@ -237,6 +238,19 @@ test("an inconclusive archive blocks both probes and preserves the lane", async 
     const row = r.restored.outbox.inFlight().find((x) => x.type === "verification.final")!;
     const probe = () => r.restored.registry.effect(row.type)?.probe?.run({ ...row, attempt: row.attempts });
     const tip = await r.git.head();
+    const task = r.read()!;
+    const proof = acceptanceSchema.decode(task.row.fields["acceptance"]);
+    if (!proof.ok) throw Error("Missing acceptance");
+    const recorded: Stage = {
+      step: "archive",
+      taskId: task.a.taskId,
+      evidenceRef: proof.value.evidenceRef,
+      tip,
+      archive: tip,
+      target: proof.value.candidate.targetSha,
+    };
+    const port = finalPort(r.restored, task.place, r.options);
+    expect(await port.probe(recorded)).toBeUndefined();
     expect(await probe()).toEqual({ kind: "not_confirmed" });
     await r.resume();
     expect(r.read()?.a).toMatchObject({ state: "outcome_unknown", reason: "archive_unconfirmed" });
@@ -245,6 +259,7 @@ test("an inconclusive archive blocks both probes and preserves the lane", async 
       expect.objectContaining({ kind: "unknown_outcome", state: "open" }),
     );
     r.options.hooks.archiveProbeInconclusive = () => false;
+    expect(await port.probe(recorded)).toEqual({ status: "ok" });
     expect(await probe()).toEqual({ kind: "confirmed" });
     r.driver.recover();
     await r.driver.idle();

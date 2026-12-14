@@ -52,3 +52,4 @@ tests close the SQLite store and throw from the hook, then reopen the same path 
 - [x] 6.3 MED-3 Compose fixture and journal observers only in the e2e wrapper. Verify: `bun test apps/core/src/verify/cli/owner.test.ts apps/core/src/verify/cli/real-lane.test.ts`
 - [x] 6.4 LOW-1 Keep both attempts and the restart on private homes. Document why C7 needs separate authorization. Verify: `bun test apps/core/src/verify/cli/real-lane.test.ts`
 - [x] 6.5 LOW-2 Invoke checkStarted without the sandbox PID and document onExit at its declaration. Verify: `bun test apps/core/src/verify/runner.test.ts`
+- [x] 6.6 LOW-3 Test that an inconclusive archive probe takes priority over a reachable recorded archive. Verify: `bun test apps/core/src/verify/lifecycle.test.ts` then `openspec validate --all --strict`, `bun test apps/core/src/verify` and `bun run check:fast`.
