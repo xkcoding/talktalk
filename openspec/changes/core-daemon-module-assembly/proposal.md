@@ -3,7 +3,7 @@
 - **Stage:** 06 (build), `docs/process/stages.md`. Slice 1 follow-up in the owning module.
 - **Owner:** C6 `core-daemon-lifecycle` (`openspec/changes/core-daemon-lifecycle/`). Paths touched:
   `apps/core/src/daemon/**` and `apps/core/src/main.ts` (both C6-owned, C6 `proposal.md` "Risks and
-  dependencies"), plus this change directory. See "Open question for the owner" for the one line
+  dependencies"), plus this change directory. See "Production builder decision" for the placeholder
   in `apps/core/src/modules.ts`.
 - **Consumer:** C16 `slice1-closed-loop-e2e`, tasks 1.1, 1.3, 3.1–3.3, 4.1–4.4, 5.1, 5.2, 6.1 and
   8.1. C16 may not edit C6 paths (`openspec/changes/slice1-closed-loop-e2e/design.md`, "Each owning
@@ -139,11 +139,9 @@ presence frames reach the sink and module records reach a subscriber.
   should drop its own phase handling.
 - Depends on merged C1 (registry, recovery), C5 (endpoint, ingress presence gate) and C6.
 
-## Open question for the owner
+## Production builder decision
 
-`main.ts` (C6) must import the production graph builder from `modules.ts` (C16). Today `modules.ts`
-exports only `modules: CoreModule[]` (a C6 stub that C6 handed over to C16). The two changes need
-one agreed export name. Options: (a) this change renames the stub export to
-`buildModules: BuildModules`, still returning an empty graph. It is a one-line declared exception
-to C16's ownership, and C16 later replaces the body. (b) C16 edits one line in `main.ts`. This change
-recommends (a), because it keeps C6's entry compiling and leaves the module content to C16.
+On 2026-12-14 the lead approved option A. C6 created the placeholder in `apps/core/src/modules.ts`
+and may rename its export to `buildModules: BuildModules` so `main.ts` can import the production
+builder. The placeholder returns an empty graph. C16 owns the module list and will replace the
+builder body when it wires Slice 1.

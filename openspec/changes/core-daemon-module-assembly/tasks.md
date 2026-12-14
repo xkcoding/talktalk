@@ -1,7 +1,7 @@
 # Tasks: core-daemon-module-assembly (C6 follow-up)
 
-Owned paths: `apps/core/src/daemon/**`, `apps/core/src/main.ts` and, only if the owner picks option
-(a) in `proposal.md`, the one stub export line in `apps/core/src/modules.ts`. Tests follow ADR 0003
+Owned paths: `apps/core/src/daemon/**`, `apps/core/src/main.ts` and, under the lead’s option A
+decision, the stub export in `apps/core/src/modules.ts`. Tests follow ADR 0003
 §2.4 (injected ports, temp roots, no wall clock, no sleeps). Red first: each test below is written
 before its code and must fail against `3f2a8171` (quote the failure in the PR, AGENTS R11).
 
@@ -22,7 +22,7 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 ## 3. Module graph and ports in `serve`
 
 - [x] 3.1 Change `CoreModule` (`apps/core/src/daemon/module.ts`) to `name`, optional `declare`, `start`, `register` and `stop`; add `ModuleGraph` and `BuildModules`. Change `serve(root, build, coreVersion, home?, ports?)` to resolve ports (default `systemPorts()`), call `build(ports)` in the assemble phase after the lock, use the graph's registry or a new `CoreRegistry`, construct `OwnerTokenFile` with the system random source, and pass `start`, `check` and module `stop` to `startCore`. Update `launchd-probe.ts` and the `serve` callers in `lifecycle.test.ts` and `log.test.ts` to a builder. Verify: `bun test apps/core/src/daemon/lifecycle.test.ts apps/core/src/daemon/log.test.ts apps/core/src/daemon/assembly.test.ts -t "ports"` where the new port tests assert the default ports are the system clock, scheduler and random, and that the lock loser never calls the builder.
-- [x] 3.2 Production entry: `main.ts` `Serve` becomes `(dir, build: BuildModules) => Promise<number>` with no ports parameter, and `serve` is called without ports. Wire the production builder per the owner's answer to the open question in `proposal.md`. Verify: `bun test apps/core/src/daemon/argv.test.ts` where the serve case asserts the builder yields a graph with no modules and no owner surface; it fails before the change because the callback receives an array.
+- [x] 3.2 Production entry: `main.ts` `Serve` becomes `(dir, build: BuildModules) => Promise<number>` with no ports parameter, and `serve` is called without ports. Wire the production builder per the production builder decision in `proposal.md`. Verify: `bun test apps/core/src/daemon/argv.test.ts` where the serve case asserts the builder yields a graph with no modules and no owner surface; it fails before the change because the callback receives an array.
 - [x] 3.3 Scan the production bundle for INV-SLICE1-004 (expanded in 6.1). Verify: `bun test apps/core/src/daemon/assembly.test.ts -t "no fakes or failpoints in production bundle"`.
 
 ## 4. Owner surface
@@ -37,7 +37,7 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 ## 6. Independent review
 
 - [x] 6.1 MED-1 Check the production serve argument count and scan the actual Bun bundle. Verify `bun test apps/core/src/daemon/argv.test.ts apps/core/src/daemon/assembly.test.ts`.
-- [ ] 6.2 MED-2 Record the lead's option A decision on the C6 placeholder. Verify `grep -F '2026-12-14' openspec/changes/core-daemon-module-assembly/proposal.md | grep 'option A'`.
+- [x] 6.2 MED-2 Record the lead's option A decision on the C6 placeholder. Verify `grep -F '2026-12-14' openspec/changes/core-daemon-module-assembly/proposal.md | grep 'option A'`.
 - [ ] 6.3 LOW-1 Isolate owner token entropy from mutable module ports. Verify `bun test apps/core/src/daemon/serve-assembly.test.ts`.
 - [ ] 6.4 LOW-2 Reject schema declarations after store open. Verify `bun test apps/core/src/daemon/registry.test.ts apps/core/src/daemon/assembly.test.ts`.
 - [ ] 6.5 LOW-3 Await registration and reverse teardown, including failed startup. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/lifecycle.test.ts`.
