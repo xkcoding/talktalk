@@ -40,7 +40,9 @@ The marker is `Contents/Helpers/Notifier.app/Contents/Resources/notification-act
 
 ### D2. Helper: NSWorkspace with an explicit configuration, not `/usr/bin/open`
 
-`received()` keeps its structure. For the default action it calls `NSWorkspace.sharedWorkspace.openURLs:[marker] withApplicationAtURL:app configuration:cfg completionHandler:`. It sets `cfg.activates = true`, `cfg.addsToRecentItems = false` and `cfg.promptsUserIfNeeded = false`. It waits on a channel for the completion, as `status()`, `add()` and `request()` already do. It calls `done`, then exits 0 when the completion carries no error and 1 otherwise. For any other action it opens nothing and exits 0, as today. A pure `activation_target(exe) -> Option<(app, marker)>` extends `enclosing_app` with the marker path and is the unit-tested part.
+For the default action, `received()` calls `NSWorkspace.sharedWorkspace.openURLs:[marker] withApplicationAtURL:app configuration:cfg completionHandler:`. If LaunchServices reports an error, `open_click` makes one app-only request through `openApplicationAtURL:configuration:completionHandler:` (review L2). This brings the app forward without requesting navigation. An unknown outcome, such as a dropped callback, never triggers another request.
+
+Both requests use the enclosing app from `activation_target(exe)`, an empty environment, `activates = true`, `addsToRecentItems = false` and `promptsUserIfNeeded = false`. The helper waits for each completion, calls `done` once and exits 0 if either request succeeded or 1 if neither succeeded. Other actions open nothing and exit 0. The injected opener in `apps/notifier/src/native.rs` tests the request sequence and result without launching an app.
 
 - Why not `/usr/bin/open -a <App> <marker>`: `open(1)` has no option to keep the document out of Recent Items. LaunchServices exposes that choice only as a launch flag (`kLSLaunchDontAddToRecents`) or as `NSWorkspace.OpenConfiguration.addsToRecentItems`. The marker would otherwise show up under Apple menu → Recent Items after every click, which is visible clutter (P9). NSWorkspace also removes a subprocess and `PATH` handling.
 - APIs used: `objc2-app-kit 0.3.2`. `openURLs_withApplicationAtURL_configuration_completionHandler` requires the features `NSRunningApplication` and `block2`. `NSWorkspaceOpenConfiguration::setActivates`, `setAddsToRecentItems` and `setPromptsUserIfNeeded` require `NSWorkspace` (`objc2-app-kit-0.3.2/src/generated/NSWorkspace.rs:72-75,359,368,377`). `objc2-foundation` needs `NSURL` and `NSArray`. These enable features of already locked crates and add no crate.
@@ -108,6 +110,14 @@ Alternative to the handshake: a pull command `notification_activation_take` retu
 - [Shell never emits readiness (onboarding build, or `shell-dispatch-and-activation` not landed)] → the pending flag stays set and nothing is emitted. The window still comes forward. This is today's behaviour plus focus.
 - [Click lands while the page is reloading, before `Started`] → delivered to the unloading page and lost. Navigation only, so the owner clicks again.
 - [Forgery by a local process] → equivalent to a click. Accepted and stated in the proposal's security section.
+
+### Accepted LOW findings from security review
+
+The following risks apply to `apps/shell/src-tauri/src/notifier/activation.rs`.
+
+- **L1 (D6).** A readiness event carries no source page identity. After a reload starts, a late event from the previous page can release a pending click before the new page listens. One click can be lost. The owner can click again.
+- **L3 (D5).** The open-URL handler calls `canonicalize` on the main thread. A slow filesystem can delay the UI while the handler resolves local file paths.
+- **L6 (D4).** The host computes the canonical marker path once at startup. Moving the running app causes it to reject clicks from the new path until the app restarts.
 
 ## Migration Plan
 

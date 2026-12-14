@@ -31,13 +31,12 @@ impl Permission {
 #[derive(Debug)]
 pub struct FrameworkError;
 
-// Report only the operation and system error code. An NSError description
-// or userInfo could include notification content.
+// Error descriptions and metadata could include notification content.
 fn failed(operation: &str, error: *mut NSError) -> bool {
     let Some(error) = NonNull::new(error) else {
         return false;
     };
-    // SAFETY: Both completion handlers pass their live NSError directly
+    // SAFETY: Completion handlers pass their live NSError directly
     // to this private function. The borrow ends before the callback returns.
     let error = unsafe { error.as_ref() };
     eprintln!("{operation}: {} ({})", error.domain(), error.code());
@@ -109,8 +108,10 @@ pub fn request() -> Result<Permission, FrameworkError> {
 
 use block2::DynBlock;
 use objc2::{DefinedClass, MainThreadMarker, define_class, msg_send, runtime::ProtocolObject};
-use objc2_app_kit::NSApplication;
-use objc2_foundation::{NSObject, NSObjectProtocol};
+use objc2_app_kit::{
+    NSApplication, NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration,
+};
+use objc2_foundation::{NSArray, NSDictionary, NSObject, NSObjectProtocol, NSURL};
 use objc2_user_notifications::{
     UNNotificationDefaultActionIdentifier, UNNotificationResponse, UNUserNotificationCenterDelegate,
 };
@@ -125,10 +126,75 @@ fn enclosing_app(exe: &Path) -> Option<&Path> {
     .then_some(app)
 }
 
+fn activation_target(exe: &Path) -> Option<(PathBuf, PathBuf)> {
+    let app = enclosing_app(exe)?;
+    let marker = exe
+        .parent()?
+        .parent()?
+        .join("Resources/notification-activation");
+    Some((app.to_owned(), marker))
+}
+
+enum OpenOutcome {
+    Opened,
+    Refused,
+    Unavailable,
+}
+
+fn open_click(
+    (app, marker): &(PathBuf, PathBuf),
+    mut open: impl FnMut(&Path, Option<&Path>) -> OpenOutcome,
+) -> bool {
+    match open(app, Some(marker)) {
+        OpenOutcome::Opened => true,
+        OpenOutcome::Refused => matches!(open(app, None), OpenOutcome::Opened),
+        OpenOutcome::Unavailable => false,
+    }
+}
+
+fn workspace_open(app: &Path, marker: Option<&Path>) -> OpenOutcome {
+    let Some(app) = NSURL::from_file_path(app) else {
+        return OpenOutcome::Unavailable;
+    };
+    let config = NSWorkspaceOpenConfiguration::configuration();
+    config.setEnvironment(&NSDictionary::new());
+    config.setActivates(true);
+    config.setAddsToRecentItems(false);
+    config.setPromptsUserIfNeeded(false);
+    let (send, receive) = mpsc::channel();
+    let callback = RcBlock::new(move |_: *mut NSRunningApplication, error: *mut NSError| {
+        let _ = send.send(if failed("open", error) {
+            OpenOutcome::Refused
+        } else {
+            OpenOutcome::Opened
+        });
+    });
+    let workspace = NSWorkspace::sharedWorkspace();
+    if let Some(path) = marker {
+        let Some(url) = NSURL::from_file_path(path) else {
+            return OpenOutcome::Unavailable;
+        };
+        workspace.openURLs_withApplicationAtURL_configuration_completionHandler(
+            &NSArray::from_retained_slice(&[url]),
+            &app,
+            &config,
+            Some(&callback),
+        );
+    } else {
+        workspace.openApplicationAtURL_configuration_completionHandler(
+            &app,
+            &config,
+            Some(&callback),
+        );
+    }
+    drop(callback);
+    receive.recv().unwrap_or(OpenOutcome::Unavailable)
+}
+
 define_class!(
     // SAFETY: NSObject is the direct superclass, with no extra thread-affine state.
     #[unsafe(super(NSObject))]
-    #[ivars = PathBuf]
+    #[ivars = (PathBuf, PathBuf)]
     struct ClickDelegate;
 
     // SAFETY: Inherits the NSObject protocol implementations.
@@ -148,12 +214,7 @@ define_class!(
             let clicked = response
                 .actionIdentifier()
                 .isEqualToString(unsafe { UNNotificationDefaultActionIdentifier });
-            let ok = !clicked
-                || std::process::Command::new("/usr/bin/open")
-                    .arg(self.ivars())
-                    .env_clear()
-                    .status()
-                    .is_ok_and(|s| s.success());
+            let ok = !clicked || open_click(self.ivars(), workspace_open);
             done.call(());
             std::process::exit(if ok { 0 } else { 1 });
         }
@@ -165,10 +226,10 @@ define_class!(
 pub fn listen() -> Result<(), FrameworkError> {
     use objc2::AnyThread;
     let exe = std::env::current_exe().map_err(|_| FrameworkError)?;
-    let path = enclosing_app(&exe).ok_or(FrameworkError)?;
+    let target = activation_target(&exe).ok_or(FrameworkError)?;
     let mtm = MainThreadMarker::new().ok_or(FrameworkError)?;
     let app = NSApplication::sharedApplication(mtm);
-    let object = ClickDelegate::alloc().set_ivars(path.to_owned());
+    let object = ClickDelegate::alloc().set_ivars(target);
     // SAFETY: All ivars are initialized and NSObject init takes no arguments.
     let delegate: objc2::rc::Retained<ClickDelegate> = unsafe { msg_send![super(object), init] };
     let center = UNUserNotificationCenter::currentNotificationCenter();
@@ -182,6 +243,30 @@ pub fn listen() -> Result<(), FrameworkError> {
 }
 
 #[test]
+fn marker_refusal_falls_back_to_the_app_only_once() {
+    use OpenOutcome::{Opened, Refused, Unavailable};
+    let target = (PathBuf::from("/A.app"), PathBuf::from("/A.app/marker"));
+    for (outcomes, expected) in [
+        (vec![Refused, Opened], true),
+        (vec![Refused, Refused], false),
+        (vec![Opened], true),
+        (vec![Unavailable], false),
+    ] {
+        let attempts = outcomes.len();
+        let mut replies = outcomes.into_iter();
+        let mut calls = 0;
+        let ok = open_click(&target, |app, marker| {
+            assert_eq!(app, target.0);
+            assert_eq!(marker, (calls == 0).then_some(target.1.as_path()));
+            calls += 1;
+            replies.next().expect("unexpected extra open")
+        });
+        assert_eq!(calls, attempts, "open attempts after marker response");
+        assert_eq!(ok, expected);
+    }
+}
+
+#[test]
 fn click_target_is_the_enclosing_app_only() {
     let suffix = "Contents/Helpers/Notifier.app/Contents/MacOS/notifier";
     let app = Path::new("/Apps With Spaces/躬行.app");
@@ -190,4 +275,24 @@ fn click_target_is_the_enclosing_app_only() {
         assert!(enclosing_app(&Path::new(bad).join(suffix)).is_none());
     }
     assert!(enclosing_app(&app.join("Contents/MacOS/notifier")).is_none());
+}
+
+#[test]
+fn activation_target_pairs_the_enclosing_app_with_its_marker() {
+    let suffix = "Contents/Helpers/Notifier.app/Contents/MacOS/notifier";
+    for app in ["/Applications/talktalk.app", "/Apps With Spaces/躬行.app"].map(Path::new) {
+        let marker =
+            app.join("Contents/Helpers/Notifier.app/Contents/Resources/notification-activation");
+        assert_eq!(
+            activation_target(&app.join(suffix)),
+            Some((app.to_owned(), marker))
+        );
+    }
+    for bad in ["relative.app", "/tmp/other", "/A.app/Contents"] {
+        assert_eq!(activation_target(&Path::new(bad).join(suffix)), None);
+    }
+    assert_eq!(
+        activation_target(Path::new("/A.app/Contents/MacOS/notifier")),
+        None
+    );
 }

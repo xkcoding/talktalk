@@ -1,4 +1,6 @@
 //! Only a foreground action in the main webview may ask for notification access.
+pub(crate) mod activation;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

@@ -26,6 +26,11 @@ verify_identity "$nested" dev.talktalk.shell.notifier
 test "$(plutil -extract LSUIElement raw -o - "$plist")" = true
 test "$(plutil -extract CFBundleDisplayName raw -o - "$plist")" = 躬行
 test -s "$nested/Contents/Resources/$(plutil -extract CFBundleIconFile raw -o - "$plist")"
+marker="$nested/Contents/Resources/notification-activation"
+if [[ -L $marker || ! -f $marker || -s $marker ]]; then
+  echo "Expected a regular empty marker at $marker" >&2
+  exit 1
+fi
 
 state=$("$helper" status)
 printf 'status=%s\n' "$state"
