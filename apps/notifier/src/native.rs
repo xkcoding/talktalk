@@ -111,7 +111,7 @@ use objc2::{DefinedClass, MainThreadMarker, define_class, msg_send, runtime::Pro
 use objc2_app_kit::{
     NSApplication, NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration,
 };
-use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSURL};
+use objc2_foundation::{NSArray, NSDictionary, NSObject, NSObjectProtocol, NSURL};
 use objc2_user_notifications::{
     UNNotificationDefaultActionIdentifier, UNNotificationResponse, UNUserNotificationCenterDelegate,
 };
@@ -135,27 +135,60 @@ fn activation_target(exe: &Path) -> Option<(PathBuf, PathBuf)> {
     Some((app.to_owned(), marker))
 }
 
-fn open_marker((app, marker): &(PathBuf, PathBuf)) -> bool {
-    let (Some(app), Some(marker)) = (NSURL::from_file_path(app), NSURL::from_file_path(marker))
-    else {
-        return false;
+enum OpenOutcome {
+    Opened,
+    Refused,
+    Unavailable,
+}
+
+fn open_click(
+    (app, marker): &(PathBuf, PathBuf),
+    mut open: impl FnMut(&Path, Option<&Path>) -> OpenOutcome,
+) -> bool {
+    match open(app, Some(marker)) {
+        OpenOutcome::Opened => true,
+        OpenOutcome::Refused => matches!(open(app, None), OpenOutcome::Opened),
+        OpenOutcome::Unavailable => false,
+    }
+}
+
+fn workspace_open(app: &Path, marker: Option<&Path>) -> OpenOutcome {
+    let Some(app) = NSURL::from_file_path(app) else {
+        return OpenOutcome::Unavailable;
     };
     let config = NSWorkspaceOpenConfiguration::configuration();
+    config.setEnvironment(&NSDictionary::new());
     config.setActivates(true);
     config.setAddsToRecentItems(false);
     config.setPromptsUserIfNeeded(false);
     let (send, receive) = mpsc::channel();
     let callback = RcBlock::new(move |_: *mut NSRunningApplication, error: *mut NSError| {
-        let _ = send.send(!failed("open", error));
+        let _ = send.send(if failed("open", error) {
+            OpenOutcome::Refused
+        } else {
+            OpenOutcome::Opened
+        });
     });
-    NSWorkspace::sharedWorkspace().openURLs_withApplicationAtURL_configuration_completionHandler(
-        &NSArray::from_retained_slice(&[marker]),
-        &app,
-        &config,
-        Some(&callback),
-    );
+    let workspace = NSWorkspace::sharedWorkspace();
+    if let Some(path) = marker {
+        let Some(url) = NSURL::from_file_path(path) else {
+            return OpenOutcome::Unavailable;
+        };
+        workspace.openURLs_withApplicationAtURL_configuration_completionHandler(
+            &NSArray::from_retained_slice(&[url]),
+            &app,
+            &config,
+            Some(&callback),
+        );
+    } else {
+        workspace.openApplicationAtURL_configuration_completionHandler(
+            &app,
+            &config,
+            Some(&callback),
+        );
+    }
     drop(callback);
-    receive.recv().unwrap_or(false)
+    receive.recv().unwrap_or(OpenOutcome::Unavailable)
 }
 
 define_class!(
@@ -181,7 +214,7 @@ define_class!(
             let clicked = response
                 .actionIdentifier()
                 .isEqualToString(unsafe { UNNotificationDefaultActionIdentifier });
-            let ok = !clicked || open_marker(self.ivars());
+            let ok = !clicked || open_click(self.ivars(), workspace_open);
             done.call(());
             std::process::exit(if ok { 0 } else { 1 });
         }
@@ -207,6 +240,30 @@ pub fn listen() -> Result<(), FrameworkError> {
     });
     app.run();
     Ok(())
+}
+
+#[test]
+fn marker_refusal_falls_back_to_the_app_only_once() {
+    use OpenOutcome::{Opened, Refused, Unavailable};
+    let target = (PathBuf::from("/A.app"), PathBuf::from("/A.app/marker"));
+    for (outcomes, expected) in [
+        (vec![Refused, Opened], true),
+        (vec![Refused, Refused], false),
+        (vec![Opened], true),
+        (vec![Unavailable], false),
+    ] {
+        let attempts = outcomes.len();
+        let mut replies = outcomes.into_iter();
+        let mut calls = 0;
+        let ok = open_click(&target, |app, marker| {
+            assert_eq!(app, target.0);
+            assert_eq!(marker, (calls == 0).then_some(target.1.as_path()));
+            calls += 1;
+            replies.next().expect("unexpected extra open")
+        });
+        assert_eq!(calls, attempts, "open attempts after marker response");
+        assert_eq!(ok, expected);
+    }
 }
 
 #[test]

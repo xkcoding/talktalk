@@ -12,6 +12,8 @@ Dependencies: C15 `notify-when-shell-closed` archived first. Task 3.6 waits for 
 - [x] 1.2 Implement design D2: `activation_target`; in `ClickDelegate::received`, for the default action only, open the marker with the enclosing app through `NSWorkspace openURLs:withApplicationAtURL:configuration:completionHandler:` (`activates = true`, `addsToRecentItems = false`, `promptsUserIfNeeded = false`), wait for the completion, call `done`, exit 0 without error and 1 otherwise; other actions open nothing and exit 0. Enable only the features named in D2 in `apps/notifier/Cargo.toml`; every unsafe block carries a `SAFETY` comment. Verify: `cargo nextest run --profile ci -p talktalk-notifier` and `cargo clippy --all-targets --locked -- -D warnings` and `! rg -n "usr/bin/open|userInfo|\.content\(\)|\.notification\(\)" apps/notifier/src/native.rs`.
 - [x] 1.3 Keep helper isolation: no token, socket or control-directory access after the change (INV-CLOSED-001). Verify: `TT_REAL_SANDBOX=1 bun test apps/notifier/test/isolation.test.ts` and `! rg -n "tt.sock|owner.sock|@talktalk/protocol" apps/notifier`.
 
+- [x] 1.4 L2. If LaunchServices refuses the marker, open only the enclosing app once with an empty environment, no prompts and no Recent Items entry. Inject a failed open and verify the fallback and exit result. Verify: `cargo nextest run --profile ci -p talktalk-notifier`.
+
 ## 2. Marker in the signed helper bundle
 
 - [x] 2.1 Make `check_placement` in `apps/notifier/bundle.sh` and `owner-check.sh` require the nested marker as a regular empty file; run `--check` on the current build and record that it fails because the marker is missing. Verify: `bash apps/notifier/bundle.sh --check` (exits non-zero before 2.2).
