@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { renameSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readItem } from "../attention/records.ts";
@@ -8,7 +8,7 @@ import { git, run } from "../dispatch/git.ts";
 import { accept } from "./accept.ts";
 import { finalizeSequence } from "./finalize.ts";
 import { noHooks } from "./hooks.ts";
-import { journey } from "./journey.ts";
+import { journey, restartFinal } from "./journey.ts";
 import { observePullRequests } from "./observe.ts";
 test("accepted task runs actual work, archive, target, push and PR once", async () => {
   const r = await journey();
@@ -228,5 +228,32 @@ test("driver forwards both boundaries in finalize order", async () => {
     );
   } finally {
     r.close();
+  }
+}, 30000);
+
+test("an inconclusive archive blocks both probes and preserves the lane", async () => {
+  const r = await restartFinal("archive", true);
+  try {
+    const row = r.restored.outbox.inFlight().find((x) => x.type === "verification.final")!;
+    const probe = () => r.restored.registry.effect(row.type)?.probe?.run({ ...row, attempt: row.attempts });
+    const tip = await r.git.head();
+    expect(await probe()).toEqual({ kind: "not_confirmed" });
+    await r.resume();
+    expect(r.read()?.a).toMatchObject({ state: "outcome_unknown", reason: "archive_unconfirmed" });
+    expect(r.read()?.row.fields["unconfirmedStep"]).toBe("archive");
+    expect(r.restored.snapshot(["attention"]).records.map(readItem)).toContainEqual(
+      expect.objectContaining({ kind: "unknown_outcome", state: "open" }),
+    );
+    r.options.hooks.archiveProbeInconclusive = () => false;
+    expect(await probe()).toEqual({ kind: "confirmed" });
+    r.driver.recover();
+    await r.driver.idle();
+    expect(r.runs).toEqual(["work", "archive"]);
+    expect(existsSync(r.read()!.place.worktreePath)).toBe(true);
+    expect(await r.git.branchTip()).toBe(tip);
+    expect(await r.git.remoteTip()).toBeUndefined();
+    expect(r.fake.calls).toHaveLength(0);
+  } finally {
+    r.restored.close();
   }
 }, 30000);

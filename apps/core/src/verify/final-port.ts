@@ -12,7 +12,7 @@ import { archive, probeArchive, workCommit } from "./archive.ts";
 import { evidenceFiles, sha256 } from "./evidence.ts";
 import type { Fact, FinalPort, Stage } from "./finalize.ts";
 import { safeGit } from "./git-safe.ts";
-import type { VerifyHooks } from "./hooks.ts";
+import { hooksFor, type VerifyHooks } from "./hooks.ts";
 import { internal } from "./lock.ts";
 import { observe } from "./observe.ts";
 import type { verificationService } from "./orchestrator.ts";
@@ -80,6 +80,7 @@ export function finalPort(store: Store, lane: Location, options: FinalOptions): 
         return { status: "ok", tip: head };
     }
     if (step === "archive") {
+      if (hooksFor(options).archiveProbeInconclusive()) return undefined;
       if (stage.archive && (await git.reachable(stage.archive, tip))) return { status: "ok" };
       const result = await probeArchive(lane, tip);
       return { status: "ok", tip: result.tip, archive: result.tip };
