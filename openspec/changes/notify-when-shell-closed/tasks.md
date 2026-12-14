@@ -12,6 +12,7 @@ following manual checks remain open. Do not count an accepted request as a displ
 
 - [x] 1.1 Build a minimal helper (`status`, `post`) into the product bundle via `bundle.macOS.files`, signed inside-out with ad hoc signatures (`codesign -s -`, owner decision); try `Contents/Helpers/Notifier.app`, then `Contents/Library/…`. Verify: `codesign --verify --strict --deep "<App>.app"` exits 0, `codesign -dv --verbose=2 "<App>.app/Contents/Helpers/Notifier.app" 2>&1 | rg "Identifier=<bundle id>.notifier"` matches, and the nested executable's `status` prints a state word; manual: the owner sees one banner from `post` attributed to the app name and icon, and `design.md` D1 records "Nested placement: passed" (or "failed" with evidence, which stops the apply and goes to the owner for fallback (b)).
 - [ ] 1.2 Banner click relaunch. manual: with the shell closed, the owner clicks a banner posted by the nested helper and confirms the main app opens and no helper process remains (`pgrep -f Notifier.app` prints nothing afterwards); record in `design.md` D6 whether the shell can tell the activation came from a notification. When recognized, confirm the needs-you queue opens with its oldest open item selected and no item is answered or resolved (moved from C10).
+  Deferred by owner decision 2026-12-14; not a merge blocker. Evidence so far: lead screen capture 2026-12-13 20:04 shows the banner titled 躬行 · 通知验证 with the product tile (status=authorized); first-use prompt unobservable on the already authorized build.
 
 ### Owner procedure for 1.1 and 1.2
 
@@ -70,6 +71,7 @@ skip the onboarding steps and use the signed build unchanged.
 
 - [x] 5.1 Acceptance harness: 20 trials with the shell closed and 20 with it open but unfocused; compare frontmost IDs in memory and report focus changes without identifying other apps. Record windows and Dock tiles, prompts, warm latency exec → `usernoted`, duplicates over 20 re-posts of one identifier, helper processes after the bound; print the spec's metrics. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` exits 0 and prints the numbers; the PR quotes them (INV-CLOSED-002).
 - [ ] 5.2 Attribution, first-use approval through onboarding, and permission rows. manual: the owner confirms from screenshots that name and icon are the app's in 20 of 20 trials, that the onboarding step asked once and later posts asked nothing, and that System Settings › Notifications lists one row for the product.
+  Deferred by owner decision 2026-12-14; not a merge blocker. Evidence so far: lead screen capture 2026-12-13 20:04 shows the banner titled 躬行 · 通知验证 with the product tile (status=authorized); first-use prompt unobservable on the already authorized build.
 - [x] 5.3 Failure injection: revoke permission, remove the helper, make it hang. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --failures` prints `permission_denied`, `poster_unavailable`, `poster_timeout`, no poster retry, and the item still in the needs-you count for each case.
 
 **5.3 verified on 2026-12-13.** The CLI verifies the real bundle, injects a prior grant,
