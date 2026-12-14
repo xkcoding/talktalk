@@ -28,6 +28,18 @@ means bytes were accepted, so subscription delivery pauses until `drain` without
 resending that frame. Native acceptance and its isolation limits are recorded in
 `ACCEPTANCE.md`; current follow-up verification is in [ROUND3.md](ROUND3.md).
 
+## Native test socket roots
+
+Native tests try `TT_TEST_SOCKET_ROOT` first when set, then the isolated `os.tmpdir()`,
+then `/private/tmp`. They skip a base if it cannot be resolved, the helper socket
+path is too long, or directory creation fails. Each scenario gets a fresh 0700
+directory named `.tp` plus six random characters. The probe requires the marker,
+and the test removes the directory even if the scenario fails.
+
+`/.tpXXXXXX/run/lanes.sock` adds 25 bytes, leaving **78 UTF-8 bytes** for the
+resolved base. The production limit is unchanged. `endpointPath` rejects paths
+of 104 bytes or more.
+
 ## Authentication registration
 
 Call `registerTransport(registry)` before opening the store. `HelperRegistry.put`
