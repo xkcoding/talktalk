@@ -1,0 +1,43 @@
+# Tasks: shell-dispatch-and-activation
+
+Owned paths: `apps/shell/src/App.tsx` (`LiveTauriShell` only), `apps/shell/src/lanes/**`, `apps/shell/src/review/ReviewScreen.tsx`, `apps/shell/src/review/work-surface-states.ts`, tests under `apps/shell/test/**`. No C4-owned file (`apps/shell/src/app/**`, `apps/shell/src-tauri/**`, `apps/shell/test/capabilities-csp.test.ts`), no C16 path, no core or protocol path.
+
+Red-first: every new test is committed failing against the current code, and the failure is quoted in the PR (AGENTS R11), before the code that makes it pass.
+
+Dependencies (owner decisions 2026-12-14): task 1.3 waits for `core-repo-onboarding`; tasks 2.4 and 3.3 wait for `shell-frame-navigation-badge`; the production emitter of `notification-activated` is `notify-activation-signal` (not needed by any task here, which use the shim).
+
+## 1. Dispatch entry in the production shell
+
+- [ ] 1.1 Write `apps/shell/test/live-shell-dispatch.spec.ts` against `LiveTauriShell` over the IPC shim with a fake change source: 派发 exists when a repo lists a change, the sheet lists only the selected repo's changes, switching repos resets the change, one press sends exactly one `task.dispatch{repoId, kind: change, changeId}`, and with no listed change there is no 派发. It must fail before 1.2 (no 派发 in the live shell). Verify: `bunx playwright test -c apps/shell/playwright.config.ts live-shell-dispatch`.
+- [ ] 1.2 Replace `WorkSurfaceOptions.changes` with a per-repo change source (design D1); `DispatchSheet` filters by repo and resets the change on repo switch; `LanesModule` offers 派发 when any repo lists a change; `WorkSurfacesFlowDemo` gets a fixed source returning `FLOW_CHANGES`. Verify: `bun test apps/shell/test/lanes/dispatch-source.test.ts apps/shell/test/lanes/dispatch.test.ts` (new file asserts repo filtering, reset on switch, and that a change from repo A is never sent with repo B; written failing first).
+- [ ] 1.3 Wire the production change source in `LiveTauriShell` to the per-repo change list of the `repos` projection added by `core-repo-onboarding`; 派发 stays on the 任务 board as drawn (owner confirmed). Verify: `bunx playwright test -c apps/shell/playwright.config.ts live-shell-dispatch`, rerun with the production source instead of the fake.
+- [ ] 1.4 Keep the recorded C14 flows unchanged with the new source. Verify: `bunx playwright test -c apps/shell/playwright.config.ts work-surfaces-flow`.
+
+## 2. Presence from the production shell
+
+- [ ] 2.1 Write `apps/shell/test/live-shell-presence.spec.ts`: the shim answers `plugin:window|is_focused` and `plugin:event|listen`, then emits `tauri://focus` and `tauri://blur`. Assert `channel_command` presence frames: `focused: true` listing the task and approval subjects of an open approval shown in 等你处理; `focused: false` after blur; `focused: false` while hidden (blur, and `is_focused` returns false on the 10 s refresh driven by the page clock); subjects released after switching to 设置; no presence while disconnected. It must fail before 2.2 and 2.3 (no presence frame today). Verify: `bunx playwright test -c apps/shell/playwright.config.ts live-shell-presence`.
+- [ ] 2.2 Thread the visible-subjects registry through `registerWorkSurfaces`, `LanesModule`, `NeedsYou`, `LanesBoard`, `TaskScreen`, `LaneDetail` and `ReviewScreen` (design D2). Verify: `bun test apps/shell/test/lanes/visible-wiring.test.ts apps/shell/test/lanes/route.test.ts` (new file renders each destination with a recording registry and asserts registration and release; written failing first).
+- [ ] 2.3 Create one registry and one notification controller in `LiveTauriShell` on the live client, with a rejecting opener, and dispose them with the client; leave `NotifierOnboardingCheck` unchanged. Verify: `bunx playwright test -c apps/shell/playwright.config.ts live-shell-presence connection` and `bun test apps/shell/src/notifications`.
+- [ ] 2.4 After `shell-frame-navigation-badge` grants `set-badge-label`, extend `live-shell-presence.spec.ts` to assert one `plugin:window|set_badge_label` call with the core's count and no controller error. Verify: `bunx playwright test -c apps/shell/playwright.config.ts live-shell-presence`.
+
+## 3. Notification activation
+
+- [ ] 3.1 Activation store and oldest-open selection as pure code: `seq` increments per recognised signal; the oldest `open` item by `since`, ties by id; `answered` and `superseded` ignored; a pending selection resolves once on the first fresh `attention` snapshot. Verify: `bun test apps/shell/test/lanes/activation.test.ts` (written failing first).
+- [ ] 3.2 Tauri activation source with the cold-launch handshake (design D4): listen once for `notification-activated` on the main window; after that registration resolves, emit `notification-activation-ready` (no payload) exactly once per mount; ignore any payload and every other event name; unlisten on unmount. Verify: `bun test apps/shell/test/lanes/activation-source.test.ts` with a fake `listen`/`emit` host that, like the native side, holds an activation fired before the listener and re-emits it only on ready. Written failing first, it asserts: ready is emitted once and only after the listener is registered; the early activation is applied exactly once after ready; a failed or absent ready emission yields no navigation request and no command; a second mount emits ready again once.
+- [ ] 3.3 Pass the needs-you module id and the activation `seq` from `LiveTauriShell` to the `AppFrame` navigation prop provided by `shell-frame-navigation-badge`; ordinary launches pass no request. Verify: `bun test apps/shell/test/lanes/activation-navigation.test.ts` (written failing first: a new `seq` yields a navigation request for `needs-you`, no signal yields none) and `bunx playwright test -c apps/shell/playwright.config.ts frame shell`, unchanged.
+- [ ] 3.4 `LanesModule` (`home="needs-you"`) resets to the list on a new `seq`, and `NeedsYou` renders the D1 active item (`aria-current`, ink bar from the ink token, focus on the list item, instant `scrollIntoView`, focus inside another open item moves it). Verify: `bun test apps/shell/test/lanes/route.test.ts apps/shell/test/lanes/active-item.test.ts` (new file written failing first) and `bun run lint`.
+- [ ] 3.5 Empty state when no item is `open`: only the poem, receipts not listed (owner decision Q3). Verify: `bun test apps/shell/test/lanes/route.test.ts` with a new case where the topic holds only `answered` and `superseded` items and the poem shows (fails before the change).
+- [ ] 3.6 Write `apps/shell/test/notification-activation.spec.ts` on `LiveTauriShell` over the shim. From 任务 with a lane detail open, emit `notification-activated`: 等你处理 is selected, the oldest of three open items has `aria-current` and focus, and 0 `command` frames are sent. Also cover: the signal before the snapshot (selection after it, once); all items resolved (the poem shows, nothing active); a second signal after answering; an event with another name, or the recognised name with an id payload (an id is ignored, other names change nothing); reduced motion (no transform animation on the active item). It must fail before 3.1–3.5. Verify: `bunx playwright test -c apps/shell/playwright.config.ts notification-activation`.
+- [ ] 3.7 Baselines and contrast for the new needs-you `active` state: add it to `apps/shell/src/review/work-surface-states.ts` and capture light, dark and reduced motion. Verify: `bunx playwright test -c apps/shell/playwright.config.ts baseline-work-surfaces contrast-work-surfaces` and `bun test apps/shell/test/checklist-evidence.test.ts`.
+- [ ] 3.8 manual: the owner compares the `active` baseline gallery with D1 `design/screens/needs-you/spec.md` anatomy 3 (3 px ink bar, `aria-current`, not colour alone) and records approval in the PR (G1, G3).
+
+## 4. Gates
+
+- [ ] 4.1 Design and registry gates still hold (no new status word, colour, glyph or motion literal). Verify: `bun run --cwd=design verify` and `bun run lint`.
+- [ ] 4.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
+
+## Workflow follow-up
+
+- Archive C14 `shell-lanes-approvals` before archiving this change; the delta modifies C14's `work-surfaces` requirements.
+- Merge `core-repo-onboarding`, `shell-frame-navigation-badge` and `notify-activation-signal` before closing tasks 1.3, 2.4 and 3.3, and before C16's 8.1 run on a real bundle.
+- After merge, C16 reruns `bunx playwright test -c e2e/slice1/playwright.config.ts u1-happy notifications` and `bun run e2e:slice1 --grep notification-activation`. Its prerequisite check must no longer name C14.
