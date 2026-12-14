@@ -3,14 +3,14 @@ import path from "node:path";
 
 import { PROTOCOL_VERSION } from "@talktalk/protocol";
 
-import type { CoreModule } from "./daemon/module.ts";
+import type { BuildModules } from "./daemon/module.ts";
 import { serve } from "./daemon/serve.ts";
 import { laneHostMain } from "./lanes/host/entry.ts";
 import { LaneMembers } from "./lanes/host/members.ts";
 import { systemProcessTable } from "./lanes/host/tree.ts";
 import { hostAlive, listLaneRecords, membersPath } from "./lanes/records.ts";
 import { stopAllLaneHosts } from "./lanes/stop-all.ts";
-import { modules } from "./modules.ts";
+import { buildModules } from "./modules.ts";
 import { ttCommand } from "./tt/main.ts";
 
 /** Core build version; replaced by the release pipeline (step 09). */
@@ -21,7 +21,7 @@ function controlDir() {
   return process.env["TALKTALK_CONTROL_DIR"] || path.join(os.homedir(), "Library", "Application Support", "talktalk");
 }
 
-type Serve = (dir: string, modules: readonly CoreModule[]) => Promise<number>;
+type Serve = (dir: string, build: BuildModules) => Promise<number>;
 
 export async function dispatch(argv: readonly string[], runServe: Serve): Promise<number> {
   const [op, ...args] = argv;
@@ -48,7 +48,7 @@ export async function dispatch(argv: readonly string[], runServe: Serve): Promis
         console.log(JSON.stringify({ coreVersion: CORE_VERSION, protocolMajor: PROTOCOL_VERSION.major }));
         return 0;
       case "serve":
-        return runServe(controlDir(), modules);
+        return runServe(controlDir(), buildModules);
       case "lane-host":
         await laneHostMain();
         return 0;
@@ -60,7 +60,7 @@ export async function dispatch(argv: readonly string[], runServe: Serve): Promis
 
 if (import.meta.main) {
   try {
-    process.exitCode = await dispatch(process.argv.slice(2), (dir, list) => serve(dir, list, CORE_VERSION));
+    process.exitCode = await dispatch(process.argv.slice(2), (dir, build) => serve(dir, build, CORE_VERSION));
   } catch {
     console.error("core_command_failed");
     process.exitCode = 1;

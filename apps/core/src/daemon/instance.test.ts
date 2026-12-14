@@ -2,6 +2,8 @@ import { test, expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
+import { shortRoot } from "./service-fixture.ts";
+
 function attempt(root: string) {
   const cmd = [
     process.execPath,
@@ -32,9 +34,7 @@ function attempt(root: string) {
 }
 
 export async function race() {
-  const base = path.resolve("target");
-  fs.mkdirSync(base, { recursive: true });
-  const root = fs.mkdtempSync(path.join(base, "d"));
+  const root = shortRoot();
   const pair = [attempt(root), attempt(root)];
   try {
     const results = await Promise.all(pair.map((p) => p.ready));
@@ -44,6 +44,8 @@ export async function race() {
     return { root, winner, count: results.filter((x) => x === "won").length };
   } catch (error) {
     for (const p of pair) p.child.kill();
+    await Promise.all(pair.map((p) => p.child.exited));
+    fs.rmSync(root, { recursive: true, force: true });
     throw error;
   }
 }

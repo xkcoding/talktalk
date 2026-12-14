@@ -95,7 +95,7 @@ test("a lock loser bounds launchd.log under a linked home without touching the s
     const script = `
       import {serve} from "${import.meta.resolveSync("./serve.ts")}";
       const root=process.argv.at(-1);
-      process.exit(await serve(root,[],"0.1.0",root+"/alias"));
+      process.exit(await serve(root,() => ({ modules: [] }),"0.1.0",root+"/alias"));
     `;
     for (let i = 0; i < 2; i++) {
       const child = Bun.spawnSync([process.execPath, "-e", script, root], { env: { ...process.env }, stderr: fd });

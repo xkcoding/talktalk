@@ -1,11 +1,10 @@
 import os from "node:os";
 import path from "node:path";
 
-import { systemPorts } from "../kernel/ports.ts";
+import { systemPorts, type Ports, type Random } from "../kernel/ports.ts";
 import { Redactor } from "../secrets/redaction.ts";
 import { SecretValue } from "../secrets/secret-value.ts";
 import { runRecovery } from "../store/recovery.ts";
-import { Registry } from "../store/registry.ts";
 import { Store } from "../store/store.ts";
 import { Authenticator } from "../transport/auth.ts";
 import { HelperRegistry, registerTransport } from "../transport/helper-registry.ts";
@@ -15,16 +14,28 @@ import { serveEndpoint } from "../transport/server.ts";
 import { projection } from "../transport/snapshot.ts";
 import { declareSettings, settingsCommands } from "./commands.ts";
 import { acquire, managedHolder } from "./instance.ts";
-import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
+import { DaemonWorker, DRAIN_MS, startCore, startModules } from "./lifecycle.ts";
 import { logBeforeReady, openLog } from "./log.ts";
-import type { CoreModule } from "./module.ts";
+import { forEachModule, resolveOwnerSurface, type ModuleGraph, type BuildModules } from "./module.ts";
+import { CoreRegistry } from "./registry.ts";
 import { childEnv, readSettings } from "./settings.ts";
 import { startupRecord } from "./startup.ts";
 
+// The builder can mutate the shared port objects. Keep token entropy private.
+const tokenRandom: Random = {
+  bytes: (count) => crypto.getRandomValues(new Uint8Array(count)),
+  next: () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
+};
+
 const finish = () => process.exit(0);
 
-export async function serve(root: string, modules: readonly CoreModule[], coreVersion: string, home = os.homedir()) {
-  const ports = systemPorts();
+export async function serve(
+  root: string,
+  build: BuildModules,
+  coreVersion: string,
+  home = os.homedir(),
+  ports: Ports = systemPorts(),
+) {
   let requested = false;
   let cancelStartupExit: (() => void) | undefined;
   let shutdown: (() => Promise<number>) | undefined;
@@ -38,7 +49,10 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
   }
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
-  const registry = new Registry();
+  let graph: ModuleGraph;
+  let surface: ReturnType<typeof resolveOwnerSurface>;
+  let registry: CoreRegistry;
+  const environment = () => childEnv(readSettings(root));
   const redactor = new Redactor();
   const safe = (input: unknown) => {
     const result = redactor.data(input);
@@ -72,23 +86,41 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
       log = openLog(directory, ports.clock, redactor);
       readSettings(root, (entry) => log?.("skipped_path", entry));
     },
-    open() {
+    async assemble() {
+      graph = build(ports);
+      registry = graph.registry ?? new CoreRegistry();
+      registry.beginAssembly();
       registerTransport(registry);
       declareSettings(registry);
       registry.registerPersistFilter((value) => redactor.text(value) !== value);
-      for (const module of modules) module.declare?.(registry);
+      await forEachModule(graph, (module) => module.declare?.(registry));
+    },
+    open() {
+      registry.sealSchema();
       return Store.open({ path: path.join(root, "core.db"), registry, ports });
     },
+    start(store, stopping) {
+      return startModules(
+        graph.modules,
+        (module) => module.start?.({ store, registry, childEnv: environment }),
+        (code, message) => this.log(code, message),
+        stopping,
+      );
+    },
+    check: () => registry.check(),
     recover: runRecovery,
-    register(store, stopping) {
+    async register(store, stopping) {
       commands = settingsCommands(root, store, safe, stopping);
-      for (const module of modules) module.register({ store, commands, childEnv: () => childEnv(readSettings(root)) });
+      await forEachModule(graph, (module) => module.register?.({ store, commands, childEnv: environment }));
       return new DaemonWorker(store, { id: "core" });
+    },
+    ownerSurface() {
+      surface = resolveOwnerSurface(graph);
     },
     async listen(authority, store, bootId) {
       const uid = process.getuid?.();
       if (uid === undefined) throw new Error("uid_unavailable");
-      const token = new OwnerTokenFile(path.join(root, "run"), uid, ports.random).load();
+      const token = new OwnerTokenFile(path.join(root, "run"), uid, tokenRandom).load();
       const secret = SecretValue.fromText(token);
       redactor.register(secret);
       secret.dispose();
@@ -104,7 +136,8 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
         commands,
         safe,
         auth: new Authenticator(uid, token, new HelperRegistry(store), ports),
-        projection: projection({ row: () => [], deleted: () => [] }),
+        projection: projection(surface?.records ?? { row: () => [], deleted: () => [] }),
+        ...(surface?.presence ? { presence: surface.presence } : {}),
         laneWelcome: async () => {
           throw new Error("owner_only");
         },

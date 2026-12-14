@@ -95,6 +95,13 @@ After every start step and before recovery, the core SHALL check that every decl
 - **WHEN** a module declares `verification.final` and marks it owner-driven, with no generic executor
 - **THEN** the check passes and the generic worker never claims its rows
 
+### Requirement: Schema declarations close at store open
+The daemon SHALL reject migration, entity and record kind registrations with `invalid_phase` once store opening begins.
+
+#### Scenario: Schema declared in start
+- **WHEN** a module attempts to register a migration, entity or record kind in its start hook
+- **THEN** startup fails with `module_start_failed` and the log identifies `invalid_phase` and the offending name
+
 ### Requirement: Registration closes after the check
 After the executor check, registering an effect type, an executor, an owner-driven declaration or a recovery hook SHALL be refused with `invalid_phase`.
 
@@ -104,6 +111,10 @@ After the executor check, registering an effect type, an executor, an owner-driv
 
 ### Requirement: Owner surface passthrough
 After post-recovery registration, the core SHALL read the graph's owner surface once and SHALL give the owner endpoint the graph's record projection composed with the state-row projection and the command receipts into which modules registered handlers.
+
+#### Scenario: Owner surface fails
+- **WHEN** the graph's owner surface throws after registration
+- **THEN** startup fails with `owner_surface_failed` before bind and the log identifies the provider module
 
 #### Scenario: Module records reach a subscriber
 - **WHEN** the graph's record projection maps a module record kind to rows and the owner subscribes to its topic
@@ -140,8 +151,8 @@ The following SHALL never happen, and the tests named in the tasks SHALL catch t
 - **THEN** every declared effect type has exactly one way to run, so no pending row is silently skipped by the worker
 
 #### Scenario: Fake ports or failpoints in production
-- **WHEN** the production entry and daemon sources are searched
-- **THEN** they contain no reference to the fake kernel ports and no failpoint name, and the production entry passes no ports
+- **WHEN** the production entry runs and its Bun bundle is searched
+- **THEN** the bundle contains no reference to the fake kernel ports and no failpoint name, and the production entry passes no ports
 
 #### Scenario: Predictable owner token
 - **WHEN** ports are injected

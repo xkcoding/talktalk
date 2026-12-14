@@ -1,9 +1,11 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { CoreFrame, PROTOCOL_VERSION, isPlainObject } from "@talktalk/protocol";
 
 import { fakePorts } from "../kernel/fakes.ts";
+import { endpointPath } from "../transport/bind.ts";
 import { UnixClient } from "../transport/testing/client.ts";
 
 const repo = path.resolve(import.meta.dir, "../../../..");
@@ -17,10 +19,22 @@ export function compileCore() {
   return binary;
 }
 
-export function shortRoot() {
-  const base = path.join(repo, "target");
-  fs.mkdirSync(base, { recursive: true });
-  return fs.mkdtempSync(path.join(base, "d"));
+/** Keep the owner socket on a real path. /tmp resolves to /private/tmp on macOS. */
+export function shortRoot(preferred = process.env["TT_TEST_SOCKET_ROOT"], fallbacks = [os.tmpdir(), "/tmp"]) {
+  const failures: string[] = [];
+  for (const base of [preferred, ...fallbacks]) {
+    if (!base) continue;
+    try {
+      const prefix = path.join(fs.realpathSync(base), ".dm");
+      // Validate the exact six-byte mkdtemp suffix before creating anything.
+      endpointPath(prefix + "XXXXXX", "owner");
+      return fs.mkdtempSync(prefix);
+    } catch (error) {
+      const code = error instanceof Error && "code" in error ? String(error.code) : "unknown";
+      failures.push(`${base} (${code})`);
+    }
+  }
+  throw new Error(`no daemon root keeps run/core.sock under 104 bytes: ${failures.join(" | ")}`);
 }
 
 export function launch(root: string, program: string) {

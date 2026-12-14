@@ -3,7 +3,7 @@
 - **Stage:** 06 (build), `docs/process/stages.md`. Slice 1 follow-up in the owning module.
 - **Owner:** C6 `core-daemon-lifecycle` (`openspec/changes/core-daemon-lifecycle/`). Paths touched:
   `apps/core/src/daemon/**` and `apps/core/src/main.ts` (both C6-owned, C6 `proposal.md` "Risks and
-  dependencies"), plus this change directory. See "Open question for the owner" for the one line
+  dependencies"), plus this change directory. See "Production builder decision" for the placeholder
   in `apps/core/src/modules.ts`.
 - **Consumer:** C16 `slice1-closed-loop-e2e`, tasks 1.1, 1.3, 3.1–3.3, 4.1–4.4, 5.1, 5.2, 6.1 and
   8.1. C16 may not edit C6 paths (`openspec/changes/slice1-closed-loop-e2e/design.md`, "Each owning
@@ -58,9 +58,9 @@ journeys fail at the prerequisite check (C16 lane report, 9 of 25 tasks done).
 - A module gains an optional `start` hook (after SQLite opens, before recovery) and an optional
   `stop` hook (on close, reverse order). `register` stays the post-recovery hook and becomes
   optional.
-- Startup gains three typed failure phases: building and declaring the graph
-  (`module_graph_invalid`), starting modules (`module_start_failed`) and the executor check
-  (`module_executors_invalid`). The check runs after every module started and before recovery: each
+- Startup gains four typed failure phases: building and declaring the graph
+  (`module_graph_invalid`), starting modules (`module_start_failed`), the executor check
+  (`module_executors_invalid`) and owner surface resolution (`owner_surface_failed`). The check runs after every module started and before recovery: each
   declared effect type has exactly one generic executor or one owner-driven declaration, and
   nothing executes an undeclared type. After the check, effect, executor and recovery-hook
   registration is closed.
@@ -96,7 +96,7 @@ Non-goals:
   projection shape and the transport `PresenceSink` are used as they are.
 - Owner-approved external checks (`sideEffects: external`, `verify_unclear`): not in Slice 1 (owner
   decision 2026-12-14).
-- New protocol codes. The three new startup codes are startup-record codes rendered generically by
+- New protocol codes. The new startup codes are startup-record codes rendered generically by
   the shell banner (`apps/shell/src/transport/daemon-banner.ts`).
 
 ## Guardrails and human review points
@@ -139,11 +139,9 @@ presence frames reach the sink and module records reach a subscriber.
   should drop its own phase handling.
 - Depends on merged C1 (registry, recovery), C5 (endpoint, ingress presence gate) and C6.
 
-## Open question for the owner
+## Production builder decision
 
-`main.ts` (C6) must import the production graph builder from `modules.ts` (C16). Today `modules.ts`
-exports only `modules: CoreModule[]` (a C6 stub that C6 handed over to C16). The two changes need
-one agreed export name. Options: (a) this change renames the stub export to
-`buildModules: BuildModules`, still returning an empty graph. It is a one-line declared exception
-to C16's ownership, and C16 later replaces the body. (b) C16 edits one line in `main.ts`. This change
-recommends (a), because it keeps C6's entry compiling and leaves the module content to C16.
+On 2026-12-14 the lead approved option A. C6 created the placeholder in `apps/core/src/modules.ts`
+and may rename its export to `buildModules: BuildModules` so `main.ts` can import the production
+builder. The placeholder returns an empty graph. C16 owns the module list and will replace the
+builder body when it wires Slice 1.

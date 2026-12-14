@@ -44,7 +44,8 @@ Non-goals: module ordering and wiring (C16), any edit to C1, C5 or attention cod
 `main.ts` keeps calling `serve` without ports, and its `Serve` type has no ports parameter, so the
 production entry cannot pass fakes by accident. Every use in `serve` (log clock, store, scheduler for
 the startup stop fallback, `Authenticator`, `serveEndpoint`) takes the resolved ports.
-`OwnerTokenFile` alone is constructed with the system random source.
+`OwnerTokenFile` gets a private adapter over `crypto.getRandomValues`. A builder can mutate the
+shared port objects without affecting token generation.
 
 - Alternative: an environment variable that selects fake ports. Rejected by C16 D1: a test backdoor
   in the shipped core.
@@ -63,14 +64,15 @@ type BuildModules = (ports: Ports) => ModuleGraph;
 interface ModuleGraph {
   readonly modules: readonly CoreModule[];      // caller's order = start order
   readonly registry?: CoreRegistry;             // default: new CoreRegistry()
+  readonly ownerSurfaceModule?: string;        // provider for diagnostics
   ownerSurface?(): { records?: RecordProjection; presence?: PresenceSink };
 }
 interface CoreModule {
   readonly name: string;
-  declare?(registry: CoreRegistry): void;                           // before SQLite opens
+  declare?(registry: CoreRegistry): void | Promise<void>;                           // before SQLite opens
   start?(ctx: { store; registry: CoreRegistry; childEnv() }): void | Promise<void>; // after open, before recovery
-  register?(ctx: { store; commands; childEnv() }): void;            // after recovery, before listen
-  stop?(): void;                                                    // on close, reverse start order
+  register?(ctx: { store; commands; childEnv() }): void | Promise<void>;            // after recovery, before listen
+  stop?(): void | Promise<void>;                                                    // on close, reverse start order
 }
 ```
 
@@ -103,10 +105,12 @@ New optional phases. Existing harnesses that omit them behave exactly as today:
 | 6 | `check()`: executor check, then seal | `module_executors_invalid` |
 | 7 | recovery | `recovery_failed` (unchanged) |
 | 8 | register (settings commands, `module.register`) | `registration_failed` (unchanged) |
-| 9 | listen (reads `ownerSurface()`) | `bind_failed` or a `BindError` code (unchanged) |
-| 10 | worker start, log `ready`, record startup, then `serve` sends IPC `ready` | `worker_failed` (unchanged) |
+| 9 | resolve `ownerSurface()` once | `owner_surface_failed` |
+| 10 | listen | `bind_failed` or a `BindError` code (unchanged) |
+| 11 | worker start, log `ready`, record startup, then `serve` sends IPC `ready` | `worker_failed` (unchanged) |
 
-`start` returns a resource whose `close()` calls `stop` on every started module in reverse order.
+The daemon awaits declaration and registration hooks in graph order. A rejected registration fails
+with `registration_failed` before listen. `start` returns a resource whose `close()` awaits `stop` on every started module in reverse order.
 `close()` order becomes worker stop, server, modules, store, instance: no command reaches a stopped
 module, and a module never outlives the store it holds. On a typed module failure, the log line
 carries the module name or effect type as its message. The startup record stays code and count only.
@@ -126,6 +130,11 @@ its rows (`verification.final`), and exposes `check()`:
   second executor (the base class `TypeError` is translated);
 - an executor or dedicated declaration for an undeclared type fails as `undeclared_effect`.
 
+During assembly the registry retains the first duplicate executor error for `check()` while
+keeping the first binding. Standalone registrations still reject duplicates immediately.
+Only the check phase reports `module_executors_invalid`. Other phases retain their failure
+codes even when a hook throws a `RegistryError`.
+
 After `check()` the registry is sealed. `registerEffect`, `registerExecutor`, `registerDedicated` and
 `registerRecoveryHook` then throw `invalid_phase`. A late effect would have been recovered as `once`,
 and a late hook would never run. Other registrations (unknown fallbacks, observers) are untouched,
@@ -141,6 +150,10 @@ C16 may pass its own subclass through `ModuleGraph.registry`, as long as overrid
   not survive a proxied `this`.
 
 ### D5. Owner surface passthrough
+
+A throwing surface reports its provider before bind. A graph can identify the provider with
+`ownerSurfaceModule` or throw a named `ModuleError`. Otherwise the log uses the graph's module
+names, falling back to `ownerSurface` for an empty graph.
 
 `listen` passes `projection(surface.records ?? empty)`, `surface.presence` (omitted when absent) and
 the daemon's `CommandReceipts` (into which modules registered during `register`) to `serveEndpoint`.
