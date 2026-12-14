@@ -80,9 +80,10 @@ The earlier S5 LaunchAgent experiment used a spike build.
 
 On 2026-12-14, after the staging change in 7.1, two runs of
 `bash apps/notifier/owner-check.sh --status` outside the sandbox verified both ad hoc
-signatures and IDs but returned `status=not_determined`. The previous build returned
-`authorized` outside the sandbox. The cause is unknown. Neither check requested permission
-or posted a notification. The 2026-12-13 delivery measurements apply to that earlier build.
+signatures and IDs but returned `status=not_determined`. The lead confirmed that a stale
+LaunchServices registration caused this reading. Repairing the registration restored
+`status=authorized` on the same build (D6). The 2026-12-13 delivery measurements apply
+to the earlier build.
 
 **Earlier observation.** The owner delegated the GUI checks to the lead. With the shell closed,
 `bash apps/notifier/owner-check.sh --status` verified the deep seal, both ad hoc signatures,
@@ -210,18 +211,19 @@ nested ad hoc helper. That initial run alone could not establish desktop present
   main webview's button invokes the command. No build script calls `request`.
 
 ### D6. Click handling
-- **Known registration risk for 1.2 and C16 6.1 (2026-12-14).** After the staging fix,
-  the build contained exactly one helper at `talktalk.app/Contents/Helpers/Notifier.app`.
-  A read-only `lsregister -dump` filtered to `dev.talktalk.shell.notifier` returned one
-  record, for the deleted `target/notifier/Notifier.app`. The nested path was absent
-  from LaunchServices. The rebuilt helper had reported `not_determined` twice after
-  the previous build reported `authorized`.
-- If macOS resolves the sender or click target by bundle ID through that stale record,
-  it could explain the permission reading or prevent relaunch. Causality is unverified.
-  No registration repair or click trial was performed during this review. Does a fresh
-  install register the nested helper without help? Capture the filtered result before
-  any manual repair in the [1.2 checklist](README.md#12--click-to-relaunch) and carry it
-  into C16 6.1. A successful owner repair alone cannot answer that question.
+- **Confirmed cause of the permission reading (F, 2026-12-14).** The build contained
+  only the nested helper. Before repair, `lsregister -dump` showed exactly one path for
+  `dev.talktalk.shell.notifier`, the deleted staging copy at `target/notifier/Notifier.app`.
+  `bash apps/notifier/owner-check.sh --status` printed `status=not_determined`.
+- With owner approval, the lead ran `lsregister -u` on that stale path and `lsregister -f`
+  on `target/release/bundle/macos/talktalk.app/Contents/Helpers/Notifier.app`. The same
+  status check then printed `status=authorized`. The filtered dump listed exactly one
+  path for the helper ID, the nested helper. This confirms the stale registration caused
+  the incorrect status on this installation. Banner click relaunch remains unverified.
+- **Recurrence and fresh installs.** A rebuild that recreates a standalone `Notifier.app`
+  or moves the bundle can leave a stale record again. Does a fresh install register the
+  nested helper without manual intervention? This remains open for 1.2 and C16 6.1.
+  Capture the filtered result before any repair in the [1.2 checklist](README.md#12--click-to-relaunch).
 - The helper registers its delegate on a no-argument LaunchServices launch, handles only
   the default notification action, and derives the enclosing bundle from the executable.
   A launch without a response expires after 10 seconds. The current absolute-path open

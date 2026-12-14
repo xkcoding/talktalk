@@ -2,8 +2,10 @@
 
 The lead runs the commands with the owner at the Mac. Start in the root of this worktree.
 The signed onboarding build passed the single-banner check on 2026-12-13 at 20:04.
-The 2026-12-14 rebuild reported `not_determined`. Run the read-only registration check
-under 1.2 first, before invoking the helper. Keep the build unchanged during the checks.
+The 2026-12-14 rebuild reported `not_determined` until the lead repaired the stale
+LaunchServices registration with owner approval. The same build then reported `authorized`.
+Run the read-only registration check under 1.2 before invoking the helper. Keep the build
+unchanged during the checks.
 
 ## Before either check
 

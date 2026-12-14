@@ -152,7 +152,7 @@ notifications were needed for this reporting check.
 
 ## 7. Post-rebase review (2026-12-14)
 
-- [x] 7.1 A. Leave only the nested helper on disk in this build. Verify: `bash apps/notifier/bundle.sh --check`. The 1.2 registration check was superseded by 7.6. The stale registration remains open for the owner in 1.2.
+- [x] 7.1 A. Leave only the nested helper on disk in this build. Verify: `bash apps/notifier/bundle.sh --check`. On 2026-12-14 the lead repaired the stale registration with owner approval and confirmed `status=authorized` (design D6). Fresh-install registration remains open for 1.2 and C16 6.1.
 - [x] 7.2 B. Reject control characters in every post field before checking helper availability. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts -t "control characters"`.
 - [x] 7.3 C. Isolate throwing availability listeners from the helper result and other listeners. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts -t "throwing availability listener"`.
 - [x] 7.4 D. Document same-key replacement after an ambiguous timeout and the limit of the banner evidence. Verify: `rg -U "one Notification Center entry[\s\S]*second banner.*not measured" openspec/changes/notify-when-shell-closed/design.md`.
