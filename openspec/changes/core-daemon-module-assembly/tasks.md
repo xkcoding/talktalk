@@ -5,6 +5,10 @@ Owned paths: `apps/core/src/daemon/**`, `apps/core/src/main.ts` and, only if the
 §2.4 (injected ports, temp roots, no wall clock, no sleeps). Red first: each test below is written
 before its code and must fail against `3f2a8171` (quote the failure in the PR, AGENTS R11).
 
+## 0. Daemon CI fixtures
+
+- [x] 0.1 Create the target parent in a shared lifecycle test helper before allocating either temporary root. Verify from a checkout without target/: `bun test apps/core/src/daemon/lifecycle.test.ts -t 'serve accepts|startup deadline' --seed=37` (three passes).
+
 ## 1. Registry check
 
 - [x] 1.1 Add `CoreRegistry` (`apps/core/src/daemon/registry.ts`): record effect and executor types through overrides that call `super`, `registerDedicated(type)`, `check()` with typed errors `missing_executor`, `duplicate_executor` (including executor plus dedicated, and the base class duplicate translated), `undeclared_effect`, each naming the type, and sealing after `check()` so `registerEffect`, `registerExecutor`, `registerDedicated` and `registerRecoveryHook` throw `invalid_phase`. Verify: `bun test apps/core/src/daemon/registry.test.ts` covers every case above plus an owner-driven `verification.final` passing; the tests fail before the file exists.

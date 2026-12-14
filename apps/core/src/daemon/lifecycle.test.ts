@@ -11,7 +11,6 @@ import { effect, enqueue, fakeStore, fixtureRegistry, FX } from "../store/testin
 import { declareSettings, settingsCommands } from "./commands.ts";
 import { managedHolder } from "./instance.ts";
 import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
-import { shortRoot } from "./service-fixture.ts";
 import { readSettings, writeSettings } from "./settings.ts";
 
 function harness() {
@@ -194,8 +193,13 @@ test("removed PATH entries cannot block startup, override a repair or prevent up
   }
 });
 
+function lifecycleRoot() {
+  fs.mkdirSync(path.resolve("target"), { recursive: true });
+  return fs.mkdtempSync(path.resolve("target/d"));
+}
+
 test.each(["SIGTERM", "SIGINT"])("serve accepts %s before recovery or bind", async (signal) => {
-  const root = shortRoot();
+  const root = lifecycleRoot();
   try {
     const script = `
       import {serve} from "${import.meta.resolveSync("./serve.ts")}";
@@ -238,7 +242,7 @@ test("INV-DAEMON-002 a manual or unknown lock holder must not silence launchd", 
 });
 
 test("startup deadline cannot exit during a graceful drain before store close", async () => {
-  const root = shortRoot();
+  const root = lifecycleRoot();
   try {
     // Isolate real process.exit and deliver SIGTERM at the worker handoff.
     const script = `
