@@ -42,9 +42,23 @@ export type ProbeData = {
   prompt: boolean;
 };
 
+function isTalktalk(id: string) {
+  return id === "dev.talktalk.shell" || id === "dev.talktalk.shell.notifier";
+}
+
+// Compare in memory. Only exact product IDs may leave the focus probe.
+export function focusReport(before: string, after: string) {
+  const frontmostChanged = before !== after;
+  return {
+    frontmostChanged,
+    becameTalktalk: frontmostChanged && isTalktalk(after),
+    ...(isTalktalk(before) ? { talktalkBefore: before } : {}),
+    ...(isTalktalk(after) ? { talktalkAfter: after } : {}),
+  };
+}
+
 export interface Observation {
-  before: string;
-  after: string;
+  frontmostChanged: boolean;
   alive: boolean;
   latency: number;
   recorded: boolean;
@@ -67,7 +81,7 @@ export function summarize(
     throw new Error("incomplete observations");
   const warm = trials.map((t) => t.latency).toSorted((a, b) => a - b);
   const median = ((warm[Math.floor((n - 1) / 2)] ?? Infinity) + (warm[Math.floor(n / 2)] ?? Infinity)) / 2;
-  const focusChanges = trials.filter((t) => t.before !== t.after).length;
+  const focusChanges = trials.filter((t) => t.frontmostChanged).length;
   const survivingHelpers = trials.filter((t) => t.alive).length;
   const missingResults = trials.filter((t) => !t.recorded).length;
   const { attributed, windows, dock, prompts, duplicates } = observed;

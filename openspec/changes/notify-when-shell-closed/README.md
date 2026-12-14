@@ -23,7 +23,9 @@ Use that same build. Rebuilding can change its ad hoc identity.
 
 3. If the app is missing, the seal fails or the state differs, record the command output and
    stop this run. For a first-use check on an undetermined grant see task 5.2 below.
-   Keep only cropped evidence of 躬行. Exclude unrelated notifications and private content.
+   Capture only the relevant 躬行 area. Exclude unrelated apps, notifications and private
+   content at capture time. Never include other apps' IDs, names or window titles in logs,
+   screenshots or notes.
 
 ## 1.2 · Click to relaunch
 
@@ -140,8 +142,13 @@ change during a post.
 Each JSON summary records the sorted warm latencies from exec to the matching
 `usernoted` delivery. The first post follows a status check and is reported separately.
 A presentation event is evidence from macOS. Visual attribution and the settings row
-count remain `null` until the owner checks them. Keep foreground application IDs in the
-local run output only.
+count remain `null` until the owner checks them.
+
+The harness compares frontmost IDs in memory. Each post and re-post reports
+`frontmostChanged` and `becameTalktalk`. The latter is true when focus switches to the
+shell or its notifier. Only those two exact IDs may appear in `talktalkBefore` or
+`talktalkAfter`, and only when frontmost at that point. A switch between two unrelated
+apps still fails the run without identifying either app. Apply the same rule to local logs.
 
 - For each helper PID the sampler takes 40 readings of on-screen window ownership and
   regular activation policy (Dock eligibility). Very brief UI between readings can escape

@@ -14,7 +14,7 @@ import type { NotificationPoster } from "../poster.ts";
 import { enter, observedFixture, originFields } from "../testing/observed.ts";
 import { fakePermission } from "../testing/permission.ts";
 import { processFixture } from "./injection.ts";
-import { summarize, type Observation, type ProbeData } from "./metrics.ts";
+import { focusReport, summarize, type Observation, type ProbeData } from "./metrics.ts";
 import { NotificationPermissions, registerNotifierSettings } from "./permission.ts";
 import { ClosedShellPoster, POST_BOUND_MS } from "./poster.ts";
 import { command, running, liveProbe } from "./probe.ts";
@@ -149,7 +149,7 @@ export async function runTrials(n: number, poster: Pick<ClosedShellPoster, "post
   });
   let pass = true;
   try {
-    io.report({ app, permission, boundMs: POST_BOUND_MS });
+    io.report({ app: path.basename(app), permission, boundMs: POST_BOUND_MS });
     for (const open of [false, true]) {
       const mode = open ? "open but unfocused" : "closed";
       await io.question?.(
@@ -165,7 +165,7 @@ export async function runTrials(n: number, poster: Pick<ClosedShellPoster, "post
         assert.ok((await enter(store, "question", id, "pending", fields)).ok);
         const before = await baseline(io, open);
         assert.ok(await worker.runOnce());
-        const after = io.front();
+        const focus = focusReport(before, io.front());
         io.checkShell(open);
         const candidate = store
           .snapshot(["notification_candidates"])
@@ -173,14 +173,15 @@ export async function runTrials(n: number, poster: Pick<ClosedShellPoster, "post
           .find((row) => row.id === id);
         assert.ok(candidate, "missing candidate");
         const recorded = candidate.result !== undefined;
-        io.report({ mode, i, before, after, key: candidate.key, result: candidate.result, recorded });
+        io.report({ mode, i, ...focus, key: candidate.key, result: candidate.result, recorded });
         assert.equal(candidate.result, "posted");
         assert.equal(candidate.key, content?.identifier);
-        const sample = { before, after, recorded, ...(await io.observe(candidate.key)) };
+        const sample = { ...focus, recorded, ...(await io.observe(candidate.key)) };
         io.report({ mode, i, ...sample });
         if (i === 0) {
           io.report({ firstPostMs: sample.latency, excludedFromWarm: true });
-          if (sample.alive || before !== after || sample.window || sample.dock || sample.prompt) extraPostFailures++;
+          if (sample.alive || focus.frontmostChanged || sample.window || sample.dock || sample.prompt)
+            extraPostFailures++;
         } else samples.push(sample);
       }
       if (!io.count) assert.ok(samples.every(validProbe), "missing live evidence");
@@ -204,13 +205,13 @@ export async function runTrials(n: number, poster: Pick<ClosedShellPoster, "post
       for (let i = 0; i < n; i++) {
         const before = await baseline(io, open);
         assert.equal(await poster.post(content), "posted");
-        const after = io.front();
+        const focus = focusReport(before, io.front());
         io.checkShell(open);
         const evidence = await io.observe(content.identifier);
         if (!io.count) assert.ok(validProbe(evidence), "missing repost evidence");
         if (evidence.replaced) replacements++;
-        io.report({ mode, repost: i + 1, key: content.identifier, before, after, ...evidence });
-        if (before !== after || evidence.alive || evidence.window || evidence.dock || evidence.prompt)
+        io.report({ mode, repost: i + 1, key: content.identifier, ...focus, ...evidence });
+        if (focus.frontmostChanged || evidence.alive || evidence.window || evidence.dock || evidence.prompt)
           extraPostFailures++;
       }
       const summary = summarize(samples, {

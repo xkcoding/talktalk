@@ -19,14 +19,14 @@ test("INV-CLOSED-002: background permission failures never request authorization
 });
 
 test("INV-CLOSED-002: reject focus changes, windows, Dock tiles and prompts even after a successful post", () => {
-  const sample = { before: "terminal", after: "terminal", alive: false, recorded: true, latency: 100 };
+  const sample = { frontmostChanged: false, alive: false, recorded: true, latency: 100 };
   const trials = Array.from({ length: 20 }, (_, i) => ({ ...sample, latency: 100 + i }));
   const seen = { attributed: 20, windows: 0, dock: 0, prompts: 0, duplicates: 0 };
   expect(summarize(trials, seen)).toMatchObject({ pass: true, median: 109.5 });
   expect(() => summarize(trials.slice(1), seen)).toThrow("incomplete");
   for (const problem of [{ windows: 1 }, { dock: 1 }, { prompts: 1 }, { attributed: 19 }, { duplicates: 1 }])
     expect(summarize(trials, { ...seen, ...problem }).pass).toBe(false);
-  for (const problem of [{ after: "shell" }, { alive: true }, { recorded: false }])
+  for (const problem of [{ frontmostChanged: true }, { alive: true }, { recorded: false }])
     expect(summarize([{ ...sample, ...problem }, ...trials.slice(1)], seen).pass).toBe(false);
   expect(
     summarize(
@@ -130,6 +130,51 @@ test("INV-CLOSED-002: unattended measurements require real evidence and leave vi
     })),
   );
   expect(reports.at(-1)).toEqual({ permissionRows: null, ownerChecks: "5.2" });
+});
+
+test("INV-CLOSED-002: every report keeps external frontmost IDs private while counting focus changes", async () => {
+  const f = posterFixture();
+  const reports: Record<string, unknown>[] = [];
+  const shell = "dev.talktalk.shell";
+  const helper = shell + ".notifier";
+  const external = ["invalid", "private", "fixture"].join(".");
+  const lookalike = helper + ".invalid";
+  const pairs = [
+    [external, external],
+    [external, lookalike],
+    [external, shell],
+    [helper, external],
+  ];
+  let reads = 0;
+  const result = await runTrials(20, f.poster, {
+    wallMs: () => f.ports.clock.wallMs(),
+    front() {
+      const index = Math.floor(reads / 2) % 41;
+      const pair = index === 21 ? [external, helper] : pairs[index];
+      const side = reads++ % 2;
+      return pair?.[side] ?? external;
+    },
+    checkShell() {},
+    count: (prompt) => Promise.resolve(prompt.startsWith("Warm banners") ? 20 : prompt.startsWith("System") ? 1 : 0),
+    observe: () => Promise.resolve({ alive: false, latency: 100 }),
+    report: (row) => {
+      reports.push(row);
+    },
+  }).catch((failure: unknown) => failure);
+  const output = JSON.stringify(reports);
+  expect([external, lookalike].some((id) => output.includes(id))).toBe(false);
+  expect(result).toMatchObject({ message: "acceptance targets missed" });
+  expect(reports.filter((row) => "focusChanges" in row).map((row) => row["focusChanges"])).toEqual([3, 3]);
+  const posts = reports.filter((row) => "i" in row || "repost" in row);
+  expect(posts).toHaveLength(124);
+  for (const row of posts) {
+    const i = row["i"];
+    const repost = row["repost"] === 1;
+    expect(row["frontmostChanged"]).toBe(i === 1 || i === 2 || i === 3 || repost);
+    expect(row["becameTalktalk"]).toBe(i === 2 || repost);
+    expect(row["talktalkBefore"]).toBe(i === 3 ? helper : undefined);
+    expect(row["talktalkAfter"]).toBe(i === 2 ? shell : repost ? helper : undefined);
+  }
 });
 
 test("macOS replacement requires removing the previous UUID of this key, even with updatedExisting false", async () => {

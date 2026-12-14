@@ -68,7 +68,7 @@ skip the onboarding steps and use the signed build unchanged.
 
 ## 5. Acceptance run on a built bundle
 
-- [x] 5.1 Acceptance harness: 20 trials with the shell closed and 20 with it open but unfocused; record frontmost application before and after, windows and Dock tiles, prompts, warm latency exec → `usernoted`, duplicates over 20 re-posts of one identifier, helper processes after the bound; print the spec's metrics. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` exits 0 and prints the numbers; the PR quotes them (INV-CLOSED-002).
+- [x] 5.1 Acceptance harness: 20 trials with the shell closed and 20 with it open but unfocused; compare frontmost IDs in memory and report focus changes without identifying other apps. Record windows and Dock tiles, prompts, warm latency exec → `usernoted`, duplicates over 20 re-posts of one identifier, helper processes after the bound; print the spec's metrics. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` exits 0 and prints the numbers; the PR quotes them (INV-CLOSED-002).
 - [ ] 5.2 Attribution, first-use approval through onboarding, and permission rows. manual: the owner confirms from screenshots that name and icon are the app's in 20 of 20 trials, that the onboarding step asked once and later posts asked nothing, and that System Settings › Notifications lists one row for the product.
 - [x] 5.3 Failure injection: revoke permission, remove the helper, make it hang. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --failures` prints `permission_denied`, `poster_unavailable`, `poster_timeout`, no poster retry, and the item still in the needs-you count for each case.
 
@@ -112,6 +112,13 @@ An earlier attempt stopped when the shell was frontmost before a post. Another e
 when focus changed between unrelated apps during closed trial 15. The harness waits for
 the shell to be in the background before posting and still fails changes during a post.
 The table uses only the final run of 82 posts.
+
+The public-report privacy regression is verified separately with
+`bun test ./apps/core/src/attention/closed-shell/acceptance.test.ts -t "every report keeps"`.
+It checks all 124 per-post report entries across both phases, including warm-up and
+re-posts. Replaying the two complete 82-post runs with sanitized observations preserved
+both sets of phase summaries, including the failure on closed trial 15. No new desktop
+notifications were needed for this reporting check.
 
 ## 6. Gates
 
