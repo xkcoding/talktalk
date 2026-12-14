@@ -133,7 +133,10 @@ function seal(
     : [];
   if (ignoredFilesReused)
     flags.push({ kind: "ignored_files_reused", id: "ignored_files_reused", path: "cache", line: 1 });
-  const { checklist } = project(plan, verdict, flags, free);
+  const unavailableFlags = source?.unavailableFlags ?? [];
+  if (unavailableFlags.length)
+    flags.push({ kind: "diff_unavailable", id: "diff_unavailable", path: "git diff", line: 1 });
+  const { checklist } = project(plan, verdict, flags, free, unavailableFlags);
   if (!source) checklist.notices.splice(0, checklist.notices.length, "verification_incomplete", "inputs_unavailable");
   if (cleanupFailed) checklist.notices.push("checkout_cleanup_failed");
   const reviewFlags = flags.map((f) => Object.assign({ type: "tamper_flag" }, f));
@@ -151,7 +154,7 @@ function seal(
     defaults: defaults.checks.map((c) => c.command),
     ignoredFilesReused,
     checklist,
-    ...(source?.free ? { diff: source.diff, logs: source.logs } : {}),
+    ...(source?.free ? { ...(source.diff === undefined ? {} : { diff: source.diff }), logs: source.logs } : {}),
   });
   return {
     ...sealed,

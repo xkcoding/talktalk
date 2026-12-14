@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { digest } from "../dispatch/digest.ts";
 import { primary, type GitRoot } from "../dispatch/git-identity.ts";
-import { git } from "../dispatch/git.ts";
+import { git, GitOutputLimit } from "../dispatch/git.ts";
 import type { Location } from "../dispatch/rows.ts";
 import { detectDefaults } from "./default-checks.ts";
 import { sha256 } from "./evidence.ts";
@@ -34,24 +34,44 @@ function changes(patch: string) {
   }
   return lines;
 }
+async function bounded(repo: GitRoot, args: string[], bytes = limit) {
+  try {
+    return await read(repo, args, bytes);
+  } catch (error) {
+    if (error instanceof GitOutputLimit) return undefined;
+    throw error;
+  }
+}
 async function diffFiles(repo: GitRoot, base: string, candidate: string) {
   const range = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames"];
-  const paths = await read(repo, [...range, "--name-status", "-z", base, candidate, "--"]);
-  const list = new TextDecoder("utf8", { fatal: true }).decode(paths).split("\0");
-  if (list.length > 2049) throw Error("Too many changed paths");
-  let remaining = limit;
+  const paths = await bounded(repo, [...range, "--name-status", "-z", base, candidate, "--"]);
+  const list = paths && new TextDecoder("utf8", { fatal: true }).decode(paths).split("\0");
+  const lineFlags = ["tests_weakened", "secret_in_diff"];
   const files: FileDelta[] = [];
-  const patches: string[] = [];
+  if (!list || list.length > 2049)
+    return {
+      files,
+      diff: undefined,
+      unavailableFlags: [...lineFlags, "new_test_files", "trust_configuration_changed", "check_definition_changed"],
+    };
   for (let i = 0; i < list.length - 1; i += 2) {
     const path = list[i + 1];
     if (!path) throw Error("Missing diff path");
-    const bytes = await read(repo, [...range, "-U0", base, candidate, "--", ":(literal)" + path], remaining);
-    remaining -= bytes.length;
-    const patch = bytes.toString();
-    files.push({ path, added: list[i] === "A", deleted: list[i] === "D", lines: changes(patch) });
-    patches.push(patch);
+    files.push({ path, added: list[i] === "A", deleted: list[i] === "D", lines: [] });
   }
-  return { files, diff: patches.join("\n") };
+  let remaining = limit;
+  const patches: string[] = [];
+  for (const { path } of files) {
+    const bytes = await bounded(repo, [...range, "-U0", base, candidate, "--", ":(literal)" + path], remaining);
+    if (!bytes) return { files, diff: undefined, unavailableFlags: lineFlags };
+    remaining -= bytes.length;
+    patches.push(bytes.toString());
+  }
+  for (const [index, file] of files.entries()) {
+    const patch = patches[index];
+    if (patch !== undefined) file.lines = changes(patch);
+  }
+  return { files, diff: patches.join("\n"), unavailableFlags: [] as string[] };
 }
 
 export function directories(place: Location, root: string) {
@@ -108,9 +128,13 @@ export async function gitInputs(
       candidateTasks,
       logs,
       free,
-      runnerInputs: await runnerInputs(base.dir, delta.files, (name) =>
-        read(repo, ["show", "--no-ext-diff", "--no-textconv", sha + ":" + name]),
-      ),
+      runnerInputs: await runnerInputs(base.dir, delta.files, async (name) => {
+        const content = await bounded(repo, ["show", "--no-ext-diff", "--no-textconv", sha + ":" + name]);
+        if (content) return content;
+        if (!delta.unavailableFlags.includes("check_definition_changed"))
+          delta.unavailableFlags.push("check_definition_changed");
+        return Buffer.alloc(0);
+      }),
       detected: detectDefaults(base.dir),
       outside: { worktree: place.worktreePath, writes, snapshots },
     };

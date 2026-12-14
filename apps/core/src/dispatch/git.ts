@@ -4,6 +4,8 @@ import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { systemPorts } from "../kernel/ports.ts";
 import { verifyRemoval, checkedIndex, gitOperation, pinned, type GitRoot } from "./git-identity.ts";
 
+export class GitOutputLimit extends Error {}
+
 async function drain(reader: ReadableStreamDefaultReader<Uint8Array>, remaining: number, overflow: () => void) {
   const chunks: Uint8Array[] = [];
   for (;;) {
@@ -70,12 +72,16 @@ export async function run(
     try {
       if (r.pid > 1) process.kill(-r.pid, "SIGKILL");
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+      if (!(error instanceof Error && "code" in error)) throw error;
+      // A process-group signal can be denied during a bounded Git read.
+      // Stop the child directly and preserve the original overflow signal.
+      if (exceeded && error.code === "EPERM") r.kill("SIGKILL");
+      else if (error.code !== "ESRCH") throw error;
     } finally {
       void stdout.cancel();
       void stderr.cancel();
     }
-    if (exceeded) throw Error("Git output limit exceeded");
+    if (exceeded) throw new GitOutputLimit("Git output limit exceeded");
     return { ok: false, interrupted: true, bytes: Buffer.alloc(0), output: "" };
   } finally {
     cancel();

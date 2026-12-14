@@ -97,6 +97,7 @@ export async function rig(
             ? Array.from({ length: 9 }, (_, i) => "- [ ] " + i + " manual: read").join("\n")
             : "- [x] 1 Verify: `tsc`"),
         diff: "changes",
+        unavailableFlags: [],
         logs: "log record",
         runnerInputs: new Set<string>(),
         detected: [],

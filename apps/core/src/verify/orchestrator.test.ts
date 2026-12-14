@@ -182,55 +182,44 @@ test("damaged checkout cannot erase failing checks or block recovery", async () 
   }
 }, 30000);
 
-test.each(["missing", "oversize"])(
-  "input failure %s produces bound incomplete evidence and an owner item",
-  async (mode) => {
-    const { repo, baseSha } = await repository();
-    let candidateSha = "d".repeat(40);
-    if (mode === "oversize") {
-      await Bun.write(repo + "/large", "x".repeat(2 ** 20));
-      await git(repo, ["add", "large"]);
-      await git(repo, ["commit", "-m", "test: oversized patch"]);
-      candidateSha = (await git(repo, ["rev-parse", "HEAD"])).toString().trim();
-    }
-    const candidate = { ...(await digest(repo)), headSha: baseSha, targetSha: baseSha, candidateSha };
-    const r = await rig({}, undefined, candidate, repo);
-    let calls = 0;
-    const service = verificationService(
-      r.store,
-      r.redactor,
-      () => ({
-        control: r.control,
-        config: { timeoutMs: 1000 },
-        tools: {},
-        baseline: [],
-        writes: [],
-        logs: "",
-        sandbox: async () => {
-          calls++;
-          return { exit: 0, output: "", denials: 0 };
-        },
-      }),
-      repo + "-verify",
-    );
-    try {
-      await service.recover();
-      await service.idle();
-      expect(calls).toBe(0);
-      expect(r.read().a.state).toBe("awaiting_review");
-      expect(r.read().row.fields["text"]).toContain("验证输入");
-      expect(r.store.snapshot(["verification"]).records[0]?.fields).toMatchObject({
-        candidate,
-        incomplete: true,
-        flags: ["verification_incomplete"],
-      });
-      expect(r.store.snapshot(["attention"]).records).toHaveLength(1);
-    } finally {
-      r.store.close();
-    }
-  },
-  30000,
-);
+test("missing input produces bound incomplete evidence and an owner item", async () => {
+  const { repo, baseSha } = await repository();
+  const candidate = { ...(await digest(repo)), headSha: baseSha, targetSha: baseSha, candidateSha: "d".repeat(40) };
+  const r = await rig({}, undefined, candidate, repo);
+  let calls = 0;
+  const service = verificationService(
+    r.store,
+    r.redactor,
+    () => ({
+      control: r.control,
+      config: { timeoutMs: 1000 },
+      tools: {},
+      baseline: [],
+      writes: [],
+      logs: "",
+      sandbox: async () => {
+        calls++;
+        return { exit: 0, output: "", denials: 0 };
+      },
+    }),
+    repo + "-verify",
+  );
+  try {
+    await service.recover();
+    await service.idle();
+    expect(calls).toBe(0);
+    expect(r.read().a.state).toBe("awaiting_review");
+    expect(r.read().row.fields["text"]).toContain("验证输入");
+    expect(r.store.snapshot(["verification"]).records[0]?.fields).toMatchObject({
+      candidate,
+      incomplete: true,
+      flags: ["verification_incomplete"],
+    });
+    expect(r.store.snapshot(["attention"]).records).toHaveLength(1);
+  } finally {
+    r.store.close();
+  }
+}, 30000);
 
 test("base and candidate preloads, script targets and new tests appear in the owner checklist", async () => {
   const { repo } = await repository();
@@ -294,3 +283,63 @@ test("base and candidate preloads, script targets and new tests appear in the ow
     r.store.close();
   }
 }, 30000);
+
+test.each([0, 1])(
+  "oversized patch preserves exit %i, path flags and independent evidence",
+  async (exit) => {
+    const { repo, baseSha } = await repository();
+    await Bun.write(repo + "/a-large", "x".repeat(2 ** 20));
+    await Bun.write(repo + "/jsconfig.json", "{}");
+    await git(repo, ["add", "a-large", "jsconfig.json"]);
+    await git(repo, ["commit", "-m", "test: oversized patch"]);
+    const candidate = {
+      ...(await digest(repo)),
+      headSha: baseSha,
+      targetSha: baseSha,
+      candidateSha: (await git(repo, ["rev-parse", "HEAD"])).toString().trim(),
+    };
+    const r = await rig({}, undefined, candidate, repo);
+    const commands: string[] = [];
+    const service = verificationService(
+      r.store,
+      r.redactor,
+      () => ({
+        control: r.control,
+        config: { timeoutMs: 1000 },
+        tools: {},
+        baseline: [],
+        writes: [],
+        logs: "",
+        sandbox: async (input) => {
+          commands.push(input.argv.join(" "));
+          return { exit, output: "checked", denials: 0 };
+        },
+      }),
+      repo + "-verify",
+    );
+    try {
+      const sealed = await service.execute(r.msg, r.read().place, "repo", new AbortController().signal);
+      expect(commands).toEqual(["/bin/sh -c openspec validate example --strict"]);
+      expect(sealed.report).toMatchObject({ outcome: exit ? "code_fail" : "pass", incomplete: false });
+      const evidence: unknown = JSON.parse(evidenceFiles(r.control, r.redactor).read(sealed.ref, candidate));
+      expect(evidence).toMatchObject({ checklist: { unavailableFlags: ["tests_weakened", "secret_in_diff"] } });
+      expect(sealed.checklist.flags.map((flag) => flag.kind)).toEqual([
+        "unchecked_tasks",
+        "check_definition_changed",
+        "diff_unavailable",
+      ]);
+      expect(
+        (
+          await r.store.commit(
+            r.command("verification.result", "module:verification"),
+            publish(r.msg, sealed, r.redactor),
+          )
+        ).ok,
+      ).toBe(true);
+      expect(r.read().a.state).toBe(exit ? "running" : "awaiting_review");
+    } finally {
+      r.store.close();
+    }
+  },
+  30000,
+);

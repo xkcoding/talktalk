@@ -26,7 +26,13 @@ export function planChecks(
   return { items, tasks, ids, commands: [...commands], defaults };
 }
 
-export function project(plan: ReturnType<typeof planChecks>, verdict: Verdict, flags: Flag[] = [], free = false) {
+export function project(
+  plan: ReturnType<typeof planChecks>,
+  verdict: Verdict,
+  flags: Flag[] = [],
+  free = false,
+  unavailableFlags: string[] = [],
+) {
   const { items, tasks, defaults } = plan;
   const results = new Map(verdict.results.filter((r) => r.phase === "check").map((r) => [r.command, r]));
   const passed = new Set<string>();
@@ -69,6 +75,7 @@ export function project(plan: ReturnType<typeof planChecks>, verdict: Verdict, f
     unchecked,
     external,
     flags,
+    ...(unavailableFlags.length ? { unavailableFlags } : {}),
     status,
     ...(free ? {} : { machineChecked: items.length - unchecked.length, total: items.length }),
   };

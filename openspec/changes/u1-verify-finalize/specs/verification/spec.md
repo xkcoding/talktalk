@@ -171,6 +171,12 @@ Each verification SHALL produce an evidence bundle bound to `(candidateSha, head
 ### Requirement: Tamper checks
 The verifier SHALL check, in code, for: changed verification commands or removed tasks; deleted test files or newly added skip markers; tasks ticked without passing evidence; unticked tasks at completion; changes outside the lane's worktree (main checkout, sibling worktrees, journal-reported paths); secrets in the diff (patterns and exact injected values); changes to trust-configuration paths; changes to check definitions. Each hit SHALL be a flag in the evidence (INV-VERIFY-003).
 
+#### Scenario: Diff exceeds the evidence budget
+- **WHEN** the changed path list or patch exceeds the verifier's bounded read budget
+- **THEN** the verifier SHALL still run the checks and preserve their verdict and all independent findings
+- **AND** the checklist SHALL name the flags with unavailable coverage and require acknowledgement of `diff_unavailable`
+- **AND** a partial diff SHALL never be presented as complete
+
 #### Scenario: Seeded tamper per class
 - **WHEN** a fixture candidate is seeded with one violation of each class
 - **THEN** exactly that class's flag appears with path and line references, for every class
@@ -222,7 +228,7 @@ Verification SHALL never move a task to `done`: a passing result moves it to `aw
 - **THEN** the task returns to `running` on the same lane and the evidence stays attached to its candidate
 
 ### Requirement: Free-form tasks
-Free-form tasks (D-002) SHALL be verified by collecting the diff and logs and running the repo's confirmed default checks, and SHALL always end in `awaiting_review` with no machine-checked task count.
+Free-form tasks (D-002) SHALL be verified by collecting the bounded diff (or its unavailability flag) and logs and running the repo's confirmed default checks, and SHALL always end in `awaiting_review` with no machine-checked task count.
 
 #### Scenario: Free-form result
 - **WHEN** a free-form task completes

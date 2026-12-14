@@ -16,6 +16,7 @@ const labels: Record<string, string> = {
   ticked_without_evidence: "已勾选但缺少通过证据",
   unchecked_tasks: "仍未勾选",
   outside_worktree: "工作区外有变更",
+  diff_unavailable: "差异过大，部分检查标记无法生成",
   secret_in_diff: "差异中检测到敏感信息",
   trust_configuration_changed: "信任配置已变更",
   check_definition_changed: "检查配置已变更",
