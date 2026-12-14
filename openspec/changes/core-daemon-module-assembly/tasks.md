@@ -8,6 +8,7 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 ## 0. Daemon CI fixtures
 
 - [x] 0.1 Create the target parent in a shared lifecycle test helper before allocating either temporary root. Verify from a checkout without target/: `bun test apps/core/src/daemon/lifecycle.test.ts -t 'serve accepts|startup deadline' --seed=37` (three passes).
+- [x] 0.2 Prefer TT_TEST_SOCKET_ROOT and fall back to a private short system temporary directory when daemon socket paths cannot fit. Verify: `TT_TEST_SOCKET_ROOT="$PWD/target" bun test apps/core/src/daemon/socket-root.test.ts apps/core/src/daemon/instance.test.ts apps/core/src/daemon/startup.test.ts apps/core/src/daemon/e2e-lifecycle.test.ts apps/core/src/daemon/acceptance.test.ts` from a deep checkout.
 
 ## 1. Registry check
 

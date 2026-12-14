@@ -11,6 +11,7 @@ import { effect, enqueue, fakeStore, fixtureRegistry, FX } from "../store/testin
 import { declareSettings, settingsCommands } from "./commands.ts";
 import { managedHolder } from "./instance.ts";
 import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
+import { shortRoot } from "./service-fixture.ts";
 import { readSettings, writeSettings } from "./settings.ts";
 
 function harness() {
@@ -195,7 +196,7 @@ test("removed PATH entries cannot block startup, override a repair or prevent up
 
 function lifecycleRoot() {
   fs.mkdirSync(path.resolve("target"), { recursive: true });
-  return fs.mkdtempSync(path.resolve("target/d"));
+  return shortRoot(process.env["TT_TEST_SOCKET_ROOT"] || path.resolve("target"));
 }
 
 test.each(["SIGTERM", "SIGINT"])("serve accepts %s before recovery or bind", async (signal) => {

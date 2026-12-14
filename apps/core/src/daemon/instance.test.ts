@@ -44,6 +44,8 @@ export async function race() {
     return { root, winner, count: results.filter((x) => x === "won").length };
   } catch (error) {
     for (const p of pair) p.child.kill();
+    await Promise.all(pair.map((p) => p.child.exited));
+    fs.rmSync(root, { recursive: true, force: true });
     throw error;
   }
 }
