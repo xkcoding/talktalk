@@ -4,6 +4,7 @@
 import { systemPorts } from "../../kernel/ports.ts";
 import { spawnAgent } from "../host/agent.ts";
 import { parseEnvelope } from "../host/envelope.ts";
+import { NO_FORWARD_HOOKS } from "../host/forward-hooks.ts";
 import { lineRedactor } from "../host/redact.ts";
 import { runLaneHost } from "../host/run.ts";
 
@@ -24,9 +25,15 @@ async function main(): Promise<void> {
   if (envelope === undefined) process.exit(64);
   const fault = envelope.launch["forwardFault"];
   if (fault !== undefined && fault !== "before" && fault !== "after") process.exit(64);
+  const forwardHooks = {
+    ...NO_FORWARD_HOOKS,
+    ...(fault === "before" ? { beforeForward: () => process.abort() } : {}),
+    ...(fault === "after" ? { afterForward: () => process.abort() } : {}),
+  };
   const ports = systemPorts();
   const running = await runLaneHost({
     envelope,
+    ...(fault === undefined ? {} : { forwardHooks }),
     launcher: { launch: () => spawnAgent({ ...envelope.agent, env: { ...envelope.agent.env, ...envelope.secrets } }) },
     redact: lineRedactor(envelope.secrets),
     clock: ports.clock,

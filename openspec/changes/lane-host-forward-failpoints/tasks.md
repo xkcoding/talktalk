@@ -22,7 +22,7 @@ fake-agent.ts}` and this change directory. C6's `apps/core/src/main.ts` is not e
 ## 3. Implementation
 
 - [x] 3.1 Add `apps/core/src/lanes/host/forward-hooks.ts` with the hook port and the frozen no-op (design D1); add the optional option and the resolved property to the lane host and call the two hooks at the positions of design D2. If the exactly-1 case of 2.2 ever shows 0 receipts, apply the design D3 fallback in the same task. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "INV-LANE-001|INV-LANE-002" && bun test apps/core/src/lanes/host/writes.test.ts`
-- [ ] 3.2 Thread the hooks through the run composition and map `launch.forwardFault` to aborting hooks in the test lane-host entry only (design D4, D5). Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "INV-OUTBOX-002|recv-log"`
+- [x] 3.2 Thread the hooks through the run composition and map `launch.forwardFault` to aborting hooks in the test lane-host entry only (design D4, D5). Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "INV-OUTBOX-002|recv-log"`
 - [ ] 3.3 Add the trailing optional hooks parameter to the sandboxed composition; give the production entry an input reader defaulting to stdin, return the running lane host, and pass no hooks (design D4). Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts apps/core/src/lanes/host/entry.test.ts --test-name-pattern "INV-SLICE1-004" && bunx tsc -p apps/core/tsconfig.json --noEmit`
 - [ ] 3.4 Prove the new suite deterministic and the lane suites unchanged. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --rerun-each 10 && bun test apps/core/src/lanes apps/core/src/tt`
 

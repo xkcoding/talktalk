@@ -16,6 +16,7 @@ import { ackedPath, journalPath, laneDir, membersPath } from "../records.ts";
 import { TtServer } from "../tt-server/server.ts";
 import type { AgentLauncher } from "./agent.ts";
 import type { LaneEnvelope } from "./envelope.ts";
+import type { ForwardHooks } from "./forward-hooks.ts";
 import { Forwarder } from "./forwarder.ts";
 import { LaneHost } from "./lane-host.ts";
 import { LaneMembers } from "./members.ts";
@@ -25,6 +26,7 @@ import { systemProcessTable } from "./tree.ts";
 export interface RunLaneHostOptions {
   readonly envelope: LaneEnvelope;
   readonly launcher: AgentLauncher;
+  readonly forwardHooks?: ForwardHooks;
   readonly redact: (line: string) => string;
   readonly clock: Pick<Clock, "wallMs" | "monotonicMs">;
   readonly scheduler: Scheduler;
@@ -64,6 +66,7 @@ export async function runLaneHost(options: RunLaneHostOptions): Promise<RunningL
     journal: durable,
     forwarder: new Forwarder(journal, ack),
     launcher: options.launcher,
+    ...(options.forwardHooks === undefined ? {} : { forwardHooks: options.forwardHooks }),
     members: new LaneMembers(systemProcessTable, { file: membersPath(envelope.controlDir, envelope.laneId) }),
     clock: options.clock,
     scheduler: options.scheduler,
