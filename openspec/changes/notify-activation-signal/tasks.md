@@ -15,7 +15,7 @@ Dependencies: C15 `notify-when-shell-closed` archived first. Task 3.6 waits for 
 ## 2. Marker in the signed helper bundle
 
 - [x] 2.1 Make `check_placement` in `apps/notifier/bundle.sh` and `owner-check.sh` require the nested marker as a regular empty file; run `--check` on the current build and record that it fails because the marker is missing. Verify: `bash apps/notifier/bundle.sh --check` (exits non-zero before 2.2).
-- [ ] 2.2 Install the empty marker in `stage_helper` before `sign_bundle` (design D3) and rebuild. Verify: `bash apps/notifier/bundle.sh` and `bash apps/notifier/bundle.sh --check` and `bash apps/notifier/owner-check.sh --status`.
+- [x] 2.2 Install the empty marker in `stage_helper` before `sign_bundle` (design D3) and rebuild. Verify: `bash apps/notifier/bundle.sh` and `bash apps/notifier/bundle.sh --check` and `bash apps/notifier/owner-check.sh --status`.
 
 ## 3. Host recognition and emission
 

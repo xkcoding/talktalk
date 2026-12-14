@@ -49,6 +49,7 @@ stage_helper() (
   mkdir -p "$contents/MacOS" "$contents/Resources"
   install -m 755 "$CARGO_TARGET_DIR/release/notifier" "$contents/MacOS/notifier"
   install -m 644 "$out/icons/icon.icns" "$contents/Resources/icon.icns"
+  install -m 644 /dev/null "$contents/Resources/notification-activation"
   local plist="$contents/Info.plist"
   install -m 644 apps/notifier/Info.plist "$plist"
   plutil -insert CFBundleIdentifier -string "$identifier.notifier" "$plist"
