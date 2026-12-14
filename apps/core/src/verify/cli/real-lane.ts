@@ -1,6 +1,14 @@
-import { lstatSync, realpathSync } from "node:fs";
+import { mkdtempSync, rmSync, lstatSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { declareSettings, settingsCommands } from "../../daemon/commands.ts";
+import type { CoreModule } from "../../daemon/module.ts";
+import { systemPorts } from "../../kernel/ports.ts";
+import { modules } from "../../modules.ts";
+import { Registry } from "../../store/registry.ts";
+import { Store } from "../../store/store.ts";
+import { registerTransport } from "../../transport/helper-registry.ts";
 import { checkoutState, supervisor } from "./checkout.ts";
 
 class Refusal extends Error {}
@@ -37,11 +45,42 @@ export function checkCheckout(root: string, id: string) {
   return run;
 }
 
+export function checkWiring(list: readonly CoreModule[] = modules, parent = tmpdir()) {
+  if (realpathSync(parent) !== parent) throw new Refusal("unsafe wiring directory");
+  const dir = mkdtempSync(join(parent, "u1-wiring-"));
+  try {
+    const registry = new Registry();
+    registerTransport(registry);
+    declareSettings(registry);
+    for (const module of list) module.declare?.(registry);
+    const store = Store.open({ path: join(dir, "core.db"), registry, ports: systemPorts() });
+    try {
+      const commands = settingsCommands(
+        dir,
+        store,
+        () => false,
+        () => true,
+      );
+      for (const module of list) module.register({ store, commands, childEnv: () => ({}) });
+      const required = ["dispatch.openLane", "dispatch.stop", "verification.requested", "verification.final"];
+      if (required.every((type) => registry.effect(type))) return;
+    } finally {
+      store.close();
+    }
+  } catch {
+    // Registration errors are private. Only the owning changes are safe to print.
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+  throw new Refusal("missing wiring: C16 slice1-closed-loop-e2e task 1.1 and the C6 serve follow-up");
+}
+
 if (import.meta.main) {
   try {
     const request = parseRun(Bun.argv.slice(2), process.env);
     checkCheckout(process.cwd(), request.id);
-    throw new Refusal("wiring unavailable");
+    checkWiring(modules, join(process.cwd(), "node_modules"));
+    throw new Refusal("pins unavailable");
   } catch (error) {
     console.error(error instanceof Refusal ? error.message : "preflight failed");
     process.exitCode = 1;

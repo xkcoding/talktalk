@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, writeFileSync, symlinkSync, renameSync } from "node:fs";
+import { existsSync, statSync, mkdirSync, writeFileSync, symlinkSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { git } from "../../dispatch/git.ts";
 import { repository } from "../../dispatch/testing.ts";
-import { parseRun, checkCheckout } from "./real-lane.ts";
+import { checkWiring, parseRun, checkCheckout } from "./real-lane.ts";
 
 const pin = "a".repeat(64);
 const args = ["--check", "--id", "a123", "--manifest-sha256", pin];
@@ -53,3 +53,30 @@ test("offline checkout refuses untracked, dirty, staged, symlinked and reused in
   mkdirSync(join(repo, "target/u1/a123"), { recursive: true });
   expect(check).toThrow("reused");
 }, 15000);
+
+test("production wiring refusal names both owners and each required registration matters", () => {
+  const reason = /C16 slice1-closed-loop-e2e task 1.1 and the C6 serve follow-up/;
+  expect(() => checkWiring()).toThrow(reason);
+  const effects = ["dispatch.openLane", "dispatch.stop", "verification.requested", "verification.final"];
+  let dir = "";
+  const inspect = (omit?: string) =>
+    checkWiring([
+      {
+        declare(registry) {
+          registry.registerMigrations("demo", [{ version: 1, sql: "CREATE TABLE demo (n INTEGER);" }]);
+        },
+        register({ store }) {
+          dir = dirname(store.path);
+          expect(statSync(dir).mode & 0o777).toBe(0o700);
+          for (const type of effects)
+            if (type !== omit) store.registry.registerEffect({ type, class: "once", deadlineMs: 100 });
+        },
+      },
+    ]);
+  expect(() => inspect()).not.toThrow();
+  expect(existsSync(dir)).toBe(false);
+  for (const type of effects) {
+    expect(() => inspect(type)).toThrow(reason);
+    expect(existsSync(dir)).toBe(false);
+  }
+});
