@@ -84,6 +84,11 @@ verification, UI.
     during prepare only. Checks need no network. A hidden address, another port, or a proxy
     rejection of an arbitrary request is insufficient.
   The verifier keeps counts and discards event details. It never infers a violation from check output.
+- If `sandbox-exec` starts but cannot apply the profile, its nonzero exit is `code_fail` and spends a fix round
+  when one remains. The verifier cannot trust stderr to distinguish that failure from candidate output.
+- Each check waits about 1–3 seconds for `log show` (measured 1.0–2.8 s in round 2).
+  This happens after the command deadline is cancelled. A failed query or a kill at the three-second
+  limit leaves the count unavailable, with a notice and no effect on the check verdict.
 - A check timeout counts as `code_fail` unless the core can independently establish an
   infrastructure failure. A deliberately hanging check and a slow check on an overloaded machine
   can look identical. This keeps a candidate from forcing an acknowledgeable incomplete result by
