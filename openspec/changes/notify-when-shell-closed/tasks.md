@@ -154,3 +154,4 @@ notifications were needed for this reporting check.
 
 - [x] 7.1 A. Leave only the nested helper in this build and document the duplicate registration check for 1.2. Verify: `VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh && bash apps/notifier/bundle.sh --check && rg "mdfind.*kMDItemCFBundleIdentifier" openspec/changes/notify-when-shell-closed/README.md`.
 - [x] 7.2 B. Reject control characters in every post field before checking helper availability. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts -t "control characters"`.
+- [x] 7.3 C. Isolate throwing availability listeners from the helper result and other listeners. Verify: `bun test apps/core/src/attention/closed-shell/poster.test.ts -t "throwing availability listener"`.

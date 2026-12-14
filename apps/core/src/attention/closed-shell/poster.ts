@@ -122,6 +122,7 @@ export class ClosedShellPoster implements NotificationPoster {
 
   async #exec(args: string[]): Promise<Output | "poster_unavailable" | "poster_timeout"> {
     const deadline = this.#ports.clock.monotonicMs() + POST_BOUND_MS;
+    let result: Output;
     try {
       if (!this.#app) throw new Error("outside bundle");
       const fingerprint = this.#runner.fingerprint([
@@ -143,12 +144,7 @@ export class ClosedShellPoster implements NotificationPoster {
         cache.set(key, check);
       }
       if (!(await check)) throw new Error("identity");
-      const result = await this.#run([this.#binary, ...args], deadline);
-      if (this.#missing) {
-        this.#missing = false;
-        for (const listener of this.#available) listener();
-      }
-      return result;
+      result = await this.#run([this.#binary, ...args], deadline);
     } catch (error) {
       if (error === timeout) {
         this.#log("poster_timeout");
@@ -158,6 +154,17 @@ export class ClosedShellPoster implements NotificationPoster {
       this.#log("poster_unavailable");
       return "poster_unavailable";
     }
+    if (this.#missing) {
+      this.#missing = false;
+      for (const listener of this.#available) {
+        try {
+          listener();
+        } catch {
+          this.#log("availability listener failed");
+        }
+      }
+    }
+    return result;
   }
 
   async post({ identifier: id, title, body }: Content): Promise<PostResult> {

@@ -69,6 +69,22 @@ test("INV-CLOSED-003: kill a hung helper once at the shared deadline", async () 
   expect(f.control.kills).toBe(1);
   expect(f.posts()).toHaveLength(1);
 });
+test("a throwing availability listener cannot undo a post or block another listener", async () => {
+  const f = posterFixture();
+  let recoveries = 0;
+  f.poster.subscribeAvailable(() => {
+    throw new Error(input.body);
+  });
+  f.poster.subscribeAvailable(() => recoveries++);
+  f.control.missing = true;
+  expect(await f.poster.status()).toBe("unknown");
+  f.control.missing = false;
+  expect(await f.poster.post(input)).toBe("posted");
+  expect(await f.poster.status()).toBe("authorized");
+  expect(f.posts()).toHaveLength(1);
+  expect(recoveries).toBe(1);
+  expect(f.logs).toEqual(["poster_unavailable", "availability listener failed"]);
+});
 test("share identity verification across concurrent requests and report recovery", async () => {
   const f = posterFixture();
   let recovered = 0;
