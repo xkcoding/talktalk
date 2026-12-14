@@ -27,4 +27,4 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 ## 5. Gates
 
 - [x] 5.1 Existing daemon behaviour unchanged with the empty production graph. Verify: `bun test apps/core/src/daemon/e2e-lifecycle.test.ts apps/core/src/daemon/acceptance.test.ts apps/core/src/daemon/shell-contract.test.ts`.
-- [ ] 5.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste the `check:fast` summary table in the PR (AGENTS R9).
+- [x] 5.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste the `check:fast` summary table in the PR (AGENTS R9).
