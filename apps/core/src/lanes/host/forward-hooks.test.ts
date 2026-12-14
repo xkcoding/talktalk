@@ -57,7 +57,7 @@ afterAll(() => {
 });
 
 test.each(["before", "after"] as const)(
-  "INV-OUTBOX-002 abort %s forward preserves receipts across restart",
+  "INV-OUTBOX-002 abort %s forward closes the endpoint with one durable record and the expected receipts at EOF",
   async (forwardFault) => {
     const root = shortRoot();
     roots.push(root);
@@ -65,14 +65,10 @@ test.each(["before", "after"] as const)(
     fs.writeFileSync(log, "");
     const receipts = () => fs.readFileSync(log, "utf8");
     const request = fakeLaneStart(root, LANE_A, ["--recv-log", log], { launch: { forwardFault } });
-    const check = () => {
-      expect(receipts()).toBe((forwardFault === "before" ? "" : line + "\n") + EOF_MARKER);
-      expect(outbound(request.envelope.controlDir)).toEqual([expect.objectContaining({ ...ids, line })]);
-    };
-    const first = await startTestCore({ root });
+    const core = await startTestCore({ root });
     try {
-      const ready = nextEvent(first.endpoint, (e) => e.kind === "applied" && e.record.dir === "in");
-      const closed = nextEvent(first.endpoint, (e) => e.kind === "closed" && e.laneId === LANE_A);
+      const ready = nextEvent(core.endpoint, (e) => e.kind === "applied" && e.record.dir === "in");
+      const closed = nextEvent(core.endpoint, (e) => e.kind === "closed" && e.laneId === LANE_A);
       await startLane(request);
       await ready;
       const eof = Promise.withResolvers<void>();
@@ -80,23 +76,17 @@ test.each(["before", "after"] as const)(
         if (receipts().endsWith(EOF_MARKER)) eof.resolve();
       });
       try {
-        expect(await first.endpoint.write(LANE_A, { ...ids, line })).toEqual({ written: false, code: "no_lane_host" });
+        expect(await core.endpoint.write(LANE_A, { ...ids, line })).toEqual({ written: false, code: "no_lane_host" });
         await closed;
         if (!receipts().endsWith(EOF_MARKER)) await eof.promise;
-        check();
+        expect(receipts()).toBe((forwardFault === "before" ? "" : line + "\n") + EOF_MARKER);
+        expect(outbound(request.envelope.controlDir)).toEqual([expect.objectContaining({ ...ids, line })]);
       } finally {
         watcher.close();
-        if (first.endpoint.send(LANE_A, { type: "lane.stop", reason: "task_ended" })) await closed;
+        if (core.endpoint.send(LANE_A, { type: "lane.stop", reason: "task_ended" })) await closed;
       }
     } finally {
-      first.stop();
-    }
-    const second = await startTestCore({ root });
-    try {
-      expect(await second.endpoint.probe(LANE_A, 100)).toBeUndefined();
-      check();
-    } finally {
-      second.stop();
+      core.stop();
     }
   },
   30_000,

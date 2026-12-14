@@ -32,7 +32,7 @@ endpoint on a real store; `restart.test.ts` shows the established child-process 
 ## Goals / Non-Goals
 
 **Goals:** two deterministic interruption points on the write path; zero production effect; tests
-that prove 0 and exactly 1 agent receipts across a lane host abort and a core restart.
+that prove 0 and exactly 1 agent receipts at EOF after a lane host abort.
 
 **Non-Goals:** how C16's e2e flavour arms a point inside a lane-host process; a repository-wide
 failpoint registry; any change to what the lane host journals, forwards or replies.
@@ -119,9 +119,14 @@ ends, so the test can wait for the agent to finish (an `fs.watch` wait, no polli
 core (`startTestCore`), a lane started through `startLane` with the test entry and
 `launch.forwardFault`, one `endpoint.write(LANE_A, {outboxId: R, claimEpoch: 1, line})`. The write
 resolves `no_lane_host`; the endpoint emits `closed`; the receipt log reaches its EOF marker; the
-journal reopened with `Journal.open` holds one `out` record for (R, 1). Then the core is stopped and
-a second `startTestCore` opens the same control directory: `probe(LANE_A, …)` returns `undefined`
-and the receipt log is unchanged. Unit-level cases (refused write, unavailable journal, failing
+journal reopened with `Journal.open` holds one `out` record for (R, 1).
+
+The test core has no outbox worker that could resend and the agent has exited at EOF.
+C16 task 4.3 (`slice1-closed-loop-e2e`, `unknown-outcome`) owns the end-to-end proof that
+a restarted core marks the lost answer unknown and never resends it. That journey requires
+outbox recovery and an agent capable of observing a second delivery.
+
+Unit-level cases (refused write, unavailable journal, failing
 stdin, argument shape) use the in-process `hostRig` (`testing/host.ts`) with recording hooks.
 
 ### D7. Production no-op proof

@@ -51,7 +51,7 @@ lane.before_forward" (`e2e/slice1/failpoints.ts` on `change/slice1-closed-loop-e
 - Test support only: the test lane-host entry (`apps/core/src/lanes/testing/host-entry.ts`) maps a
   test launch field to hooks that `process.abort()`, and the stdio fake agent
   (`apps/core/src/lanes/testing/fake-agent.ts`) can append every stdin line it receives to a file.
-- Crash tests proving 0 and exactly 1 agent receipts across a lane host abort and a core restart.
+- Crash tests proving 0 and exactly 1 agent receipts at EOF after a lane host abort.
 
 The method names carry no failpoint names. The names `lane.before_forward` and `lane.after_forward`
 stay in C16's table (`e2e/slice1/failpoints.ts`), whose e2e entry maps them onto these methods, so the
@@ -90,8 +90,8 @@ owner-approved external checks (not in Slice 1).
 
 - `beforeForward` aborting the lane host leaves exactly one durable `out` record for the write and
   0 receipts at the agent; `afterForward` leaves one `out` record and exactly 1 receipt; in both,
-  the core gets no `lane.writeResult` (its write resolves `no_lane_host`), and the count is unchanged
-  after the core restarts on the same control directory.
+  the core gets no `lane.writeResult` (its write resolves `no_lane_host`). C16 task 4.3 verifies
+  the absence of automatic resends after core recovery.
 - The production entry's lane host holds `NO_FORWARD_HOOKS` (identity check), and production source
   files contain neither failpoint name.
 - `openspec validate --all --strict` and `bun run check:fast` exit 0.

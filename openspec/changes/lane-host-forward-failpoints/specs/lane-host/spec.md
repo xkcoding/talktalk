@@ -29,13 +29,6 @@ The lane host SHALL offer two interruption points on each admitted core write: o
 - **WHEN** the agent's stdin closes between the first point and the stdin write
 - **THEN** the core receives the failed result for (R, 1) as before and the second point does not run
 
-### Requirement: Interrupted writes are never resent
-A write interrupted by the loss of its lane host SHALL NOT be delivered to the agent again by the lane host or by the lane-host endpoint of a restarted core; the agent's receipt count for that write SHALL stay at what it was when the lane host ended. The lane host decides nothing about the outcome: the core sees no write result, and resolving it is left to the core's unknown-outcome handling and the owner. (INV-OUTBOX-002, INV-LANE-002)
-
-#### Scenario: Core restart after the loss
-- **WHEN** after either interruption the core is stopped and a new core is started on the same control directory and database
-- **THEN** the new core finds no lane host for the lane (its probe reports none), the agent's receipt count for (R, 1) is still 0 or 1 respectively, and the journal still holds exactly one `out` record for (R, 1)
-
 ### Requirement: Production never interrupts a forward
 The production lane-host entry SHALL compose the no-op interruption points, and nothing in production (environment, envelope, sockets, agent or `tt` input) SHALL be able to replace them. Production source files SHALL contain no failpoint names. (INV-SLICE1-004)
 
@@ -54,8 +47,8 @@ The production lane-host entry SHALL compose the no-op interruption points, and 
 ### Requirement: Forward interruption critical errors
 Each critical error listed in this requirement's scenarios SHALL never happen, and each SHALL have a test that names its invariant id and fails the run if it occurs.
 
-#### Scenario: Duplicate delivery after a lost lane host (INV-OUTBOX-002)
-- **WHEN** the agent receives an interrupted write more than once, or receives the before-forward write at all
+#### Scenario: Wrong receipt count at agent EOF (INV-OUTBOX-002)
+- **WHEN** at EOF the agent has recorded any before-forward line or anything other than one complete after-forward line
 - **THEN** the forward interruption suite fails
 
 #### Scenario: Forward before journal (INV-LANE-001)
