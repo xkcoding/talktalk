@@ -50,3 +50,17 @@ Moved from `u1-dispatch-lanes` task 7.3 by owner decision on 2026-12-13. The acc
 The lead records the live results under C16 before ticking 6.1.
 
 - [x] 5.6 Handed off to slice1-closed-loop-e2e task 6.1 (owner decision 2026-12-14); criteria unchanged; not run here because the core has no production wiring until C16. Verify: manual: compare [C16 task 6.1](../slice1-closed-loop-e2e/tasks.md#6-real-codex-contract-run) with [RUN-PLAN.md](RUN-PLAN.md) and confirm it retains candidate binding, cancellation with no later agent-bound sends, and agent survival across core restart with replay.
+
+## 6. Round 1 review
+
+- [x] 6.1 M1 Flag runner configuration changes at any project depth. Verify: `bun test apps/core/src/verify/tamper.test.ts`.
+- [ ] 6.2 M2 Distinguish check failures from proven infrastructure failures and isolate cleanup failures. Verify: `bun test apps/core/src/verify/classify.test.ts apps/core/src/verify/orchestrator.test.ts apps/core/src/verify/verify-dir.test.ts apps/core/src/verify/accept.test.ts apps/core/src/verify/acceptance.test.ts`.
+- [ ] 6.3 M3 Run Git against read-only metadata in Seatbelt and classify sandbox denials as infrastructure failures. Verify: `TT_REAL_SANDBOX=1 bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts`.
+- [ ] 6.4 M4 Bound Git input and diff processing and publish input failures for owner review. Verify: `bun test apps/core/src/verify/orchestrator.test.ts`.
+- [ ] 6.5 M5 Restrict ignored-file reuse to safe asynchronous copies and require acknowledgement. Verify: `bun test apps/core/src/verify/verify-dir.test.ts apps/core/src/verify/accept.test.ts`.
+- [ ] 6.6 L1 Attribute target-move acceptance to the rule under the original owner authorization. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/cleanup.test.ts`.
+- [ ] 6.7 L2 Require acknowledgement when no check ran. Verify: `bun test apps/core/src/verify/classify.test.ts apps/core/src/verify/accept.test.ts`.
+- [ ] 6.8 L3 Render accurate checklist flags and escape terminal controls. Verify: `bun test apps/core/src/verify/checklist.test.ts`.
+- [ ] 6.9 L4 Make finalize exceptions and transient recheck failures visible and retryable without losing acceptance. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/finalize-crash.test.ts`.
+- [ ] 6.10 L5 Block on an existing closed pull request for the lane branch. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/push-pr.test.ts`.
+- [ ] 6.11 L6 Document the separate Git and GitHub authentication requirements for publication. Verify: `bun test apps/core/src/verify/git-safe.test.ts`.

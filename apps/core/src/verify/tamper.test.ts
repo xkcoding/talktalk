@@ -33,3 +33,27 @@ test("INV-VERIFY-003 clean, removal, sibling digest, ignored path prefix, exact 
     "check_definition_changed",
   ]);
 });
+
+test("runner configuration changes are check definitions even in nested packages", () => {
+  const paths = [
+    "bunfig.toml",
+    "ui/tsconfig.test.json",
+    "vitest.config.mts",
+    "jest.config.cjs",
+    "src/conftest.py",
+    "pytest.ini",
+    "setup.cfg",
+    "pyproject.toml",
+    ".oxlintrc.json",
+    "lib/Cargo.toml",
+    ".cargo/config",
+    "lib/.cargo/config.toml",
+    ".npmrc",
+  ];
+  const files = paths.map((path) => file(path, 'preload = ["./setup.ts"]'));
+  expect(
+    tamper({ ...clean(), files })
+      .filter((f) => f.kind === "check_definition_changed")
+      .map((f) => f.path),
+  ).toEqual(paths);
+});

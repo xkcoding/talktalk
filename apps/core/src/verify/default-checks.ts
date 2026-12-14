@@ -10,14 +10,46 @@ import type { Handler, JsonObject, RecordRow } from "../store/types.ts";
 import { commandPolicy, type CheckPolicy } from "./policy.ts";
 
 const kind = "verify.defaults";
-export const definitionFiles = [
-  "package.json",
-  "Makefile",
-  "Cargo.toml",
-  "go.mod",
+const defaultSources = ["package.json", "Makefile", "Cargo.toml", "go.mod"];
+// A runner can discover configuration below the project root (e.g. after cd).
+// Treat the entire pyproject as sensitive, including removed pytest sections.
+const definitions = [
+  ...defaultSources,
+  "bunfig.toml",
+  "tsconfig*.json",
+  "vitest.config.*",
+  "vite.config.*",
+  "jest.config.*",
+  "conftest.py",
+  "pytest.ini",
+  ".pytest.ini",
+  "setup.cfg",
+  "pyproject.toml",
+  "tox.ini",
+  ".oxlintrc*",
+  "oxlint.config.*",
+  ".eslintrc*",
+  "eslint.config.*",
+  ".npmrc",
+  ".yarnrc*",
+  ".cargo/config",
+  ".cargo/config.toml",
+  "Cargo.lock",
+  "rust-toolchain*",
+  "go.work",
+  "GNUmakefile",
+  ".ruff.toml",
+  "ruff.toml",
+  "typos.toml",
+  "_typos.toml",
+  ".typos.toml",
   "openspec/config.yaml",
   "openspec/config.yml",
-];
+].map((name) => new Bun.Glob("**/" + name.toLowerCase()));
+export function isDefinition(path: string) {
+  const normalized = path.toLowerCase();
+  return definitions.some((pattern) => pattern.match(normalized));
+}
 export function registerDefaults(registry: Registry) {
   registry.registerMigrations("verify", [{ version: 1, sql: recordTableSql("verify_defaults") }]);
   registry.registerRecordKind({ kind, table: "verify_defaults", topic: "verification" });
@@ -25,7 +57,7 @@ export function registerDefaults(registry: Registry) {
 type Check = { command: string; source: string };
 export function detectDefaults(root: string) {
   const detected: Check[] = [];
-  for (const source of [...definitionFiles.slice(0, 4), "openspec"]) {
+  for (const source of [...defaultSources, "openspec"]) {
     const path = join(root, source);
     const stat = lstatSync(path, { throwIfNoEntry: false });
     if (!stat) continue;
