@@ -27,14 +27,9 @@ function rejectedLength(prefix: string): number | undefined {
 }
 
 // Resolve each candidate only when needed. Binding rejects symlinked ancestors.
-export function socketRoot(
-  {
-    override,
-    fallbacks = [tmpdir(), "/private/tmp"],
-    realpath = realpathSync,
-    mkdtemp = mkdtempSync,
-  }: SocketRootOptions = { override: process.env["TT_TEST_SOCKET_ROOT"] },
-): string {
+export function socketRoot(options: SocketRootOptions = {}): string {
+  const { fallbacks = [tmpdir(), "/private/tmp"], realpath = realpathSync, mkdtemp = mkdtempSync } = options;
+  const override = "override" in options ? options.override : process.env["TT_TEST_SOCKET_ROOT"];
   const failures: string[] = [];
   for (const base of override ? [override, ...fallbacks] : fallbacks) {
     try {

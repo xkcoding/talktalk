@@ -27,4 +27,8 @@ the commit body.
 ## 4. Consumer check and gates
 
 - [ ] 4.1 Run the gate in the C16 lane worktree the way C16 runs it. Verify: manual: the lead runs `bun run check:fast` in the `slice1-closed-loop-e2e` lane worktree with `TT_TEST_SOCKET_ROOT="$PWD"` and `TMPDIR="$PWD/node_modules/.tmp"` after rebasing it on this change, and confirms all 13 `INV-TRANSPORT-001 native Unix … platform contract` tests pass and no `.tp*` directory is left in the worktree or `/private/tmp`.
-- [x] 4.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast`
+- [ ] 4.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast`
+
+## 5. Independent review (R11)
+
+- [x] 5.1 MED-1 Read `TT_TEST_SOCKET_ROOT` by default with or without options and pin the fallback order. Verify: `bun test apps/core/src/transport/socket-root.test.ts -t MED-1`

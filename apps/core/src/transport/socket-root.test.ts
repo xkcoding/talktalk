@@ -1,15 +1,45 @@
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { endpointPath } from "./bind.ts";
 import { nativeListener } from "./listener-native.ts";
 import { nativeProbe } from "./testing/probe.ts";
-import { creationProbe, withSocketBases } from "./testing/socket-bases.ts";
+import { creationProbe, withSocketBases, withSocketEnvironment } from "./testing/socket-bases.ts";
 import { socketRoot, withSocketRoot } from "./testing/socket-root.ts";
 
 const unused = () => {};
+
+test.each(["no arguments", "fallbacks only"])("MED-1 honours TT_TEST_SOCKET_ROOT with %s", async (mode) => {
+  await withSocketBases((base) => {
+    const requested = base(60);
+    withSocketEnvironment(requested, () => {
+      const root = mode === "no arguments" ? socketRoot() : socketRoot({ fallbacks: [base(55)] });
+      try {
+        expect(path.dirname(root)).toBe(requested);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  });
+});
+
+test("MED-1 tries environment, isolated temp and system temp in order", async () => {
+  await withSocketBases((base) => {
+    const requested = base(79);
+    const seen: string[] = [];
+    const realpath = (dir: string) => {
+      seen.push(dir);
+      return requested;
+    };
+    withSocketEnvironment(requested, () => {
+      expect(() => socketRoot({ realpath })).toThrow("no socket root");
+    });
+    expect(seen).toEqual([requested, tmpdir(), "/private/tmp"]);
+  });
+});
 
 test("INV-TRANSPORT-001 checks the resolved 71-byte directory even when its alias is too long", () => {
   const resolved = "/" + "a".repeat(70);
