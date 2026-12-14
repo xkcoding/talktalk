@@ -48,7 +48,7 @@ The production lane-host entry SHALL compose the no-op interruption points, and 
 - **THEN** it holds the same frozen no-op points and the existing write, fencing and journal suites pass unchanged
 
 #### Scenario: No failpoint names in production sources
-- **WHEN** the non-test source files of the lane host are scanned
+- **WHEN** all production sources under `apps/core/src` are scanned recursively, excluding test files, `testing/` directories and test entries
 - **THEN** neither `lane.before_forward` nor `lane.after_forward` occurs in them
 
 ### Requirement: Forward interruption critical errors

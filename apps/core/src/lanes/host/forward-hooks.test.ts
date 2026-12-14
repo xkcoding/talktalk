@@ -207,10 +207,25 @@ test("INV-SLICE1-004 LaneHost and runLaneHost share the frozen no-op", async () 
   }
 });
 
-test("INV-SLICE1-004 production host sources contain no failpoint names", () => {
-  const sources = fs.readdirSync(import.meta.dir).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
-  expect(sources).toContain("entry.ts");
-  for (const name of sources) {
-    expect(fs.readFileSync(path.join(import.meta.dir, name), "utf8")).not.toMatch(/lane\.(before|after)_forward/);
-  }
+const coreSrc = path.resolve(import.meta.dir, "../..");
+
+function forwardNames(read: (name: string) => string) {
+  const sources = fs
+    .readdirSync(coreSrc, { recursive: true })
+    .filter(
+      (name) =>
+        /\.(?:[cm]?[jt]sx?|sb|sql|sh)$/.test(name) &&
+        !name.split(path.sep).includes("testing") &&
+        !/(?:\.test|(?:^|[./-])test-entry)\.[cm]?[jt]sx?$/.test(name),
+    );
+  return sources.filter((name) => /lane\.(before|after)_forward/.test(read(name)));
+}
+
+test("INV-SLICE1-004 production source scan catches a planted name outside host", () => {
+  expect(forwardNames((name) => (name === "lanes/start.ts" ? "lane.before_forward" : ""))).toEqual(["lanes/start.ts"]);
+  expect(forwardNames((name) => (name === "main.ts" ? "lane.after_forward" : ""))).toEqual(["main.ts"]);
+});
+
+test("INV-SLICE1-004 production sources contain no failpoint names", () => {
+  expect(forwardNames((name) => fs.readFileSync(path.join(coreSrc, name), "utf8"))).toEqual([]);
 });

@@ -130,7 +130,7 @@ Three checks, in increasing reach: (1) `new LaneHost` and `runLaneHost` without 
 `NO_FORWARD_HOOKS` by identity; (2) on macOS, where `entry.test.ts` already runs the sandboxed
 production composition, `laneHostMain(async () => envelopeJson)` returns a lane host whose
 `forwardHooks` is `NO_FORWARD_HOOKS`, and a write through it is written once; (3) a source scan of
-`apps/core/src/lanes/host/*.ts` excluding `*.test.ts` finds neither failpoint name. C16's binary
+all of `apps/core/src` recursively checks production sources for both names, excluding test files, `testing/` directories and test entries. The guard also reads planted names at `lanes/start.ts` and `main.ts`. C16's binary
 check (INV-SLICE1-004) is the end-to-end proof and stays C16's.
 
 ## Risks / Trade-offs
