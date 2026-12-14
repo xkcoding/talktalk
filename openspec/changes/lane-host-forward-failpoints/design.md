@@ -89,10 +89,11 @@ the sending link without a write result. D8 then reports `outcome_unknown`. Othe
 requests still awaiting a reply on that link also become unknown. The host reconnects
 through the existing backoff in `host/run.ts` and never retries the write.
 
-Returning immediately after accepting a buffered write can lose the tail of a line at abort.
-A blocked pipe test exercises backpressure, a controlled rejection tests the failure path,
-and the crash suite checks the complete line at EOF with 512 KiB of padding. A successful
-flush does not establish that the agent acted on the input.
+The 512 KiB crash case checks the complete line at EOF. It does not force backpressure
+because the fake agent can read concurrently. The blocked `cat` test checks that the
+launcher exposes pending I/O. A separate reader waits until the host has received both
+large writes, reads one line and exits. That test checks serialization and the first
+receipt. A successful flush does not establish that the agent acted on the input.
 
 ### D4. Threading and the production default
 

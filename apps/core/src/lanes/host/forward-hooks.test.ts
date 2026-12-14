@@ -62,7 +62,7 @@ test.each([
 ] as const)(
   "INV-OUTBOX-002 abort %s forward with %i padding bytes checks durable record and receipts at EOF",
   async (forwardFault, size) => {
-    // Exceed the pipe buffer without echoing to the dead host.
+    // Check the complete line at EOF without an echo. The reader can drain concurrently.
     const line = JSON.stringify({ cmd: "emit", lines: [], padding: "x".repeat(size) });
     const root = shortRoot();
     roots.push(root);
