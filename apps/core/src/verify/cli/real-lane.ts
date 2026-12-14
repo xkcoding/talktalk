@@ -10,7 +10,9 @@ import { Registry } from "../../store/registry.ts";
 import { Store } from "../../store/store.ts";
 import { registerTransport } from "../../transport/helper-registry.ts";
 import { checkoutState, supervisor } from "./checkout.ts";
+import { ownerSteps } from "./owner.ts";
 import { Refusal, checkPins, freshRoot, checkSockets } from "./pins.ts";
+import { supervise } from "./supervisor.ts";
 export function parseRun(argv: readonly string[], env: Record<string, string | undefined>) {
   if (env["CI"] !== undefined || env["GITHUB_ACTIONS"] !== undefined) throw new Refusal("CI refused");
   const [mode, idKey, id, pinKey, manifest] = argv;
@@ -80,7 +82,11 @@ if (import.meta.main) {
     checkWiring(modules, join(process.cwd(), "node_modules"));
     checkSockets(run);
     checkPins(process.cwd(), request.manifest);
-    if (request.mode === "--run") throw new Refusal("supervisor unavailable");
+    if (request.mode === "--run") {
+      const entry = join(process.cwd(), "apps/core/src/main.ts");
+      if (!(await supervise(run, request.manifest, { entry, steps: ownerSteps(modules) })))
+        throw new Refusal("live observations failed");
+    }
   } catch (error) {
     console.error(error instanceof Refusal ? error.message : "preflight failed");
     process.exitCode = 1;

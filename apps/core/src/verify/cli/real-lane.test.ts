@@ -1,15 +1,27 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, existsSync, statSync, mkdirSync, writeFileSync, symlinkSync, renameSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import {
+  readFileSync,
+  mkdtempSync,
+  existsSync,
+  statSync,
+  mkdirSync,
+  writeFileSync,
+  symlinkSync,
+  renameSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { digest as binaryDigest } from "../../adapters/codex/schema.ts";
 import { git } from "../../dispatch/git.ts";
 import { repository } from "../../dispatch/testing.ts";
+import { fakePorts } from "../../kernel/fakes.ts";
 import { sha256 } from "../evidence.ts";
 import { checkBinding, checkCancellation, checkRestart } from "./observations.ts";
 import { checkPins, manifestDigest, freshRoot, checkSockets } from "./pins.ts";
 import { checkWiring, parseRun, checkCheckout } from "./real-lane.ts";
+import { supervise, type LiveSteps, matchesChild } from "./supervisor.ts";
 
 const pin = "a".repeat(64);
 const args = ["--check", "--id", "a123", "--manifest-sha256", pin];
@@ -271,3 +283,108 @@ test("restart requires the same pending edit, live identities and exactly once r
   ])
     expect(checkRestart({ ...r, ...bad }).pass).toBe(false);
 });
+
+function stub() {
+  const root = mkdtempSync(join(tmpdir(), "core-"));
+  const entry = join(root, "core.ts");
+  const signals = new EventEmitter();
+  const ports = fakePorts();
+  const run = join(root, "a123");
+  writeFileSync(
+    entry,
+    `
+ import {appendFileSync} from "node:fs";
+ const {HOME,TALKTALK_CONTROL_DIR:control}=process.env;
+ if(process.argv[2]!=="serve"||!HOME||!control||process.env.TT_REAL_AGENTS)process.exit(1);
+ const record=(signal)=>appendFileSync(control+"/seen",[process.pid,HOME,signal].join("\\t")+"\\n");
+ process.on("SIGTERM",()=>{record("SIGTERM");process.exit(0)});
+ process.on("SIGINT",()=>{record("SIGINT");process.exit(0)});
+ process.on("message",()=>{});
+ record("ready");
+ process.send({type:"ready"});
+ `,
+  );
+  const r = replay();
+  const steps: LiveSteps = {
+    async hold(core) {
+      return { ...r.before, corePid: core.pid };
+    },
+    async during() {
+      return r.during;
+    },
+    async reconnect(core) {
+      return { ...r, after: { ...r.after, corePid: core.pid } };
+    },
+    async review() {
+      return proof();
+    },
+    async cancel() {
+      return cancellation();
+    },
+  };
+  const start = () => supervise(run, pin, { entry, signals, steps, scheduler: ports.scheduler });
+  const report = join(run, "report.json");
+  const seen = () =>
+    readFileSync(join(run, "a/c/seen"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => line.split("\t"));
+  return { ports, run, steps, start, signals, report, seen };
+}
+
+test("only the spawned child with the same start can receive a signal", () => {
+  expect(matchesChild(42, "start", () => "start")).toBe(true);
+  for (const [pid, start] of [
+    [0, "start"],
+    [-42, "start"],
+    [42, "different"],
+    [42, undefined],
+  ] as const)
+    expect(matchesChild(pid, start, () => "start")).toBe(false);
+});
+
+test("restart the private child once and seal a single report after shutdown", async () => {
+  const s = stub();
+  expect(await s.start()).toBe(true);
+  const records = s.seen();
+  expect(records.map((row) => row[2])).toEqual(["ready", "ready", "SIGTERM"]);
+  expect(records[0]![0]).not.toBe(records[1]![0]);
+  expect(records[1]![0]).toBe(records[2]![0]);
+  expect(records.every((row) => row[1] === join(s.run, "a/home"))).toBe(true);
+  expect(statSync(s.report).mode & 0o777).toBe(0o600);
+  const bytes = readFileSync(s.report, "utf8");
+  expect(JSON.parse(bytes)).toMatchObject({
+    restart: { pass: true },
+    binding: { pass: true },
+    cancellation: { pass: true },
+  });
+  expect(bytes).not.toContain(s.run);
+  expect(await s.start().catch((error: unknown) => error)).toBeInstanceOf(Error);
+  expect(readFileSync(s.report, "utf8")).toBe(bytes);
+}, 20000);
+
+test.each(["SIGINT", "SIGTERM", "timeout", "missing"])(
+  "stop on %s before restart and await one cleanup",
+  async (mode) => {
+    const s = stub();
+    s.steps.hold = async () => {
+      if (mode === "missing") throw Error("private detail");
+      if (mode === "timeout") s.ports.time.advance(120000);
+      else {
+        s.signals.emit(mode);
+        s.signals.emit("SIGTERM");
+      }
+      return new Promise(() => {});
+    };
+    expect(await s.start()).toBe(false);
+    expect(s.seen().map((row) => row[2])).toEqual(["ready", mode === "SIGINT" ? "SIGINT" : "SIGTERM"]);
+    const bytes = readFileSync(s.report, "utf8");
+    expect(bytes).not.toContain("private detail");
+    expect(JSON.parse(bytes)).toMatchObject({
+      restart: { pass: false },
+      binding: { pass: false },
+      cancellation: { pass: false },
+    });
+  },
+  15000,
+);
