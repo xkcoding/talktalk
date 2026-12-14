@@ -128,7 +128,9 @@ async function execute(
   if (!prepared.ok) throw Error(prepared.error.code);
   const epoch = await store.outbox.claim(id, lock.holder, 60000);
   if (epoch === undefined) throw Error("Claim unavailable");
-  const valid = await port.check(stage).catch(() => false);
+  // A failed read is not evidence of drift. Leave the claim unsent so a
+  // fresh owner retry can supersede it under a new lease.
+  const valid = await port.check(stage);
   if (!(await store.outbox.markInFlight(id, epoch, lock.holder)).ok) throw Error("Superseded finalize step");
   crash?.(stage.step, "before");
   const result: Fact = valid

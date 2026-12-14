@@ -74,3 +74,30 @@ test("INV-FINAL-001 changed binding stops the next effect and releases the lease
     store.close();
   }
 });
+
+test("retry after a transient check resumes past confirmed steps", async () => {
+  const { store } = fakeStore();
+  const applied: Step[] = [];
+  let fail = true;
+  const port: FinalPort = {
+    check: async (stage) => {
+      if (stage.step === "push" && fail) throw Error("temporary");
+      return true;
+    },
+    run: async (stage) => {
+      applied.push(stage.step);
+      return { status: "ok" };
+    },
+    probe: async () => undefined,
+  };
+  registerSteps(store.registry, port.probe);
+  try {
+    expect(await finalizeSequence(store, job, port).catch((error: unknown) => error)).toEqual(Error("temporary"));
+    expect(applied).toEqual(["work", "archive", "target"]);
+    fail = false;
+    expect((await finalizeSequence(store, job, port)).status).toBe("ok");
+    expect(applied).toEqual(["work", "archive", "target", "push", "pr"]);
+  } finally {
+    store.close();
+  }
+});

@@ -1,7 +1,7 @@
 import { s, fields, type TaskId } from "@talktalk/protocol";
 
 import { acceptanceSchema, sameCandidate } from "../dispatch/domain/done-guard.ts";
-import { move, fence } from "../dispatch/domain/task-machine.ts";
+import { move, fence, matches } from "../dispatch/domain/task-machine.ts";
 import { trigger } from "../dispatch/quiescence.ts";
 import { finalize, registerFinalize } from "../dispatch/review-actions.ts";
 import { current, update, decodeTask } from "../dispatch/rows.ts";
@@ -145,7 +145,32 @@ export function lifecycle(store: Store, options: Settings) {
   }
   function start(id: TaskId) {
     if (running.has(id)) return;
+    const initial = task(id);
+    if (!initial || initial.a.state !== "finalizing") return;
     const work = drive(id)
+      .catch(async () => {
+        const unresolved = store.outbox
+          .inFlight()
+          .some((row) => row.type === "verification.final" && row.subject === id);
+        const result = await store.commit(internal(store, "finalize.interrupted"), (ctx) => {
+          const t = current(ctx, id);
+          if (!t || !matches(t.a, fence(initial.a)) || t.a.state !== "finalizing") return { result: {} };
+          if (unresolved)
+            return {
+              result: {},
+              ...update(t, move(t.a, "outcome_unknown", "verify_unclear"), rule, {
+                text: "操作结果未确认，请核对后再处理。",
+              }),
+            };
+          return {
+            result: {},
+            ...update(t, move(t.a, "awaiting_review"), rule, {
+              text: "暂时无法完成操作，已保留验收记录。请检查仓库和验证证据后重试。",
+            }),
+          };
+        });
+        if (!result.ok) throw Error(result.error.code);
+      })
       .catch((error: unknown) => {
         failures.push(error);
       })

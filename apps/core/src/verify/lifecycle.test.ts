@@ -1,8 +1,10 @@
 import { test, expect } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { readItem } from "../attention/records.ts";
 import { git, run } from "../dispatch/git.ts";
+import { accept } from "./accept.ts";
 import { journey } from "./journey.ts";
 import { observePullRequests } from "./observe.ts";
 test("accepted task runs actual work, archive, target, push and PR once", async () => {
@@ -71,3 +73,42 @@ test("target movement carries original owner authorization under a rule through 
     r.close();
   }
 }, 30000);
+
+test.each(["drive", "check"])(
+  "transient %s error preserves acceptance and offers a safe retry",
+  async (mode) => {
+    const r = await journey();
+    try {
+      await r.start();
+      const before = r.read();
+      const path = mode === "drive" ? before.place.repo : r.control + "/evidence";
+      renameSync(path, path + "-offline");
+      try {
+        await r.drain();
+      } finally {
+        renameSync(path + "-offline", path);
+      }
+      expect(r.read().a.state).toBe("awaiting_review");
+      expect(r.read().row.fields["acceptance"]).toEqual(before.row.fields["acceptance"]);
+      const item = r.store
+        .snapshot(["attention"])
+        .records.map(readItem)
+        .find((i) => i.state === "open");
+      expect(item?.context.text).toContain("重试");
+      expect(r.fake.calls).toHaveLength(0);
+      const digest = r.store.snapshot(["verification"]).records[0]?.fields["digest"];
+      if (typeof digest !== "string") throw Error("Missing digest");
+      const retry = await r.store.commit(
+        r.command("task.accept"),
+        accept({ taskId: before.a.taskId, candidateSha: r.msg.candidate.candidateSha, confirmedItemIds: [] }, digest),
+      );
+      expect(retry.ok).toBe(true);
+      await r.drain();
+      expect(r.read().a.state).toBe("awaiting_merge");
+      expect(r.fake.calls.filter((args) => args[1] === "create")).toHaveLength(1);
+    } finally {
+      r.close();
+    }
+  },
+  30000,
+);
