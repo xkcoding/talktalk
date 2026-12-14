@@ -144,6 +144,13 @@ path, runs C1 recovery and `lifecycle.recover()`/`verificationService.recover()`
    owner socket, signals only the verified core child PID (checked by PID plus `processStart`, as
    `lanes/records.ts` does for hosts), restarts it once against the same database and socket, and
    forwards Ctrl-C or SIGTERM once to its own children, waiting for cleanup.
+   The supervisor uses `verify/cli/owner.ts` to wrap `buildModules` with `buildE2E`. The wrapper
+   returns the unchanged graph alongside owner steps backed by a separate observer factory.
+   C16 supplies `createObservers(ports)` in `e2e/slice1/real/observers.ts`. Its entry and import
+   closure participate in the manifest whenever present. Only a pinned `--run` loads it, and
+   missing or invalid observers block startup. The daemon still runs `main.ts serve` with the
+   production builder. Adding observer properties to production modules would put fixture and
+   journal inspection in the shipping graph and violate INV-SLICE1-004.
 4. **Checkers** (pure, tested on hand-written records): binding (all four fields equal across the
    C11 pinned candidate, task, request, result, `evidence.bundle` record and file; candidate and target
    refs; bundle SHA-256), cancellation (every outbound journal offset after the pre-cancel barrier is the

@@ -6,7 +6,7 @@ import { ClientFrame, encodeFrame, parseFrame, PROTOCOL_VERSION, FrameDecoder, F
 
 import { fakePorts } from "../../kernel/fakes.ts";
 import { shortRoot } from "../../lanes/testing/core.ts";
-import { ownerSteps } from "./owner.ts";
+import { buildE2E } from "./owner.ts";
 
 const unexpected = async (): Promise<never> => {
   throw Error("unexpected phase");
@@ -16,7 +16,8 @@ test("owner socket dispatches distinct attempts and cancels only the second, wit
   const control = shortRoot();
   mkdirSync(join(control, "run"), { mode: 0o700 });
   const core = { control, socket: join(control, "run/core.sock"), pid: 42, signal: new AbortController().signal };
-  const { ids, clock } = fakePorts();
+  const ports = fakePorts();
+  const { ids, clock } = ports;
   let cancelled: unknown;
   const dispatched: string[] = [];
   const calls: string[] = [];
@@ -61,36 +62,38 @@ test("owner socket dispatches distinct attempts and cancels only the second, wit
     },
   });
   try {
-    const steps = ownerSteps([
-      {
-        name: "observer",
-        liveLane: {
-          prepare: async () => ({ repoId: ids.id("repo"), instanceId: ids.id("agent") }),
-          pending: async () => ({
-            corePid: 42,
-            bootId: "boot",
-            host: { pid: 44, start: "h" },
-            agent: { pid: 45, start: "a" },
-            turn: "one",
-            pending: "edit",
-            completed: false,
-          }),
-          cancelled: async () => ({
-            barrier: 0,
-            head: 1,
-            journal: [],
-            receipts: [],
-            agentExited: false,
-            hostExited: false,
-            sendable: 0,
-            markerAbsent: true,
-          }),
-          reconnect: unexpected,
-          review: unexpected,
-          during: unexpected,
-        },
-      },
-    ]);
+    const graph = { modules: [Object.freeze({ name: "production" })] };
+    const e2e = buildE2E(
+      () => graph,
+      () => ({
+        prepare: async () => ({ repoId: ids.id("repo"), instanceId: ids.id("agent") }),
+        pending: async () => ({
+          corePid: 42,
+          bootId: "boot",
+          host: { pid: 44, start: "h" },
+          agent: { pid: 45, start: "a" },
+          turn: "one",
+          pending: "edit",
+          completed: false,
+        }),
+        cancelled: async () => ({
+          barrier: 0,
+          head: 1,
+          journal: [],
+          receipts: [],
+          agentExited: false,
+          hostExited: false,
+          sendable: 0,
+          markerAbsent: true,
+        }),
+        reconnect: unexpected,
+        review: unexpected,
+        during: unexpected,
+      }),
+    );
+    const { graph: production, steps } = e2e(ports);
+    expect(production).toBe(graph);
+    expect(graph.modules[0]).not.toHaveProperty("liveLane");
     await steps.hold(core);
     await steps.cancel(core);
     expect(cancelled).toEqual({ taskId: dispatched[1] });

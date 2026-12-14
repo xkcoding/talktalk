@@ -10,7 +10,7 @@ import { systemPorts } from "../../kernel/ports.ts";
 import { Store } from "../../store/store.ts";
 import { registerTransport } from "../../transport/helper-registry.ts";
 import { checkoutState, supervisor } from "./checkout.ts";
-import { ownerSteps } from "./owner.ts";
+import { buildE2E, type CreateObservers } from "./owner.ts";
 import { Refusal, checkPins, freshRoot, checkSockets } from "./pins.ts";
 import { supervise } from "./supervisor.ts";
 export function parseRun(argv: readonly string[], env: Record<string, string | undefined>) {
@@ -91,19 +91,28 @@ export async function preflight(
 ) {
   const request = parseRun(argv, env);
   const run = checkCheckout(root, request.id);
-  checkPins(root, request.manifest);
+  const provider = checkPins(root, request.manifest);
   const builder = await checkWiring(build, join(root, "node_modules"));
   checkSockets(run);
-  return { request, run, builder };
+  return { request, run, builder, provider };
+}
+
+function isProvider(value: unknown): value is { createObservers: CreateObservers } {
+  return (
+    !!value && typeof value === "object" && "createObservers" in value && typeof value.createObservers === "function"
+  );
 }
 
 if (import.meta.main) {
   try {
-    const { request, run, builder } = await preflight(Bun.argv.slice(2), process.env, process.cwd());
+    const { request, run, builder, provider } = await preflight(Bun.argv.slice(2), process.env, process.cwd());
     if (request.mode === "--run") {
       const entry = join(process.cwd(), "apps/core/src/main.ts");
-      if (!(await supervise(run, request.manifest, { entry, steps: ownerSteps(builder(systemPorts()).modules) })))
-        throw new Refusal("live observations failed");
+      if (!provider) throw new Refusal("C16 live fixture and journal observations unavailable");
+      const source: unknown = await import(provider);
+      if (!isProvider(source)) throw new Refusal("invalid C16 observer entry");
+      const { steps } = buildE2E(builder, source.createObservers)(systemPorts());
+      if (!(await supervise(run, request.manifest, { entry, steps }))) throw new Refusal("live observations failed");
     }
   } catch (error) {
     console.error(error instanceof Refusal ? error.message : "preflight failed");

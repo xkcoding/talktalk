@@ -17,8 +17,8 @@ import {
   type AttemptId,
 } from "@talktalk/protocol";
 
-import type { CoreModule } from "../../daemon/module.ts";
-import { systemPorts } from "../../kernel/ports.ts";
+import type { BuildModules } from "../../daemon/module.ts";
+import { systemPorts, type Ports } from "../../kernel/ports.ts";
 import { OwnerTokenFile } from "../../transport/owner-token.ts";
 import { Refusal } from "./pins.ts";
 import type { LiveSteps } from "./supervisor.ts";
@@ -86,10 +86,20 @@ async function command(
   }
 }
 
-export function ownerSteps(list: readonly (CoreModule & { liveLane?: Observers })[]): LiveSteps {
-  const sources = list.flatMap((m) => (m.liveLane ? [m.liveLane] : []));
-  const observer = sources[0];
-  if (!observer || sources.length !== 1) throw new Refusal("C16 live fixture and journal observations unavailable");
+export type CreateObservers = (ports: Ports) => Observers;
+
+// The supervisor owns the observers. Never attach them to the graph used by serve.
+export function buildE2E(build: BuildModules, createObservers: CreateObservers) {
+  return (ports: Ports) => {
+    const graph = build(ports);
+    const observer = createObservers(ports);
+    for (const key of ["prepare", "pending", "during", "reconnect", "review", "cancelled"] as const)
+      if (typeof observer?.[key] !== "function") throw new Refusal("C16 observations unavailable");
+    return { graph, steps: ownerSteps(observer) };
+  };
+}
+
+function ownerSteps(observer: Observers): LiveSteps {
   const dispatch = async (core: Core) => {
     const { repoId, instanceId, templateId } = await observer.prepare(core);
     const args = COMMANDS["task.dispatch"].args.decode({

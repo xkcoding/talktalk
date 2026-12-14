@@ -10,13 +10,27 @@ export class Refusal extends Error {}
 const adapter = "apps/core/src/adapters/codex/";
 const generator = adapter + "generator-manifest.json";
 const version = adapter + "CODEX_VERSION";
+function inventory(root: string) {
+  const entries = [supervisor, "apps/core/src/main.ts", generator, version, "bun.lock"];
+  // C16 supplies this e2e-only entry. Never load it unless this exact review included it.
+  const provider = "e2e/slice1/real/observers.ts";
+  const file = join(root, provider);
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (stat) {
+    if (!stat.isFile() || realpathSync(file) !== file) throw new Refusal("unsafe observer entry");
+    entries.push(provider);
+  }
+  const closure = importInventory(root, entries);
+  return { hash: digest(Buffer.from(JSON.stringify(closure))), provider: stat ? file : undefined };
+}
 export function manifestDigest(root: string) {
-  const closure = importInventory(root, [supervisor, "apps/core/src/main.ts", generator, version, "bun.lock"]);
-  return digest(Buffer.from(JSON.stringify(closure)));
+  return inventory(root).hash;
 }
 export function checkPins(root: string, expected: string, executable = "/opt/homebrew/bin/codex") {
+  let review;
   try {
-    if (manifestDigest(root) !== expected) throw Error();
+    review = inventory(root);
+    if (review.hash !== expected) throw Error();
   } catch {
     throw new Refusal("import manifest mismatch");
   }
@@ -36,6 +50,7 @@ export function checkPins(root: string, expected: string, executable = "/opt/hom
   } catch {
     throw new Refusal("Codex binary mismatch");
   }
+  return review.provider;
 }
 
 export function freshRoot(root: string, id: string) {

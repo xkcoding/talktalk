@@ -137,7 +137,10 @@ test("pin the transitive closure and actual binary without executing it", () => 
       binarySha256: binaryDigest(Buffer.from("stand-in")),
     }),
   );
+  const withoutObservers = manifestDigest(root);
+  file("e2e/slice1/real/observers.ts", "export const createObservers = () => ({})");
   const closure = manifestDigest(root);
+  expect(closure).not.toBe(withoutObservers);
   const check = () => checkPins(root, closure, exe);
   expect(check).not.toThrow();
   writeFileSync(dep, "export const x=2");
