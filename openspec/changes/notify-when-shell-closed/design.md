@@ -36,7 +36,7 @@ sleeping Mac.
 - **Only poster, also while the shell is open** (S5 recommendation 2): one permission row (if the main
   app also posted, a second row appears, S5 table "First permission"), one code path, one identifier
   space. Suppression therefore moves from the shell to the core (C10), using the shell's `presence`.
-- Nested placement delivered to Notification Center. Desktop banner acceptance remains open.
+- **Nested placement: passed** (2026-12-13 20:04, product bundle).
   On 2026-12-12
   `VITE_NOTIFIER_ONBOARDING=1 bash apps/notifier/bundle.sh` placed `dev.talktalk.shell.notifier`
   at `Contents/Helpers/Notifier.app` in the product bundle. The staged and bundled executables
@@ -57,14 +57,23 @@ sleeping Mac.
 
 #### Desktop banner investigation (macOS 26, 2026-12-13)
 
-**Observed.** The owner delegated the GUI checks to the lead. With the shell closed,
+**Resolution at 20:04.** The owner identified the cause as the previous per-app alert
+configuration. It had not been set to Desktop with Temporary alerts. The owner's screenshot
+now shows Allow Notifications on for 躬行, Desktop, Notification Center and Lock Screen selected,
+and Temporary as the alert style. With the shell closed, the lead ran
+`bash apps/notifier/owner-check.sh --banner` on the same signed bundle. It printed
+`status=authorized` and `Request accepted`. The lead's capture 1.5 seconds later shows the
+top-right banner with the dark product tile, title **躬行 · 通知验证** and body
+**通知测试已完成，等待你确认。** No code, signature or identifier change was needed.
+This verifies 1.1. Click relaunch, the first prompt and repeated visual attribution remain separate.
+
+**Earlier observation.** The owner delegated the GUI checks to the lead. With the shell closed,
 `bash apps/notifier/owner-check.sh --status` verified the deep seal, both ad hoc signatures,
 `dev.talktalk.shell` and `dev.talktalk.shell.notifier`. The helper reported `authorized`.
 No first-use prompt appeared. Three `--banner` calls returned “Request accepted”. Screenshots
 at one-second intervals for five seconds after posting captured zero banners. The owner
 confirmed all three notifications in Notification Center. This establishes delivery with the
-nested ad hoc helper. It leaves the desktop presentation cause, banner attribution and click
-unverified. There is no evidence here for requiring a certificate or switching to D7.
+nested ad hoc helper. That initial run alone could not establish desktop presentation or click behavior. There is no evidence here for requiring a certificate or switching to D7.
 
 **What controls presentation.**
 
@@ -92,7 +101,7 @@ unverified. There is no evidence here for requiring a certificate or switching t
   governs the foreground sender. For a background post macOS handles presentation. Adding
   a foreground callback to the click path cannot force a desktop banner.
 
-**Next check on the same build.** Record the existing settings before changing anything.
+**Troubleshooting if the symptom returns.** Record the existing settings before changing anything.
 
 1. In [Notification Center](https://support.apple.com/en-gb/guide/mac-help/mchl2fb1258f/mac)
    expand one delivered 躬行 group and choose More → Notification Settings. This identifies

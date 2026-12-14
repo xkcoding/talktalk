@@ -10,15 +10,14 @@ asserted in an isolated unit test. Option (d) per `spikes/s5-closed-shell-notify
 Owner decision (2026-12-12): proceed with work independent of granted permission while the
 following manual checks remain open. Do not count an accepted request as a displayed banner.
 
-- [ ] 1.1 Build a minimal helper (`status`, `post`) into the product bundle via `bundle.macOS.files`, signed inside-out with ad hoc signatures (`codesign -s -`, owner decision); try `Contents/Helpers/Notifier.app`, then `Contents/Library/…`. Verify: `codesign --verify --strict --deep "<App>.app"` exits 0, `codesign -dv --verbose=2 "<App>.app/Contents/Helpers/Notifier.app" 2>&1 | rg "Identifier=<bundle id>.notifier"` matches, and the nested executable's `status` prints a state word; manual: the owner sees one banner from `post` attributed to the app name and icon, and `design.md` D1 records "Nested placement: passed" (or "failed" with evidence, which stops the apply and goes to the owner for fallback (b)).
+- [x] 1.1 Build a minimal helper (`status`, `post`) into the product bundle via `bundle.macOS.files`, signed inside-out with ad hoc signatures (`codesign -s -`, owner decision); try `Contents/Helpers/Notifier.app`, then `Contents/Library/…`. Verify: `codesign --verify --strict --deep "<App>.app"` exits 0, `codesign -dv --verbose=2 "<App>.app/Contents/Helpers/Notifier.app" 2>&1 | rg "Identifier=<bundle id>.notifier"` matches, and the nested executable's `status` prints a state word; manual: the owner sees one banner from `post` attributed to the app name and icon, and `design.md` D1 records "Nested placement: passed" (or "failed" with evidence, which stops the apply and goes to the owner for fallback (b)).
 - [ ] 1.2 Banner click relaunch. manual: with the shell closed, the owner clicks a banner posted by the nested helper and confirms the main app opens and no helper process remains (`pgrep -f Notifier.app` prints nothing afterwards); record in `design.md` D6 whether the shell can tell the activation came from a notification. When recognized, confirm the needs-you queue opens with its oldest open item selected and no item is answered or resolved (moved from C10).
 
 ### Owner procedure for 1.1 and 1.2
 
-**2026-12-13 follow-up.** The lead verified the existing grant and the owner confirmed
-three Notification Center entries. No desktop banner was captured. On this build skip the
-first-use steps below. Follow [D1's desktop checks](design.md#desktop-banner-investigation-macos-26-2026-12-13)
-and resume at step 3 with the shell quit. Keep the first-use prompt and click checks open.
+**2026-12-13 20:04.** The owner and lead confirmed the attributed desktop banner after
+selecting Desktop and Temporary in 躬行 notification settings. See [D1](design.md#desktop-banner-investigation-macos-26-2026-12-13).
+With the current grant, skip the onboarding steps and use the signed build unchanged.
 
 1. Quit any earlier talktalk shell with Command-Q. Unlock the screen, turn off Focus and
    open the already verified onboarding build from this worktree. Keep it unchanged throughout.
