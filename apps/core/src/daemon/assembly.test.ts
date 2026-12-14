@@ -225,3 +225,10 @@ test("injected ports and graph registry reach store, recovery, registration and 
     })),
   );
 });
+
+test("INV-SLICE1-004 no fakes or failpoints in production sources", async () => {
+  for (const file of ["../main.ts", "serve.ts", "lifecycle.ts", "module.ts", "registry.ts"]) {
+    const source = await Bun.file(path.join(import.meta.dir, file)).text();
+    expect(source, file).not.toMatch(/kernel\/fakes|failpoint/i);
+  }
+});
