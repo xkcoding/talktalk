@@ -4,13 +4,17 @@ import path from "node:path";
 
 import type { EffectId } from "@talktalk/protocol";
 
+import { framePair } from "../frames.ts";
 import { openJournalFile } from "../journal/file.ts";
 import { Journal } from "../journal/journal.ts";
 import { journalPath } from "../records.ts";
 import { startLane } from "../start.ts";
 import { fakeLaneStart, nextEvent, shortRoot, startTestCore } from "../testing/core.ts";
 import { FAKE_AGENT_ENTRY } from "../testing/fake-agent.ts";
+import { hostRig } from "../testing/host.ts";
 import { LANE_A, tempDir } from "../testing/support.ts";
+import { LaneHost } from "./lane-host.ts";
+import { lineRedactor } from "./redact.ts";
 
 const EOF_MARKER = '{"eof":true}\n';
 
@@ -45,7 +49,9 @@ function outbound(controlDir: string) {
 }
 
 const roots: string[] = [];
+const closeStores: (() => void)[] = [];
 afterAll(() => {
+  for (const close of closeStores) close();
   for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -94,3 +100,82 @@ test.each(["before", "after"] as const)(
   },
   30_000,
 );
+
+const injected = "synthetic-answer-value";
+
+async function recordingRig(failStdin = false) {
+  const events: unknown[] = [];
+  let full = false;
+  const rig = await hostRig({
+    redact: lineRedactor({ answer: injected }),
+    file: (real) => ({
+      ...real,
+      append(bytes) {
+        if (full) throw new Error("disk full");
+        real.append(bytes);
+      },
+    }),
+    launcher: () => ({
+      launch: () => ({
+        pid: 424242,
+        stdout: new ReadableStream<Uint8Array>(),
+        stderr: new ReadableStream<Uint8Array>(),
+        exited: new Promise<never>(() => undefined),
+        write(text) {
+          events.push(["stdin", text]);
+          if (failStdin) throw new Error("closed");
+        },
+      }),
+    }),
+  });
+  const forwardHooks = {
+    beforeForward(...args: unknown[]) {
+      events.push(["before", args, outbound(rig.controlDir)]);
+    },
+    afterForward(...args: unknown[]) {
+      events.push(["after", args]);
+    },
+  };
+  closeStores.push(() => rig.store.close());
+  const options = { ...rig.host.options, forwardHooks, processes: { list: () => [], kill: () => false } };
+  const host = new LaneHost(options);
+  await host.startAgent();
+  const connected = nextEvent(rig.endpoint, (event) => event.kind === "connected");
+  const [lane, core] = framePair();
+  rig.endpoint.accept(core);
+  host.attach(lane);
+  await connected;
+  return {
+    events,
+    fillDisk: () => {
+      full = true;
+    },
+    write: (claimEpoch = 1) => rig.endpoint.write(LANE_A, { outboxId: R, claimEpoch, line: injected }),
+  };
+}
+
+const before = ["before", [ids], [expect.objectContaining({ ...ids, line: "[redacted]" })]];
+const stdin = ["stdin", injected + "\n"];
+
+test("INV-LANE-001 durable before stdin, only write ids reach each hook", async () => {
+  const rig = await recordingRig();
+  expect(await rig.write()).toEqual({ written: true });
+  expect(rig.events).toStrictEqual([before, stdin, ["after", [ids]]]);
+});
+
+test("INV-LANE-002 stale and unavailable writes reach neither hooks nor stdin", async () => {
+  const rig = await recordingRig();
+  expect(await rig.write(2)).toEqual({ written: true });
+  expect(rig.events).toHaveLength(3);
+  rig.events.length = 0;
+  expect(await rig.write()).toEqual({ written: false, code: "stale_epoch" });
+  rig.fillDisk();
+  expect(await rig.write(3)).toEqual({ written: false, code: "unavailable" });
+  expect(rig.events).toEqual([]);
+});
+
+test("INV-LANE-002 a throwing stdin reports failure and skips afterForward", async () => {
+  const rig = await recordingRig(true);
+  expect(await rig.write()).toEqual({ written: false, code: "lane_closed" });
+  expect(rig.events).toStrictEqual([before, stdin]);
+});
