@@ -20,7 +20,7 @@ tests (offline). Locks, leases and timeouts use the injected Clock and Scheduler
 - [x] 2.4 Evidence bundle writer: binding, digest, immutability, addenda, redaction. Verify: `bun test apps/core/src/verify/evidence.test.ts` with INV-VERIFY-002 in titles (rewrite attempts rejected, stale binding unusable, secret tails redacted).
 - [x] 2.5 Tamper checks, one module per class, with seeded fixtures. Verify: `bun test apps/core/src/verify/tamper.test.ts` covering all eight flag classes with path and line references and a clean-candidate case (INV-VERIFY-003).
 - [x] 2.6 Checklist projection and the pass rules. Verify: `bun test apps/core/src/verify/checklist.test.ts` including a fast-check property that `unmarked`, `manual` and `external_not_run` tasks are never counted as passed (INV-VERIFY-001) and that only base commands appear (INV-VERIFY-004).
-- [ ] 2.7 Verification orchestrator: trigger dedupe by `candidateSha`, cancel on a newer candidate, restart recovery, free-form tasks, item and notification raising through C10. Verify: `bun test apps/core/src/verify/orchestrator.test.ts` with fault injection at every statement of the pass and fail transitions.
+- [x] 2.7 Verification orchestrator: trigger dedupe by `candidateSha`, cancel on a newer candidate, restart recovery, free-form tasks, item and notification raising through C10. Verify: `bun test apps/core/src/verify/orchestrator.test.ts` with fault injection at every statement of the pass and fail transitions.
 
 ## 3. Accept and finalize
 

@@ -1,0 +1,101 @@
+import { join } from "node:path";
+
+import { digest } from "../dispatch/digest.ts";
+import { primary, type GitRoot } from "../dispatch/git-identity.ts";
+import { git } from "../dispatch/git.ts";
+import type { Location } from "../dispatch/rows.ts";
+import { detectDefaults } from "./default-checks.ts";
+import { sha256 } from "./evidence.ts";
+import type { FileDelta } from "./tamper/types.ts";
+import { verifyDirectories } from "./verify-dir.ts";
+
+function changes(patch: string) {
+  const lines: FileDelta["lines"] = [];
+  let old = 0,
+    next = 0;
+  for (const raw of patch.split("\n")) {
+    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(raw);
+    if (header) {
+      old = Number(header[1]);
+      next = Number(header[2]);
+      continue;
+    }
+    if (!old && !next) continue;
+    if (raw.startsWith("-")) lines.push({ line: old++, text: raw.slice(1), added: false });
+    else if (raw.startsWith("+")) lines.push({ line: next++, text: raw.slice(1), added: true });
+    else if (raw.startsWith(" ")) {
+      old++;
+      next++;
+    }
+  }
+  return lines;
+}
+async function diffFiles(repo: GitRoot, base: string, candidate: string) {
+  const range = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames"];
+  const paths = await git(repo, [...range, "--name-status", "-z", base, candidate, "--"]);
+  const list = new TextDecoder("utf8", { fatal: true }).decode(paths).split("\0");
+  const files: FileDelta[] = [];
+  const patches: string[] = [];
+  for (let i = 0; i < list.length - 1; i += 2) {
+    const path = list[i + 1];
+    if (!path) throw Error("Missing diff path");
+    const patch = (await git(repo, [...range, "-U0", base, candidate, "--", ":(literal)" + path])).toString();
+    files.push({ path, deleted: list[i] === "D", lines: changes(patch) });
+    patches.push(patch);
+  }
+  return { files, diff: patches.join("\n") };
+}
+
+export function directories(place: Location, root: string) {
+  return verifyDirectories(primary(place), join(root, sha256(place.gitCommonDir).slice(7)));
+}
+export type Baseline = { root: GitRoot; before: string };
+export async function captureCheckouts(roots: GitRoot[]) {
+  return Promise.all(roots.map(async (root) => ({ root, before: (await digest(root)).dirtyDigest })));
+}
+export async function gitInputs(
+  place: Location,
+  sha: string,
+  root: string,
+  baseline: Baseline[],
+  writes: string[],
+  logs: string,
+  free = false,
+) {
+  const repo = primary(place);
+  const path = "openspec/changes/" + place.changeId + "/tasks.md";
+  const tasks = async (ref: string) => {
+    if (free || !(await git(repo, ["ls-tree", "-z", ref, "--", path])).length) return "";
+    return (await git(repo, ["show", "--no-ext-diff", "--no-textconv", ref + ":" + path])).toString();
+  };
+  const baseTasks = await tasks(place.baseSha);
+  const candidateTasks = await tasks(sha);
+  const delta = await diffFiles(repo, place.baseSha, sha);
+  const snapshots = await Promise.all(
+    baseline.map(async (entry) => {
+      const { root: tree, before } = entry;
+      const checkoutPath = typeof tree === "string" ? tree : tree.worktreePath;
+      try {
+        return { path: checkoutPath, before, after: (await digest(tree)).dirtyDigest };
+      } catch {
+        return { path: checkoutPath, before, after: "unavailable" };
+      }
+    }),
+  );
+  const manager = directories(place, root);
+  const base = await manager.checkout(place.baseSha);
+  try {
+    return {
+      ...delta,
+      path,
+      baseTasks,
+      candidateTasks,
+      logs,
+      free,
+      detected: detectDefaults(base.dir),
+      outside: { worktree: place.worktreePath, writes, snapshots },
+    };
+  } finally {
+    await base.dispose();
+  }
+}

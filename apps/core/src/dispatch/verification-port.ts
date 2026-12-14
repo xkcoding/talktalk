@@ -181,7 +181,7 @@ export function repairTurn(
   };
 }
 
-type Report = Evidence & { incomplete?: boolean; failureClass?: string; summary?: string };
+type Report = Evidence & { free?: boolean; incomplete?: boolean; failureClass?: string; summary?: string };
 export function verificationResult(
   id: string,
   attempt: AttemptId,
@@ -204,6 +204,7 @@ export function verificationResult(
     const evidence = { candidate, evidenceRef, outcome };
     if (t.a.state === "outcome_unknown")
       return { result: {}, ...update(t, t.a, rule, { evidence, collectEvidence: false }) };
+    if (report.free) return { result: {}, ...update(t, move(t.a, "awaiting_review"), rule, { evidence }) };
     if (
       outcome === "code_fail" &&
       (!report.failureClass || ["tests", "lint", "typecheck", "code"].includes(report.failureClass))

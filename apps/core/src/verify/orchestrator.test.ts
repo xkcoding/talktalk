@@ -1,0 +1,150 @@
+import { test, expect } from "bun:test";
+
+import { digest } from "../dispatch/digest.ts";
+import { repository } from "../dispatch/testing.ts";
+import { registerVerification } from "../dispatch/verification-port.ts";
+import { InjectedCrash } from "../store/testing/faults.ts";
+import { count } from "../store/testing/fixture.ts";
+import { OutboxWorker } from "../store/worker.ts";
+import { confirmDefaults } from "./default-checks.ts";
+import { evidenceFiles } from "./evidence.ts";
+import { captureCheckouts } from "./inputs.ts";
+import { orchestrator, publish, verificationService } from "./orchestrator.ts";
+import { rig } from "./verification-rig.ts";
+
+test.each([0, 1])(
+  "atomic report and C10 effects, fault after every statement, exit %i",
+  async (exit) => {
+    let last = 0;
+    for (let fault = 0; fault <= last + 1; fault++) {
+      let armed = false,
+        hit = false;
+      const crash = () => {
+        hit = true;
+        throw new InjectedCrash();
+      };
+      const { store, command, path, msg, seal, redactor, read } = await rig({
+        afterStatement(n) {
+          if (armed) {
+            if (!fault) last = n;
+            else if (fault === n) crash();
+          }
+        },
+        beforeCommit() {
+          if (armed && fault === last + 1) crash();
+        },
+      });
+      try {
+        const sealed = await seal(exit);
+        armed = true;
+        const result = await store.commit(
+          command("verification.result", "module:verification"),
+          publish(msg, sealed, redactor),
+        );
+        expect(hit).toBe(fault > 0);
+        expect(result.ok).toBe(!fault);
+        expect(read().a.state).toBe(fault ? "verifying" : exit ? "running" : "awaiting_review");
+      } finally {
+        store.close();
+      }
+      expect(count(path, "evidence_bundles")).toBe(Number(!fault));
+      expect(count(path, "attention_items")).toBe(Number(!fault && !exit));
+      expect(count(path, "notification_candidates")).toBe(Number(!fault && !exit));
+      expect(count(path, "outbox", "effect_type = ?", "agent.turn")).toBe(Number(!fault && exit === 1));
+    }
+    expect(last).toBeGreaterThan(5);
+  },
+  30000,
+);
+test("restart reaps first, duplicate handoffs coalesce and new candidates abort before replacement", async () => {
+  const { store, redactor, msg, seal, change, read } = await rig();
+  try {
+    const started = Promise.withResolvers<void>();
+    const events: string[] = [];
+    const service = orchestrator(store, redactor, async ({ candidate }, _place, _repo, signal) => {
+      events.push("start");
+      if (candidate === msg.candidate || candidate.candidateSha === msg.candidate.candidateSha) {
+        started.resolve();
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => {
+            events.push("abort");
+            resolve();
+          }),
+        );
+        signal.throwIfAborted();
+      }
+      return seal(0, false, candidate);
+    });
+    await service.recover(async () => {
+      events.push("reap");
+    });
+    await started.promise;
+    await service.handle("verification.requested", msg, "duplicate");
+    const candidate = { ...msg.candidate, candidateSha: "e".repeat(40) };
+    await change(candidate);
+    await service.handle("verification.requested", { ...msg, candidate }, "next");
+    await service.idle();
+    expect(events).toEqual(["reap", "start", "abort", "start"]);
+    expect(read().a.state).toBe("awaiting_review");
+    expect(store.snapshot(["verification"]).records).toHaveLength(1);
+  } finally {
+    store.close();
+  }
+});
+test("free form keeps diff, logs and failed confirmed checks for owner review", async () => {
+  const { store, command, seal, redactor, msg, read, control } = await rig();
+  try {
+    await store.commit(command("confirm"), confirmDefaults("repo", [{ command: "tsc", source: "owner" }]));
+    const sealed = await seal(1, true);
+    expect(sealed.checklist.machineChecked).toBeUndefined();
+    const bytes = evidenceFiles(control, redactor).read(sealed.ref, msg.candidate);
+    expect(bytes).toContain("log record");
+    expect(bytes).toContain("changes");
+    expect(bytes).toContain("code_fail");
+    expect(
+      (await store.commit(command("verification.result", "module:verification"), publish(msg, sealed, redactor))).ok,
+    ).toBe(true);
+    expect(read().a.state).toBe("awaiting_review");
+  } finally {
+    store.close();
+  }
+});
+test("dispatch outbox reaches the exact Git tree and the C10 observer", async () => {
+  const { repo, baseSha } = await repository();
+  const candidate = { ...(await digest(repo)), candidateSha: baseSha, targetSha: baseSha };
+  const { store, redactor, control, read } = await rig({}, undefined, candidate, repo);
+  const calls: string[] = [];
+  const baseline = await captureCheckouts([repo]);
+  const service = verificationService(
+    store,
+    redactor,
+    () => ({
+      control,
+      config: { timeoutMs: 1000 },
+      tools: { bun: Bun.version },
+      baseline,
+      writes: [],
+      logs: "",
+      sandbox: async (input) => {
+        calls.push(input.argv.join(" "));
+        if (!(await Bun.file(input.dir + "/openspec/changes/example/tasks.md").exists())) throw Error("Wrong checkout");
+        return { exit: 0, denials: 0, output: "checked" };
+      },
+    }),
+    repo + "-verify",
+  );
+  registerVerification(store.registry, service.handle);
+  const worker = new OutboxWorker(store, { id: "dispatch-verify" });
+  try {
+    await worker.drain();
+    await worker.idle();
+    await service.idle();
+    expect(calls).toEqual(["/bin/sh -c openspec validate example --strict"]);
+    expect(read().a.state).toBe("awaiting_review");
+    expect(store.snapshot(["verification"]).records[0]?.fields["candidate"]).toEqual(candidate);
+    expect(store.snapshot(["attention"]).records).toHaveLength(1);
+  } finally {
+    worker.stop();
+    store.close();
+  }
+}, 30000);
