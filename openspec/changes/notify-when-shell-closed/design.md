@@ -149,6 +149,12 @@ nested ad hoc helper. That initial run alone could not establish desktop present
   only for unchanged files. A mismatch returns `poster_unavailable`.
 - Bound: 3,000 ms including identity verification, above S5's cold start (680–800 ms) and
   below C10's 5,000 ms worker timeout. On expiry kill the process and return `poster_timeout`.
+- macOS may already have accepted the request when the helper times out. Killing the helper
+  cannot withdraw that request. The poster never retries. C10's worker
+  (`apps/core/src/attention/candidate.ts`) can retry a still-relevant candidate after backoff,
+  up to three attempts in total. It reuses the event key as the request identifier. A successful
+  re-post replaces the prior record, leaving one Notification Center entry for that key.
+  Task 5.1 checked record replacement. Whether it displays a second banner was not measured.
 - Alternative: `open -n -g -j` on the helper (S5: 239–267 ms to usernoted). Rejected: slower, and the
   core cannot read the helper's exit code through `open`.
 
