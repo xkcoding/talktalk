@@ -1,0 +1,88 @@
+import type { Ports } from "../kernel/ports.ts";
+import { commandPolicy, type CheckPolicy } from "./policy.ts";
+
+export type SandboxInput = {
+  phase: "prepare" | "check";
+  dir: string;
+  temp: string;
+  argv: string[];
+  env: Record<string, string>;
+  registries: readonly string[];
+  signal: AbortSignal;
+};
+type Exit = { exit: number | null; output: string; denials: number };
+export type SandboxRun = (input: SandboxInput) => Promise<Exit>;
+export type Result = Exit & { phase: SandboxInput["phase"]; command: string; durationMs: number; timedOut: boolean };
+export type RunConfig = {
+  prepare?: string;
+  registries?: readonly string[];
+  timeoutMs: number;
+  policy?: CheckPolicy;
+  toolPath?: string;
+};
+
+export async function runChecks(
+  ports: Pick<Ports, "clock" | "scheduler">,
+  sandbox: SandboxRun,
+  workspace: { dir: string; temp: string },
+  config: RunConfig,
+  commands: readonly string[],
+  signal: AbortSignal,
+) {
+  const results: Result[] = [];
+  const { dir, temp } = workspace;
+  if (!(config.timeoutMs > 0 && Number.isSafeInteger(config.timeoutMs))) throw Error("Invalid timeout");
+  async function execute(command: string, phase: SandboxInput["phase"]) {
+    signal.throwIfAborted();
+    const start = ports.clock.monotonicMs();
+    const controller = new AbortController();
+    const timeout = Promise.withResolvers<Exit>();
+    const cancel = ports.scheduler.after(config.timeoutMs, () => {
+      controller.abort();
+      timeout.resolve({ exit: null, output: "timeout", denials: 0 });
+    });
+    const combined = AbortSignal.any([signal, controller.signal]);
+    const env = {
+      HOME: temp,
+      TMPDIR: temp,
+      LANG: "C",
+      PATH: config.toolPath ?? "/usr/bin:/bin:/opt/homebrew/bin",
+      OPENSPEC_TELEMETRY: "0",
+      CI: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    };
+    let result: Exit;
+    try {
+      const run = sandbox({
+        phase,
+        dir,
+        temp,
+        argv: ["/bin/sh", "-c", command],
+        env,
+        registries: phase === "prepare" ? (config.registries ?? []) : [],
+        signal: combined,
+      });
+      result = await Promise.race([run, timeout.promise]);
+    } catch {
+      result = { exit: null, output: "sandbox unavailable", denials: 0 };
+    } finally {
+      cancel();
+    }
+    signal.throwIfAborted();
+    results.push({
+      ...result,
+      command,
+      phase,
+      timedOut: controller.signal.aborted,
+      durationMs: ports.clock.monotonicMs() - start,
+    });
+    return result.exit === 0 && !controller.signal.aborted;
+  }
+  if (config.prepare && !(await execute(config.prepare, "prepare"))) return results;
+  for (const command of new Set(commands)) {
+    if (commandPolicy(command, config.policy).status !== "runnable") throw Error("Unclassified check");
+    await execute(command, "check");
+  }
+  return results;
+}
