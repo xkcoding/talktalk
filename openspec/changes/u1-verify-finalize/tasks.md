@@ -30,7 +30,7 @@ tests (offline). Locks, leases and timeouts use the injected Clock and Scheduler
 - [x] 3.4 Work commit, `openspec archive` and the five-condition archive probe, including the partial, failing and unexpected-path cases. Verify: `bun test apps/core/src/verify/archive.test.ts` against temporary repositories using the real `openspec` binary (INV-FINAL-001).
 - [x] 3.5 Target-moved path: fetch, merge in a verify directory, conflict, clean merge re-verification, new-flag return. Verify: `bun test apps/core/src/verify/target-moved.test.ts` with a bare temporary remote.
 - [x] 3.6 Push and pull-request steps with probes, PR body, diverged remote, crash between steps. Verify: `bun test apps/core/src/verify/push-pr.test.ts` with a fake `gh` and a bare remote (INV-FINAL-004).
-- [ ] 3.7 Crash-point matrix for the whole finalize sequence. Verify: `bun test apps/core/src/verify/finalize-crash.test.ts` injecting a crash before and after every step; asserts each external effect applied at most once and a consistent final state.
+- [x] 3.7 Crash-point matrix for the whole finalize sequence. Verify: `bun test apps/core/src/verify/finalize-crash.test.ts` injecting a crash before and after every step; asserts each external effect applied at most once and a consistent final state.
 
 ## 4. After the pull request
 

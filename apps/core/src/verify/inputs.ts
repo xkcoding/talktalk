@@ -69,7 +69,15 @@ export async function gitInputs(
     return (await git(repo, ["show", "--no-ext-diff", "--no-textconv", ref + ":" + path])).toString();
   };
   const baseTasks = await tasks(place.baseSha);
-  const candidateTasks = await tasks(sha);
+  let candidateTasks = await tasks(sha);
+  if (!free && !candidateTasks) {
+    const names = (await git(repo, ["ls-tree", "-r", "-z", "--name-only", sha, "--", "openspec/changes/archive"]))
+      .toString()
+      .split("\0");
+    const copies = names.filter((p) => p.endsWith("-" + place.changeId + "/tasks.md"));
+    if (copies.length === 1)
+      candidateTasks = (await git(repo, ["show", "--no-ext-diff", "--no-textconv", sha + ":" + copies[0]])).toString();
+  }
   const delta = await diffFiles(repo, place.baseSha, sha);
   const snapshots = await Promise.all(
     baseline.map(async (entry) => {

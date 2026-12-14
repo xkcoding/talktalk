@@ -113,7 +113,7 @@ export function verificationService(
   settings: (place: Location, request: Request) => VerificationSettings,
   root: string,
 ) {
-  const service = orchestrator(store, redactor, async (msg, place, repoId, signal) => {
+  const execute: Execute = async (msg, place, repoId, signal) => {
     const options = settings(place, msg);
     const sha = msg.candidate.candidateSha;
     const source = await gitInputs(place, sha, root, options.baseline, options.writes, options.logs, options.free);
@@ -134,6 +134,7 @@ export function verificationService(
       source,
       signal,
     );
-  });
-  return { ...service, recover: () => service.recover((place) => directories(place, root).reap()) };
+  };
+  const service = orchestrator(store, redactor, execute);
+  return { ...service, execute, recover: () => service.recover((place) => directories(place, root).reap()) };
 }
