@@ -1,6 +1,11 @@
 //! A click carries no item data. Only the marker in this copy of the app counts.
-use std::path::{Path, PathBuf};
-use tauri::Url;
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{
+    AppHandle, Builder, Emitter, Listener, Manager, RunEvent, Url, Wry, webview::PageLoadEvent,
+};
 
 const MAIN: &str = "main";
 
@@ -81,6 +86,82 @@ impl Activation {
         }
         effects
     }
+}
+
+struct Host {
+    marker: PathBuf,
+    activation: Mutex<Activation>,
+}
+
+fn dispatch(app: &AppHandle, input: Input) {
+    let Some(host) = app.try_state::<Host>() else {
+        return;
+    };
+    let effects = {
+        let Ok(mut activation) = host.activation.lock() else {
+            return;
+        };
+        activation.decide(input)
+    };
+    // Tauri may evaluate script on the main thread. Never hold the state lock here.
+    for effect in effects {
+        match effect {
+            Effect::Front(label) => {
+                if let Some(window) = app.get_webview_window(label) {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+            Effect::Emit(target, event, payload) => {
+                let _ = app.emit_to(target, event, payload);
+            }
+        }
+    }
+}
+
+// Pin the builder contract until shell-frame-navigation-badge adds the call in main.
+const _: fn(Builder<Wry>) -> Builder<Wry> = register;
+
+pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
+    let plugin = tauri::plugin::Builder::<Wry>::new("notification-activation")
+        .setup(|app, _| {
+            let Some(marker) = std::env::current_exe()
+                .ok()
+                .and_then(|exe| marker_path(&exe))
+                .and_then(|path| path.canonicalize().ok())
+            else {
+                return Ok(());
+            };
+            app.manage(Host {
+                marker,
+                activation: Mutex::default(),
+            });
+            let handle = app.clone();
+            app.listen_any("notification-activation-ready", move |_| {
+                dispatch(&handle, Input::Ready);
+            });
+            Ok(())
+        })
+        .on_event(|app, event| {
+            let open = match event {
+                RunEvent::Opened { urls } => Open::Urls(urls),
+                RunEvent::Reopen { .. } => Open::Reopen,
+                _ => return,
+            };
+            let host = app.try_state::<Host>();
+            let marker = host.as_ref().map(|host| host.marker.as_path());
+            if let Some(input) = activation_input(open, marker) {
+                dispatch(app, input);
+            }
+        })
+        .on_page_load(|webview, payload| {
+            if webview.label() == MAIN && matches!(payload.event(), PageLoadEvent::Started) {
+                dispatch(webview.app_handle(), Input::PageStarted);
+            }
+        })
+        .build();
+    builder.plugin(plugin)
 }
 
 #[cfg(test)]
