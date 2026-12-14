@@ -1,0 +1,112 @@
+import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { endpointPath } from "./bind.ts";
+import { nativeListener } from "./listener-native.ts";
+import { nativeProbe } from "./testing/probe.ts";
+import { creationProbe, withSocketBases } from "./testing/socket-bases.ts";
+import { socketRoot, withSocketRoot } from "./testing/socket-root.ts";
+
+const unused = () => {};
+
+test("INV-TRANSPORT-001 checks the resolved 71-byte directory even when its alias is too long", () => {
+  const resolved = "/" + "a".repeat(70);
+  const alias = "/" + "b".repeat(80);
+  const root = socketRoot({
+    override: alias,
+    fallbacks: [],
+    realpath: (dir) => (dir === alias ? resolved : dir),
+    mkdtemp: (prefix) => prefix + "123456",
+  });
+  expect(root).toBe(path.join(resolved, ".tp123456"));
+});
+
+test("INV-TRANSPORT-001 native server runs from a 71-byte requested base and refuses an unmarked root", async () => {
+  await withSocketBases(async (base) => {
+    const override = base(71);
+    await withSocketRoot(
+      async (root) => {
+        expect(path.dirname(root)).toBe(override);
+        expect(Buffer.byteLength(endpointPath(root, "helper"))).toBe(96);
+        expect(statSync(root).mode & 0o777).toBe(0o700);
+        if (process.platform !== "darwin") {
+          expect(() => nativeListener("unused", unused, unused)).toThrow("unsupported_listener");
+          return;
+        }
+        const child = await nativeProbe(root, "server", override);
+        expect(child).toEqual({ exit: 0, stderr: "", stdout: "native-check: PASS" });
+        const unmarked = base(60);
+        const refused = await nativeProbe(unmarked, "server", override);
+        expect(refused.exit).not.toBe(0);
+        expect(refused.stderr).toContain("AssertionError");
+        expect(readdirSync(unmarked)).toEqual([]);
+      },
+      { override, fallbacks: [base(55)] },
+    );
+  });
+}, 30_000);
+
+test.each([
+  [78, "ascii"],
+  [79, "ascii"],
+  [79, "界"],
+] as const)("INV-TRANSPORT-001 socket placement for a %i-byte %s base", async (bytes, label) => {
+  await withSocketBases(async (base) => {
+    const override = base(bytes, label);
+    const isolated = base(56);
+    const fallbacks = [isolated, base(52)];
+    await withSocketRoot(
+      (root) => {
+        expect(path.basename(root)).toMatch(/^\.tp.{6}$/);
+        expect(path.dirname(root)).toBe(bytes === 78 ? override : isolated);
+        if (bytes === 78) expect(Buffer.byteLength(endpointPath(root, "helper"))).toBe(103);
+      },
+      { override, fallbacks },
+    );
+  });
+});
+
+test("INV-TRANSPORT-001 tries the system base after creation and resolution failures", async () => {
+  await withSocketBases(async (base) => {
+    const override = base(56);
+    const system = base(52);
+    const { attempts, mkdtemp } = creationProbe(system);
+    const missing = path.join(override, "missing");
+    const options = { override, fallbacks: [missing, system], mkdtemp };
+    await withSocketRoot((root) => expect(path.dirname(root)).toBe(system), options);
+    expect(attempts).toEqual([override, system]);
+  });
+});
+
+test("INV-TRANSPORT-001 unset override ignores cwd and cleans up even after scenario failure", async () => {
+  await withSocketBases(async (base) => {
+    const isolated = base(55);
+    const seen: string[] = [];
+    const realpath = (dir: string) => {
+      seen.push(dir);
+      return dir;
+    };
+    const options = { override: undefined, fallbacks: [isolated, base(52)], realpath };
+    let previous: string | undefined;
+    const fail = (root: string) => {
+      expect(path.dirname(root)).toBe(isolated);
+      previous = root;
+      throw new Error("scenario failed");
+    };
+    await assert.rejects(withSocketRoot(fail, options), /scenario failed/);
+    expect(readdirSync(isolated)).toEqual([]);
+    await withSocketRoot((root) => expect(root).not.toBe(previous), options);
+    expect(seen).toEqual([isolated, isolated]);
+  });
+});
+
+test("INV-TRANSPORT-001 lists each rejection before creating a root or starting a probe", () => {
+  const long = "/" + "x".repeat(78);
+  const { attempts, mkdtemp } = creationProbe();
+  const fallbacks = ["/isolated", "/system"];
+  const allocate = () => socketRoot({ override: long, fallbacks, realpath: (dir) => dir, mkdtemp });
+  expect(allocate).toThrow(`${long} (104 bytes) | /isolated (EPERM) | /system (EPERM)`);
+  expect(attempts).toEqual(["/isolated", "/system"]);
+});
