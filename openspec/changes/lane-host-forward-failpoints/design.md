@@ -33,7 +33,7 @@ endpoint on a real store; `restart.test.ts` shows the established child-process 
 0 and exactly 1 agent receipts at EOF, and an explicit endpoint outcome for a lost reply.
 
 **Non-Goals:** how C16's e2e flavour arms a point inside a lane-host process; a repository-wide
-failpoint registry; any change to what the lane host journals, forwards or replies.
+failpoint registry; changes to journal formats or wire schemas.
 
 ## Decisions
 
@@ -72,13 +72,22 @@ journal return before either point; a throwing stdin write returns before `after
 Alternative: `beforeForward` between `tryRecord` and `push`. Rejected: it would also leave the core
 without the correlation record, a difference from the real crash window C16 wants to model.
 
-### D3. Finish flushing stdin before the second hook
+### D3. Serialize stdin through flush completion
 
 `host/agent.ts` is shared by the test and sandboxed launchers. Bun's `FileSink.write` and
 `flush` can each return a number or a promise. The launcher flushes immediately after a
 synchronous write or chains the flush after a pending write. It exposes pending completion
-as `{ flushed }` to the host. Synchronous writes still reach both hooks and the reply in
-one turn. If either step rejects, `LaneHost.#write` follows the same failure path as a throw.
+as `{ flushed }` to the host. A flush covers the whole sink. Starting a second write early
+can make the first flush fail even when the agent read the first line in full.
+`LaneHost.#write` queues writes per agent. At the front of the queue, `#forward` checks
+the link, lease and original agent before journaling. Probes and stop remain independent.
+
+A closed agent or a synchronous throw from the initial write means no input was accepted
+and the host can report `lane_closed`. Once the sink accepts input, a rejected write or
+a failed flush (including a synchronous flush exception) skips the second hook and closes
+the sending link without a write result. D8 then reports `outcome_unknown`. Other sent
+requests still awaiting a reply on that link also become unknown. The host reconnects
+through the existing backoff in `host/run.ts` and never retries the write.
 
 Returning immediately after accepting a buffered write can lose the tail of a line at abort.
 A blocked pipe test exercises backpressure, a controlled rejection tests the failure path,

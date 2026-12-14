@@ -202,7 +202,7 @@ test("INV-LANE-002 agent exposes the pending flush when stdout blocks the pipe",
   }
 });
 
-test("INV-LANE-002 a pending flush delays afterForward and a failed flush reports lane_closed", async () => {
+test("INV-OUTBOX-002 a rejected flush skips afterForward and leaves the write unknown", async () => {
   const started = Promise.withResolvers<void>();
   const draining = Promise.withResolvers<number>();
   const rig = await recordingRig(false, () => {
@@ -213,9 +213,74 @@ test("INV-LANE-002 a pending flush delays afterForward and a failed flush report
   await started.promise;
   expect(rig.events).toStrictEqual([before, stdin]);
   draining.reject(new Error("broken pipe"));
-  expect(await result).toEqual({ written: false, code: "lane_closed" });
+  expect(await result).toEqual({ written: "unknown", code: "outcome_unknown" });
   expect(rig.events).toStrictEqual([before, stdin]);
 });
+
+test("INV-OUTBOX-002 a blocked reader can take the first large line and exit during the second", async () => {
+  const script = `
+    import { watch, writeFileSync } from "node:fs";
+    await new Promise(resolve => {
+      const gate = watch("gate", () => { gate.close(); resolve(); });
+      console.log("ready");
+    });
+    let line = "";
+    for await (const chunk of Bun.stdin.stream()) {
+      line += new TextDecoder().decode(chunk);
+      const end = line.indexOf("\\n");
+      if (end < 0) continue;
+      writeFileSync("received", line.slice(0, end + 1));
+      process.exit(0);
+    }
+  `;
+  let starts = 0;
+  let secondAccepted = false;
+  const rig = await hostRig({
+    launcher: (cwd) => ({
+      launch() {
+        fs.writeFileSync(path.join(cwd, "gate"), "");
+        const agent = spawnAgent({ argv: [process.execPath, "-e", script], cwd, env: {} });
+        return {
+          ...agent,
+          write(text) {
+            starts += 1;
+            const result = agent.write(text);
+            if (starts === 2) secondAccepted = true;
+            return result;
+          },
+        };
+      },
+    }),
+  });
+  const ready = nextEvent(
+    rig.endpoint,
+    (e) => e.kind === "applied" && e.record.dir === "in" && e.record.line === "ready",
+  );
+  const agent = await rig.host.startAgent();
+  try {
+    rig.connect();
+    await ready;
+    const line = "a".repeat(1536 * 1024);
+    const first = rig.endpoint.write(LANE_A, { ...ids, line });
+    const second = rig.endpoint.write(LANE_A, { ...ids, claimEpoch: 2, line: "b".repeat(2048 * 1024) });
+    // A later probe proves both frames reached the host while stdin was still blocked.
+    await rig.endpoint.probe(LANE_A, 1000);
+    const startsBeforeRead = starts;
+    fs.writeFileSync(path.join(rig.dir, "gate"), "go");
+    const results = await Promise.all([first, second]);
+    await rig.host.agent?.done;
+    expect(fs.readFileSync(path.join(rig.dir, "received"), "utf8") === line + "\n").toBe(true);
+    expect(results[0]).toEqual({ written: true });
+    expect(results[1]).toEqual(
+      secondAccepted ? { written: "unknown", code: "outcome_unknown" } : { written: false, code: "lane_closed" },
+    );
+    expect(startsBeforeRead).toBe(1);
+  } finally {
+    if (rig.host.agent?.running) process.kill(agent.pid, "SIGTERM");
+    await rig.host.agent?.done;
+    rig.store.close();
+  }
+}, 30_000);
 
 test("INV-SLICE1-004 callers cannot replace the resolved forward hooks at runtime", async () => {
   const rig = await hostRig();

@@ -51,7 +51,7 @@ lane.before_forward" (`e2e/slice1/failpoints.ts` on `change/slice1-closed-loop-e
 - A `ForwardHooks` port on the lane host with two synchronous methods, `beforeForward` and
   `afterForward`, each receiving the write's `outboxId` and `claimEpoch`. `beforeForward` runs after
   the write's `out` record is durable and before the agent's stdin is written; `afterForward` runs
-  after the stdin write returned and before `lane.writeResult` is sent.
+  after the stdin write and flush succeed and before `lane.writeResult` is sent.
 - A frozen no-op implementation `NO_FORWARD_HOOKS`, the default everywhere. The port is threaded
   through `LaneHostOptions`, `RunLaneHostOptions` and `startSandboxedLaneHost`; `laneHostMain` (the
   production `lane-host` entry wired by C6's `main.ts`) passes nothing and so always gets the no-op.
@@ -85,13 +85,13 @@ helpers `apps/core/src/lanes/testing/{host-entry.ts,fake-agent.ts}`.
 
 Non-goals: arming failpoints across processes or the failpoint name table (C16); the core-side
 `outcome_unknown` / `delivery_failed` mapping (C11/C13); a project-wide failpoint port in
-`kernel/ports.ts` (C1's path); changes to fencing, journaling, forwarding order or wire replies;
+`kernel/ports.ts` (C1's path); changes to fencing, journal formats or wire schemas;
 owner-approved external checks (not in Slice 1).
 
 ## Guardrails and human review points
 
-- Production uses a frozen no-op by default. Pending stdin I/O delays the write result until
-  flush completion. Existing lane-host suites run unmodified.
+- Production uses a frozen no-op by default. Each agent handles one stdin write at a time
+  through flush completion. A failed flush after acceptance leaves the outcome unknown.
 - No environment variable, envelope field or socket in production code can arm a hook; the only way
   to get non-default hooks is a composition root other than `laneHostMain`.
 - Review point: the lead confirms C16 can map its two names onto the methods (task 4.1).

@@ -26,8 +26,16 @@ The lane host SHALL offer two interruption points on each admitted core write: o
 - **THEN** the point's arguments are the outbox id and claim epoch only, and the secret value appears in no argument
 
 #### Scenario: Stdin write fails after the first point
-- **WHEN** the stdin write throws or the pending flush rejects after the first point
-- **THEN** the core receives the failed result for (R, 1) as before and the second point does not run
+- **WHEN** the stdin write throws before accepting any input
+- **THEN** the core receives `lane_closed` and the second point does not run
+
+#### Scenario: Flush fails after acceptance
+- **WHEN** the sink accepts a write but the pending write or flush fails
+- **THEN** the host skips the second point and closes the sending connection without a result, so the endpoint reports `outcome_unknown`
+
+#### Scenario: Two writes to one slow agent
+- **WHEN** a second write arrives while the first write to that agent is still flushing
+- **THEN** the host SHALL wait for the first flush to settle before starting the second write and a later broken pipe cannot change the first result
 
 ### Requirement: Endpoint write outcomes
 The core endpoint SHALL distinguish an unsent write from a sent write whose result was lost. An unknown outcome SHALL NOT authorize an automatic resend. (INV-OUTBOX-002)

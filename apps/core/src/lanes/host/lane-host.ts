@@ -58,6 +58,7 @@ interface Agent {
   readonly process: AgentProcess;
   readonly connEpoch: number;
   running: boolean;
+  writing?: Promise<void>;
   /** Resolves after every stdout line and the exit record are journaled. */
   readonly done: Promise<ExitStatus>;
 }
@@ -87,12 +88,27 @@ export class LaneHost {
     this.on("lane.write", (frame, link) => this.#write(frame, link));
   }
 
+  /** FileSink.flush drains the whole sink. Queue only writes, on the agent they targeted. */
+  async #write(frame: Frame<"lane.write">, link: Link): Promise<void> {
+    const agent = this.#agent;
+    const send = () => this.#forward(frame, link, agent);
+    if (!agent) return send();
+    const task = agent.writing ? agent.writing.then(send) : send();
+    agent.writing = task;
+    try {
+      await task;
+    } finally {
+      if (agent.writing === task) delete agent.writing;
+    }
+  }
+
   /**
    * A core write (INV-LANE-002): refused unless it arrived under the current lease with a claim
    * epoch not older than the newest seen for its outbox row; journaled as an `out` record before
-   * it is sent; reported as written, refused or failed. The lane host never retries a write.
+   * it is sent. The lane host never retries a write.
    */
-  async #write(frame: Frame<"lane.write">, link: Link): Promise<void> {
+  async #forward(frame: Frame<"lane.write">, link: Link, agent: Agent | undefined): Promise<void> {
+    if (link.port.closed) return;
     const { outboxId, claimEpoch, line } = frame;
     const reply = (error?: ProtocolError) =>
       link.port.send({
@@ -108,8 +124,7 @@ export class LaneHost {
       reply(errorFrom("stale_epoch", `write refused: ${verdict.reason} (newest ${verdict.newest})`));
       return;
     }
-    const agent = this.#agent;
-    if (agent === undefined || !agent.running) {
+    if (agent === undefined || agent !== this.#agent || !agent.running) {
       reply(errorFrom("lane_closed", "agent stdin is closed"));
       return;
     }
@@ -125,13 +140,22 @@ export class LaneHost {
     this.options.forwarder.push(record);
     const write = { outboxId, claimEpoch };
     this.forwardHooks.beforeForward(write);
+    let pending;
     try {
-      const pending = agent.process.write(`${line}\n`);
-      if (pending) await pending.flushed;
+      pending = agent.process.write(`${line}\n`);
     } catch {
       void this.record({ dir: "meta", event: "write.failed", detail: { outboxId, claimEpoch } });
       reply(errorFrom("lane_closed", "agent stdin is closed"));
       return;
+    }
+    if (pending) {
+      try {
+        await pending.flushed;
+      } catch {
+        // Delivery is possible. Close only this link without a negative receipt.
+        link.port.close();
+        return;
+      }
     }
     this.forwardHooks.afterForward(write);
     reply();

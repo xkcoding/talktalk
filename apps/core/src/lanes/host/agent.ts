@@ -8,7 +8,7 @@ export interface AgentProcess {
   readonly pid: number;
   readonly stdout: ReadableStream<Uint8Array>;
   readonly stderr: ReadableStream<Uint8Array>;
-  /** Returns pending I/O under backpressure. A closed pipe throws or rejects. */
+  /** Throw only before accepting input. A rejected flush leaves delivery uncertain. */
   write(text: string): void | { readonly flushed: Promise<number> };
   readonly exited: Promise<ExitStatus>;
 }
@@ -64,8 +64,13 @@ export function spawnAgent(spec: SpawnSpec): AgentProcess {
     write(text) {
       if (!open) throw new Error("agent stdin is closed");
       const written = stdin.write(text);
-      const flushed = typeof written === "number" ? stdin.flush() : written.then(() => stdin.flush());
-      return typeof flushed === "number" ? undefined : { flushed };
+      try {
+        const flushed = typeof written === "number" ? stdin.flush() : written.then(() => stdin.flush());
+        return typeof flushed === "number" ? undefined : { flushed };
+      } catch (error) {
+        // Even a synchronous flush error occurs after write accepted the input.
+        return { flushed: Promise.reject(error) };
+      }
     },
     exited,
   };
