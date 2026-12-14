@@ -31,13 +31,12 @@ impl Permission {
 #[derive(Debug)]
 pub struct FrameworkError;
 
-// Report only the operation and system error code. An NSError description
-// or userInfo could include notification content.
+// Error descriptions and metadata could include notification content.
 fn failed(operation: &str, error: *mut NSError) -> bool {
     let Some(error) = NonNull::new(error) else {
         return false;
     };
-    // SAFETY: Both completion handlers pass their live NSError directly
+    // SAFETY: Completion handlers pass their live NSError directly
     // to this private function. The borrow ends before the callback returns.
     let error = unsafe { error.as_ref() };
     eprintln!("{operation}: {} ({})", error.domain(), error.code());
@@ -109,8 +108,10 @@ pub fn request() -> Result<Permission, FrameworkError> {
 
 use block2::DynBlock;
 use objc2::{DefinedClass, MainThreadMarker, define_class, msg_send, runtime::ProtocolObject};
-use objc2_app_kit::NSApplication;
-use objc2_foundation::{NSObject, NSObjectProtocol};
+use objc2_app_kit::{
+    NSApplication, NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration,
+};
+use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSURL};
 use objc2_user_notifications::{
     UNNotificationDefaultActionIdentifier, UNNotificationResponse, UNUserNotificationCenterDelegate,
 };
@@ -125,10 +126,42 @@ fn enclosing_app(exe: &Path) -> Option<&Path> {
     .then_some(app)
 }
 
+fn activation_target(exe: &Path) -> Option<(PathBuf, PathBuf)> {
+    let app = enclosing_app(exe)?;
+    let marker = exe
+        .parent()?
+        .parent()?
+        .join("Resources/notification-activation");
+    Some((app.to_owned(), marker))
+}
+
+fn open_marker((app, marker): &(PathBuf, PathBuf)) -> bool {
+    let (Some(app), Some(marker)) = (NSURL::from_file_path(app), NSURL::from_file_path(marker))
+    else {
+        return false;
+    };
+    let config = NSWorkspaceOpenConfiguration::configuration();
+    config.setActivates(true);
+    config.setAddsToRecentItems(false);
+    config.setPromptsUserIfNeeded(false);
+    let (send, receive) = mpsc::channel();
+    let callback = RcBlock::new(move |_: *mut NSRunningApplication, error: *mut NSError| {
+        let _ = send.send(!failed("open", error));
+    });
+    NSWorkspace::sharedWorkspace().openURLs_withApplicationAtURL_configuration_completionHandler(
+        &NSArray::from_retained_slice(&[marker]),
+        &app,
+        &config,
+        Some(&callback),
+    );
+    drop(callback);
+    receive.recv().unwrap_or(false)
+}
+
 define_class!(
     // SAFETY: NSObject is the direct superclass, with no extra thread-affine state.
     #[unsafe(super(NSObject))]
-    #[ivars = PathBuf]
+    #[ivars = (PathBuf, PathBuf)]
     struct ClickDelegate;
 
     // SAFETY: Inherits the NSObject protocol implementations.
@@ -148,12 +181,7 @@ define_class!(
             let clicked = response
                 .actionIdentifier()
                 .isEqualToString(unsafe { UNNotificationDefaultActionIdentifier });
-            let ok = !clicked
-                || std::process::Command::new("/usr/bin/open")
-                    .arg(self.ivars())
-                    .env_clear()
-                    .status()
-                    .is_ok_and(|s| s.success());
+            let ok = !clicked || open_marker(self.ivars());
             done.call(());
             std::process::exit(if ok { 0 } else { 1 });
         }
@@ -165,10 +193,10 @@ define_class!(
 pub fn listen() -> Result<(), FrameworkError> {
     use objc2::AnyThread;
     let exe = std::env::current_exe().map_err(|_| FrameworkError)?;
-    let path = enclosing_app(&exe).ok_or(FrameworkError)?;
+    let target = activation_target(&exe).ok_or(FrameworkError)?;
     let mtm = MainThreadMarker::new().ok_or(FrameworkError)?;
     let app = NSApplication::sharedApplication(mtm);
-    let object = ClickDelegate::alloc().set_ivars(path.to_owned());
+    let object = ClickDelegate::alloc().set_ivars(target);
     // SAFETY: All ivars are initialized and NSObject init takes no arguments.
     let delegate: objc2::rc::Retained<ClickDelegate> = unsafe { msg_send![super(object), init] };
     let center = UNUserNotificationCenter::currentNotificationCenter();
