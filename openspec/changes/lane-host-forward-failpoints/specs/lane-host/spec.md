@@ -38,11 +38,26 @@ The core endpoint SHALL distinguish an unsent write from a sent write whose resu
 
 #### Scenario: Closed after send before reply
 - **WHEN** the complete `lane.write` frame has been sent and the connection closes before a matching reply
-- **THEN** the endpoint returns `{ written: "unknown", code: "lane_host_lost_after_send" }`
+- **THEN** the endpoint returns `{ written: "unknown", code: "outcome_unknown" }`
 
 #### Scenario: Reply before close
 - **WHEN** the endpoint receives a matching `lane.writeResult` before the connection closes
 - **THEN** it returns `{ written: true }` for success or preserves the reported failure and code
+
+### Requirement: Deferred tt answer delivery outcomes
+The core endpoint SHALL distinguish an unsent deferred answer from a sent answer with a lost delivery reply. Only a matching delivery reply SHALL confirm delivery or the absence of a waiter. An unknown outcome SHALL NOT authorize an automatic resend. (INV-OUTBOX-002)
+
+#### Scenario: Closed before the answer was sent
+- **WHEN** there is no connection or it closes before the complete `lane.ttReply` frame is sent
+- **THEN** `deliver` returns `"no_lane_host"`
+
+#### Scenario: Answer sent without a matching delivery reply
+- **WHEN** the complete `lane.ttReply` frame has been sent and the connection closes before a `lane.ttDelivery` for its call id
+- **THEN** `deliver` returns `"outcome_unknown"`
+
+#### Scenario: Matching delivery reply before close
+- **WHEN** the endpoint receives `lane.ttDelivery` for the same call id before close
+- **THEN** `deliver` returns `"delivered"` for a positive reply and `"no_waiter"` for a negative reply
 
 ### Requirement: Production never interrupts a forward
 The production lane-host entry SHALL compose the no-op interruption points, and nothing in production (environment, envelope, sockets, agent or `tt` input) SHALL be able to replace them. Production source files SHALL contain no failpoint names. (INV-SLICE1-004)

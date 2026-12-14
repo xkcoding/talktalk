@@ -41,10 +41,13 @@ lane.before_forward" (`e2e/slice1/failpoints.ts` on `change/slice1-closed-loop-e
 
 - **Owner-approved scope addition (2026-12-14).** C7's `LaneEndpoint.write` previously used
   `no_lane_host` both before send and after losing a reply. Reopening a possibly delivered
-  answer can deliver it twice. Return `{ written: "unknown", code: "lane_host_lost_after_send" }`
-  for a complete write frame sent without a reply before disconnect. Reserve `no_lane_host`
-  for an unsent frame. A separate downstream change owns C8 and C13 handling of ambiguity
-  (route to the owner, never resend automatically).
+  answer can deliver it twice. Return `{ written: "unknown", code: "outcome_unknown" }`
+  for a complete write frame sent without a reply before disconnect.
+- **Lead addition to the same scope.** Apply the same boundary to deferred `tt` answers.
+  `LaneEndpoint.deliver` returns `"outcome_unknown"` if the answer was sent and the host
+  disconnected before confirming delivery. Reserve `no_lane_host` for unsent frames.
+  A downstream change owns C8, C11 and C13 handling of ambiguity (route to the owner,
+  never resend automatically).
 - A `ForwardHooks` port on the lane host with two synchronous methods, `beforeForward` and
   `afterForward`, each receiving the write's `outboxId` and `claimEpoch`. `beforeForward` runs after
   the write's `out` record is durable and before the agent's stdin is written; `afterForward` runs
@@ -99,8 +102,9 @@ owner-approved external checks (not in Slice 1).
   0 receipts at the agent; `afterForward` leaves one `out` record and exactly 1 receipt; in both,
   the core gets no `lane.writeResult` and the endpoint returns `written: "unknown"`. C16 task 4.3 verifies
   the absence of automatic resends after core recovery.
-- Disconnect before a complete send returns `no_lane_host`. A matching reply before close
-  preserves the confirmed success, refusal or failure.
+- For writes and deferred answers, disconnect before a complete send returns `no_lane_host`.
+  Losing the reply after send reports `outcome_unknown`. A matching reply before close
+  preserves the confirmed write result or the host's `delivered` / `no_waiter` response.
 - The production entry's lane host holds `NO_FORWARD_HOOKS` (identity check), and production source
   files contain neither failpoint name.
 - `openspec validate --all --strict` and `bun run check:fast` exit 0.

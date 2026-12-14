@@ -10,7 +10,10 @@ import { LANE_A } from "../testing/support.ts";
 const request = { outboxId: "effect_01JF00000000000000000000R1", claimEpoch: 1, line: "answer" } as const;
 const frame = encodeFrame({ type: "lane.write", ...request });
 const unsent = { written: false, code: "no_lane_host" } as const;
-const lost = { written: "unknown", code: "lane_host_lost_after_send" } as const;
+const lost = { written: "unknown", code: "outcome_unknown" } as const;
+const callId = "call_01JF00000000000000000000A1";
+const answer = { ok: true, value: { answer: { optionId: "yes" } } } as const;
+const answerFrame = encodeFrame({ type: "lane.ttReply", callId, ...answer });
 
 /** Use real framing and control exactly how many bytes the socket accepts. */
 async function connected() {
@@ -46,6 +49,7 @@ async function connected() {
   sent = "";
   return {
     write: (claimEpoch = 1) => endpoint.write(LANE_A, { ...request, claimEpoch }),
+    deliver: () => endpoint.deliver(LANE_A, callId, answer),
     close: () => {
       port.ended();
       store.close();
@@ -95,4 +99,39 @@ test("INV-OUTBOX-002 only complete frames are unknown when the socket closes dur
   expect(await second).toEqual(unsent);
   expect(await third).toEqual(unsent);
   expect(await first).toEqual(lost);
+});
+
+test("INV-OUTBOX-002 close before tt answer send reports no_lane_host", async () => {
+  const lane = await connected();
+  lane.close();
+  expect(await lane.deliver()).toBe("no_lane_host");
+  expect(lane.sent()).toBe("");
+});
+
+test("INV-OUTBOX-002 close after tt answer send without a matching reply reports outcome_unknown", async () => {
+  const lane = await connected();
+  const result = lane.deliver();
+  lane.receive({ type: "lane.ttDelivery", callId: "call_01JF00000000000000000000B2", delivered: true });
+  lane.close();
+  expect(lane.sent()).toBe(answerFrame);
+  expect(await result).toBe("outcome_unknown");
+});
+
+test.each([true, false])("INV-OUTBOX-002 tt delivery reply %j wins over close", async (delivered) => {
+  const lane = await connected();
+  const result = lane.deliver();
+  lane.receive({ type: "lane.ttDelivery", callId, delivered });
+  lane.close();
+  expect(lane.sent()).toBe(answerFrame);
+  expect(await result).toBe(delivered ? "delivered" : "no_waiter");
+});
+
+test.each([0, 1])("INV-OUTBOX-002 tt answer is sent only after draining the final byte (%i)", async (bytes) => {
+  const lane = await connected();
+  lane.allow(answerFrame.length - 1);
+  const result = lane.deliver();
+  lane.allow(bytes);
+  lane.close();
+  expect(lane.sent()).toBe(bytes ? answerFrame : answerFrame.slice(0, -1));
+  expect(await result).toBe(bytes ? "outcome_unknown" : "no_lane_host");
 });

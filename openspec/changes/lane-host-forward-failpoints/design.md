@@ -141,18 +141,21 @@ production composition, `laneHostMain(async () => envelopeJson)` returns a lane 
 all of `apps/core/src` recursively checks production sources for both names, excluding test files, `testing/` directories and test entries. The guard also reads planted names at `lanes/start.ts` and `main.ts`. C16's binary
 check (INV-SLICE1-004) is the end-to-end proof and stays C16's.
 
-### D8. C7 endpoint write outcomes (owner-approved scope addition, 2026-12-14)
+### D8. C7 write and delivery outcomes (owner-approved scope addition, 2026-12-14)
 
 `lanes/endpoint/endpoint.ts` used to map both an absent connection and a missing reply to
-`no_lane_host`. That can reopen an answer that reached the agent. Register the waiter before
-sending. A matching `lane.writeResult` settles it once, preserving success and refusal codes.
-For writes, `endpoint/pending.ts` has no timer, so an absent result means the connection closed.
+`no_lane_host`. That can reopen an answer that reached the agent. The lead extended this
+scope to deferred `tt` answers, which have the same ambiguity. Both methods use
+`#sendForReply` to register a waiter before sending. Neither passes a timeout to
+`endpoint/pending.ts`, so an absent result means the connection closed. A matching
+`lane.writeResult` (outbox id and claim epoch) or `lane.ttDelivery` (call id) settles
+the waiter once, even if the connection closes immediately afterwards.
 
-| State at close | Endpoint outcome |
-| --- | --- |
-| No connection or no complete frame sent | `{ written: false, code: "no_lane_host" }` |
-| Complete frame sent, no reply | `{ written: "unknown", code: "lane_host_lost_after_send" }` |
-| Reply received | The reply's written or failed result |
+| State at close | `write` (`lane.write`) | `deliver` (`lane.ttReply`) |
+| --- | --- | --- |
+| No connection or no complete frame sent | `{ written: false, code: "no_lane_host" }` | `"no_lane_host"` |
+| Complete frame sent, no matching reply | `{ written: "unknown", code: "outcome_unknown" }` | `"outcome_unknown"` |
+| Matching reply received | `{ written: true }` or `{ written: false, code }` | `"delivered"` or `"no_waiter"` |
 
 Calling `send` alone is insufficient. `lanes/frames.ts` can buffer a partial frame or queue
 several behind it. Track completion per frame when the socket accepts its terminating newline
@@ -160,10 +163,12 @@ several behind it. Track completion per frame when the socket accepts its termin
 This boundary proves only that delivery was possible. Neither the agent receipt count nor
 the journal can substitute for the missing reply.
 
-The third discriminator keeps the existing boolean variants and wire schema intact.
-Callers must compare `written` explicitly because `"unknown"` is truthy. C8's Codex
-resolution path and C13's question registration (which uses the separate `deliver` API)
-remain unchanged. A downstream change owns routing ambiguity to the owner without a resend.
+The shared code matches the `approval-unknown-write-outcome` handoff. Keeping `deliver`
+as a string union preserves its existing comparisons. Callers must compare `written`
+explicitly because `"unknown"` is truthy. C8, C11 and C13 remain unchanged. In particular,
+C11 dispatch currently treats any non-delivered result as failure and C13 question
+registration treats any result except `no_lane_host` as completion. The downstream
+change must route ambiguity to the owner without a resend.
 
 ## Risks / Trade-offs
 
@@ -178,4 +183,4 @@ remain unchanged. A downstream change owns routing ambiguity to the owner withou
 
 ## Migration Plan
 
-No data format migration. Consumers of the endpoint must distinguish all three outcomes (D8).
+No data format migration. Consumers must distinguish the outcomes for each method in D8.

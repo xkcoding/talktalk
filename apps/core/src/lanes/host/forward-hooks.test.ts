@@ -83,7 +83,7 @@ test.each([
       try {
         expect(await core.endpoint.write(LANE_A, { ...ids, line })).toEqual({
           written: "unknown",
-          code: "lane_host_lost_after_send",
+          code: "outcome_unknown",
         });
         await closed;
         if (!receipts().endsWith(EOF_MARKER)) await eof.promise;
