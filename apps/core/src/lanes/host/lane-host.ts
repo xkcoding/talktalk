@@ -19,6 +19,7 @@ import { isMetaDetail, type JournalPayload, type JournalRecord } from "../journa
 import { CoreFrame, type FrameOf } from "../wire.ts";
 import type { AgentLauncher, AgentProcess, ExitStatus } from "./agent.ts";
 import { WriteFence } from "./fence.ts";
+import { NO_FORWARD_HOOKS, type ForwardHooks } from "./forward-hooks.ts";
 import { Forwarder } from "./forwarder.ts";
 import { LaneMembers, SWEEP_MS } from "./members.ts";
 import { systemProcessTable, type ProcessTable } from "./tree.ts";
@@ -30,6 +31,7 @@ export interface LaneHostOptions {
   readonly hostPid: number;
   readonly journal: DurableJournal;
   readonly forwarder: Forwarder;
+  readonly forwardHooks?: ForwardHooks;
   readonly launcher: AgentLauncher;
   readonly clock: Pick<Clock, "wallMs" | "monotonicMs">;
   readonly scheduler: Scheduler;
@@ -62,6 +64,7 @@ interface Agent {
 
 export class LaneHost {
   readonly options: LaneHostOptions;
+  readonly forwardHooks: ForwardHooks;
   readonly fence = new WriteFence();
   readonly #handlers = new Map<string, Handler>();
   /** Every lane process seen (design D9); swept every SWEEP_MS while any may be alive. */
@@ -73,6 +76,7 @@ export class LaneHost {
 
   constructor(options: LaneHostOptions) {
     this.options = options;
+    this.forwardHooks = options.forwardHooks ?? NO_FORWARD_HOOKS;
     this.members = options.members ?? new LaneMembers(options.processes ?? systemProcessTable);
     this.on("lane.welcome", (frame, link) => this.#welcome(frame, link));
     this.on("lane.ack", (frame) => void this.options.forwarder.acknowledge(frame.offset));
@@ -117,6 +121,8 @@ export class LaneHost {
       return;
     }
     this.options.forwarder.push(record);
+    const write = { outboxId, claimEpoch };
+    this.forwardHooks.beforeForward(write);
     try {
       agent.process.write(`${line}\n`);
     } catch {
@@ -124,6 +130,7 @@ export class LaneHost {
       reply(errorFrom("lane_closed", "agent stdin is closed"));
       return;
     }
+    this.forwardHooks.afterForward(write);
     reply();
   }
 
