@@ -88,3 +88,158 @@ test("INV-CLOSED-002: rehearse both phases through C10 and repeat the last key e
   ]);
   expect(reports.at(-1)).toEqual({ permissionRows: 1 });
 });
+
+test("INV-CLOSED-002: unattended measurements require real evidence and leave visual observations pending", async () => {
+  const f = posterFixture();
+  const reports: Record<string, unknown>[] = [];
+  let trial = 0;
+  await runTrials(20, f.poster, {
+    wallMs: () => f.ports.clock.wallMs(),
+    preparePhase: () => Promise.resolve(),
+    front: () => "terminal",
+    checkShell() {},
+    observe() {
+      trial++;
+      return Promise.resolve({
+        alive: false,
+        latency: 120,
+        window: false,
+        dock: false,
+        samples: 12,
+        presented: true,
+        replaced: (trial - 1) % 41 >= 21,
+        prompt: false,
+      });
+    },
+    report: (row) => {
+      reports.push(row);
+    },
+  });
+  expect(reports.filter((row) => "median" in row)).toMatchObject(
+    [0, 1].map(() => ({
+      n: 20,
+      median: 120,
+      windows: 0,
+      dock: 0,
+      prompts: 0,
+      duplicates: 0,
+      replacements: 20,
+      attributed: null,
+      presented: 20,
+      pass: true,
+    })),
+  );
+  expect(reports.at(-1)).toEqual({ permissionRows: null, ownerChecks: "5.2" });
+});
+
+test("macOS replacement requires removing the previous UUID of this key, even with updatedExisting false", async () => {
+  const { deliveryEvidence } = await import("./metrics.ts");
+  const start = Date.parse("2026-12-13T20:07:25.800");
+  const record = '<NotificationRecord app:"dev.talktalk.shell.notifier" ident:"one" req:"item:a" uuid:"new">';
+  const prefix = "2026-12-13 20:07:25.897 Df usernoted ";
+  const log = [
+    prefix + "Delivering " + record + " to [ .alert ]: updatedExisting: false",
+    prefix + "Presenting " + record + " as banner",
+  ].join("\n");
+  const removed =
+    prefix + "_removeDelivered: Removed [" + record.replace("new", "old").replaceAll('"', '\\134"') + "]\n";
+  expect(deliveryEvidence(removed + log, "item:a", start, "old")).toMatchObject({
+    latency: 97,
+    presented: true,
+    replaced: true,
+    uuid: "new",
+  });
+  expect(deliveryEvidence(log, "item:a", start, "old").replaced).toBe(false);
+  expect(deliveryEvidence(removed.replace("item:a", "item:b") + log, "item:a", start, "old").replaced).toBe(false);
+  expect(deliveryEvidence(log.split("\n")[0] ?? "", "item:a", start).presented).toBe(false);
+});
+
+test("a center-only warm delivery cannot pass the automated banner check", async () => {
+  const f = posterFixture();
+  let posts = 0;
+  const attempt = runTrials(20, f.poster, {
+    wallMs: () => f.ports.clock.wallMs(),
+    preparePhase: () => Promise.resolve(),
+    front: () => "terminal",
+    checkShell() {},
+    observe() {
+      posts++;
+      return Promise.resolve({
+        alive: false,
+        latency: 120,
+        window: false,
+        dock: false,
+        samples: 40,
+        presented: posts !== 2,
+        replaced: (posts - 1) % 41 >= 21,
+        prompt: false,
+      });
+    },
+    report() {},
+  });
+  const error = await attempt.catch((failure: unknown) => failure);
+  expect(error).toMatchObject({ message: "acceptance targets missed" });
+});
+
+test("wait before a background trial if the shell is frontmost, without counting a skipped post", async () => {
+  const f = posterFixture();
+  let waiting = false,
+    pauses = 0;
+  await runTrials(20, f.poster, {
+    wallMs: () => f.ports.clock.wallMs(),
+    preparePhase(open) {
+      waiting = open;
+      return Promise.resolve();
+    },
+    waitForFocus() {
+      expect(f.posts()).toHaveLength(41);
+      pauses++;
+      waiting = false;
+      return Promise.resolve();
+    },
+    front: () => (waiting ? "dev.talktalk.shell" : "terminal"),
+    checkShell() {},
+    observe: () =>
+      Promise.resolve({
+        alive: false,
+        latency: 120,
+        window: false,
+        dock: false,
+        samples: 10,
+        prompt: false,
+        presented: true,
+        replaced: true,
+      }),
+    report() {},
+  });
+  expect(pauses).toBe(1);
+  expect(f.posts()).toHaveLength(82);
+});
+
+test("the phase summary counts warm-up UI and re-post focus changes as failures", async () => {
+  const f = posterFixture();
+  const summaries: Record<string, unknown>[] = [];
+  let reads = 0;
+  const attempt = runTrials(20, f.poster, {
+    wallMs: () => f.ports.clock.wallMs(),
+    front: () => (++reads === 2 * (41 + 22) ? "other" : "terminal"),
+    checkShell() {},
+    observe: () =>
+      Promise.resolve({
+        alive: false,
+        latency: 120,
+        window: f.posts().length === 1,
+        dock: false,
+        samples: 40,
+        prompt: false,
+        presented: true,
+        replaced: true,
+      }),
+    report(row) {
+      if ("median" in row) summaries.push(row);
+    },
+  });
+  const result = await attempt.catch((failure: unknown) => failure);
+  expect(summaries.map((row) => row["pass"])).toEqual([false, false]);
+  expect(result).toMatchObject({ message: "acceptance targets missed" });
+});

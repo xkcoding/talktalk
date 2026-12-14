@@ -9,7 +9,7 @@ const codesign = "/usr/bin/codesign";
 const identifier = "dev.talktalk.shell";
 type Content = Parameters<NotificationPoster["post"]>[0];
 type Output = { code: number; stdout: string; stderr: string };
-type Child = { done: Promise<Output>; kill(): void };
+type Child = { pid?: number; done: Promise<Output>; kill(): void };
 
 export interface Runner {
   fingerprint(files: string[]): string;
@@ -30,6 +30,7 @@ export const nativeRunner: Runner = {
   spawn(argv, env) {
     const child = Bun.spawn(argv, { env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     return {
+      pid: child.pid,
       done: Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]).then(
         ([code, stdout, stderr]) => ({ code, stdout, stderr }),
       ),

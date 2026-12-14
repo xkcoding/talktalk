@@ -118,3 +118,39 @@ Use that same build. Rebuilding can change its ad hoc identity.
 | Unexpected UI | Counts of windows, Dock tiles, repeat prompts and duplicate entries, with phase and trial |
 | Settings | Product row count, enabled locations, style, screenshot |
 | Run | Both JSON summaries, exit code and any error with its phase and trial |
+
+## 5.1 · Automated delivery run
+
+Start with the shell quit and the signed helper authorized. Run from this worktree in the
+GUI session. This sends real local notifications. Leave the test app in the background during
+the second phase and avoid switching apps during each post.
+
+```sh
+bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20
+```
+
+The harness uses synthetic questions in a separate store and C10's actual worker and poster.
+It checks the enclosing signature and invokes the bundled helper. Each phase posts once
+to warm up, posts 20 distinct keys and re-posts the last key 20 times. The harness opens
+the shell in the background for the second phase and requests termination of only the app
+it launched after checking its PID and bundle path. If the shell is already frontmost
+before a background trial, the harness waits for it to lose focus. It counts any focus
+change during a post.
+
+Each JSON summary records the sorted warm latencies from exec to the matching
+`usernoted` delivery. The first post follows a status check and is reported separately.
+A presentation event is evidence from macOS. Visual attribution and the settings row
+count remain `null` until the owner checks them. Keep foreground application IDs in the
+local run output only.
+
+- For each helper PID the sampler takes 40 readings of on-screen window ownership and
+  regular activation policy (Dock eligibility). Very brief UI between readings can escape
+  detection. The owner checklist covers visible bounces and unexpected UI.
+- The automated prompt count tracks attempts to invoke `request` during the run. A
+  request stops the run. Record any visible prompts separately in 5.2.
+- Each re-post must update the record or remove the previous UUID for the same key.
+  On macOS 26, a successful remove-and-add can report `updatedExisting: false`.
+  Missing replacement evidence fails the duplicate check. Confirm the visible group
+  with the owner as well.
+- A missing result, missing delivery timestamp, absent warm banner presentation event,
+  unexpected focus change or a helper remaining after 3,000 ms fails the automated run.

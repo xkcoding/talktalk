@@ -1,19 +1,46 @@
 // Only inspect the product's usernoted messages. Ignore other requests and
 // older deliveries of this same key. The compact log uses local wall time.
 export function deliveryMs(log: string, key: string, start: number): number {
-  for (const line of log.split("\n")) {
-    if (
-      !line.includes('Delivering <NotificationRecord app:"dev.talktalk.shell.notifier"') ||
-      !line.includes('req:"' + key + '"')
-    )
-      continue;
-    const time = line.match(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d{3})/);
-    if (!time) continue;
-    const ms = Date.parse(time[1] + "T" + time[2]) - start;
-    if (ms >= 0) return ms;
-  }
-  throw new Error("No matching usernoted delivery timestamp");
+  return deliveryEvidence(log, key, start).latency;
 }
+
+export function deliveryEvidence(log: string, key: string, start: number, previous?: string) {
+  const lines = log
+    .replaceAll('\\134"', '"')
+    .split("\n")
+    .filter((line) => {
+      if (!line.includes('app:"dev.talktalk.shell.notifier"') || !line.includes('req:"' + key + '"')) return false;
+      const stamp = line.slice(0, 23).replace(" ", "T");
+      return Date.parse(stamp) >= start;
+    });
+  const delivered = lines.find((line) => line.includes("Delivering <NotificationRecord"));
+  if (!delivered) throw new Error("No matching usernoted delivery timestamp");
+  const latency = Date.parse(delivered.slice(0, 23).replace(" ", "T")) - start;
+  const uuid = delivered.match(/uuid:"([^"]+)"/)?.[1] ?? "";
+  const presented = lines.some(
+    (line) =>
+      line.includes("Presenting <NotificationRecord") &&
+      line.includes('uuid:"' + uuid + '"') &&
+      line.includes("as banner"),
+  );
+  // macOS 26 removes the previous record before adding a new UUID for the
+  // same key. updatedExisting is false even on these successful replacements.
+  const replaced =
+    !!previous &&
+    uuid !== "" &&
+    (delivered.includes("updatedExisting: true") ||
+      lines.some((line) => line.includes("_removeDelivered: Removed") && line.includes('uuid:"' + previous + '"')));
+  return { latency, uuid, presented, replaced };
+}
+
+export type ProbeData = {
+  window: boolean;
+  dock: boolean;
+  samples: number;
+  presented: boolean;
+  replaced: boolean;
+  prompt: boolean;
+};
 
 export interface Observation {
   before: string;
@@ -25,7 +52,7 @@ export interface Observation {
 export function summarize(
   trials: Observation[],
   observed: {
-    attributed: number;
+    attributed: number | null;
     windows: number;
     dock: number;
     prompts: number;
@@ -33,7 +60,10 @@ export function summarize(
   },
 ) {
   const n = trials.length;
-  if (n < 20 || Object.values(observed).some((value) => !Number.isSafeInteger(value) || value < 0 || value > n))
+  if (
+    n < 20 ||
+    Object.values(observed).some((value) => value !== null && (!Number.isSafeInteger(value) || value < 0 || value > n))
+  )
     throw new Error("incomplete observations");
   const warm = trials.map((t) => t.latency).toSorted((a, b) => a - b);
   const median = ((warm[Math.floor((n - 1) / 2)] ?? Infinity) + (warm[Math.floor(n / 2)] ?? Infinity)) / 2;
@@ -53,7 +83,7 @@ export function summarize(
     median,
     limit,
     pass:
-      attributed === n &&
+      (attributed === null || attributed === n) &&
       windows + dock + prompts + duplicates + focusChanges + survivingHelpers + missingResults === 0 &&
       median <= limit,
   };

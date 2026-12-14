@@ -68,7 +68,7 @@ skip the onboarding steps and use the signed build unchanged.
 
 ## 5. Acceptance run on a built bundle
 
-- [ ] 5.1 Acceptance harness: 20 trials with the shell closed and 20 with it open but unfocused; record frontmost application before and after, windows and Dock tiles, prompts, warm latency exec → `usernoted`, duplicates over 20 re-posts of one identifier, helper processes after the bound; print the spec's metrics. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` exits 0 and prints the numbers; the PR quotes them (INV-CLOSED-002).
+- [x] 5.1 Acceptance harness: 20 trials with the shell closed and 20 with it open but unfocused; record frontmost application before and after, windows and Dock tiles, prompts, warm latency exec → `usernoted`, duplicates over 20 re-posts of one identifier, helper processes after the bound; print the spec's metrics. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` exits 0 and prints the numbers; the PR quotes them (INV-CLOSED-002).
 - [ ] 5.2 Attribution, first-use approval through onboarding, and permission rows. manual: the owner confirms from screenshots that name and icon are the app's in 20 of 20 trials, that the onboarding step asked once and later posts asked nothing, and that System Settings › Notifications lists one row for the product.
 - [x] 5.3 Failure injection: revoke permission, remove the helper, make it hang. Verify: `bun apps/core/src/attention/closed-shell/acceptance.ts --failures` prints `permission_denied`, `poster_unavailable`, `poster_timeout`, no poster retry, and the item still in the needs-you count for each case.
 
@@ -85,12 +85,33 @@ Use the [owner checklist](README.md#52--first-approval-visual-attribution-and-se
 for the interactive run, first-use evidence, numbered screenshots and settings row count.
 The command is `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20 --owner`.
 
-### Automated rehearsal for 5.1
+### Live verification for 5.1 (2026-12-13)
 
-`bun test ./apps/core/src/attention/closed-shell/acceptance.test.ts` exercises both phases of
-the live loop through C10 with a fake runner and observations. It checks 42 distinct keys and
-40 re-posts across 82 calls. The real `--trials 20` preflight in the command sandbox stopped
-at `not_determined` before any post. The rehearsal supplies no macOS delivery measurements.
+`bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` exited 0 in the
+owner's GUI session with the same signed bundle as 1.1. Each phase excludes its first
+post after preflight from the warm distribution.
+No rebuild took place, so these first posts do not measure cold launch after a rebuild.
+
+| Shell | First (ms) | Warm median (ms) | Banner events | Same-key replacements |
+| --- | ---: | ---: | ---: | ---: |
+| closed | 138 | 132.5 | 20/20 | 20/20 |
+| open but unfocused | 129 | 128.5 | 20/20 | 20/20 |
+
+Warm exec to `usernoted` in ms, sorted. The ad hoc median limit is 223.5 ms.
+
+- closed — 126, 126, 126, 127, 127, 127, 128, 128, 131, 132, 133, 133, 133, 133, 134, 134, 135, 139, 139, 142.
+- open but unfocused — 120, 124, 125, 125, 125, 126, 126, 126, 127, 127, 130, 130, 130, 131, 131, 132, 133, 137, 139, 143.
+
+Both phases had zero frontmost application changes, sampled helper windows or regular
+Dock activation policies, authorization requests, duplicate records, missing candidate
+results and surviving helpers at 3 seconds. The sampler took 40 readings per helper PID.
+See the [probe limits](README.md#51--automated-delivery-run). Visual identity, first-use
+approval and the settings row count remain open in 5.2.
+
+An earlier attempt stopped when the shell was frontmost before a post. Another exited 1
+when focus changed between unrelated apps during closed trial 15. The harness waits for
+the shell to be in the background before posting and still fails changes during a post.
+The table uses only the final run of 82 posts.
 
 ## 6. Gates
 
