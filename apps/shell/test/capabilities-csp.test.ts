@@ -139,9 +139,7 @@ describe("Tauri capabilities and CSP audit", () => {
     const registered = extractRegisteredCommands(mainRs).toSorted();
     const manifest = extractManifestCommands(buildRs).toSorted();
 
-    expect(["core:default", ...registered.map(commandPermissionId)].toSorted()).toEqual(
-      [...ALLOWED_PERMISSIONS].toSorted(),
-    );
+    expect(new Set(["core:default", ...registered.map(commandPermissionId)])).toEqual(ALLOWED_PERMISSIONS);
     expect(manifest).toEqual(registered);
 
     const capDir = path.join(TAURI_DIR, "capabilities");
