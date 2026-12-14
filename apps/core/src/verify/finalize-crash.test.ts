@@ -1,10 +1,12 @@
 import { test, expect } from "bun:test";
+import { readFileSync } from "node:fs";
 
 import { tid } from "../authz/testing/builders.ts";
 import { runRecovery } from "../store/recovery.ts";
 import { Store } from "../store/store.ts";
 import { fakeStore } from "../store/testing/fixture.ts";
 import { sequence, finalizeSequence, registerSteps, type Step, type FinalPort } from "./finalize.ts";
+import { restartFinal } from "./journey.ts";
 
 const job = {
   taskId: tid("task", 1),
@@ -101,3 +103,21 @@ test("retry after a transient check resumes past confirmed steps", async () => {
     store.close();
   }
 });
+test.each(["archive", "push"] as const)(
+  "driver recovers after %s without repeating an external operation",
+  async (step) => {
+    const r = await restartFinal(step);
+    try {
+      await r.resume();
+      expect(r.read()?.a.state).toBe("awaiting_merge");
+      expect(await r.git.parent(await r.git.head())).toBe(r.msg.candidate.headSha);
+      expect(await r.git.remoteTip()).toBe(await r.git.head());
+      expect(readFileSync(r.reflog, "utf8").trim().split("\n")).toHaveLength(1);
+      expect(r.runs).toEqual(["work", "archive", "target", "push", "pr"]);
+      expect(r.fake.calls.filter((args) => args[1] === "create")).toHaveLength(1);
+    } finally {
+      r.restored.close();
+    }
+  },
+  30000,
+);

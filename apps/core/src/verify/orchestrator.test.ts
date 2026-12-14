@@ -5,7 +5,6 @@ import { digest } from "../dispatch/digest.ts";
 import { git } from "../dispatch/git.ts";
 import { repository } from "../dispatch/testing.ts";
 import { registerVerification } from "../dispatch/verification-port.ts";
-import { Store } from "../store/store.ts";
 import { InjectedCrash } from "../store/testing/faults.ts";
 import { count } from "../store/testing/fixture.ts";
 import { OutboxWorker } from "../store/worker.ts";
@@ -354,26 +353,21 @@ test("a stopped check recovers on a fresh checkout of the bound candidate exactl
   const results = () => count(r.path, "receipts", "name = 'verification.result'");
   const dirs: string[] = [];
   const heads: string[] = [];
-  const service = (store: Store) =>
+  const settings = { control: r.control, config: { timeoutMs: 1000 }, tools: {}, baseline: [], writes: [], logs: "" };
+  const service = (store: typeof r.store) =>
     verificationService(
       store,
       r.redactor,
       () => ({
-        control: r.control,
-        config: { timeoutMs: 1000 },
-        tools: {},
-        baseline: [],
-        writes: [],
-        logs: "",
+        ...settings,
         hooks: {
           ...noHooks,
           checkStarted() {
-            if (store === r.store) {
-              store.close();
-              // Stop the in-memory retry loop too. No cancellation command goes to the store.
-              void original.handle("verification.cancel", r.msg, "shutdown");
-              throw new InjectedCrash();
-            }
+            if (store !== r.store) return;
+            store.close();
+            // Stop the in-memory retry loop too. No cancellation command goes to the store.
+            void original.handle("verification.cancel", r.msg, "shutdown");
+            throw new InjectedCrash();
           },
         },
         sandbox: async (input) => {
@@ -389,7 +383,7 @@ test("a stopped check recovers on a fresh checkout of the bound candidate exactl
   await original.handle("verification.requested", r.msg, "first");
   await original.idle();
   expect(results()).toBe(0);
-  const restored = Store.open({ path: r.path, registry: r.registry, ports: r.ports });
+  const restored = r.reopen();
   try {
     const resumed = service(restored);
     await resumed.recover();
