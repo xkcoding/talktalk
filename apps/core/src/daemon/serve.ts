@@ -94,6 +94,7 @@ export async function serve(
       forEachModule(graph, (module) => module.declare?.(registry));
     },
     open() {
+      registry.sealSchema();
       return Store.open({ path: path.join(root, "core.db"), registry, ports });
     },
     start(store, stopping) {

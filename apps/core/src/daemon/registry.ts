@@ -1,4 +1,12 @@
-import { Registry, type EffectRegistration, type Executor, type RecoveryHook } from "../store/registry.ts";
+import type { Migration } from "../store/migrate.ts";
+import {
+  Registry,
+  type EntityDescriptor,
+  type RecordKindDescriptor,
+  type EffectRegistration,
+  type Executor,
+  type RecoveryHook,
+} from "../store/registry.ts";
 
 type RegistryCode = "missing_executor" | "duplicate_executor" | "undeclared_effect" | "invalid_phase";
 
@@ -17,7 +25,27 @@ export class RegistryError extends Error {
 export class CoreRegistry extends Registry {
   readonly #types = new Set<string>();
   readonly #dedicated = new Set<string>();
+  #schemaSealed = false;
   #sealed = false;
+
+  sealSchema() {
+    this.#schemaSealed = true;
+  }
+
+  override registerMigrations(namespace: string, migrations: readonly Migration[]) {
+    if (this.#schemaSealed) throw new RegistryError("invalid_phase", namespace);
+    super.registerMigrations(namespace, migrations);
+  }
+
+  override registerEntity(descriptor: EntityDescriptor) {
+    if (this.#schemaSealed) throw new RegistryError("invalid_phase", descriptor.entity);
+    super.registerEntity(descriptor);
+  }
+
+  override registerRecordKind(descriptor: RecordKindDescriptor) {
+    if (this.#schemaSealed) throw new RegistryError("invalid_phase", descriptor.kind);
+    super.registerRecordKind(descriptor);
+  }
 
   #assertOpen(name: string) {
     if (this.#sealed) throw new RegistryError("invalid_phase", name);
@@ -53,6 +81,7 @@ export class CoreRegistry extends Registry {
   }
 
   check() {
+    this.sealSchema();
     this.#sealed = true;
     for (const type of this.#types) {
       if (!super.effect(type)) throw new RegistryError("undeclared_effect", type);

@@ -95,6 +95,13 @@ After every start step and before recovery, the core SHALL check that every decl
 - **WHEN** a module declares `verification.final` and marks it owner-driven, with no generic executor
 - **THEN** the check passes and the generic worker never claims its rows
 
+### Requirement: Schema declarations close at store open
+The daemon SHALL reject migration, entity and record kind registrations with `invalid_phase` once store opening begins.
+
+#### Scenario: Schema declared in start
+- **WHEN** a module attempts to register a migration, entity or record kind in its start hook
+- **THEN** startup fails with `module_start_failed` and the log identifies `invalid_phase` and the offending name
+
 ### Requirement: Registration closes after the check
 After the executor check, registering an effect type, an executor, an owner-driven declaration or a recovery hook SHALL be refused with `invalid_phase`.
 

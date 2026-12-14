@@ -9,6 +9,7 @@ import { runRecovery } from "../store/recovery.ts";
 import { fakeStore } from "../store/testing/fixture.ts";
 import { acquire } from "./instance.ts";
 import * as lifecycle from "./lifecycle.ts";
+import type { ModuleGraph } from "./module.ts";
 import { CoreRegistry } from "./registry.ts";
 import { serve } from "./serve.ts";
 
@@ -239,4 +240,34 @@ test("INV-SLICE1-004 no fakes or failpoints in production bundle", async () => {
   } finally {
     fs.rmSync(outdir, { recursive: true, force: true });
   }
+});
+
+async function startupFailure(graph: ModuleGraph) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "core-")));
+  expect(await serve(root, () => graph, "test", root, fakePorts(1))).toBe(1);
+  const logs = path.join(root, "Library/Logs/talktalk");
+  return (await Bun.file(path.join(logs, "core.log")).text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+}
+
+test.each(["late", "task", "fixture.item"])("schema registration after open rejects %s", async (subject) => {
+  const logs = await startupFailure({
+    modules: [
+      {
+        name: "schema",
+        declare(registry) {
+          registry.registerMigrations("fixture", [{ version: 1, sql: "CREATE TABLE items (id TEXT)" }]);
+        },
+        start({ registry }) {
+          if (subject === "late") registry.registerMigrations(subject, [{ version: 1, sql: "SELECT 1" }]);
+          if (subject === "task") registry.registerEntity({ entity: subject, table: "tasks", topic: "tasks" });
+          if (subject === "fixture.item") registry.registerRecordKind({ kind: subject, table: "items" });
+          throw new Error("accepted late declaration");
+        },
+      },
+    ],
+  });
+  expect(logs).toMatchObject([{ code: "module_start_failed", message: "invalid_phase " + subject }]);
 });
