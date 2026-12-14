@@ -14,7 +14,7 @@ tests (offline). Locks, leases and timeouts use the injected Clock and Scheduler
 
 ## 2. Verification run
 
-- [ ] 2.1 Verify directory manager: checkout of `candidateSha`, optional APFS clone mode flagged in evidence, orphan reaping at start. Verify: `bun test apps/core/src/verify/verify-dir.test.ts`.
+- [x] 2.1 Verify directory manager: checkout of `candidateSha`, optional APFS clone mode flagged in evidence, orphan reaping at start. Verify: `bun test apps/core/src/verify/verify-dir.test.ts`.
 - [ ] 2.2 Sandboxed runner over C7's port: prepare phase, check phase, scrubbed env, timeouts, denial counts. Verify: `bun test apps/core/src/verify/runner.test.ts` including the sandbox probe checks (no network after prepare, no control-directory read, no write outside verify and temp) run with the real `sandbox-exec` guarded by `TT_REAL_SANDBOX=1`, and fake-port cases in the default run.
 - [ ] 2.3 Result classification and the `verification.result` report to C11 (no fix-round counter in this module). Verify: `bun test apps/core/src/verify/classify.test.ts` (exit codes, 127, timeout, prepare failure, `incomplete` after three infra failures, `unclear` mapping, identical `code_fail` reports with 0 and 2 fix rounds used, and an import check that `apps/core/src/verify/**` reads no fix-round field).
 - [ ] 2.4 Evidence bundle writer: binding, digest, immutability, addenda, redaction. Verify: `bun test apps/core/src/verify/evidence.test.ts` with INV-VERIFY-002 in titles (rewrite attempts rejected, stale binding unusable, secret tails redacted).
