@@ -191,3 +191,23 @@ fn click_target_is_the_enclosing_app_only() {
     }
     assert!(enclosing_app(&app.join("Contents/MacOS/notifier")).is_none());
 }
+
+#[test]
+fn activation_target_pairs_the_enclosing_app_with_its_marker() {
+    let suffix = "Contents/Helpers/Notifier.app/Contents/MacOS/notifier";
+    for app in ["/Applications/talktalk.app", "/Apps With Spaces/躬行.app"].map(Path::new) {
+        let marker =
+            app.join("Contents/Helpers/Notifier.app/Contents/Resources/notification-activation");
+        assert_eq!(
+            activation_target(&app.join(suffix)),
+            Some((app.to_owned(), marker))
+        );
+    }
+    for bad in ["relative.app", "/tmp/other", "/A.app/Contents"] {
+        assert_eq!(activation_target(&Path::new(bad).join(suffix)), None);
+    }
+    assert_eq!(
+        activation_target(Path::new("/A.app/Contents/MacOS/notifier")),
+        None
+    );
+}
