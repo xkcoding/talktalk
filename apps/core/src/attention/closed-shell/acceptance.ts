@@ -13,6 +13,7 @@ import { needsYouCount } from "../count.ts";
 import type { NotificationPoster } from "../poster.ts";
 import { enter, observedFixture, originFields } from "../testing/observed.ts";
 import { fakePermission } from "../testing/permission.ts";
+import { processFixture } from "./injection.ts";
 import { deliveryMs, summarize, type Observation } from "./metrics.ts";
 import { NotificationPermissions, registerNotifierSettings } from "./permission.ts";
 import { ClosedShellPoster, nativeRunner, POST_BOUND_MS } from "./poster.ts";
@@ -186,7 +187,7 @@ export async function runTrials(n: number, poster: Pick<ClosedShellPoster, "post
 
 // Replace only the process boundary. Exercise C10 claim, posting, result
 // persistence and count against a fresh store for each fault.
-export async function failureChecks() {
+export async function failureChecks(bundleExecutable?: string) {
   const results = [];
   for (const [expected, fault] of [
     ["permission_denied", { code: 3 }],
@@ -197,7 +198,7 @@ export async function failureChecks() {
     const fixture = observedFixture();
     registerNotifierSettings(fixture.registry);
     const store = fixture.open();
-    const f = posterFixture();
+    const f = bundleExecutable ? processFixture(bundleExecutable) : posterFixture();
     const source = new NotificationPermissions(store, f.poster);
     try {
       // Revoke or lose the helper between the last observation and the post.
@@ -208,7 +209,9 @@ export async function failureChecks() {
       assert.ok((await enter(store, "question", "question_failure", "pending")).ok);
       assert.equal(needsYouCount(store).counter.value, 1);
       const worker = new NotificationWorker(store, { poster: source, permission: source });
-      assert.equal(await drive(f.ports.time, worker.runOnce()), true);
+      const pending = worker.runOnce();
+      assert.equal(await ("ports" in f ? drive(f.ports.time, pending) : pending), true);
+      const processResult = "finish" in f ? await f.finish() : undefined;
       const [row] = store.snapshot(["notification_candidates"]).records.map(readCandidate);
       assert.equal(row?.result, expected);
       assert.equal(row?.status, "pending");
@@ -223,7 +226,7 @@ export async function failureChecks() {
       if (f.control.code === 4) assert.equal(permission, "not_determined");
       const modes = f.calls.filter((c) => c.argv[0] !== "/usr/bin/codesign").map((c) => c.argv[1]);
       assert.deepEqual(modes, f.control.missing ? ["status"] : ["status", "post"]);
-      results.push({ result: row.result, retries, needsYou, modes, kills: f.control.kills });
+      results.push({ result: row.result, retries, needsYou, modes, kills: f.control.kills, ...processResult });
     } finally {
       source.stop();
       store.close();
@@ -238,6 +241,7 @@ if (import.meta.main) {
   process.env["TMPDIR"] = scratch;
   const [mode, value] = Bun.argv.slice(2);
   if (mode === "--trials") await trials(Number(value));
-  else if (mode === "--failures") console.log({ injection: "fake process runner", cases: await failureChecks() });
+  else if (mode === "--failures")
+    console.log({ injection: "synthetic grant, real child faults", cases: await failureChecks(execPath) });
   else throw new Error("usage: bun acceptance.ts --trials 20 | --failures");
 }
