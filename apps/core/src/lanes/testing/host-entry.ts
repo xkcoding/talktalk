@@ -22,6 +22,8 @@ function ttOf(launch: Readonly<Record<string, unknown>>) {
 async function main(): Promise<void> {
   const envelope = parseEnvelope(await Bun.stdin.text());
   if (envelope === undefined) process.exit(64);
+  const fault = envelope.launch["forwardFault"];
+  if (fault !== undefined && fault !== "before" && fault !== "after") process.exit(64);
   const ports = systemPorts();
   const running = await runLaneHost({
     envelope,
