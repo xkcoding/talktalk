@@ -2,9 +2,9 @@ import { chmodSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { endpointPath } from "../bind.ts";
+import { BindError, endpointPath } from "../bind.ts";
 
-export const SOCKET_ROOT_MARKER = ".transport-";
+export const SOCKET_ROOT_MARKER = ".tp";
 
 interface SocketRootOptions {
   override?: string | undefined;
@@ -13,15 +13,20 @@ interface SocketRootOptions {
   mkdtemp?: (prefix: string) => string;
 }
 
-const fits = (root: string): boolean => {
+// Ask production about the longer endpoint before creating anything. Only the diagnostic
+// needs to reconstruct the path that endpointPath refused to return.
+function rejectedLength(prefix: string): number | undefined {
+  const root = prefix + "XXXXXX";
   try {
-    return endpointPath(root, "helper").length > 0; // the longer of the two socket names
-  } catch {
-    return false;
+    endpointPath(root, "helper");
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof BindError) || error.code !== "path_too_long") throw error;
+    return Buffer.byteLength(path.join(root, "run", "lanes.sock"));
   }
-};
+}
 
-// Use the requested base exclusively when provided. Binding rejects symlinked ancestors.
+// Resolve each candidate only when needed. Binding rejects symlinked ancestors.
 export function socketRoot(
   {
     override,
@@ -30,12 +35,19 @@ export function socketRoot(
     mkdtemp = mkdtempSync,
   }: SocketRootOptions = { override: process.env["TT_TEST_SOCKET_ROOT"] },
 ): string {
-  const bases = (override ? [override] : fallbacks).map((dir) => realpath(dir));
-  const base = bases.find((dir) => fits(path.join(dir, SOCKET_ROOT_MARKER + "XXXXXX")));
-  if (base === undefined) {
-    throw new Error(`no socket root keeps <root>/run/lanes.sock under 104 bytes; tried ${bases.join(", ")}`);
+  const failures: string[] = [];
+  for (const base of override ? [override, ...fallbacks] : fallbacks) {
+    try {
+      const prefix = path.join(realpath(base), SOCKET_ROOT_MARKER);
+      const bytes = rejectedLength(prefix);
+      if (bytes === undefined) return mkdtemp(prefix);
+      failures.push(`${base} (${bytes} bytes)`);
+    } catch (error) {
+      const code = error && typeof error === "object" && "code" in error ? error.code : "UNKNOWN";
+      failures.push(`${base} (${String(code)})`);
+    }
   }
-  return mkdtemp(path.join(base, SOCKET_ROOT_MARKER));
+  throw new Error(`no socket root keeps <root>/run/lanes.sock under 104 bytes: ${failures.join(" | ")}`);
 }
 
 export async function withSocketRoot(run: (root: string) => void | Promise<void>, options?: SocketRootOptions) {
