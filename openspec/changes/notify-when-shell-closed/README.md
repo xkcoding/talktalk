@@ -61,3 +61,60 @@ Use that same build. Rebuilding can change its ad hoc identity.
    item, process results, screenshots and any unobservable checks for D6. Today's absolute
    path launch carries no origin marker. Landing on onboarding cannot prove queue routing.
    Leave 1.2 unchecked until the lead has reviewed the evidence.
+
+## 5.2 · First approval, visual attribution and settings
+
+### First use
+
+1. Check the initial state with `bash apps/notifier/owner-check.sh --status`. On the
+   already authorized build, record **existing grant, first prompt unobserved**. Use
+   original first-use evidence if available. Otherwise the lead needs a fresh, authorized
+   test environment with an undetermined grant for this part. Never revoke the owner's
+   grant, change bundle IDs or re-sign to manufacture that state.
+2. For a genuine `not_determined` result, open the onboarding page and click **开启通知**
+   once. Record whether macOS asks exactly once, the app name and icon in the prompt, and
+   the owner's choice. Capture the prompt before choosing **Allow (允许)**. Recheck the
+   state. Expect `authorized`. If permission is denied, stop and record the state.
+
+   ```sh
+   /usr/bin/open "$PWD/target/release/bundle/macos/talktalk.app"
+   # After the owner answers the prompt
+   bash apps/notifier/owner-check.sh --status
+   ```
+
+### Observe both phases
+
+1. Quit the shell with Command-Q. Use the interactive variant from a terminal. It asks for
+   observed counts. The automated run alone cannot verify icons, first approval or row count.
+
+   ```sh
+   bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20 --owner
+   ```
+
+2. Leave the shell closed and press Enter. Ignore the initial post numbered 0 for the warm
+   attribution count. For each trial 1–20 capture the top-right banner and label the capture
+   with the phase and trial number. Look for the dark product tile and the name 躬行. If
+   macOS omits the sender, capture the corresponding Notification Center group header too.
+   Keep the terminal frontmost during posting. Do not click banners. Record any missing
+   banner, wrong icon or name, helper window, helper Dock tile or bounce, or additional prompt.
+3. Enter the actual counts in the order requested. For the same-key series expand the last
+   group and compare entries for the last trial before and after 20 re-posts. Count trials
+   that leave two simultaneous entries for that key. A replacement banner by itself is
+   expected. Save the expanded group and the JSON summary. Close Notification Center.
+4. At the open-phase prompt, open the same build using the command above in a second tab
+   at the worktree root, then switch back to the original terminal. Leave 躬行 running but
+   unfocused. Press Enter and repeat steps 2–3. The shell's own window and tile are expected.
+5. In System Settings → Notifications count every product row, including any separate
+   helper or talktalk entry. Expect exactly one 躬行 row. Capture the row and its settings,
+   enter the count and record the command exit status (`echo $?` immediately afterwards).
+   Quit the test shell. Keep 5.2 open if any observation is incomplete.
+
+### Evidence to return
+
+| Observation | Record |
+| --- | --- |
+| First use | Initial and final state, prompt count, app identity, choice, screenshot or evidence gap |
+| Closed and open, separately | Correct name and icon out of 20, numbered screenshots, exceptions by trial |
+| Unexpected UI | Counts of windows, Dock tiles, repeat prompts and duplicate entries, with phase and trial |
+| Settings | Product row count, enabled locations, style, screenshot |
+| Run | Both JSON summaries, exit code and any error with its phase and trial |

@@ -78,21 +78,9 @@ not establish revocation, removal or a hung process on the signed product bundle
 
 ### Owner procedure for 5.1 and 5.2
 
-1. After checking the click, quit the shell again. Keep Focus off. From the worktree root run
-   `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20` in a terminal.
-   Start the closed phase with Enter. Do not click the trial notifications.
-2. Keep the terminal frontmost. The initial post is separate. For warm posts 1–20, capture
-   screenshots and count correct attribution, helper windows, Dock appearances and prompts.
-   Enter each count when asked. For the next prompt, watch the last group in Notification Center
-   during 20 re-posts of the same key. Record duplicates and capture the group.
-3. At the open-phase prompt, use another terminal tab to run
-   `/usr/bin/open "$PWD/target/release/bundle/macos/talktalk.app"` from the same root. Return
-   to the original terminal, leave the shell running and unfocused, and press Enter. Repeat
-   the observations in step 2.
-4. Capture System Settings → Notifications, enter the product row count, and save both JSON
-   summaries plus the first-use prompt outcome. Report any errors with the phase and trial
-   number. Missing delivery timestamps fail the run. A first post after the status check does
-   not measure a cold launch after rebuilding.
+Use the [owner checklist](README.md#52--first-approval-visual-attribution-and-settings)
+for the interactive run, first-use evidence, numbered screenshots and settings row count.
+The command is `bun apps/core/src/attention/closed-shell/acceptance.ts --trials 20 --owner`.
 
 ### Automated rehearsal for 5.1
 
