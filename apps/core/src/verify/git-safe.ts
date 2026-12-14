@@ -39,7 +39,7 @@ function sha(value: string) {
   if (!fields.sha.decode(value).ok) throw Error("Expected commit hash");
   return value;
 }
-export function laneRef(lane: Location) {
+function laneRef(lane: Location) {
   if (
     !fields.changeId.decode(lane.changeId).ok ||
     !new RegExp("^change/" + lane.changeId + "(?:-g[1-9][0-9]*)?$").test(lane.branch)

@@ -4,10 +4,9 @@ import { run } from "../dispatch/git.ts";
 import type { Location } from "../dispatch/rows.ts";
 import type { Redactor } from "../secrets/redaction.ts";
 import { safeGit } from "./git-safe.ts";
-import type { Preflight } from "./preflight.ts";
 
 export type Gh = (args: string[]) => Promise<string>;
-export function github(lane: Location): Gh {
+function github(lane: Location): Gh {
   return async (args) => {
     const url = await safeGit(lane).origin();
     const repo = /^(?:(?:ssh:\/\/)?git@github\.com[:/]|https:\/\/github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
@@ -24,7 +23,7 @@ export function github(lane: Location): Gh {
     return result.bytes.toString();
   };
 }
-export const preflight: Preflight = async (step, lane) => {
+export async function preflight(step: "remote" | "login" | "base", lane: Location): Promise<boolean> {
   const git = safeGit(lane);
   if (step === "login") {
     await github(lane)(["auth", "status", "--hostname", "github.com"]);
@@ -35,7 +34,7 @@ export const preflight: Preflight = async (step, lane) => {
     return true;
   }
   return !!(await git.remoteTarget());
-};
+}
 
 export type Publication = {
   tip: string;
@@ -48,7 +47,7 @@ export type Publication = {
   draft?: boolean;
   prNumber?: number;
 };
-export function prBody(lane: Location, info: Publication, redactor: Redactor) {
+function prBody(lane: Location, info: Publication, redactor: Redactor) {
   return redactor.text(
     [
       "OpenSpec " + lane.changeId,

@@ -1,18 +1,18 @@
 import { errorFrom, s } from "@talktalk/protocol";
 
-import { decodeTask, type Location } from "../dispatch/rows.ts";
+import { decodeTask } from "../dispatch/rows.ts";
 import type { Store } from "../store/store.ts";
 import type { Command } from "../store/types.ts";
 import { accept, sealIndex, type Accept } from "./accept.ts";
 import type { evidenceFiles } from "./evidence.ts";
+import { preflight } from "./push-pr.ts";
 
-export type Preflight = (check: "remote" | "login" | "base", place: Location) => Promise<boolean>;
 export async function taskAccept(
   store: Store,
   command: Command,
   args: Accept,
   files: ReturnType<typeof evidenceFiles>,
-  check: Preflight,
+  check: typeof preflight = preflight,
 ) {
   const snapshot = store.snapshot(["tasks", "verification"]);
   const t = decodeTask(snapshot.rows.find((r) => r.id === args.taskId));

@@ -1,5 +1,5 @@
 type Kind = "manual" | "executable" | "unmarked";
-export type Task = {
+type Task = {
   id: string;
   line: number;
   checked: boolean;

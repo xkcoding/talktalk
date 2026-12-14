@@ -46,7 +46,9 @@ export function laneFs(
   const controlDir = p("home", "Library", "Application Support", "dev.talktalk.test");
   const repo = p("repo");
   const [wt, otherWt] = [p("wt", "chg-g1"), p("wt", "other-g1")];
-  const [runtime, otherRuntime] = [p("lr", LANE_A), p("lr", LANE_B)];
+  // A deep socket root may not fit a full lane ID plus /tt.sock on macOS.
+  const runtimePath = (id: string) => p("lr", process.env["TT_TEST_SOCKET_ROOT"] ? id.slice(-2) : id);
+  const [runtime, otherRuntime] = [runtimePath(LANE_A), runtimePath(LANE_B)];
   for (const dir of [
     controlDir,
     p("home", ".codex"),

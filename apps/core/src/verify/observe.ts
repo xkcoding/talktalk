@@ -47,7 +47,7 @@ export async function observe(gh: Gh, number: number): Promise<Observation> {
   };
 }
 
-export function observed(
+function observed(
   id: TaskId,
   number: number,
   tip: string,
