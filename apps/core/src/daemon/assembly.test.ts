@@ -10,7 +10,7 @@ import { fakeStore } from "../store/testing/fixture.ts";
 import { acquire } from "./instance.ts";
 import * as lifecycle from "./lifecycle.ts";
 import type { ModuleGraph } from "./module.ts";
-import { CoreRegistry } from "./registry.ts";
+import { CoreRegistry, RegistryError } from "./registry.ts";
 import { serve } from "./serve.ts";
 
 function harness(fault?: string) {
@@ -352,4 +352,43 @@ test.each([false, true])("owner surface failure identifies its module before bin
     },
   });
   expect(logs).toMatchObject([{ code: "owner_surface_failed", message: "attention" }]);
+});
+
+test.each([
+  ["assemble", "module_graph_invalid"],
+  ["start", "module_start_failed"],
+  ["check", "module_executors_invalid"],
+  ["recover", "recovery_failed"],
+  ["register", "registration_failed"],
+] as const)("registry errors in %s keep the active phase", async (phase, code) => {
+  const { calls, startup } = harness();
+  const core = await lifecycle.startCore({
+    ...startup,
+    [phase]() {
+      throw new RegistryError("undeclared_effect", "x.other");
+    },
+  });
+  expect(core).toBe(1);
+  expect(calls.at(-1)).toBe(code + " undeclared_effect x.other");
+});
+
+test("duplicate generic executors fail the check before recovery", async () => {
+  const logs = await startupFailure({
+    modules: [
+      {
+        name: "duplicate",
+        declare(registry) {
+          registry.registerEffect({ type: "x.send", class: "once", deadlineMs: 1 });
+          registry.registerExecutor("x.send", async () => ({ kind: "completed" }));
+        },
+        start({ registry }) {
+          registry.registerExecutor("x.send", async () => ({ kind: "completed" }));
+          registry.registerRecoveryHook("unreachable", 1, () => {
+            throw new Error("recovered");
+          });
+        },
+      },
+    ],
+  });
+  expect(logs).toMatchObject([{ code: "module_executors_invalid", message: "duplicate_executor x.send" }]);
 });

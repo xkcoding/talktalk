@@ -130,6 +130,11 @@ its rows (`verification.final`), and exposes `check()`:
   second executor (the base class `TypeError` is translated);
 - an executor or dedicated declaration for an undeclared type fails as `undeclared_effect`.
 
+During assembly the registry retains the first duplicate executor error for `check()` while
+keeping the first binding. Standalone registrations still reject duplicates immediately.
+Only the check phase reports `module_executors_invalid`. Other phases retain their failure
+codes even when a hook throws a `RegistryError`.
+
 After `check()` the registry is sealed. `registerEffect`, `registerExecutor`, `registerDedicated` and
 `registerRecoveryHook` then throw `invalid_phase`. A late effect would have been recovered as `once`,
 and a late hook would never run. Other registrations (unknown fallbacks, observers) are untouched,

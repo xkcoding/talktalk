@@ -42,5 +42,5 @@ before its code and must fail against `3f2a8171` (quote the failure in the PR, A
 - [x] 6.4 LOW-2 Reject schema declarations after store open. Verify `bun test apps/core/src/daemon/registry.test.ts apps/core/src/daemon/assembly.test.ts`.
 - [x] 6.5 LOW-3 Await registration and reverse teardown, including failed startup. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/lifecycle.test.ts`.
 - [x] 6.6 LOW-4 Attribute owner surface failures before bind. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/serve-assembly.test.ts`.
-- [ ] 6.7 LOW-5 Preserve the active phase for registry errors outside the executor check. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/registry.test.ts`.
+- [x] 6.7 LOW-5 Preserve the active phase for registry errors outside the executor check. Verify `bun test apps/core/src/daemon/assembly.test.ts apps/core/src/daemon/registry.test.ts`.
 - [ ] 6.8 Remove the superseded lifecycle target helper. Verify from a checkout without target/ using `TT_TEST_SOCKET_ROOT="$PWD" bun test apps/core/src/daemon/lifecycle.test.ts -t 'serve accepts|startup deadline' --seed=37 && test ! -e target`.

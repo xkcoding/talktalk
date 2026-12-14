@@ -149,8 +149,6 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
     ports.recordStartup?.();
   } catch (error) {
     if (isStopping()) return cancelStartup();
-    // The base registry rejects a second executor immediately, even during declare/start.
-    if (error instanceof RegistryError && error.code !== "invalid_phase") phase = "module_executors_invalid";
     const code = isStoreError(error, "store_corrupt")
       ? "store_integrity_failed"
       : error instanceof BindError

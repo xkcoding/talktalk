@@ -25,8 +25,21 @@ export class RegistryError extends Error {
 export class CoreRegistry extends Registry {
   readonly #types = new Set<string>();
   readonly #dedicated = new Set<string>();
+  #assembling = false;
+  #duplicate?: RegistryError;
   #schemaSealed = false;
   #sealed = false;
+
+  /** During boot, report duplicate bindings alongside other executor check failures. */
+  beginAssembly() {
+    this.#assembling = true;
+  }
+
+  #duplicateExecutor(type: string) {
+    const error = new RegistryError("duplicate_executor", type);
+    if (!this.#assembling) throw error;
+    this.#duplicate ??= error;
+  }
 
   sealSchema() {
     this.#schemaSealed = true;
@@ -62,7 +75,7 @@ export class CoreRegistry extends Registry {
     try {
       super.registerExecutor(type, executor);
     } catch (error) {
-      if (error instanceof TypeError && super.executor(type)) throw new RegistryError("duplicate_executor", type);
+      if (error instanceof TypeError && super.executor(type)) return this.#duplicateExecutor(type);
       throw error;
     }
     this.#types.add(type);
@@ -70,7 +83,7 @@ export class CoreRegistry extends Registry {
 
   registerDedicated(type: string) {
     this.#assertOpen(type);
-    if (this.#dedicated.has(type)) throw new RegistryError("duplicate_executor", type);
+    if (this.#dedicated.has(type)) return this.#duplicateExecutor(type);
     this.#dedicated.add(type);
     this.#types.add(type);
   }
@@ -83,6 +96,7 @@ export class CoreRegistry extends Registry {
   check() {
     this.sealSchema();
     this.#sealed = true;
+    if (this.#duplicate) throw this.#duplicate;
     for (const type of this.#types) {
       if (!super.effect(type)) throw new RegistryError("undeclared_effect", type);
       const generic = super.executor(type) !== undefined;

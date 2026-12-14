@@ -89,6 +89,7 @@ export async function serve(
     async assemble() {
       graph = build(ports);
       registry = graph.registry ?? new CoreRegistry();
+      registry.beginAssembly();
       registerTransport(registry);
       declareSettings(registry);
       registry.registerPersistFilter((value) => redactor.text(value) !== value);
