@@ -34,3 +34,4 @@ the commit body.
 - [x] 5.1 MED-1 Read `TT_TEST_SOCKET_ROOT` by default with or without options and pin the fallback order. Verify: `bun test apps/core/src/transport/socket-root.test.ts -t MED-1`
 - [x] 5.2 MED-2 Reject relative, missing, non-directory and unusable explicit bases. Only an existing directory over budget may fall back. Update the spec and design. Verify: `bun test apps/core/src/transport/socket-root.test.ts -t MED-2` and `openspec validate core-transport-test-socket-root --strict`
 - [x] 5.3 LOW-1 Place private scratch under the requested base or isolated temporary directory. Use a shorter base only for exact-length fixtures that cannot fit. Verify: `bun test apps/core/src/transport/socket-root.test.ts -t LOW-1`
+- [x] 5.4 LOW-2 Require an absolute probe root with exactly `.tp` and six ASCII alphanumeric characters. Verify: `bun test apps/core/src/transport/socket-root.test.ts -t LOW-2`

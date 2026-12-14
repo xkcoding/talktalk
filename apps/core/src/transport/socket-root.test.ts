@@ -12,6 +12,17 @@ import { socketRoot, withSocketRoot } from "./testing/socket-root.ts";
 
 const unused = () => {};
 
+test.each([".tp", ".tp12345", ".tp1234567", ".tpabcd-1", ".tpéabcd1", ".tp123456\n"])(
+  "LOW-2 probe rejects malformed marker %j before dispatch",
+  async (name) => {
+    const root = path.join(tmpdir(), name);
+    const refused = await nativeProbe(root, "guard-check");
+    expect(refused.exit).not.toBe(0);
+    expect(refused.stderr).toContain("AssertionError");
+    expect(existsSync(root)).toBe(false);
+  },
+);
+
 test.each(["override", "temp"])("LOW-1 private scratch follows the %s base and is removed", async (choice) => {
   const override = choice === "override" ? path.dirname(tmpdir()) : "";
   const parent = realpathSync(override || tmpdir());

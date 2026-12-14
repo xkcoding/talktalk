@@ -34,7 +34,7 @@ Set `TT_TEST_SOCKET_ROOT` to an absolute path to an existing directory. Invalid
 paths and creation errors stop the test. If the variable is empty or unset, or
 the resolved directory exceeds the socket budget, tests try the isolated
 `os.tmpdir()` and then `/private/tmp`. Each scenario gets a fresh 0700
-directory named `.tp` plus six random characters. The probe requires the marker,
+directory named `.tp` plus six random ASCII letters or digits. The probe checks the entire name,
 and the test removes the directory even if the scenario fails.
 
 `/.tpXXXXXX/run/lanes.sock` adds 25 bytes, leaving **78 UTF-8 bytes** for the

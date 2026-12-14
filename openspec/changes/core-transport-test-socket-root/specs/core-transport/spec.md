@@ -19,10 +19,10 @@ Each native transport contract scenario SHALL run under a fresh real-path root w
 - **WHEN** a candidate base contains multi-byte UTF-8 characters so that its character count fits but its byte count does not
 - **THEN** that candidate is skipped
 
-#### Scenario: Probe refuses an unmarked root
+#### Scenario: Probe refuses an unmarked or malformed root
 
-- **WHEN** the native probe is started with a root whose base name lacks the marker
-- **THEN** it exits non-zero without binding anything
+- **WHEN** the native probe receives a relative root or a basename other than `.tp` followed by exactly six ASCII letters or digits
+- **THEN** it exits non-zero before dispatching the scenario or binding anything
 
 #### Scenario: Roots removed
 
