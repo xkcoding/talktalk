@@ -30,7 +30,7 @@ test("stale and unacknowledged accepts have no effect, audit names nine unchecke
         details: { reason: "stale_candidate", expectedSha: sealed.ref.candidate.candidateSha },
       },
     });
-    expect(await submit(ids.slice(1))).toMatchObject({
+    expect(await submit([...ids.slice(1), "verification_incomplete"])).toMatchObject({
       ok: false,
       error: { details: { reason: "checklist_incomplete", missing: [ids[0]] } },
     });
@@ -43,10 +43,14 @@ test("stale and unacknowledged accepts have no effect, audit names nine unchecke
       ).ok,
     ).toBe(false);
     expect(read().a.state).toBe("awaiting_review");
-    expect((await submit(ids)).ok).toBe(true);
+    expect(await submit(ids)).toMatchObject({
+      ok: false,
+      error: { details: { missing: ["verification_incomplete"] } },
+    });
+    expect((await submit([...ids, "verification_incomplete"])).ok).toBe(true);
     expect(read().a.state).toBe("finalizing");
     expect(store.auditTrail("task", taskId).find((row) => row.reason === "task.accept")?.refs).toMatchObject({
-      confirmedItemIds: ids,
+      confirmedItemIds: [...ids, "verification_incomplete"],
       unchecked: Array.from({ length: 9 }, (_, i) => String(i)),
     });
   } finally {

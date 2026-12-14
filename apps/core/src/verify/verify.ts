@@ -56,6 +56,7 @@ export async function verifyCandidate(ex: Execution, load: Source | (() => Promi
       inputs.ready ??= prepare(ex, typeof load === "function" ? await load() : load);
       signal.throwIfAborted();
       const { plan } = inputs.ready;
+      if (!plan.commands.length) return [];
       const allowCache = ![config.prepare ?? "", ...plan.commands].some((command) => /preload|cache/i.test(command));
       const workspace = await ex.checkout(allowCache);
       try {

@@ -81,3 +81,8 @@ test.each([
     store.close();
   }
 });
+
+test("empty and prepare-only runs cannot pass", () => {
+  expect(classify([])).toBe("infra_fail");
+  expect(classify([check({ phase: "prepare" })])).toBe("infra_fail");
+});

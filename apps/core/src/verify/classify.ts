@@ -6,6 +6,7 @@ import type { Result } from "./runner.ts";
 
 type Outcome = Evidence["outcome"];
 export function classify(results: Result[]): Outcome {
+  if (!results.some((r) => r.phase === "check")) return "infra_fail";
   if (results.some((r) => r.denials > 0 || r.infrastructure || (r.phase === "prepare" && (r.exit !== 0 || r.timedOut))))
     return "infra_fail";
   if (results.some((r) => r.timedOut || r.exit === null)) return "code_fail";
@@ -18,7 +19,7 @@ export async function attempts(run: () => Promise<Result[]>) {
     const results = await run();
     history.push(results);
     const outcome = classify(results);
-    if (outcome !== "infra_fail" || history.length === 3)
+    if (outcome !== "infra_fail" || history.length === 3 || !results.length)
       return { history, results, outcome, incomplete: outcome === "infra_fail" };
   }
 }

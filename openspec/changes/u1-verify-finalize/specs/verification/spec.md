@@ -145,6 +145,10 @@ Each run SHALL end as `pass`, `code_fail`, `infra_fail` or `unclear`. A check ti
 - **WHEN** the third attempt is still `infra_fail`
 - **THEN** the evidence status is `incomplete`, the task goes to `awaiting_review` with a `verification_incomplete` flag, and nothing is reported as passed
 
+#### Scenario: No runnable checks
+- **WHEN** no check runs, even if prepare succeeds
+- **THEN** the bundle is incomplete and acceptance requires acknowledgement of `verification_incomplete`
+
 #### Scenario: Unclear
 - **WHEN** a result cannot be classified as pass, code failure or infrastructure failure
 - **THEN** it is `unclear`, the task becomes `outcome_unknown(verify_unclear)`, and the check is never re-run automatically

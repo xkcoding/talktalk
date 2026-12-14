@@ -59,7 +59,7 @@ The lead records the live results under C16 before ticking 6.1.
 - [x] 6.4 M4 Bound Git input and diff processing and publish input failures for owner review. Verify: `bun test apps/core/src/verify/orchestrator.test.ts`.
 - [x] 6.5 M5 Restrict ignored-file reuse to safe asynchronous copies and require acknowledgement. Verify: `bun test apps/core/src/verify/verify-dir.test.ts apps/core/src/verify/accept.test.ts`.
 - [x] 6.6 L1 Attribute target-move acceptance to the rule under the original owner authorization. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/cleanup.test.ts`.
-- [ ] 6.7 L2 Require acknowledgement when no check ran. Verify: `bun test apps/core/src/verify/classify.test.ts apps/core/src/verify/accept.test.ts`.
+- [x] 6.7 L2 Require acknowledgement when no check ran. Verify: `bun test apps/core/src/verify/classify.test.ts apps/core/src/verify/accept.test.ts`.
 - [ ] 6.8 L3 Render accurate checklist flags and escape terminal controls. Verify: `bun test apps/core/src/verify/checklist.test.ts`.
 - [ ] 6.9 L4 Make finalize exceptions and transient recheck failures visible and retryable without losing acceptance. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/finalize-crash.test.ts`.
 - [ ] 6.10 L5 Block on an existing closed pull request for the lane branch. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/push-pr.test.ts`.
