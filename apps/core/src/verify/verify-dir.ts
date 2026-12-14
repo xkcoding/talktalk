@@ -9,9 +9,9 @@ import {
   rmSync,
   existsSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
-import type { GitRoot } from "../dispatch/git-identity.ts";
+import { pinned, type GitRoot } from "../dispatch/git-identity.ts";
 import { git } from "../dispatch/git.ts";
 
 async function cloneIgnored(source: GitRoot, dir: string) {
@@ -63,7 +63,17 @@ export function verifyDirectories(repo: GitRoot, root: string) {
         mkdirSync(temp, { mode: 0o700 });
         await git(repo, ["worktree", "add", "--detach", dir, sha]);
         if (cloneFrom) await cloneIgnored(cloneFrom, dir);
-        return { dir, temp, ignoredFilesReused: cloneFrom !== undefined, dispose };
+        // Supply only the detached index/HEAD and objects. Keep the primary
+        // config (including any remote credentials), hooks and other worktrees private.
+        const common = pinned(repo).GIT_COMMON_DIR;
+        const admin = join(common, "worktrees", basename(dir));
+        const metadata = join(parent, "git");
+        mkdirSync(metadata);
+        mkdirSync(join(metadata, "refs"));
+        for (const name of ["HEAD", "index"])
+          copyFileSync(join(admin, name), join(metadata, name), constants.COPYFILE_EXCL);
+        const gitAccess = { metadata, objects: join(common, "objects") };
+        return { dir, temp, gitAccess, ignoredFilesReused: cloneFrom !== undefined, dispose };
       } catch (error) {
         await dispose();
         throw error;

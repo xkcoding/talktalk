@@ -5,6 +5,7 @@ export type SandboxInput = {
   phase: "prepare" | "check";
   dir: string;
   temp: string;
+  gitAccess?: { metadata: string; objects: string } | undefined;
   argv: string[];
   env: Record<string, string>;
   registries: readonly string[];
@@ -24,7 +25,7 @@ export type RunConfig = {
 export async function runChecks(
   ports: Pick<Ports, "clock" | "scheduler">,
   sandbox: SandboxRun,
-  workspace: { dir: string; temp: string },
+  workspace: Pick<SandboxInput, "dir" | "temp" | "gitAccess">,
   config: RunConfig,
   commands: readonly string[],
   signal: AbortSignal,
@@ -58,6 +59,7 @@ export async function runChecks(
         phase,
         dir,
         temp,
+        gitAccess: workspace.gitAccess,
         argv: ["/bin/sh", "-c", command],
         env,
         registries: phase === "prepare" ? (config.registries ?? []) : [],

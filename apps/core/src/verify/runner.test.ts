@@ -3,9 +3,11 @@ import { mkdtempSync, realpathSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { repository } from "../dispatch/testing.ts";
 import { fakePorts } from "../kernel/fakes.ts";
 import { runChecks, type SandboxInput } from "./runner.ts";
 import { seatbelt } from "./sandbox.ts";
+import { verifyDirectories } from "./verify-dir.ts";
 const config = { timeoutMs: 5000, prepare: "install", registries: ["registry.invalid"] };
 const workspace = { dir: "/work", temp: "/temp" };
 test("prepare alone sees registries, failures stop checks, environment is explicit", async () => {
@@ -107,3 +109,36 @@ if (process.env["TT_REAL_SANDBOX"] === "1")
       proxy.stop(true);
     }
   });
+
+if (process.env["TT_REAL_SANDBOX"] === "1")
+  test("Seatbelt runs git diff with read-only checkout metadata", async () => {
+    const { repo, baseSha } = await repository();
+    const checkout = await verifyDirectories(repo, repo + "-verify").checkout(baseSha);
+    const ports = fakePorts(1);
+    try {
+      const sandbox = seatbelt(make(), ports.scheduler);
+      const diff = () =>
+        runChecks(
+          ports,
+          sandbox,
+          checkout,
+          { timeoutMs: 5000 },
+          ["git diff --exit-code"],
+          new AbortController().signal,
+        );
+      expect(await diff()).toMatchObject([{ exit: 0, denials: 0 }]);
+      writeFileSync(join(checkout.dir, "openspec/changes/example/tasks.md"), "modified");
+      expect(await diff()).toMatchObject([{ exit: 1, denials: 0 }]);
+      const denied = await sandbox({
+        ...checkout,
+        phase: "check",
+        registries: [],
+        env: { PATH: "/usr/bin:/bin" },
+        signal: new AbortController().signal,
+        argv: ["/bin/sh", "-c", 'echo x > "' + checkout.gitAccess.metadata + '/test-write"'],
+      });
+      expect(denied.denials).toBeGreaterThan(0);
+    } finally {
+      await checkout.dispose();
+    }
+  }, 30000);

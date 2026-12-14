@@ -6,7 +6,7 @@ import type { Result } from "./runner.ts";
 
 type Outcome = Evidence["outcome"];
 export function classify(results: Result[]): Outcome {
-  if (results.some((r) => r.infrastructure || (r.phase === "prepare" && (r.exit !== 0 || r.timedOut))))
+  if (results.some((r) => r.denials > 0 || r.infrastructure || (r.phase === "prepare" && (r.exit !== 0 || r.timedOut))))
     return "infra_fail";
   if (results.some((r) => r.timedOut || r.exit === null)) return "code_fail";
   if (results.some((r) => !Number.isInteger(r.exit) || Number(r.exit) < 0)) return "unclear";

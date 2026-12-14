@@ -19,6 +19,8 @@ const check = (patch: Partial<Result> = {}): Result => ({
 });
 test.each([
   [{}, "pass"],
+  [{ denials: 1, exit: 1 }, "infra_fail"],
+  [{ denials: 1, exit: 0 }, "infra_fail"],
   [{ exit: 2 }, "code_fail"],
   [{ exit: 127 }, "code_fail"],
   [{ exit: null }, "code_fail"],

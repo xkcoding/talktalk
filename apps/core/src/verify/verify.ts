@@ -9,9 +9,8 @@ import { attempts, report } from "./classify.ts";
 import { defaultsFor } from "./default-checks.ts";
 import { evidenceFiles } from "./evidence.ts";
 import type { gitInputs } from "./inputs.ts";
-import { runChecks, type RunConfig, type SandboxRun } from "./runner.ts";
+import { runChecks, type RunConfig, type SandboxInput, type SandboxRun } from "./runner.ts";
 import { tamper } from "./tamper.ts";
-import type { verifyDirectories } from "./verify-dir.ts";
 
 export type Execution = {
   ports: Ports;
@@ -26,7 +25,9 @@ export type Execution = {
   taskId: TaskId;
   candidate: Candidate;
   evidenceRef: EvidenceId;
-  checkout: () => ReturnType<ReturnType<typeof verifyDirectories>["checkout"]>;
+  checkout: () => Promise<
+    Pick<SandboxInput, "dir" | "temp" | "gitAccess"> & { ignoredFilesReused: boolean; dispose: () => Promise<void> }
+  >;
 };
 export async function verifyCandidate(
   ex: Execution,

@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { dirname } from "node:path";
 
 import type { Scheduler } from "../kernel/ports.ts";
 import { startLaneProxy } from "../lanes/proxy/proxy.ts";
@@ -9,8 +10,9 @@ function pathLiteral(path: string) {
     throw Error("Unsafe sandbox path");
   return JSON.stringify(path);
 }
-function profile({ dir, temp }: SandboxInput, control: string, tools: readonly string[], port?: number) {
-  const paths = [dir, temp, ...tools];
+function profile({ dir, temp, gitAccess }: SandboxInput, control: string, tools: readonly string[], port?: number) {
+  const metadata = gitAccess ? [gitAccess.metadata, gitAccess.objects] : [];
+  const paths = [dir, temp, ...tools, ...metadata];
   if (paths.some((p) => control === p || control.startsWith(p + "/") || p.startsWith(control + "/")))
     throw Error("Overlapping sandbox roots");
   const write = [dir, temp].map((p) => "(subpath " + pathLiteral(p) + ")").join(" ");
@@ -41,6 +43,7 @@ function profile({ dir, temp }: SandboxInput, control: string, tools: readonly s
       " " +
       write +
       ")",
+    ...metadata.map((p) => "(allow file-read* (subpath " + pathLiteral(p) + "))"),
     "(allow file-write* " + write + ")",
     port ? '(allow network-outbound (remote ip "localhost:' + port + '"))' : "",
     "(deny file-read* file-write* (subpath " + pathLiteral(control) + "))",
@@ -63,6 +66,9 @@ async function bounded(stream: ReadableStream<Uint8Array>) {
 // The only network grant lasts for prepare and is the C7 CONNECT proxy.
 // Count observed refusals only. Seatbelt does not expose silent denials here.
 export function seatbelt(control: string, scheduler: Scheduler, tools: readonly string[] = []): SandboxRun {
+  const resolved = Bun.spawnSync(["/usr/bin/xcrun", "--find", "git"], { env: { PATH: "/usr/bin:/bin" }, cwd: "/" });
+  if (!resolved.success) throw Error("Developer Git unavailable");
+  const gitBin = dirname(realpathSync(resolved.stdout.toString().trim()));
   return async (input) => {
     input.signal.throwIfAborted();
     let denials = 0;
@@ -77,8 +83,17 @@ export function seatbelt(control: string, scheduler: Scheduler, tools: readonly 
           })
         : undefined;
     try {
-      const policy = profile(input, control, tools, proxy?.port);
-      const env = { ...input.env };
+      const policy = profile(input, control, [...tools, gitBin], proxy?.port);
+      const env: Record<string, string> = { ...input.env, PATH: gitBin + ":" + input.env["PATH"] };
+      if (input.gitAccess)
+        Object.assign(env, {
+          GIT_DIR: input.gitAccess.metadata,
+          GIT_WORK_TREE: input.dir,
+          GIT_OBJECT_DIRECTORY: input.gitAccess.objects,
+          GIT_ATTR_NOSYSTEM: "1",
+          GIT_OPTIONAL_LOCKS: "0",
+          GIT_NO_REPLACE_OBJECTS: "1",
+        });
       if (proxy) env["HTTPS_PROXY"] = env["https_proxy"] = "http://127.0.0.1:" + proxy.port;
       const child = Bun.spawn(["/usr/bin/sandbox-exec", "-p", policy, ...input.argv], {
         env,
