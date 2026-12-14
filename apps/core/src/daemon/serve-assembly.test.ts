@@ -130,3 +130,17 @@ test("owner projection, command receipts, authenticated presence and independent
   const second = await exercise(false);
   expect(first === second).toBe(false);
 }, 15000);
+
+test("a builder overwriting system random bytes cannot choose the owner token", () => {
+  const root = shortRoot();
+  try {
+    const child = Bun.spawnSync([process.execPath, assemblyEntry, root, "overwrite"], {
+      env: { ...process.env, HOME: root },
+    });
+    if (process.platform === "darwin") expect(child.exitCode).toBe(0);
+    const token = fs.readFileSync(path.join(root, "run/owner.token"), "utf8");
+    expect(token === "0".repeat(64)).toBe(false);
+  } finally {
+    fs.rmSync(root, { force: true, recursive: true });
+  }
+});

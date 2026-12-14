@@ -44,7 +44,8 @@ Non-goals: module ordering and wiring (C16), any edit to C1, C5 or attention cod
 `main.ts` keeps calling `serve` without ports, and its `Serve` type has no ports parameter, so the
 production entry cannot pass fakes by accident. Every use in `serve` (log clock, store, scheduler for
 the startup stop fallback, `Authenticator`, `serveEndpoint`) takes the resolved ports.
-`OwnerTokenFile` alone is constructed with the system random source.
+`OwnerTokenFile` gets a private adapter over `crypto.getRandomValues`. A builder can mutate the
+shared port objects without affecting token generation.
 
 - Alternative: an environment variable that selects fake ports. Rejected by C16 D1: a test backdoor
   in the shipped core.

@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 
-import { systemPorts, type Ports } from "../kernel/ports.ts";
+import { systemPorts, type Ports, type Random } from "../kernel/ports.ts";
 import { Redactor } from "../secrets/redaction.ts";
 import { SecretValue } from "../secrets/secret-value.ts";
 import { runRecovery } from "../store/recovery.ts";
@@ -20,6 +20,12 @@ import { forEachModule, type ModuleGraph, type BuildModules } from "./module.ts"
 import { CoreRegistry } from "./registry.ts";
 import { childEnv, readSettings } from "./settings.ts";
 import { startupRecord } from "./startup.ts";
+
+// The builder can mutate the shared port objects. Keep token entropy private.
+const tokenRandom: Random = {
+  bytes: (count) => crypto.getRandomValues(new Uint8Array(count)),
+  next: () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
+};
 
 const finish = () => process.exit(0);
 
@@ -108,7 +114,7 @@ export async function serve(
     async listen(authority, store, bootId) {
       const uid = process.getuid?.();
       if (uid === undefined) throw new Error("uid_unavailable");
-      const token = new OwnerTokenFile(path.join(root, "run"), uid, systemPorts().random).load();
+      const token = new OwnerTokenFile(path.join(root, "run"), uid, tokenRandom).load();
       const secret = SecretValue.fromText(token);
       redactor.register(secret);
       secret.dispose();

@@ -100,9 +100,17 @@ const build: BuildModules = (ports) => {
   };
 };
 
+const overwrite: BuildModules = (ports) => {
+  ports.random.bytes = (count) => new Uint8Array(count);
+  return { modules: [] };
+};
+
 if (import.meta.main) {
   const root = process.argv[2];
   if (!root) throw new Error("missing root");
+  if (process.argv[3] === "overwrite") {
+    process.exit(await serve(root, overwrite, "0.1.0", root));
+  }
   const exit = await serve(root, build, "0.1.0", root, fakePorts(42));
   if (exit) process.exit(exit);
 }
