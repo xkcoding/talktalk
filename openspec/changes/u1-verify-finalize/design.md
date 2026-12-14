@@ -40,6 +40,9 @@ verification, UI.
   not deterministic, and models never define scope (P3).
 - Consequence: the 255 historical tasks the baseline counts as executable are classed by their clause
   form; some become `unmarked`. The eval replay (step 07) reports both counts.
+- The R5 linter checks all active changes repository-wide. After the rebase, we normalised
+  the verification wording in `core-daemon-lifecycle` and `u2-decision-relay` once, keeping
+  the commands and the linter rules unchanged.
 
 ### D2. Base commands only
 - The base `tasks.md` is stored by C11 at dispatch. The candidate's copy is compared, never run.

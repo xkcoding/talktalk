@@ -61,26 +61,26 @@ Lead-approved deviation for 2.7. C4 has a single invoke handler. Extend the hand
 
 ## 6. Adversarial review
 
-- [x] 6.1 Crash restart and clean stop. Cancel scheduled relaunch on stop. Verify with `cargo test --locked -p talktalk-shell --lib stop_during_backoff`.
+- [x] 6.1 Crash restart and clean stop. Cancel scheduled relaunch on stop. Verify: `cargo test --locked -p talktalk-shell --lib stop_during_backoff`.
 - [x] 6.2 Graceful shutdown. Accept signals during startup and exit cleanly on drain errors. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts`.
-- [x] 6.3 Install and repair. Offer owner repair after a move and manual retry after bootout timeout. Verify with `cargo test --locked -p talktalk-shell --lib shell_repair` and `bun test ./apps/shell/test/daemon-banner.test.ts`.
+- [x] 6.3 Install and repair. Offer owner repair after a move and manual retry after bootout timeout. Verify: `cargo test --locked -p talktalk-shell --lib shell_repair` and `bun test ./apps/shell/test/daemon-banner.test.ts`.
 - [x] 6.4 Single instance per control directory. Distinguish a launchd lock holder from a manual instance. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts ./apps/core/src/daemon/acceptance.test.ts`.
-- [x] 6.5 Logs are bounded and redacted. Secure the log directory and launchd output before launch. Verify with `cargo test --locked -p talktalk-shell --lib private_logs`.
-- [x] 6.6 Update replaces the binary and restarts gracefully. Verify staged code and version and recover on failure. Verify with `cargo test --locked -p talktalk-shell --lib staged`.
-- [x] 6.7 Update replaces the binary and restarts gracefully. Include print latency in the drain deadline. Verify with `cargo test --locked -p talktalk-shell --lib close_margin`.
-- [x] 6.8 Uninstall. Serialize removal with installation across processes. Verify with `cargo test --locked -p talktalk-shell --lib uninstall`.
+- [x] 6.5 Logs are bounded and redacted. Secure the log directory and launchd output before launch. Verify: `cargo test --locked -p talktalk-shell --lib private_logs`.
+- [x] 6.6 Update replaces the binary and restarts gracefully. Verify staged code and version and recover on failure. Verify: `cargo test --locked -p talktalk-shell --lib staged`.
+- [x] 6.7 Update replaces the binary and restarts gracefully. Include print latency in the drain deadline. Verify: `cargo test --locked -p talktalk-shell --lib close_margin`.
+- [x] 6.8 Uninstall. Serialize removal with installation across processes. Verify: `cargo test --locked -p talktalk-shell --lib uninstall`.
 
 ## 7. Lead verification follow-up
 
-- [x] 7.1 Separate the shared lock from the sibling installation check for uninstall and update. Verify with `cargo test --locked -p talktalk-shell --lib sibling`.
-- [x] 7.2 Recover interrupted staged updates without clobbering unrelated files. Verify with `cargo test --locked -p talktalk-shell --lib interrupted`.
+- [x] 7.1 Separate the shared lock from the sibling installation check for uninstall and update. Verify: `cargo test --locked -p talktalk-shell --lib sibling`.
+- [x] 7.2 Recover interrupted staged updates without clobbering unrelated files. Verify: `cargo test --locked -p talktalk-shell --lib interrupted`.
 - [x] 7.3 Cancel the startup exit timer when graceful shutdown takes over. Verify with `bun test ./apps/core/src/daemon/lifecycle.test.ts`.
 - [x] 7.4 Bound launchd output on repeated lock contention. Verify with `bun test ./apps/core/src/daemon/log.test.ts`.
 
-- [x] 7.5 Allow symlinked ancestors of the private log directory in the shell while rejecting a linked directory or launchd.log. Verify with `cargo nextest run --workspace --profile ci -E 'test(inv_daemon_001_atomic_replacement_preserves_open_reader) | test(private_logs)'` under the macOS default TMPDIR.
+- [x] 7.5 Allow symlinked ancestors of the private log directory in the shell while rejecting a linked directory or launchd.log. Verify: `cargo nextest run --workspace --profile ci -E 'test(inv_daemon_001_atomic_replacement_preserves_open_reader) | test(private_logs)'` under the macOS default TMPDIR.
 - [x] 7.6 Apply the same log path rule to the core's startup records and pre-ready output cap. Verify with `bun test ./apps/core/src/daemon/log.test.ts ./apps/core/src/daemon/startup.test.ts`.
 
-- [x] 7.7 Measure WebKit scroll latency with and without the daemon UI, bound row allocation and isolate the 5,000-line probe while retaining the DOM limits and < 50 ms maximum. Verify with `bunx playwright test -c apps/shell/playwright.config.ts --project=webkit review-diff`, `bunx playwright test -c apps/shell/playwright.config.ts --grep @scroll-budget --workers=1 --repeat-each=24` and `openspec validate core-daemon-lifecycle --strict`.
+- [x] 7.7 Measure WebKit scroll latency with and without the daemon UI, bound row allocation and isolate the 5,000-line probe while retaining the DOM limits and < 50 ms maximum. Verify: `bunx playwright test -c apps/shell/playwright.config.ts --project=webkit review-diff`, `bunx playwright test -c apps/shell/playwright.config.ts --grep @scroll-budget --workers=1 --repeat-each=24` and `openspec validate core-daemon-lifecycle --strict`.
   - PR #33 run 49142544042 reported 68 ms. Local WebKit with five workers and eight repeats failed 3/8 probes on this branch (worst 282 ms, 275 ms to the scroll listener) and 2/8 with App and core-control from `5dd67034` (430 ms, 420 ms to the listener). The demo returns before LiveTauriShell mounts. Both builds showed delayed event delivery. The reported CI failure provides only the total.
   - Reuse and move one window of 44 rows (900 distinct rows before). Wait for stable initial geometry and run the timed probe in its own worker after the other visual tests. Playwright discovery matched all 241 tests exactly once (240 + 1). Both local review-diff cases passed (worst 19 ms). All 480 timed frames in 24 isolated runs passed (worst 41 ms). Local `bun run check:fast` exited 0. The lead will rerun the macOS visual gate.
 
