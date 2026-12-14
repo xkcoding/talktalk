@@ -64,3 +64,11 @@ The lead records the live results under C16 before ticking 6.1.
 - [x] 6.9 L4 Make finalize exceptions and transient recheck failures visible and retryable without losing acceptance. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/finalize-crash.test.ts`.
 - [x] 6.10 L5 Block on an existing closed pull request for the lane branch. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/push-pr.test.ts`.
 - [x] 6.11 L6 Document the separate Git and GitHub authentication requirements for publication. Verify: `bun test apps/core/src/verify/git-safe.test.ts` and `awk '/HOME/{h=1} /SSH_AUTH_SOCK/{a=1} /credential[.]helper=/{c=1} /gh auth status/{g=1} END{print "publication prerequisites:",h+a+c+g,"of 4"; exit h+a+c+g!=4}' openspec/changes/u1-verify-finalize/RUN-PLAN.md`.
+
+## 7. Round 1 re-review
+
+- [x] 7.1 N1 Count only trusted sandbox reports and keep candidate output out of classification. Verify: `TT_REAL_SANDBOX=1 bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts`.
+- [ ] 7.2 M1 Flag preloads, check scripts, runner inputs and newly added tests for owner review. Document residual gaps. Verify: `bun test apps/core/src/verify/tamper.test.ts apps/core/src/verify/orchestrator.test.ts apps/core/src/verify/acceptance.test.ts`.
+- [ ] 7.3 N2 Run checks with oversized diffs and report unavailable diff coverage separately. Verify: `bun test apps/core/src/verify/orchestrator.test.ts apps/core/src/verify/accept.test.ts`.
+- [ ] 7.4 N3 Document the timeout trade-off for a busy host. Verify: `grep -c 'overloaded machine' openspec/changes/u1-verify-finalize/design.md`.
+- [ ] 7.5 N4 Decide interrupted finalize outcomes in the transaction and retain partially applied work as unknown. Verify: `bun test apps/core/src/verify/lifecycle.test.ts apps/core/src/verify/finalize-crash.test.ts`.

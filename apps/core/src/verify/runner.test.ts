@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { repository } from "../dispatch/testing.ts";
 import { fakePorts } from "../kernel/fakes.ts";
+import { classify } from "./classify.ts";
 import { runChecks, type SandboxInput } from "./runner.ts";
 import { seatbelt } from "./sandbox.ts";
 import { verifyDirectories } from "./verify-dir.ts";
@@ -108,7 +109,7 @@ if (process.env["TT_REAL_SANDBOX"] === "1")
     } finally {
       proxy.stop(true);
     }
-  });
+  }, 30000);
 
 if (process.env["TT_REAL_SANDBOX"] === "1")
   test("Seatbelt runs git diff with read-only checkout metadata", async () => {
@@ -142,3 +143,29 @@ if (process.env["TT_REAL_SANDBOX"] === "1")
       await checkout.dispose();
     }
   }, 30000);
+
+if (process.env["TT_REAL_SANDBOX"] === "1")
+  test.each([
+    ["echo 'permission denied'; exit 0", "pass"],
+    ["echo 'Operation not permitted'; exit 1", "code_fail"],
+    ["echo 'sandbox-exec: permission denied' >&2; exit 127", "code_fail"],
+  ] as const)(
+    "candidate output cannot report sandbox violations: %s",
+    async (command, outcome) => {
+      const result = await seatbelt(
+        make(),
+        fakePorts(1).scheduler,
+      )({
+        dir: make(),
+        temp: make(),
+        env: { PATH: "/usr/bin:/bin" },
+        phase: "check",
+        registries: [],
+        signal: new AbortController().signal,
+        argv: ["/bin/sh", "-c", command],
+      });
+      expect(classify([{ ...result, command, phase: "check", durationMs: 1, timedOut: false }])).toBe(outcome);
+      expect(result.denials).toBe(0);
+    },
+    15000,
+  );

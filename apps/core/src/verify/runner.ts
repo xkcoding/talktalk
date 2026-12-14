@@ -10,6 +10,8 @@ export type SandboxInput = {
   env: Record<string, string>;
   registries: readonly string[];
   signal: AbortSignal;
+  /** Stop the command deadline before collecting bounded OS diagnostics. */
+  onExit?: () => void;
 };
 type Exit = { infrastructure?: boolean; exit: number | null; output: string; denials: number };
 export type SandboxRun = (input: SandboxInput) => Promise<Exit>;
@@ -64,6 +66,7 @@ export async function runChecks(
         env,
         registries: phase === "prepare" ? (config.registries ?? []) : [],
         signal: combined,
+        onExit: cancel,
       });
       result = await Promise.race([run, timeout.promise]);
     } catch {

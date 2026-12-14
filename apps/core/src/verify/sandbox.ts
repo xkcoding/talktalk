@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { Scheduler } from "../kernel/ports.ts";
+import { systemPorts, type Scheduler } from "../kernel/ports.ts";
 import { startLaneProxy } from "../lanes/proxy/proxy.ts";
 import type { SandboxRun, SandboxInput } from "./runner.ts";
 
@@ -10,7 +10,13 @@ function pathLiteral(path: string) {
     throw Error("Unsafe sandbox path");
   return JSON.stringify(path);
 }
-function profile({ dir, temp, gitAccess }: SandboxInput, control: string, tools: readonly string[], port?: number) {
+function profile(
+  { dir, temp, gitAccess }: SandboxInput,
+  control: string,
+  tools: readonly string[],
+  tag: string,
+  port?: number,
+) {
   const metadata = gitAccess ? [gitAccess.metadata, gitAccess.objects] : [];
   const paths = [dir, temp, ...tools, ...metadata];
   if (paths.some((p) => control === p || control.startsWith(p + "/") || p.startsWith(control + "/")))
@@ -30,7 +36,9 @@ function profile({ dir, temp, gitAccess }: SandboxInput, control: string, tools:
   ].map((p) => "(subpath " + JSON.stringify(p) + ")");
   return [
     "(version 1)",
-    "(deny default)",
+    '(deny default (with message "' + tag + '"))',
+    // The shell probes these on startup even for a no-op. Still deny both.
+    '(deny file-read* (literal "/dev/dtracehelper") (literal "/dev/tty") (with no-report))',
     "(allow process-exec process-fork sysctl-read)",
     "(allow signal process-info* (target same-sandbox))",
     '(allow file-read* (literal "/") (literal "/dev/random") (literal "/dev/urandom"))',
@@ -46,7 +54,7 @@ function profile({ dir, temp, gitAccess }: SandboxInput, control: string, tools:
     ...metadata.map((p) => "(allow file-read* (subpath " + pathLiteral(p) + "))"),
     "(allow file-write* " + write + ")",
     port ? '(allow network-outbound (remote ip "localhost:' + port + '"))' : "",
-    "(deny file-read* file-write* (subpath " + pathLiteral(control) + "))",
+    "(deny file-read* file-write* (subpath " + pathLiteral(control) + ') (with message "' + tag + '"))',
   ].join("\n");
 }
 
@@ -63,9 +71,56 @@ async function bounded(stream: ReadableStream<Uint8Array>) {
   return size > 480000 ? "[oversized output withheld]" : Buffer.concat(chunks).toString();
 }
 
+// Query only kernel Seatbelt reports for this invocation, including descendants.
+// Unified logging can omit events. An unavailable report never proves a denial.
+// Discard the messages themselves: paths may contain sensitive candidate data.
+async function violations(tag: string, started: number) {
+  const predicate =
+    'processID == 0 AND subsystem == "com.apple.sandbox.reporting" AND category == "violation" AND eventMessage CONTAINS "' +
+    tag +
+    '"';
+  const log = Bun.spawn(
+    ["/usr/bin/log", "show", "--style", "ndjson", "--start", "@" + started, "--predicate", predicate],
+    {
+      cwd: "/",
+      env: { PATH: "/usr/bin:/bin" },
+      stdin: "ignore",
+      stderr: "ignore",
+      stdout: "pipe",
+      timeout: 3000,
+      killSignal: "SIGKILL",
+    },
+  );
+  let count = 0;
+  const reader = log.stdout.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const lines = (pending + value).split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line) continue;
+      const event: unknown = JSON.parse(line);
+      if (
+        event &&
+        typeof event === "object" &&
+        "eventMessage" in event &&
+        typeof event.eventMessage === "string" &&
+        event.eventMessage.endsWith(tag) &&
+        / deny\(\d+\) (?:file-read-data|file-write[^ ]*|network-outbound)\b/.test(event.eventMessage)
+      )
+        count++;
+    }
+  }
+  await log.exited;
+  return count;
+}
+
 // The only network grant lasts for prepare and is the C7 CONNECT proxy.
 // Count observed refusals only. Seatbelt does not expose silent denials here.
 export function seatbelt(control: string, scheduler: Scheduler, tools: readonly string[] = []): SandboxRun {
+  const { clock, ids } = systemPorts();
   const resolved = Bun.spawnSync(["/usr/bin/xcrun", "--find", "git"], { env: { PATH: "/usr/bin:/bin" }, cwd: "/" });
   if (!resolved.success) throw Error("Developer Git unavailable");
   const gitBin = dirname(realpathSync(resolved.stdout.toString().trim()));
@@ -83,7 +138,9 @@ export function seatbelt(control: string, scheduler: Scheduler, tools: readonly 
           })
         : undefined;
     try {
-      const policy = profile(input, control, [...tools, gitBin], proxy?.port);
+      const tag = "ttverify" + ids.next();
+      const started = Math.floor(clock.wallMs() / 1000);
+      const policy = profile(input, control, [...tools, gitBin], tag, proxy?.port);
       const env: Record<string, string> = { ...input.env, PATH: gitBin + ":" + input.env["PATH"] };
       if (input.gitAccess)
         Object.assign(env, {
@@ -111,16 +168,15 @@ export function seatbelt(control: string, scheduler: Scheduler, tools: readonly 
         }
       };
       input.signal.addEventListener("abort", stop, { once: true });
-      try {
-        const [code, out, err] = await Promise.all([child.exited, bounded(child.stdout), bounded(child.stderr)]);
-        const output = out + err;
-        denials += (output.match(/operation not permitted|permission denied/gi) ?? []).length;
-        const exit = child.signalCode || err.startsWith("sandbox-exec:") ? null : code;
-        return { exit, output, denials };
-      } finally {
-        input.signal.removeEventListener("abort", stop);
-        stop();
-      }
+      const [code, out, err] = await Promise.all([child.exited, bounded(child.stdout), bounded(child.stderr)]).finally(
+        () => {
+          input.signal.removeEventListener("abort", stop);
+          stop();
+        },
+      );
+      input.onExit?.();
+      denials += await violations(tag, started).catch(() => 0);
+      return { exit: child.signalCode ? null : code, output: out + err, denials };
     } finally {
       proxy?.stop();
     }
