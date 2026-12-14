@@ -32,6 +32,7 @@ async function main() {
   if (process.argv[2] !== "serve") throw new Error("usage");
   const marker = path.join(root, "child.json");
   const module: CoreModule = {
+    name: "launchd-probe",
     register(context) {
       if (fs.existsSync(marker)) return;
       const child = Bun.spawn([process.execPath, "stand-in"], {
@@ -57,7 +58,7 @@ async function main() {
       }
     },
   };
-  const status = await serve(root, [module], "0.1.0", root);
+  const status = await serve(root, () => ({ modules: [module] }), "0.1.0", root);
   if (status !== 0) process.exit(status);
   const minimal =
     (process.env["PATH"]?.split(":") ?? []).every((dir) => ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].includes(dir)) &&

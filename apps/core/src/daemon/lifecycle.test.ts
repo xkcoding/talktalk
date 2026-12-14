@@ -200,12 +200,13 @@ test.each(["SIGTERM", "SIGINT"])("serve accepts %s before recovery or bind", asy
       import {serve} from "${import.meta.resolveSync("./serve.ts")}";
       const root = process.argv.at(-1);
       const module = {
+        name: "signal",
         declare() {
           if (!process.emit("${signal}")) process.exit(72);
         },
         register() { process.exit(73); },
       };
-      process.exit(await serve(root, [module], "0.1.0", root));
+      process.exit(await serve(root, () => ({ modules: [module] }), "0.1.0", root));
     `;
     const child = Bun.spawn([process.execPath, "-e", script, root], { env: { ...process.env }, stderr: "ignore" });
     expect(await child.exited).toBe(0);
@@ -244,14 +245,14 @@ test("startup deadline cannot exit during a graceful drain before store close", 
       import {DaemonWorker,DRAIN_MS} from "${import.meta.resolveSync("./lifecycle.ts")}";
       import {createFakeTime} from "${import.meta.resolveSync("../kernel/fakes.ts")}";
       const time=createFakeTime(), root=process.argv.at(-1);
-      const module={register({store}) {
+      const module={name:"drain",register({store}) {
         store.ports.scheduler.after=time.scheduler.after;
         const close=store.close.bind(store);
         store.close=()=>{close(); console.log("store closed");};
       }};
       DaemonWorker.prototype.start=()=>{process.emit("SIGTERM"); time.advance(1);};
       DaemonWorker.prototype.idle=async()=>time.advance(DRAIN_MS-1);
-      await serve(root,[module],"0.1.0",root);
+      await serve(root, () => ({ modules: [module] }),"0.1.0",root);
     `;
     const child = Bun.spawn([process.execPath, "-e", script, root], { env: { ...process.env }, stdout: "pipe" });
     expect(await child.exited).toBe(0);

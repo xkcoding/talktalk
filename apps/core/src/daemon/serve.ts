@@ -1,11 +1,10 @@
 import os from "node:os";
 import path from "node:path";
 
-import { systemPorts } from "../kernel/ports.ts";
+import { systemPorts, type Ports } from "../kernel/ports.ts";
 import { Redactor } from "../secrets/redaction.ts";
 import { SecretValue } from "../secrets/secret-value.ts";
 import { runRecovery } from "../store/recovery.ts";
-import { Registry } from "../store/registry.ts";
 import { Store } from "../store/store.ts";
 import { Authenticator } from "../transport/auth.ts";
 import { HelperRegistry, registerTransport } from "../transport/helper-registry.ts";
@@ -15,16 +14,22 @@ import { serveEndpoint } from "../transport/server.ts";
 import { projection } from "../transport/snapshot.ts";
 import { declareSettings, settingsCommands } from "./commands.ts";
 import { acquire, managedHolder } from "./instance.ts";
-import { DaemonWorker, DRAIN_MS, startCore } from "./lifecycle.ts";
+import { DaemonWorker, DRAIN_MS, startCore, startModules } from "./lifecycle.ts";
 import { logBeforeReady, openLog } from "./log.ts";
-import type { CoreModule } from "./module.ts";
+import { forEachModule, type ModuleGraph, type BuildModules } from "./module.ts";
+import { CoreRegistry } from "./registry.ts";
 import { childEnv, readSettings } from "./settings.ts";
 import { startupRecord } from "./startup.ts";
 
 const finish = () => process.exit(0);
 
-export async function serve(root: string, modules: readonly CoreModule[], coreVersion: string, home = os.homedir()) {
-  const ports = systemPorts();
+export async function serve(
+  root: string,
+  build: BuildModules,
+  coreVersion: string,
+  home = os.homedir(),
+  ports: Ports = systemPorts(),
+) {
   let requested = false;
   let cancelStartupExit: (() => void) | undefined;
   let shutdown: (() => Promise<number>) | undefined;
@@ -38,7 +43,9 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
   }
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
-  const registry = new Registry();
+  let graph: ModuleGraph;
+  let registry: CoreRegistry;
+  const environment = () => childEnv(readSettings(root));
   const redactor = new Redactor();
   const safe = (input: unknown) => {
     const result = redactor.data(input);
@@ -72,23 +79,36 @@ export async function serve(root: string, modules: readonly CoreModule[], coreVe
       log = openLog(directory, ports.clock, redactor);
       readSettings(root, (entry) => log?.("skipped_path", entry));
     },
-    open() {
+    assemble() {
+      graph = build(ports);
+      registry = graph.registry ?? new CoreRegistry();
       registerTransport(registry);
       declareSettings(registry);
       registry.registerPersistFilter((value) => redactor.text(value) !== value);
-      for (const module of modules) module.declare?.(registry);
+      forEachModule(graph, (module) => module.declare?.(registry));
+    },
+    open() {
       return Store.open({ path: path.join(root, "core.db"), registry, ports });
     },
+    start(store, stopping) {
+      return startModules(
+        graph.modules,
+        (module) => module.start?.({ store, registry, childEnv: environment }),
+        (code, message) => this.log(code, message),
+        stopping,
+      );
+    },
+    check: () => registry.check(),
     recover: runRecovery,
     register(store, stopping) {
       commands = settingsCommands(root, store, safe, stopping);
-      for (const module of modules) module.register({ store, commands, childEnv: () => childEnv(readSettings(root)) });
+      forEachModule(graph, (module) => module.register?.({ store, commands, childEnv: environment }));
       return new DaemonWorker(store, { id: "core" });
     },
     async listen(authority, store, bootId) {
       const uid = process.getuid?.();
       if (uid === undefined) throw new Error("uid_unavailable");
-      const token = new OwnerTokenFile(path.join(root, "run"), uid, ports.random).load();
+      const token = new OwnerTokenFile(path.join(root, "run"), uid, systemPorts().random).load();
       const secret = SecretValue.fromText(token);
       redactor.register(secret);
       secret.dispose();

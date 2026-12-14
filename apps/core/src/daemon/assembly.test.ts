@@ -1,10 +1,16 @@
 import { expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import { fakePorts } from "../kernel/fakes.ts";
+import { systemPorts, type Ports } from "../kernel/ports.ts";
 import { runRecovery } from "../store/recovery.ts";
 import { fakeStore } from "../store/testing/fixture.ts";
+import { acquire } from "./instance.ts";
 import * as lifecycle from "./lifecycle.ts";
 import { CoreRegistry } from "./registry.ts";
+import { serve } from "./serve.ts";
 
 function harness(fault?: string) {
   const calls: string[] = [];
@@ -135,4 +141,87 @@ test.each([[false], [true]])("ready only after recovery (failure=%s)", async (fa
     expect(calls.slice(-6)).toEqual(["register A", "register B", "listen", "worker", "ready", "reset"]);
     if (typeof core !== "number") await core.shutdown();
   }
+});
+
+test("ports default to system implementations and a lock loser never builds", async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "core-")));
+  const builds: Ports[] = [];
+  const build = (ports: Ports) => {
+    builds.push(ports);
+    throw new Error("abort before open");
+  };
+  const lock = acquire(root);
+  if ("running" in lock) throw new Error("unexpected holder");
+  try {
+    expect(await serve(root, build, "test", root)).toBe(1);
+    expect(builds).toHaveLength(0);
+  } finally {
+    lock.close();
+  }
+  expect(await serve(root, build, "test", root)).toBe(1);
+  const system = systemPorts();
+  expect(builds).toHaveLength(1);
+  expect(builds[0]?.clock).toBe(system.clock);
+  expect(builds[0]?.scheduler).toBe(system.scheduler);
+  expect(builds[0]?.random).toBe(system.random);
+});
+
+test("injected ports and graph registry reach store, recovery, registration and bounded startup logs", async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "core-")));
+  const ports = fakePorts(17);
+  const calls: string[] = [];
+  const exits = [];
+  for (let i = 0; i < 3; i++) {
+    const registry = new CoreRegistry();
+    exits.push(
+      await serve(
+        root,
+        (resolved) => ({
+          registry,
+          modules: [
+            {
+              name: "fixture",
+              declare(r) {
+                if (r === registry && resolved === ports) calls.push("declare");
+              },
+              start(ctx) {
+                if (ctx.store.ports === ports && ctx.store.registry === registry) calls.push("start");
+                ctx.registry.registerRecoveryHook("hook", 0, () => {
+                  calls.push("recover");
+                });
+              },
+              register() {
+                registry.registerDedicated("late");
+              },
+              stop() {
+                calls.push("stop");
+              },
+            },
+          ],
+        }),
+        "test",
+        root,
+        ports,
+      ),
+    );
+  }
+  expect(calls).toEqual(Array.from({ length: 3 }, () => ["declare", "start", "recover", "stop"]).flat());
+  expect(exits).toEqual([1, 1, 0]);
+  const logs = path.join(root, "Library/Logs/talktalk");
+  expect(await Bun.file(path.join(logs, "last-failure.json")).json()).toEqual({
+    code: "registration_failed",
+    count: 3,
+  });
+  expect(
+    (await Bun.file(path.join(logs, "core.log")).text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+  ).toEqual(
+    Array.from({ length: 3 }, () => ({
+      at: ports.clock.now(),
+      code: "registration_failed",
+      message: "invalid_phase late",
+    })),
+  );
 });
