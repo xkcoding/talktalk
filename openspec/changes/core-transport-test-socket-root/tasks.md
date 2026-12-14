@@ -10,7 +10,7 @@ the commit body.
 
 ## 1. Artifacts
 
-- [ ] 1.1 Write proposal, design, the `core-transport` spec delta and tasks. Verify: `openspec validate core-transport-test-socket-root --strict`
+- [x] 1.1 Write proposal, design, the `core-transport` spec delta and tasks. Verify: `openspec validate core-transport-test-socket-root --strict`
 
 ## 2. Extract and red-first test
 
