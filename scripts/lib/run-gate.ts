@@ -158,6 +158,8 @@ const GROUPS: readonly Group[] = ["ts", "rust", "shell", "workflows", "design"];
 
 async function fullSteps(visual: boolean, groups: ReadonlySet<Group>): Promise<Step[]> {
   const packages = await loadWorkspace();
+  const playwright = [BIN("playwright"), "test", "-c", "apps/shell/playwright.config.ts"];
+  const scrollBudget = "@scroll-budget";
   const all: [Group, Step][] = [
     ["ts", command("format", [BIN("oxfmt"), "--check"])],
     ["ts", command("lint", [BIN("oxlint")])],
@@ -212,9 +214,12 @@ async function fullSteps(visual: boolean, groups: ReadonlySet<Group>): Promise<S
             "design",
             sequence("visual", [
               ...(await designSteps(["contrast", "screens:baseline"])),
-              command("shell:playwright", [BIN("playwright"), "test", "-c", "apps/shell/playwright.config.ts"], {
+              command("shell:playwright", [...playwright, "--grep-invert", scrollBudget], {
                 note: "baseline, contrast, motion, frame, connection",
               }),
+              // A sibling WebKit page can delay native scroll delivery beyond the entire
+              // frame budget. Run every tagged probe in a fresh, exclusive worker.
+              command("shell:scroll", [...playwright, "--grep", scrollBudget, "--workers=1"]),
             ]),
           ] satisfies [Group, Step],
         ]

@@ -38,18 +38,10 @@ export interface VisibleDiffRange {
 
 const EMPTY_FILES: readonly DiffFileSummary[] = [];
 
-function computeVisibleDiffRange(
-  totalLines: number,
-  scrollTop: number,
-  viewportHeight: number,
-  rowHeight = DIFF_ROW_HEIGHT,
-  overscan = OVERSCAN_ROWS,
-): VisibleDiffRange {
+function computeVisibleDiffRange(totalLines: number, firstVisible: number, visibleCount: number): VisibleDiffRange {
   if (totalLines <= 0) return { start: 0, end: 0 };
-  const firstVisible = Math.max(0, Math.floor(scrollTop / rowHeight));
-  const visibleCount = Math.ceil(viewportHeight / rowHeight);
-  const start = Math.max(0, firstVisible - overscan);
-  const end = Math.min(totalLines, firstVisible + visibleCount + overscan);
+  const start = Math.max(0, firstVisible - OVERSCAN_ROWS);
+  const end = Math.min(totalLines, firstVisible + visibleCount + OVERSCAN_ROWS);
   return { start, end };
 }
 
@@ -124,11 +116,35 @@ export function VirtualizedDiff({
     setFirstRow((prev) => (prev === nextFirst ? prev : nextFirst));
   }, []);
 
+  const visibleCount = Math.ceil(viewportHeight / DIFF_ROW_HEIGHT);
   const range = isVirtualized
-    ? computeVisibleDiffRange(lines.length, firstRow * DIFF_ROW_HEIGHT, viewportHeight)
+    ? computeVisibleDiffRange(lines.length, firstRow, visibleCount)
     : { start: 0, end: lines.length };
 
   const visibleLines = lines.slice(range.start, range.end);
+  // Reuse the stateless rows across jumps. A full window has unique slots,
+  // and overlapping lines retain their DOM nodes during small scrolls.
+  const rowSlots = visibleCount + 2 * OVERSCAN_ROWS;
+
+  const rows = visibleLines.map((line, offset) => {
+    const absoluteIndex = range.start + offset;
+    return (
+      <div
+        key={isVirtualized ? absoluteIndex % rowSlots : line.index}
+        className={`review-diff-line ${lineKindClass(line.kind)}`}
+        data-slot="diff-line"
+        data-line-index={isVirtualized ? absoluteIndex : line.index}
+        data-kind={line.kind}
+        style={isVirtualized ? { height: DIFF_ROW_HEIGHT } : undefined}
+      >
+        <span className="text-muted select-none text-right tabular-nums">{formatLineNumber(line)}</span>
+        <code className="truncate font-mono">
+          {linePrefix(line.kind)}
+          {line.text}
+        </code>
+      </div>
+    );
+  });
 
   return (
     <section
@@ -188,48 +204,15 @@ export function VirtualizedDiff({
           data-slot="diff-viewport"
           aria-label="代码差异内容"
         >
-          <div style={{ height: lines.length * DIFF_ROW_HEIGHT, position: "relative" }} data-slot="diff-spacer">
-            {visibleLines.map((line, offset) => {
-              const absoluteIndex = range.start + offset;
-              return (
-                <div
-                  key={line.index}
-                  className={`review-diff-line ${lineKindClass(line.kind)}`}
-                  data-slot="diff-line"
-                  data-line-index={absoluteIndex}
-                  data-kind={line.kind}
-                  style={{
-                    height: DIFF_ROW_HEIGHT,
-                    transform: `translateY(${absoluteIndex * DIFF_ROW_HEIGHT}px)`,
-                  }}
-                >
-                  <span className="text-muted select-none text-right tabular-nums">{formatLineNumber(line)}</span>
-                  <code className="truncate font-mono">
-                    {linePrefix(line.kind)}
-                    {line.text}
-                  </code>
-                </div>
-              );
-            })}
+          <div style={{ height: lines.length * DIFF_ROW_HEIGHT }} data-slot="diff-spacer">
+            <div className="review-diff-window" style={{ transform: `translateY(${range.start * DIFF_ROW_HEIGHT}px)` }}>
+              {rows}
+            </div>
           </div>
         </div>
       ) : (
         <div className="border-separator overflow-x-auto rounded-[var(--radius)] border py-1" data-slot="diff-plain">
-          {visibleLines.map((line) => (
-            <div
-              key={line.index}
-              className={`review-diff-line review-diff-line--static ${lineKindClass(line.kind)}`}
-              data-slot="diff-line"
-              data-line-index={line.index}
-              data-kind={line.kind}
-            >
-              <span className="text-muted select-none text-right tabular-nums">{formatLineNumber(line)}</span>
-              <code className="truncate font-mono">
-                {linePrefix(line.kind)}
-                {line.text}
-              </code>
-            </div>
-          ))}
+          {rows}
         </div>
       )}
     </section>

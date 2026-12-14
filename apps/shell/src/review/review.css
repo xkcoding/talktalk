@@ -28,11 +28,13 @@
   contain: strict;
 }
 
+/* Keep paint invalidation on the visible window, independent of the full spacer height. */
+.review-diff-window {
+  contain: layout paint;
+  will-change: transform;
+}
+
 .review-diff-line {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
   display: grid;
   grid-template-columns: 56px 1fr;
   gap: 12px;
@@ -43,10 +45,6 @@
   white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.review-diff-line--static {
-  position: static;
 }
 
 .review-diff-line--add,
