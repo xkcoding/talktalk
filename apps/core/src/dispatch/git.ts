@@ -73,9 +73,9 @@ export async function run(
       if (r.pid > 1) process.kill(-r.pid, "SIGKILL");
     } catch (error) {
       if (!(error instanceof Error && "code" in error)) throw error;
-      // A process-group signal can be denied during a bounded Git read.
-      // Stop the child directly and preserve the original overflow signal.
-      if (exceeded && error.code === "EPERM") r.kill("SIGKILL");
+      // macOS can deny the group signal as the group exits. Stop the
+      // child directly without masking a timeout or output limit.
+      if (error.code === "EPERM") r.kill("SIGKILL");
       else if (error.code !== "ESRCH") throw error;
     } finally {
       void stdout.cancel();
