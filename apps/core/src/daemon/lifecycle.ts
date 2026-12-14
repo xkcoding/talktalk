@@ -20,7 +20,7 @@ export class DaemonWorker extends OutboxWorker {
 }
 
 interface Resource {
-  close(): void;
+  close(): void | Promise<void>;
 }
 export class ModuleError extends Error {
   readonly subject: string;
@@ -32,17 +32,17 @@ export class ModuleError extends Error {
 }
 
 /** A failed start never returns a resource to startCore, so unwind the successful prefix here. */
-export async function startModules<M extends { name: string; stop?(): void }>(
+export async function startModules<M extends { name: string; stop?(): void | Promise<void> }>(
   modules: readonly M[],
   start: (module: M) => void | Promise<void>,
   log: (code: string, message?: string) => void,
   stopping: () => boolean = () => false,
 ): Promise<Resource> {
   const started: M[] = [];
-  function close() {
+  async function close() {
     for (const module of started.toReversed()) {
       try {
-        module.stop?.();
+        await module.stop?.();
       } catch {
         log("close_failed", module.name);
       }
@@ -54,7 +54,7 @@ export async function startModules<M extends { name: string; stop?(): void }>(
       await start(module);
       started.push(module);
     } catch (error) {
-      close();
+      await close();
       if (error instanceof RegistryError) throw error;
       throw new ModuleError(module.name, error);
     }
@@ -72,12 +72,12 @@ interface Startup<L extends Resource, S extends Resource, B> {
   lock(): L | { running: number | null };
   managedHolder?(pid: number): boolean;
   settings(): void;
-  assemble?(): void;
+  assemble?(): void | Promise<void>;
   open(): S;
   start?(store: S, stopping: () => boolean): Resource | Promise<Resource>;
   check?(): void;
   recover(store: S): Promise<B>;
-  register(store: S, stopping: () => boolean): Worker;
+  register(store: S, stopping: () => boolean): Worker | Promise<Worker>;
   listen(lock: L, store: S, boot: B): Promise<Resource>;
   scheduler: Scheduler;
   log(code: string, message?: string): void;
@@ -91,7 +91,7 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
   let modules: Resource | undefined;
   let stopping = false;
   const isStopping = () => stopping || !!ports.stopRequested?.();
-  function close() {
+  async function close() {
     try {
       worker?.stop();
     } catch {
@@ -100,16 +100,15 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
     // Store.close closes the reader then the last WAL writer (SQLite checkpoints on last close).
     for (const resource of [server, modules, store, instance]) {
       try {
-        resource?.close();
+        await resource?.close();
       } catch {
         ports.log("close_failed");
       }
     }
   }
-  function cancelled() {
-    if (!ports.stopRequested?.()) return false;
-    close();
-    return true;
+  async function cancelStartup() {
+    await close();
+    return 0;
   }
   try {
     const result = ports.lock();
@@ -121,32 +120,32 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
     phase = "invalid_settings";
     ports.settings();
     phase = "module_graph_invalid";
-    ports.assemble?.();
+    await ports.assemble?.();
     phase = "store_open_failed";
     store = ports.open();
-    if (cancelled()) return 0;
+    if (isStopping()) return cancelStartup();
     if (ports.start) {
       phase = "module_start_failed";
       modules = await ports.start(store, isStopping);
-      if (cancelled()) return 0;
+      if (isStopping()) return cancelStartup();
     }
     phase = "module_executors_invalid";
     ports.check?.();
     phase = "recovery_failed";
     const boot = await ports.recover(store);
-    if (cancelled()) return 0;
+    if (isStopping()) return cancelStartup();
     phase = "registration_failed";
-    worker = ports.register(store, isStopping);
-    if (cancelled()) return 0;
+    worker = await ports.register(store, isStopping);
+    if (isStopping()) return cancelStartup();
     phase = "bind_failed";
     server = await ports.listen(instance, store, boot);
-    if (cancelled()) return 0;
+    if (isStopping()) return cancelStartup();
     phase = "worker_failed";
     worker.start();
     ports.log("ready");
     ports.recordStartup?.();
   } catch (error) {
-    if (cancelled()) return 0;
+    if (isStopping()) return cancelStartup();
     // The base registry rejects a second executor immediately, even during declare/start.
     if (error instanceof RegistryError && error.code !== "invalid_phase") phase = "module_executors_invalid";
     const code = isStoreError(error, "store_corrupt")
@@ -159,7 +158,7 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
           ? error.message
           : phase;
     const exit = ports.recordStartup?.(code) ?? 1;
-    close();
+    await close();
     const message =
       error instanceof RegistryError ? error.message : error instanceof ModuleError ? error.subject : undefined;
     ports.log(code, message);
@@ -178,7 +177,7 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
       ports.log("drain_failed");
     } finally {
       cancel?.();
-      close();
+      await close();
     }
     return 0;
   }

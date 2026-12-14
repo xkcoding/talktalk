@@ -68,10 +68,10 @@ interface ModuleGraph {
 }
 interface CoreModule {
   readonly name: string;
-  declare?(registry: CoreRegistry): void;                           // before SQLite opens
+  declare?(registry: CoreRegistry): void | Promise<void>;                           // before SQLite opens
   start?(ctx: { store; registry: CoreRegistry; childEnv() }): void | Promise<void>; // after open, before recovery
-  register?(ctx: { store; commands; childEnv() }): void;            // after recovery, before listen
-  stop?(): void;                                                    // on close, reverse start order
+  register?(ctx: { store; commands; childEnv() }): void | Promise<void>;            // after recovery, before listen
+  stop?(): void | Promise<void>;                                                    // on close, reverse start order
 }
 ```
 
@@ -107,7 +107,8 @@ New optional phases. Existing harnesses that omit them behave exactly as today:
 | 9 | listen (reads `ownerSurface()`) | `bind_failed` or a `BindError` code (unchanged) |
 | 10 | worker start, log `ready`, record startup, then `serve` sends IPC `ready` | `worker_failed` (unchanged) |
 
-`start` returns a resource whose `close()` calls `stop` on every started module in reverse order.
+The daemon awaits declaration and registration hooks in graph order. A rejected registration fails
+with `registration_failed` before listen. `start` returns a resource whose `close()` awaits `stop` on every started module in reverse order.
 `close()` order becomes worker stop, server, modules, store, instance: no command reaches a stopped
 module, and a module never outlives the store it holds. On a typed module failure, the log line
 carries the module name or effect type as its message. The startup record stays code and count only.

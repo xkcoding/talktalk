@@ -85,13 +85,13 @@ export async function serve(
       log = openLog(directory, ports.clock, redactor);
       readSettings(root, (entry) => log?.("skipped_path", entry));
     },
-    assemble() {
+    async assemble() {
       graph = build(ports);
       registry = graph.registry ?? new CoreRegistry();
       registerTransport(registry);
       declareSettings(registry);
       registry.registerPersistFilter((value) => redactor.text(value) !== value);
-      forEachModule(graph, (module) => module.declare?.(registry));
+      await forEachModule(graph, (module) => module.declare?.(registry));
     },
     open() {
       registry.sealSchema();
@@ -107,9 +107,9 @@ export async function serve(
     },
     check: () => registry.check(),
     recover: runRecovery,
-    register(store, stopping) {
+    async register(store, stopping) {
       commands = settingsCommands(root, store, safe, stopping);
-      forEachModule(graph, (module) => module.register?.({ store, commands, childEnv: environment }));
+      await forEachModule(graph, (module) => module.register?.({ store, commands, childEnv: environment }));
       return new DaemonWorker(store, { id: "core" });
     },
     async listen(authority, store, bootId) {

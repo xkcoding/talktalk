@@ -121,7 +121,11 @@ test.each([[false], [true]])("ready only after recovery (failure=%s)", async (fa
         await release.promise;
         if (fail) throw new Error("environment");
       });
-      return { close: () => calls.push("stopped") };
+      return {
+        close: () => {
+          calls.push("stopped");
+        },
+      };
     },
     recover: runRecovery,
   });
@@ -270,4 +274,71 @@ test.each(["late", "task", "fixture.item"])("schema registration after open reje
     ],
   });
   expect(logs).toMatchObject([{ code: "module_start_failed", message: "invalid_phase " + subject }]);
+});
+
+test("async registration completes in order and a rejection aborts before listen", async () => {
+  const calls: string[] = [];
+  const logs = await startupFailure({
+    modules: [
+      {
+        name: "first",
+        async register() {
+          await Promise.resolve();
+          calls.push("first");
+        },
+      },
+      {
+        name: "second",
+        async register() {
+          calls.push("second");
+          throw new Error("private detail");
+        },
+      },
+      {
+        name: "third",
+        register() {
+          throw new Error("unreachable");
+        },
+      },
+    ],
+  });
+  expect(calls).toEqual(["first", "second"]);
+  expect(logs).toMatchObject([{ code: "registration_failed", message: "second" }]);
+});
+
+test.each([false, true])("await reverse async stops before closing the store (partial=%s)", async (partial) => {
+  const { calls, startup } = harness();
+  const modules = ["A", "B", "C"].map((name) => ({
+    name,
+    async stop() {
+      await Promise.resolve();
+      calls.push("stop " + name);
+      if (name === "B") throw new Error("private detail");
+    },
+  }));
+  const core = await lifecycle.startCore({
+    ...startup,
+    start: () =>
+      lifecycle.startModules(
+        modules,
+        (module) => {
+          if (partial && module.name === "C") throw new Error("failed");
+        },
+        startup.log,
+      ),
+  });
+  if (typeof core !== "number") await core.shutdown();
+  expect(calls.slice(-7)).toEqual(
+    partial
+      ? [
+          "stop B",
+          "close_failed B",
+          "stop A",
+          "module_start_failed",
+          "close store",
+          "close lock",
+          "module_start_failed C",
+        ]
+      : ["close listen", "stop C", "stop B", "close_failed B", "stop A", "close store", "close lock"],
+  );
 });

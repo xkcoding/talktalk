@@ -14,13 +14,13 @@ interface ModuleContext {
 export interface CoreModule {
   readonly name: string;
   /** Declare migrations and record kinds before opening SQLite. */
-  declare?(registry: CoreRegistry): void;
+  declare?(registry: CoreRegistry): void | Promise<void>;
   /** Attach executors and recovery hooks while the store is open, before recovery. */
   start?(context: ModuleContext & { registry: CoreRegistry }): void | Promise<void>;
   /** Attach runtime handlers only after recovery. */
-  register?(context: ModuleContext & { commands: CommandReceipts }): void;
+  register?(context: ModuleContext & { commands: CommandReceipts }): void | Promise<void>;
   /** Runs in reverse order, with the store still open. */
-  stop?(): void;
+  stop?(): void | Promise<void>;
 }
 
 export interface ModuleGraph {
@@ -36,10 +36,10 @@ export interface ModuleGraph {
 export type BuildModules = (ports: Ports) => ModuleGraph;
 
 /** Keep the module name for diagnostics without forwarding arbitrary exception messages. */
-export function forEachModule(graph: ModuleGraph, visit: (module: CoreModule) => void) {
+export async function forEachModule(graph: ModuleGraph, visit: (module: CoreModule) => void | Promise<void>) {
   for (const module of graph.modules) {
     try {
-      visit(module);
+      await visit(module);
     } catch (error) {
       if (error instanceof RegistryError) throw error;
       throw new ModuleError(module.name, error);
