@@ -342,3 +342,14 @@ test.each([false, true])("await reverse async stops before closing the store (pa
       : ["close listen", "stop C", "stop B", "close_failed B", "stop A", "close store", "close lock"],
   );
 });
+
+test.each([false, true])("owner surface failure identifies its module before bind (multiple=%s)", async (multiple) => {
+  const logs = await startupFailure({
+    modules: multiple ? [{ name: "base" }, { name: "attention" }] : [{ name: "attention" }],
+    ...(multiple ? { ownerSurfaceModule: "attention" } : {}),
+    ownerSurface() {
+      throw new Error("private detail");
+    },
+  });
+  expect(logs).toMatchObject([{ code: "owner_surface_failed", message: "attention" }]);
+});

@@ -78,6 +78,7 @@ interface Startup<L extends Resource, S extends Resource, B> {
   check?(): void;
   recover(store: S): Promise<B>;
   register(store: S, stopping: () => boolean): Worker | Promise<Worker>;
+  ownerSurface?(): void;
   listen(lock: L, store: S, boot: B): Promise<Resource>;
   scheduler: Scheduler;
   log(code: string, message?: string): void;
@@ -137,6 +138,8 @@ export async function startCore<L extends Resource, S extends Resource, B>(ports
     phase = "registration_failed";
     worker = await ports.register(store, isStopping);
     if (isStopping()) return cancelStartup();
+    phase = "owner_surface_failed";
+    ports.ownerSurface?.();
     phase = "bind_failed";
     server = await ports.listen(instance, store, boot);
     if (isStopping()) return cancelStartup();

@@ -64,6 +64,7 @@ type BuildModules = (ports: Ports) => ModuleGraph;
 interface ModuleGraph {
   readonly modules: readonly CoreModule[];      // caller's order = start order
   readonly registry?: CoreRegistry;             // default: new CoreRegistry()
+  readonly ownerSurfaceModule?: string;        // provider for diagnostics
   ownerSurface?(): { records?: RecordProjection; presence?: PresenceSink };
 }
 interface CoreModule {
@@ -104,8 +105,9 @@ New optional phases. Existing harnesses that omit them behave exactly as today:
 | 6 | `check()`: executor check, then seal | `module_executors_invalid` |
 | 7 | recovery | `recovery_failed` (unchanged) |
 | 8 | register (settings commands, `module.register`) | `registration_failed` (unchanged) |
-| 9 | listen (reads `ownerSurface()`) | `bind_failed` or a `BindError` code (unchanged) |
-| 10 | worker start, log `ready`, record startup, then `serve` sends IPC `ready` | `worker_failed` (unchanged) |
+| 9 | resolve `ownerSurface()` once | `owner_surface_failed` |
+| 10 | listen | `bind_failed` or a `BindError` code (unchanged) |
+| 11 | worker start, log `ready`, record startup, then `serve` sends IPC `ready` | `worker_failed` (unchanged) |
 
 The daemon awaits declaration and registration hooks in graph order. A rejected registration fails
 with `registration_failed` before listen. `start` returns a resource whose `close()` awaits `stop` on every started module in reverse order.
@@ -143,6 +145,10 @@ C16 may pass its own subclass through `ModuleGraph.registry`, as long as overrid
   not survive a proxied `this`.
 
 ### D5. Owner surface passthrough
+
+A throwing surface reports its provider before bind. A graph can identify the provider with
+`ownerSurfaceModule` or throw a named `ModuleError`. Otherwise the log uses the graph's module
+names, falling back to `ownerSurface` for an empty graph.
 
 `listen` passes `projection(surface.records ?? empty)`, `surface.presence` (omitted when absent) and
 the daemon's `CommandReceipts` (into which modules registered during `register`) to `serveEndpoint`.

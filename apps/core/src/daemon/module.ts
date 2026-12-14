@@ -26,6 +26,8 @@ export interface CoreModule {
 export interface ModuleGraph {
   readonly modules: readonly CoreModule[];
   readonly registry?: CoreRegistry;
+  /** Provider name for diagnostics when several modules share the graph. */
+  readonly ownerSurfaceModule?: string;
   /** Resolved once after registration, when store-backed services are available. */
   ownerSurface?(): {
     records?: Parameters<typeof projection>[0];
@@ -34,6 +36,17 @@ export interface ModuleGraph {
 }
 
 export type BuildModules = (ports: Ports) => ModuleGraph;
+
+export function resolveOwnerSurface(graph: ModuleGraph) {
+  try {
+    return graph.ownerSurface?.();
+  } catch (error) {
+    if (error instanceof ModuleError) throw error;
+    const names = graph.modules.map((module) => module.name);
+    const provider = names.find((name) => name === graph.ownerSurfaceModule);
+    throw new ModuleError(provider ?? (names.join(", ") || "ownerSurface"), error);
+  }
+}
 
 /** Keep the module name for diagnostics without forwarding arbitrary exception messages. */
 export async function forEachModule(graph: ModuleGraph, visit: (module: CoreModule) => void | Promise<void>) {

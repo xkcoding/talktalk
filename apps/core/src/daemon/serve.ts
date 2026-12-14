@@ -16,7 +16,7 @@ import { declareSettings, settingsCommands } from "./commands.ts";
 import { acquire, managedHolder } from "./instance.ts";
 import { DaemonWorker, DRAIN_MS, startCore, startModules } from "./lifecycle.ts";
 import { logBeforeReady, openLog } from "./log.ts";
-import { forEachModule, type ModuleGraph, type BuildModules } from "./module.ts";
+import { forEachModule, resolveOwnerSurface, type ModuleGraph, type BuildModules } from "./module.ts";
 import { CoreRegistry } from "./registry.ts";
 import { childEnv, readSettings } from "./settings.ts";
 import { startupRecord } from "./startup.ts";
@@ -50,6 +50,7 @@ export async function serve(
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
   let graph: ModuleGraph;
+  let surface: ReturnType<typeof resolveOwnerSurface>;
   let registry: CoreRegistry;
   const environment = () => childEnv(readSettings(root));
   const redactor = new Redactor();
@@ -112,6 +113,9 @@ export async function serve(
       await forEachModule(graph, (module) => module.register?.({ store, commands, childEnv: environment }));
       return new DaemonWorker(store, { id: "core" });
     },
+    ownerSurface() {
+      surface = resolveOwnerSurface(graph);
+    },
     async listen(authority, store, bootId) {
       const uid = process.getuid?.();
       if (uid === undefined) throw new Error("uid_unavailable");
@@ -119,7 +123,6 @@ export async function serve(
       const secret = SecretValue.fromText(token);
       redactor.register(secret);
       secret.dispose();
-      const surface = graph.ownerSurface?.();
       const server = await serveEndpoint({
         root,
         endpoint: "owner",

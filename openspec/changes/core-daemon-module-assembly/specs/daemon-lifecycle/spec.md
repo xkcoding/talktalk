@@ -112,6 +112,10 @@ After the executor check, registering an effect type, an executor, an owner-driv
 ### Requirement: Owner surface passthrough
 After post-recovery registration, the core SHALL read the graph's owner surface once and SHALL give the owner endpoint the graph's record projection composed with the state-row projection and the command receipts into which modules registered handlers.
 
+#### Scenario: Owner surface fails
+- **WHEN** the graph's owner surface throws after registration
+- **THEN** startup fails with `owner_surface_failed` before bind and the log identifies the provider module
+
 #### Scenario: Module records reach a subscriber
 - **WHEN** the graph's record projection maps a module record kind to rows and the owner subscribes to its topic
 - **THEN** the snapshot and later changes contain the projected rows, and state rows are projected as before
