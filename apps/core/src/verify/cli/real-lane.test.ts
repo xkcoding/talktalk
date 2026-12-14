@@ -3,9 +3,11 @@ import { mkdtempSync, existsSync, statSync, mkdirSync, writeFileSync, symlinkSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { digest } from "../../adapters/codex/schema.ts";
+import { digest as binaryDigest } from "../../adapters/codex/schema.ts";
 import { git } from "../../dispatch/git.ts";
 import { repository } from "../../dispatch/testing.ts";
+import { sha256 } from "../evidence.ts";
+import { checkBinding, checkCancellation, checkRestart } from "./observations.ts";
 import { checkPins, manifestDigest, freshRoot, checkSockets } from "./pins.ts";
 import { checkWiring, parseRun, checkCheckout } from "./real-lane.ts";
 
@@ -104,7 +106,7 @@ test("pin the transitive closure and actual binary without executing it", () => 
     JSON.stringify({
       version: "codex-cli test",
       source: { realpath: exe, executable: exe },
-      binarySha256: digest(Buffer.from("stand-in")),
+      binarySha256: binaryDigest(Buffer.from("stand-in")),
     }),
   );
   const closure = manifestDigest(root);
@@ -129,4 +131,143 @@ test("refuse noncanonical state and measure every socket in bytes", () => {
   expect(() => checkSockets(ok)).not.toThrow();
   expect(() => checkSockets(ok + "x")).toThrow("socket");
   expect(() => checkSockets(ok.slice(1) + "测")).toThrow("socket");
+});
+
+const candidate = {
+  candidateSha: "a".repeat(40),
+  headSha: "b".repeat(40),
+  dirtyDigest: sha256("tree"),
+  targetSha: "c".repeat(40),
+};
+const passedCheck = (command: string) => ({ command, exit: 0, timedOut: false, denials: 0, phase: "check" });
+function proof() {
+  const identity = { taskId: "task-a", evidenceRef: "evidence-a", candidate };
+  const baseTasksDigest = sha256("base");
+  const file = JSON.stringify({
+    ...identity,
+    status: "pass",
+    denials: 0,
+    baseTasksDigest,
+    history: [[passedCheck("grep -Fxq TT_U1_OK marker.txt"), passedCheck("openspec validate u1-live-marker --strict")]],
+  });
+  const digest = sha256(file);
+  return {
+    pinned: candidate,
+    task: { ...identity, bundleDigest: digest },
+    request: candidate,
+    result: { ...identity, outcome: "pass" },
+    record: { ...identity, digest },
+    file,
+    baseTasksDigest,
+    candidateRef: candidate.candidateSha,
+    targetRef: candidate.targetSha,
+  };
+}
+
+test("binding compares every source, raw bundle bytes, the two checks and both refs", () => {
+  const p = proof();
+  expect(checkBinding(p)).toEqual({ pass: true });
+  for (const field of ["candidateSha", "headSha", "dirtyDigest", "targetSha"] as const) {
+    const changed = { ...candidate, [field]: "do not print" };
+    for (const source of ["task", "result", "record"] as const)
+      expect(checkBinding({ ...p, [source]: { ...p[source], candidate: changed } })).toEqual({
+        pass: false,
+        reason: source + "." + field,
+      });
+    expect(checkBinding({ ...p, request: changed })).toEqual({ pass: false, reason: "request." + field });
+  }
+  for (const bad of [
+    { file: p.file + " " },
+    { file: "{" },
+    { candidateRef: "" },
+    { targetRef: "" },
+    { record: { ...p.record, evidenceRef: "other" } },
+  ])
+    expect(checkBinding({ ...p, ...bad }).pass).toBe(false);
+  for (const file of [
+    p.file.replace(candidate.headSha, candidate.targetSha),
+    p.file.replace('"exit":0', '"exit":1'),
+    p.file.replace('"timedOut":false', '"timedOut":true'),
+  ]) {
+    const digest = sha256(file);
+    expect(
+      checkBinding({ ...p, file, record: { ...p.record, digest }, task: { ...p.task, bundleDigest: digest } }).pass,
+    ).toBe(false);
+  }
+});
+
+const delivery = (offset: number, type: string) => ({ offset, type, outboxId: "id" + offset, claimEpoch: 1 });
+function cancellation() {
+  const journal = [delivery(5, "agent.interrupt"), delivery(6, "dispatch.stop")];
+  return {
+    barrier: 4,
+    head: 6,
+    journal,
+    receipts: journal.map((item) => Object.assign({}, item, { done: true })),
+    hostExited: true,
+    agentExited: true,
+    sendable: 0,
+    markerAbsent: true,
+  };
+}
+test("cancellation requires a complete, ordered journal, matching receipts and shutdown", () => {
+  const c = cancellation();
+  expect(checkCancellation(c)).toEqual({ pass: true });
+  for (const type of ["agent.start", "agent.turn", "agent.answer", "tool.response", "retry", "agent.interrupt"]) {
+    expect(
+      checkCancellation({ ...c, head: 7, journal: [...c.journal, { ...c.journal[0]!, offset: 7, type }] }).pass,
+    ).toBe(false);
+  }
+  for (const bad of [
+    { barrier: 3 },
+    { head: 7 },
+    { journal: c.journal.toReversed() },
+    { receipts: c.receipts.slice(1) },
+    { receipts: c.receipts.map((r) => Object.assign({}, r, { claimEpoch: 2 })) },
+    { hostExited: false },
+    { agentExited: false },
+    { sendable: 1 },
+    { markerAbsent: false },
+  ]) {
+    expect(checkCancellation({ ...c, ...bad }).pass).toBe(false);
+  }
+});
+function replay() {
+  const host = { pid: 40, start: "h" },
+    agent = { pid: 41, start: "a" };
+  const before = { corePid: 42, bootId: "first", host, agent, pending: "edit", turn: "turn", completed: false };
+  return {
+    before,
+    during: { host, agent },
+    after: { ...before, corePid: 43, bootId: "second" },
+    starts: 1,
+    authenticated: true,
+    offset: 3,
+    head: 5,
+    applied: [4, 5],
+  };
+}
+test("restart requires the same pending edit, live identities and exactly once replay", () => {
+  const r = replay();
+  expect(checkRestart(r)).toEqual({ pass: true });
+  for (const changed of [
+    { host: { ...r.after.host, pid: 49 } },
+    { agent: { ...r.after.agent, start: "other" } },
+    { corePid: 42 },
+    { bootId: "first" },
+    { pending: "" },
+    { turn: "new" },
+    { completed: true },
+  ])
+    expect(checkRestart({ ...r, after: { ...r.after, ...changed } }).pass).toBe(false);
+  for (const bad of [
+    { before: { ...r.before, completed: true } },
+    { during: { ...r.during, host: r.during.agent } },
+    { starts: 2 },
+    { authenticated: false },
+    { applied: [4, 4, 5] },
+    { applied: [5] },
+    { applied: [4] },
+  ])
+    expect(checkRestart({ ...r, ...bad }).pass).toBe(false);
 });
