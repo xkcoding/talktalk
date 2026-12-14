@@ -279,12 +279,66 @@ mod state {
 }
 
 #[cfg(test)]
+struct FixtureDir(PathBuf);
+
+#[cfg(test)]
+impl FixtureDir {
+    fn new() -> std::io::Result<Self> {
+        let base = std::env::temp_dir();
+        let pid = std::process::id();
+        let mut suffix = 0;
+        loop {
+            let path = base.join(format!("activation-{pid}-{suffix}"));
+            match std::fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => suffix += 1,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+impl Drop for FixtureDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn fixture_dir_skips_occupied_paths() -> std::io::Result<()> {
+    let first = FixtureDir::new()?;
+    std::fs::write(first.0.join("keep"), [])?;
+    let second = FixtureDir::new();
+    assert!(second.is_ok(), "second fixture collided with the first");
+    assert_ne!(first.0, second?.0);
+    assert!(first.0.join("keep").is_file());
+    Ok(())
+}
+
+#[test]
+fn fixture_dir_cleans_up_on_error() -> std::io::Result<()> {
+    fn leave_early(dir: FixtureDir) -> std::io::Result<()> {
+        std::fs::write(dir.0.join("marker"), [])?;
+        Err(std::io::Error::other("injected failure"))
+    }
+    let dir = FixtureDir::new()?;
+    let path = dir.0.clone();
+    assert_eq!(
+        leave_early(dir).expect_err("injected error").kind(),
+        std::io::ErrorKind::Other
+    );
+    assert!(!path.try_exists()?, "fixture survived early return");
+    Ok(())
+}
+
+#[cfg(test)]
 #[test]
 fn canonical_marker_in_an_open_event_counts_once() -> Result<(), Box<dyn std::error::Error>> {
     use std::{fs, os::unix::fs::symlink};
     use tauri::Url;
-    let root = std::env::temp_dir().join(format!("activation-{}", std::process::id()));
-    fs::create_dir(&root)?;
+    let fixture = FixtureDir::new()?;
+    let root = &fixture.0;
     let exe = root.join("本地 测试.app/Contents/MacOS/shell");
     let marker = marker_path(&exe).ok_or("missing path")?;
     let sibling = marker.with_file_name("other");
@@ -305,7 +359,6 @@ fn canonical_marker_in_an_open_event_counts_once() -> Result<(), Box<dyn std::er
     assert!(activation_input(Open::Urls(&urls), None).is_none());
     fs::remove_file(marker)?;
     assert!(matches(&urls).is_none());
-    fs::remove_dir_all(root)?;
     Ok(())
 }
 

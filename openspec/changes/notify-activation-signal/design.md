@@ -111,6 +111,14 @@ Alternative to the handshake: a pull command `notification_activation_take` retu
 - [Click lands while the page is reloading, before `Started`] → delivered to the unloading page and lost. Navigation only, so the owner clicks again.
 - [Forgery by a local process] → equivalent to a click. Accepted and stated in the proposal's security section.
 
+### Accepted LOW findings from security review
+
+The following risks apply to `apps/shell/src-tauri/src/notifier/activation.rs`.
+
+- **L1 (D6).** A readiness event carries no source page identity. After a reload starts, a late event from the previous page can release a pending click before the new page listens. One click can be lost. The owner can click again.
+- **L3 (D5).** The open-URL handler calls `canonicalize` on the main thread. A slow filesystem can delay the UI while the handler resolves local file paths.
+- **L6 (D4).** The host computes the canonical marker path once at startup. Moving the running app causes it to reject clicks from the new path until the app restarts.
+
 ## Migration Plan
 
 No data. Rollback: revert the helper to `/usr/bin/open <App>` and drop the registration line. The shell then never receives the event and behaves as before. Archive order: C15 `notify-when-shell-closed` first (this delta modifies its "Click behavior"), then this change.
