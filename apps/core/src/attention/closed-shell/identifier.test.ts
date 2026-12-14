@@ -2,9 +2,44 @@ import { expect, test } from "bun:test";
 
 import { readCandidate } from "../candidate-records.ts";
 import { NotificationWorker } from "../candidate.ts";
+import { needsYouCount } from "../count.ts";
 import { enter, observedFixture } from "../testing/observed.ts";
 import { fakePermission } from "../testing/permission.ts";
 import { posterFixture } from "./testing.ts";
+
+test.each(["\0", "\u202e"])("invalid content case %# stops after one attempt and stays visible", async (char) => {
+  const fixture = observedFixture();
+  const store = fixture.open();
+  const f = posterFixture();
+  let attempts = 0;
+  try {
+    await enter(store, "question", "question_invalid", "pending");
+    const worker = new NotificationWorker(store, {
+      permission: fakePermission(),
+      poster: {
+        post(content) {
+          attempts++;
+          return f.poster.post({ ...content, identifier: content.identifier + char });
+        },
+      },
+    });
+    for (let i = 0; i < 4; i++) {
+      await worker.runOnce();
+      fixture.ports.time.advance(5000);
+    }
+    expect(attempts).toBe(1);
+    expect(f.calls.length).toBe(0);
+    expect(store.snapshot(["notification_candidates"]).records.map(readCandidate)[0]).toMatchObject({
+      attempts: 1,
+      status: "exhausted",
+      result: "failed",
+    });
+    expect(needsYouCount(store).counter.value).toBe(1);
+    expect(needsYouCount(store).deliveryIssues).toHaveLength(1);
+  } finally {
+    store.close();
+  }
+});
 
 test("INV-NOTIFY-001: a lost post result and restart pass the same C10 key to both helper calls", async () => {
   const fixture = observedFixture();

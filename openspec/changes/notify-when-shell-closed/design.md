@@ -155,8 +155,11 @@ nested ad hoc helper. That initial run alone could not establish desktop present
 - C10 builds item, shared-request and origin keys in `apps/core/src/attention/observer.ts`.
   Pass that opaque key unchanged, including any episode and CI suffixes.
 - `apps/core/src/attention/closed-shell/` implements C10's `NotificationPoster`:
-  `post({identifier, title, body}) -> posted | permission_denied | permission_not_determined |
+  `post({identifier, title, body}) -> posted | invalid_content | permission_denied | permission_not_determined |
   poster_unavailable | poster_timeout | failed`, and `status() -> NotificationPermission`.
+- Unicode control (Cc) or format (Cf) characters in any post field return `invalid_content`
+  before helper access. C10 records `failed` with status `exhausted` on that attempt, keeping
+  the stored format compatible and the item visible without retrying the rejected text.
 - Exec by absolute path derived from `process.execPath` (the core's executable inside `Contents/MacOS`),
   with `env` passed explicitly (LESSONS: pass `env` to `Bun.spawn`), no shell. System tools by absolute
   path (S5 gotcha 6). Identity check once per process: `/usr/bin/codesign -dv` on the helper must report
