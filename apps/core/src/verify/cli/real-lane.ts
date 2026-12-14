@@ -10,8 +10,7 @@ import { Registry } from "../../store/registry.ts";
 import { Store } from "../../store/store.ts";
 import { registerTransport } from "../../transport/helper-registry.ts";
 import { checkoutState, supervisor } from "./checkout.ts";
-
-class Refusal extends Error {}
+import { Refusal, checkPins, freshRoot, checkSockets } from "./pins.ts";
 export function parseRun(argv: readonly string[], env: Record<string, string | undefined>) {
   if (env["CI"] !== undefined || env["GITHUB_ACTIONS"] !== undefined) throw new Refusal("CI refused");
   const [mode, idKey, id, pinKey, manifest] = argv;
@@ -30,8 +29,7 @@ export function parseRun(argv: readonly string[], env: Record<string, string | u
 }
 
 export function checkCheckout(root: string, id: string) {
-  const run = join(root, "target/u1", id);
-  if (lstatSync(run, { throwIfNoEntry: false })) throw new Refusal("reused run ID");
+  const run = freshRoot(root, id);
   const file = join(root, supervisor);
   if (!lstatSync(file, { throwIfNoEntry: false })?.isFile() || realpathSync(file) !== file)
     throw new Refusal("unsafe supervisor");
@@ -78,9 +76,11 @@ export function checkWiring(list: readonly CoreModule[] = modules, parent = tmpd
 if (import.meta.main) {
   try {
     const request = parseRun(Bun.argv.slice(2), process.env);
-    checkCheckout(process.cwd(), request.id);
+    const run = checkCheckout(process.cwd(), request.id);
     checkWiring(modules, join(process.cwd(), "node_modules"));
-    throw new Refusal("pins unavailable");
+    checkSockets(run);
+    checkPins(process.cwd(), request.manifest);
+    if (request.mode === "--run") throw new Refusal("supervisor unavailable");
   } catch (error) {
     console.error(error instanceof Refusal ? error.message : "preflight failed");
     process.exitCode = 1;

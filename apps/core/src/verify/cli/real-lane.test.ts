@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync, statSync, mkdirSync, writeFileSync, symlinkSync, renameSync } from "node:fs";
+import { mkdtempSync, existsSync, statSync, mkdirSync, writeFileSync, symlinkSync, renameSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { digest } from "../../adapters/codex/schema.ts";
 import { git } from "../../dispatch/git.ts";
 import { repository } from "../../dispatch/testing.ts";
+import { checkPins, manifestDigest, freshRoot, checkSockets } from "./pins.ts";
 import { checkWiring, parseRun, checkCheckout } from "./real-lane.ts";
 
 const pin = "a".repeat(64);
@@ -79,4 +82,51 @@ test("production wiring refusal names both owners and each required registration
     expect(() => inspect(type)).toThrow(reason);
     expect(existsSync(dir)).toBe(false);
   }
+});
+
+test("pin the transitive closure and actual binary without executing it", () => {
+  const root = mkdtempSync(join(tmpdir(), "pins-"));
+  const file = (p: string, body: string) => {
+    const path = join(root, p);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, body);
+    return path;
+  };
+  file("apps/core/src/verify/cli/real-lane.ts", 'import "./dep.ts"');
+  file("apps/core/src/main.ts", "");
+  file("bun.lock", "lock");
+  const dep = file("apps/core/src/verify/cli/dep.ts", "export const x=1");
+  const exe = file("fixture", "stand-in");
+  const adapter = "apps/core/src/adapters/codex/";
+  file(adapter + "CODEX_VERSION", "codex-cli test\n");
+  file(
+    adapter + "generator-manifest.json",
+    JSON.stringify({
+      version: "codex-cli test",
+      source: { realpath: exe, executable: exe },
+      binarySha256: digest(Buffer.from("stand-in")),
+    }),
+  );
+  const closure = manifestDigest(root);
+  const check = () => checkPins(root, closure, exe);
+  expect(check).not.toThrow();
+  writeFileSync(dep, "export const x=2");
+  expect(check).toThrow("manifest");
+  writeFileSync(dep, "export const x=1");
+  writeFileSync(exe, "changed");
+  expect(check).toThrow("Codex");
+  expect(existsSync(join(root, "target"))).toBe(false);
+});
+
+test("refuse noncanonical state and measure every socket in bytes", () => {
+  const root = mkdtempSync(join(tmpdir(), "state-"));
+  expect(freshRoot(root, "a123")).toBe(join(root, "target/u1/a123"));
+  expect(existsSync(join(root, "target"))).toBe(false);
+  symlinkSync(root, join(root, "target"));
+  expect(() => freshRoot(root, "a123")).toThrow("canonical");
+  const room = 103 - Buffer.byteLength("/a/c/run/lanes.sock");
+  const ok = "/" + "x".repeat(room - 1);
+  expect(() => checkSockets(ok)).not.toThrow();
+  expect(() => checkSockets(ok + "x")).toThrow("socket");
+  expect(() => checkSockets(ok.slice(1) + "测")).toThrow("socket");
 });
