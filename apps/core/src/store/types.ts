@@ -213,6 +213,13 @@ export type TimerOp =
   | { readonly op: "disarm"; readonly id: string };
 
 export type LeaseOp =
+  | {
+      readonly op: "renew";
+      readonly name: string;
+      readonly holder: string;
+      readonly epoch: number;
+      readonly ttlMs: number;
+    }
   | { readonly op: "acquire"; readonly name: string; readonly holder: string; readonly ttlMs: number }
   | { readonly op: "release"; readonly name: string; readonly epoch: number };
 

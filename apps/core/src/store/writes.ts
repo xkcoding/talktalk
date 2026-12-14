@@ -283,6 +283,15 @@ function applyTimersAndLeases(scope: WriteScope, writes: InternalWrites): void {
         scope.nowMs + op.ttlMs,
         scope.bootId,
       );
+    } else if (op.op === "renew") {
+      scope.sql.write(
+        "lease.renew",
+        "UPDATE leases SET until_ms = ? WHERE name = ? AND holder = ? AND epoch = ?",
+        scope.nowMs + op.ttlMs,
+        op.name,
+        op.holder,
+        op.epoch,
+      );
     } else {
       scope.sql.write(
         "lease.release",
