@@ -10,7 +10,7 @@ tests (offline). Locks, leases and timeouts use the injected Clock and Scheduler
 
 - [x] 1.1 `tasks.md` parser with the explicit grammar and per-class counts, line references and the base-versus-candidate comparison. Verify: `bun test apps/core/src/verify/tasks-md.test.ts` (table-driven cases from the spec, plus a corpus test over `scripts/baseline/fixtures` that prints class counts).
 - [x] 1.2 Command policy: shell-word parsing, program classification, repo check configuration, `external_not_run` and `unclassified_program`. Verify: `bun test apps/core/src/verify/policy.test.ts` (compound commands, network programs, unknown programs; property test: no command containing an unclassified program is marked runnable).
-- [ ] 1.3 Default-check detection, confirmation store (table via C1), unconfirmed marking. Verify: `bun test apps/core/src/verify/default-checks.test.ts` over fixture repositories (`package.json`, `Makefile`, `Cargo.toml`, `go.mod`, `openspec/`, none).
+- [x] 1.3 Default-check detection, confirmation store (table via C1), unconfirmed marking. Verify: `bun test apps/core/src/verify/default-checks.test.ts` over fixture repositories (`package.json`, `Makefile`, `Cargo.toml`, `go.mod`, `openspec/`, none).
 
 ## 2. Verification run
 
