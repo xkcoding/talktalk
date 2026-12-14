@@ -30,9 +30,10 @@ resending that frame. Native acceptance and its isolation limits are recorded in
 
 ## Native test socket roots
 
-Native tests try `TT_TEST_SOCKET_ROOT` first when set, then the isolated `os.tmpdir()`,
-then `/private/tmp`. They skip a base if it cannot be resolved, the helper socket
-path is too long, or directory creation fails. Each scenario gets a fresh 0700
+Set `TT_TEST_SOCKET_ROOT` to an absolute path to an existing directory. Invalid
+paths and creation errors stop the test. If the variable is empty or unset, or
+the resolved directory exceeds the socket budget, tests try the isolated
+`os.tmpdir()` and then `/private/tmp`. Each scenario gets a fresh 0700
 directory named `.tp` plus six random characters. The probe requires the marker,
 and the test removes the directory even if the scenario fails.
 

@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -31,15 +31,22 @@ export function socketRoot(options: SocketRootOptions = {}): string {
   const { fallbacks = [tmpdir(), "/private/tmp"], realpath = realpathSync, mkdtemp = mkdtempSync } = options;
   const override = "override" in options ? options.override : process.env["TT_TEST_SOCKET_ROOT"];
   const failures: string[] = [];
-  for (const base of override ? [override, ...fallbacks] : fallbacks) {
+  const candidates = override ? [override, ...fallbacks] : fallbacks;
+  for (const [index, base] of candidates.entries()) {
+    const requested = index === 0 && !!override;
     try {
-      const prefix = path.join(realpath(base), SOCKET_ROOT_MARKER);
+      if (requested && !path.isAbsolute(base)) throw new Error("expected an absolute path");
+      const resolved = realpath(base);
+      if (requested && !statSync(resolved).isDirectory()) throw new Error("expected a directory");
+      const prefix = path.join(resolved, SOCKET_ROOT_MARKER);
       const bytes = rejectedLength(prefix);
       if (bytes === undefined) return mkdtemp(prefix);
       failures.push(`${base} (${bytes} bytes)`);
     } catch (error) {
-      const code = error && typeof error === "object" && "code" in error ? error.code : "UNKNOWN";
-      failures.push(`${base} (${String(code)})`);
+      const reason = error && typeof error === "object" && "code" in error ? String(error.code) : String(error);
+      if (requested)
+        throw new Error(`Invalid TT_TEST_SOCKET_ROOT ${JSON.stringify(base)}: ${reason}`, { cause: error });
+      failures.push(`${base} (${reason})`);
     }
   }
   throw new Error(`no socket root keeps <root>/run/lanes.sock under 104 bytes: ${failures.join(" | ")}`);

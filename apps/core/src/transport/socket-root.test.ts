@@ -12,6 +12,41 @@ import { socketRoot, withSocketRoot } from "./testing/socket-root.ts";
 
 const unused = () => {};
 
+test.each([".", "../x", path.join(tmpdir(), "missing"), import.meta.path])(
+  "MED-2 rejects invalid TT_TEST_SOCKET_ROOT %s before creation",
+  (value) => {
+    const { attempts, mkdtemp } = creationProbe();
+    withSocketEnvironment(value, () => {
+      expect(() => socketRoot({ fallbacks: ["/fallback"], mkdtemp })).toThrow("TT_TEST_SOCKET_ROOT");
+    });
+    expect(attempts).toEqual([]);
+  },
+);
+
+test("MED-2 reports explicit creation failure without trying the next base", async () => {
+  await withSocketBases((base) => {
+    const override = base(60);
+    const { attempts, mkdtemp } = creationProbe();
+    const allocate = () => socketRoot({ override, fallbacks: [base(55)], mkdtemp });
+    expect(allocate).toThrow(/TT_TEST_SOCKET_ROOT.*EPERM/);
+    expect(attempts).toEqual([override]);
+  });
+});
+
+test("MED-2 empty TT_TEST_SOCKET_ROOT uses the first fallback", async () => {
+  await withSocketBases((base) => {
+    const isolated = base(55);
+    withSocketEnvironment("", () => {
+      const root = socketRoot({ fallbacks: [isolated] });
+      try {
+        expect(path.dirname(root)).toBe(isolated);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  });
+});
+
 test.each(["no arguments", "fallbacks only"])("MED-1 honours TT_TEST_SOCKET_ROOT with %s", async (mode) => {
   await withSocketBases((base) => {
     const requested = base(60);
@@ -41,16 +76,18 @@ test("MED-1 tries environment, isolated temp and system temp in order", async ()
   });
 });
 
-test("INV-TRANSPORT-001 checks the resolved 71-byte directory even when its alias is too long", () => {
-  const resolved = "/" + "a".repeat(70);
-  const alias = "/" + "b".repeat(80);
-  const root = socketRoot({
-    override: alias,
-    fallbacks: [],
-    realpath: (dir) => (dir === alias ? resolved : dir),
-    mkdtemp: (prefix) => prefix + "123456",
+test("INV-TRANSPORT-001 checks the resolved 71-byte directory even when its alias is too long", async () => {
+  await withSocketBases((base) => {
+    const resolved = base(71);
+    const alias = "/" + "b".repeat(80);
+    const root = socketRoot({
+      override: alias,
+      fallbacks: [],
+      realpath: (dir) => (dir === alias ? resolved : dir),
+      mkdtemp: (prefix) => prefix + "123456",
+    });
+    expect(root).toBe(path.join(resolved, ".tp123456"));
   });
-  expect(root).toBe(path.join(resolved, ".tp123456"));
 });
 
 test("INV-TRANSPORT-001 native server runs from a 71-byte requested base and refuses an unmarked root", async () => {
@@ -100,13 +137,14 @@ test.each([
 
 test("INV-TRANSPORT-001 tries the system base after creation and resolution failures", async () => {
   await withSocketBases(async (base) => {
-    const override = base(56);
+    const override = base(79);
+    const denied = base(56);
     const system = base(52);
     const { attempts, mkdtemp } = creationProbe(system);
     const missing = path.join(override, "missing");
-    const options = { override, fallbacks: [missing, system], mkdtemp };
+    const options = { override, fallbacks: [missing, denied, system], mkdtemp };
     await withSocketRoot((root) => expect(path.dirname(root)).toBe(system), options);
-    expect(attempts).toEqual([override, system]);
+    expect(attempts).toEqual([denied, system]);
   });
 });
 
@@ -132,11 +170,13 @@ test("INV-TRANSPORT-001 unset override ignores cwd and cleans up even after scen
   });
 });
 
-test("INV-TRANSPORT-001 lists each rejection before creating a root or starting a probe", () => {
-  const long = "/" + "x".repeat(78);
-  const { attempts, mkdtemp } = creationProbe();
-  const fallbacks = ["/isolated", "/system"];
-  const allocate = () => socketRoot({ override: long, fallbacks, realpath: (dir) => dir, mkdtemp });
-  expect(allocate).toThrow(`${long} (104 bytes) | /isolated (EPERM) | /system (EPERM)`);
-  expect(attempts).toEqual(["/isolated", "/system"]);
+test("INV-TRANSPORT-001 lists each rejection before creating a root or starting a probe", async () => {
+  await withSocketBases((base) => {
+    const long = base(79);
+    const { attempts, mkdtemp } = creationProbe();
+    const fallbacks = ["/isolated", "/system"];
+    const allocate = () => socketRoot({ override: long, fallbacks, realpath: (dir) => dir, mkdtemp });
+    expect(allocate).toThrow(`${long} (104 bytes) | /isolated (EPERM) | /system (EPERM)`);
+    expect(attempts).toEqual(["/isolated", "/system"]);
+  });
 });
