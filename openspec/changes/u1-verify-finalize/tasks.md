@@ -76,5 +76,5 @@ The lead records the live results under C16 before ticking 6.1.
 ## 8. Round 2 re-review
 
 - [x] 8.1 P1 Classify checks by exit status, restrict infrastructure denials to verifier-owned needs and show notices to dispatch and the owner. Verify: `TT_REAL_SANDBOX=1 bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts apps/core/src/verify/checklist.test.ts apps/core/src/verify/evidence.test.ts`.
-- [ ] 8.2 P2 Distinguish an unavailable Seatbelt report from a measured zero in results, notices and evidence. Verify: `bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts apps/core/src/verify/evidence.test.ts`.
+- [x] 8.2 P2 Distinguish an unavailable Seatbelt report from a measured zero in results, notices and evidence. Verify: `bun test apps/core/src/verify/runner.test.ts apps/core/src/verify/classify.test.ts apps/core/src/verify/evidence.test.ts`.
 - [ ] 8.3 P3 Document profile-application failures and the measured Seatbelt report cost. Verify: `grep -c 'sandbox-exec.*code_fail.*fix round' openspec/changes/u1-verify-finalize/design.md && grep -c 'log show.*1.0–2.8 s' openspec/changes/u1-verify-finalize/design.md`.

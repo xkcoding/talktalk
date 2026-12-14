@@ -8,7 +8,7 @@ import type { Redactor } from "../secrets/redaction.ts";
 import type { Registry } from "../store/registry.ts";
 import { recordTableSql } from "../store/schema.ts";
 import type { RecordOp } from "../store/types.ts";
-import { denialCount, type Verdict } from "./classify.ts";
+import { sandboxSummary, type Verdict } from "./classify.ts";
 
 export function registerEvidence(registry: Registry) {
   registry.registerMigrations("evidence", [{ version: 1, sql: recordTableSql("evidence_bundles") }]);
@@ -81,7 +81,7 @@ export function evidenceFiles(root: string, redactor: Redactor) {
       const bytes = safe(redactor, {
         ...metadata,
         history,
-        denials: denialCount(verdict),
+        denials: sandboxSummary(verdict).denials,
         status: verdict.incomplete ? "incomplete" : verdict.outcome,
         baseTasksDigest: baseTasks === null ? null : sha256(baseTasks),
         configDigest: sha256(JSON.stringify(configuration)),

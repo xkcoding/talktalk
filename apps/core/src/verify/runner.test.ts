@@ -218,9 +218,45 @@ test.each([
   ["network-outbound remote:127.0.0.1:9124", "code_fail"],
   ["network-outbound remote:*:9123", "code_fail"],
 ] as const)("denial policy matches exact verifier need: %s", async (action, outcome) => {
-  const result = await denialReport(logReport(action), "ttverify42", needs);
+  const result = await denialReport(() => logReport(action), "ttverify42", needs);
   expect(result.denials).toBe(1);
   expect(
     classify([{ ...result, exit: 1, command: "tsc", output: "", phase: "check", durationMs: 1, timedOut: false }]),
   ).toBe(outcome);
+});
+
+test.each(["nonzero", "timeout", "truncated"] as const)(
+  "log show %s leaves the denial count unavailable",
+  async (failure) => {
+    const log = {
+      ...logReport("file-read-data /toolchain/git"),
+      exited: Promise.resolve(failure === "nonzero" ? 1 : 0),
+      signalCode: failure === "timeout" ? ("SIGKILL" as const) : null,
+      ...(failure === "truncated" ? { stdout: new Response("{").body! } : {}),
+    };
+    const result = await denialReport(() => log, "ttverify42", needs);
+    expect(result.denials).toBeNull();
+    expect(result).toMatchObject({ notices: ["denial_count_unavailable"] });
+    for (const exit of [0, 1])
+      expect(
+        classify([{ ...result, exit, command: "tsc", output: "", phase: "check", durationMs: 1, timedOut: false }]),
+      ).toBe(exit ? "code_fail" : "pass");
+  },
+);
+
+test("log launch failure preserves independent proxy observations", async () => {
+  const result = await denialReport(
+    () => {
+      throw Error("log unavailable");
+    },
+    "ttverify42",
+    needs,
+    2,
+  );
+  expect(result).toEqual({
+    denials: null,
+    observedDenials: 2,
+    infrastructure: false,
+    notices: ["sandbox_denials", "denial_count_unavailable"],
+  });
 });

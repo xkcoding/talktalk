@@ -13,10 +13,24 @@ export type SandboxInput = {
   /** Stop the command deadline before collecting bounded OS diagnostics. */
   onExit?: () => void;
 };
-export function denialNotices(denials: number) {
-  return denials > 0 ? ["sandbox_denials"] : [];
+export function denialSummary(observed: number, unavailable = false) {
+  const notices: string[] = [];
+  if (observed) notices.push("sandbox_denials");
+  if (unavailable) notices.push("denial_count_unavailable");
+  return {
+    denials: unavailable ? null : observed,
+    ...(unavailable && observed ? { observedDenials: observed } : {}),
+    notices,
+  };
 }
-type Exit = { notices?: string[]; infrastructure?: boolean; exit: number | null; output: string; denials: number };
+type Exit = {
+  notices?: string[];
+  infrastructure?: boolean;
+  exit: number | null;
+  output: string;
+  denials: number | null;
+  observedDenials?: number;
+};
 export type SandboxRun = (input: SandboxInput) => Promise<Exit>;
 export type Result = Exit & { phase: SandboxInput["phase"]; command: string; durationMs: number; timedOut: boolean };
 export type RunConfig = {
@@ -45,7 +59,7 @@ export async function runChecks(
     const timeout = Promise.withResolvers<Exit>();
     const cancel = ports.scheduler.after(config.timeoutMs, () => {
       controller.abort();
-      timeout.resolve({ exit: null, output: "timeout", denials: 0 });
+      timeout.resolve({ exit: null, output: "timeout", ...denialSummary(0, true) });
     });
     const combined = AbortSignal.any([signal, controller.signal]);
     const env = {
@@ -73,7 +87,12 @@ export async function runChecks(
       });
       result = await Promise.race([run, timeout.promise]);
     } catch {
-      result = { infrastructure: !controller.signal.aborted, exit: null, output: "sandbox unavailable", denials: 0 };
+      result = {
+        infrastructure: !controller.signal.aborted,
+        exit: null,
+        output: "sandbox unavailable",
+        ...denialSummary(0, true),
+      };
     } finally {
       cancel();
     }

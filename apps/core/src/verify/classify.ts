@@ -2,7 +2,7 @@ import type { EvidenceId } from "@talktalk/protocol";
 
 import type { Candidate, Evidence } from "../dispatch/domain/done-guard.ts";
 import type { Redactor } from "../secrets/redaction.ts";
-import type { Result } from "./runner.ts";
+import { denialSummary, type Result } from "./runner.ts";
 
 type Outcome = Evidence["outcome"];
 export function classify(results: Result[]): Outcome {
@@ -24,8 +24,16 @@ export async function attempts(run: () => Promise<Result[]>) {
   }
 }
 export type Verdict = Awaited<ReturnType<typeof attempts>>;
-export function denialCount(verdict: Verdict) {
-  return verdict.history.reduce((count, run) => run.reduce((sum, result) => sum + result.denials, count), 0);
+export function sandboxSummary(verdict: Verdict) {
+  let observed = 0,
+    unavailable = false;
+  for (const run of verdict.history) {
+    for (const result of run) {
+      unavailable ||= result.denials === null;
+      observed += result.denials ?? result.observedDenials ?? 0;
+    }
+  }
+  return denialSummary(observed, unavailable);
 }
 export function report(
   candidate: Candidate,
@@ -37,9 +45,11 @@ export function report(
   const { outcome, incomplete, results } = verdict;
   const failed = results.filter((r) => r.exit !== 0 || r.timedOut);
   const taskIds = [...new Set(failed.flatMap((r) => ids.get(r.command) ?? []))];
-  const count = denialCount(verdict);
+  const { denials, observedDenials } = sandboxSummary(verdict);
   const summary = [
-    ...(count ? ["sandbox_denials=" + count] : []),
+    ...(denials === null ? ["denial_count_unavailable"] : []),
+    ...(observedDenials ? ["observed_sandbox_denials=" + observedDenials] : []),
+    ...(denials ? ["sandbox_denials=" + denials] : []),
     ...failed.map((r) => [...(ids.get(r.command) ?? ["default"]), redactor.text(r.output).slice(-2048)].join(" ")),
   ].join("\n");
   return {

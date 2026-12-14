@@ -109,7 +109,11 @@ Verification SHALL run in a fresh checkout of `candidateSha` owned by the core, 
 
 #### Scenario: Check tries the network
 - **WHEN** a check attempts an outbound connection after prepare
-- **THEN** it fails, the denial is counted in the evidence, and the owner's network is untouched
+- **THEN** it fails, the denial is counted in the evidence when reported, and the owner's network is untouched
+
+#### Scenario: Denial count unavailable
+- **WHEN** the system log query fails, is killed or has a truncated report
+- **THEN** the result and owner checklist SHALL carry `denial_count_unavailable`, the evidence total SHALL be null, and the missing count alone SHALL NOT change the exit verdict
 
 #### Scenario: Check tries to read the control directory or write elsewhere
 - **WHEN** a probe check inside the verify sandbox reads the control directory or writes outside the verify and temp directories

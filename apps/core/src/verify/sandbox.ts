@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import { systemPorts, type Scheduler } from "../kernel/ports.ts";
 import { startLaneProxy } from "../lanes/proxy/proxy.ts";
-import { denialNotices, type SandboxRun, type SandboxInput } from "./runner.ts";
+import { denialSummary, type SandboxRun, type SandboxInput } from "./runner.ts";
 
 function pathLiteral(path: string) {
   if (path === "/" || !path.startsWith("/") || realpathSync(path) !== path || /["\\\r\n\0]/.test(path))
@@ -74,9 +74,6 @@ async function bounded(stream: ReadableStream<Uint8Array>) {
 // Query only kernel Seatbelt reports for this invocation, including descendants.
 // Unified logging can omit events. An unavailable report never proves a denial.
 // Discard the messages themselves: paths may contain sensitive candidate data.
-async function violations(tag: string, started: number, needs: Needs) {
-  return denialReport(showLog(tag, started), tag, needs);
-}
 function showLog(tag: string, started: number) {
   const predicate =
     'processID == 0 AND subsystem == "com.apple.sandbox.reporting" AND category == "violation" AND eventMessage CONTAINS "' +
@@ -103,7 +100,16 @@ function required(operation: string, target: string, needs: Needs) {
   );
 }
 
-export async function denialReport(log: Log, tag: string, needs: Needs) {
+export async function denialReport(open: () => Log, tag: string, needs: Needs, proxyDenials = 0) {
+  try {
+    const { denials, infrastructure } = await readReport(open(), tag, needs);
+    return { ...denialSummary(denials + proxyDenials), infrastructure };
+  } catch {
+    // A failed query proves neither a zero count nor an infrastructure denial.
+    return { ...denialSummary(proxyDenials, true), infrastructure: false };
+  }
+}
+async function readReport(log: Log, tag: string, needs: Needs) {
   let denials = 0,
     infrastructure = false;
   const reader = log.stdout.pipeThrough(new TextDecoderStream()).getReader();
@@ -129,7 +135,7 @@ export async function denialReport(log: Log, tag: string, needs: Needs) {
       infrastructure ||= required(match[1] ?? "", match[2] ?? "", needs);
     }
   }
-  await log.exited;
+  if ((await log.exited) !== 0 || log.signalCode || pending.trim()) throw Error("Incomplete sandbox report");
   return { denials, infrastructure };
 }
 
@@ -192,19 +198,17 @@ export function seatbelt(control: string, scheduler: Scheduler, tools: readonly 
         },
       );
       input.onExit?.();
-      const report = await violations(tag, started, {
-        git,
-        temp: input.temp,
-        proxyPort: proxy?.port,
-      }).catch(() => ({ denials: 0, infrastructure: false }));
-      denials += report.denials;
-      return {
-        exit: child.signalCode ? null : code,
-        output: out + err,
+      const report = await denialReport(
+        () => showLog(tag, started),
+        tag,
+        {
+          git,
+          temp: input.temp,
+          proxyPort: proxy?.port,
+        },
         denials,
-        infrastructure: report.infrastructure,
-        notices: denialNotices(denials),
-      };
+      );
+      return { exit: child.signalCode ? null : code, output: out + err, ...report };
     } finally {
       proxy?.stop();
     }

@@ -53,6 +53,15 @@ test("INV-VERIFY-002 immutable digest, addenda, binding and redacted tails", asy
     expect(bytes).not.toContain("fixture".repeat(5));
     expect(bytes).toContain(sha256(redactor.text(output)));
     expect(bytes).toContain('"denials":2');
+    const missing = await attempts(async () => [
+      { phase: "check", command: "tsc", exit: 0, durationMs: 5, denials: null, timedOut: false, output },
+    ]);
+    const unavailable = files.write({ ...data, evidenceRef: tid("evidence", 2), verdict: missing });
+    expect(JSON.parse(files.read(unavailable.ref, candidate))).toMatchObject({
+      denials: null,
+      status: "pass",
+      history: [[{ denials: null }]],
+    });
   } finally {
     store.close();
   }

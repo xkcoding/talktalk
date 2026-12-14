@@ -98,3 +98,17 @@ test.each([0, 1])("candidate denial with exit %i reaches review or the fix loop 
   expect(result.incomplete).toBe(false);
   if (exit) expect(result.summary).toContain("sandbox_denials=2");
 });
+
+test("missing denial count stays visible even with a measured denial on another check", async () => {
+  const verdict = await attempts(async () => [
+    check({ exit: 1, denials: null }),
+    check({ command: "lint", denials: 1 }),
+  ]);
+  const plan = planChecks("", "", defaultsFor([], "repo", "example", []));
+  const notices = project(plan, verdict).checklist.notices;
+  expect(notices).toContain("denial_count_unavailable");
+  expect(notices).toContain("sandbox_denials");
+  const result = report(sampleCandidate, tid("evidence", 1), verdict, new Map(), redactor);
+  expect(result.outcome).toBe("code_fail");
+  expect(result.summary).toContain("denial_count_unavailable");
+});

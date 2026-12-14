@@ -1,7 +1,6 @@
-import { denialCount, type Verdict } from "./classify.ts";
+import { sandboxSummary, type Verdict } from "./classify.ts";
 import type { defaultsFor } from "./default-checks.ts";
 import { commandPolicy, type CheckPolicy } from "./policy.ts";
-import { denialNotices } from "./runner.ts";
 import type { Flag } from "./tamper.ts";
 import { compareTasks } from "./tasks-md.ts";
 
@@ -56,7 +55,7 @@ export function project(
     return { task, checks, status };
   });
   const added = tasks.added.map((t) => ({ id: t.id, text: t.text, line: t.line, status: "added_by_agent_not_run" }));
-  const notices = denialNotices(denialCount(verdict));
+  const { notices } = sandboxSummary(verdict);
   if (defaults.defaultChecks === "unconfirmed") notices.push("confirm_default_checks");
   if (defaults.none) notices.push("no_default_checks");
   if (verdict.incomplete) notices.push("verification_incomplete");
