@@ -20,7 +20,7 @@ Dependencies: C15 `notify-when-shell-closed` archived first. Task 3.6 waits for 
 ## 3. Host recognition and emission
 
 - [x] 3.1 Write failing unit tests in `apps/shell/src-tauri/src/notifier/activation.rs` for `marker_path(exe)` and `is_marker(url, marker)` (design D5). `marker_path(exe)` cases: a valid bundle path; the inputs `helper_path` rejects; not in a bundle → `None`. `is_marker` accepts the exact `file` URL, including percent-encoded spaces and Chinese. It rejects `http`, a custom scheme, a non-local host, a query, a fragment, a sibling file, a parent directory and the marker of another `*.app`. Verify: `cargo nextest run --profile ci -p talktalk-shell notifier::activation::recognise` (fails to compile before 3.3).
-- [ ] 3.2 Write failing unit tests for the pending/ready state machine `Activation::decide` (design D6, proposal D-Q2) with a recording effect sink:
+- [x] 3.2 Write failing unit tests for the pending/ready state machine `Activation::decide` (design D6, proposal D-Q2) with a recording effect sink:
   - (a) warm click → 1 signal.
   - (b) cold click → 0 signals before readiness, then exactly 1 when `notification-activation-ready` arrives, so nothing is dropped.
   - (c) two clicks before readiness → 1 signal at readiness, with at most one pending activation held.
