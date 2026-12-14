@@ -23,6 +23,11 @@ check_placement() {
     printf '%s\n' "$copies" >&2
     exit 1
   fi
+  local marker="$nested/Contents/Resources/notification-activation"
+  if [[ -L $marker || ! -f $marker || -s $marker ]]; then
+    echo "Expected a regular empty marker at $marker" >&2
+    exit 1
+  fi
 }
 
 sign_bundle() {
