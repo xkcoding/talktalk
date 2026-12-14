@@ -1,0 +1,149 @@
+# Design: lane-host-forward-failpoints
+
+## Context
+
+See proposal.md (Why). The write path is `LaneHost.#write` in
+`apps/core/src/lanes/host/lane-host.ts` L89–L128, fully synchronous:
+
+1. fence check (L99–L104) and agent-running check (L105–L109), both reply without journaling;
+2. `journal.tryRecord({dir: "out", …})` (L111) appends the `out` record synchronously
+   (`journal/durable.ts` L66–L77 → `journal/journal.ts` `append` L84–L103) or returns `undefined`
+   (reply `unavailable`, L115–L117);
+3. `forwarder.push(record)` (L119) sends the `out` record to an attached core;
+4. `agent.process.write(line + "\n")` (L121); a throw journals `write.failed` and replies
+   `lane_closed` (L122–L126);
+5. `reply()` sends `lane.writeResult` with `written: true` (L127).
+
+The core treats an `out` record as correlation metadata, not as delivery proof
+(`apps/core/src/dispatch/journal-facts.ts` L28–L31), and `LaneEndpoint.write` resolves
+`{written: false, code: "no_lane_host"}` when the connection closes with no result
+(`apps/core/src/lanes/endpoint/endpoint.ts` L257–L263). So the two windows C16 needs are "between
+2–3 and 4" and "between 4 and 5".
+
+Composition: `runLaneHost` (`host/run.ts` L49–L115) builds the `LaneHost` (L60–L72) for both the
+production entry and the test entry; `startSandboxedLaneHost` (`host/entry.ts` L187–L241) is the
+production composition; `laneHostMain` (L244–L250) reads the envelope from stdin and is what C6's
+`apps/core/src/main.ts` L52–L54 calls for `lane-host`. The test entry
+`apps/core/src/lanes/testing/host-entry.ts` calls `runLaneHost` with an unsandboxed launcher and is
+never imported by production. `startLane` (`apps/core/src/lanes/start.ts`) starts either entry as a
+detached child; `startTestCore` (`apps/core/src/lanes/testing/core.ts` L30–L62) gives an in-process
+endpoint on a real store; `restart.test.ts` shows the established child-process crash pattern.
+
+## Goals / Non-Goals
+
+**Goals:** two deterministic interruption points on the write path; zero production effect; tests
+that prove 0 and exactly 1 agent receipts across a lane host abort and a core restart.
+
+**Non-Goals:** how C16's e2e flavour arms a point inside a lane-host process; a repository-wide
+failpoint registry; any change to what the lane host journals, forwards or replies.
+
+## Decisions
+
+### D1. A typed hook port with named methods, not `hit(name)`
+
+```ts
+export interface ForwardHooks {
+  /** The write's `out` record is durable; nothing has reached the agent's stdin. */
+  beforeForward(write: { readonly outboxId: EffectId; readonly claimEpoch: number }): void;
+  /** The agent's stdin write returned; `lane.writeResult` has not been sent. */
+  afterForward(write: { readonly outboxId: EffectId; readonly claimEpoch: number }): void;
+}
+export const NO_FORWARD_HOOKS: ForwardHooks = Object.freeze({ beforeForward() {}, afterForward() {} });
+```
+
+It lives in a new `apps/core/src/lanes/host/forward-hooks.ts` and is re-exported nowhere else.
+Alternative: a generic `Failpoints.hit("lane.before_forward")` port as in C16 design D4. Rejected:
+(a) there is no such port in `apps/core/src` to reuse (proposal, Why), and adding one belongs in
+C1's `kernel/ports.ts`; (b) string names at the call sites would put failpoint names in the
+production binary, which C16's own build check forbids (INV-SLICE1-004; C16 task 1.3). The methods
+follow the shape already used for the same purpose: C12's `CrashPoint` callback
+(`apps/core/src/verify/finalize.ts` L87) and the executor-entry hook C16 wraps in `modules.ts`. C16's
+e2e entry maps `beforeForward → hit("lane.before_forward")`, `afterForward → hit("lane.after_forward")`.
+
+The write's ids are passed so the e2e side can target one write (the approval answer, not the
+turn start); the line is not passed (security, proposal). Hooks are synchronous because
+`process.abort()` is, and because making `#write` async would reorder replies against later frames.
+
+### D2. Hook placement
+
+`beforeForward` runs after `forwarder.push(record)` (L119) and immediately before
+`agent.process.write` (L121): at that instant the only difference from a normal write is the agent
+write, and the `out` record is durable (INV-LANE-001) and possibly already sent to the core, which
+is harmless (see Context: correlation only). `afterForward` runs after the `try` block succeeds and
+before `reply()` (L127). Writes refused at the fence, with no running agent, or with an unavailable
+journal return before either point; a throwing stdin write returns before `afterForward`.
+Alternative: `beforeForward` between `tryRecord` and `push`. Rejected: it would also leave the core
+without the correlation record, a difference from the real crash window C16 wants to model.
+
+### D3. "After the write" means handed to the stdin sink
+
+`AgentProcess.write` (`host/agent.ts`) calls `stdin.write(text)` and `stdin.flush()` and discards
+their results. Bun's `FileSink.flush()` returns `number | Promise<number>` (Bun docs, "File I/O"
+reference, read 2026-12-14): a pending promise means bytes are still buffered in the lane host. For a
+single line into an idle agent's empty pipe the flush completes synchronously, which the
+"exactly 1" test checks on every run. Alternative: change `AgentProcess.write` to return the flush
+result and run `afterForward` once it settles. Rejected for now: it turns `#write` asynchronous and
+changes production reply timing for a test-only point. If the exactly-1 test ever observes 0, the
+fallback is that alternative, applied only to the call order before `afterForward` (task 3.1 notes
+it).
+
+### D4. Threading and the production default
+
+- `LaneHostOptions.forwardHooks?: ForwardHooks`; `LaneHost` exposes `readonly forwardHooks`
+  resolved to `options.forwardHooks ?? NO_FORWARD_HOOKS`.
+- `RunLaneHostOptions.forwardHooks?: ForwardHooks`, passed through to `new LaneHost` (run.ts L60).
+- `startSandboxedLaneHost(envelope, launch, exit?, terminalOf?, forwardHooks?)`: a trailing
+  optional parameter, so the existing calls (entry.ts L248, entry.test.ts L94) are unchanged.
+- `laneHostMain(input = () => Bun.stdin.text()): Promise<RunningLaneHost>` never passes hooks. The
+  input reader and the return value exist so a test can drive the production entry in-process and
+  inspect the composed host; `main.ts` (C6) keeps calling `await laneHostMain()` and ignores the
+  result, so C6's path is not edited.
+
+Alternative: an options object for `startSandboxedLaneHost`. Rejected: it rewrites every caller for
+one optional argument. Alternative: arming through an environment variable or an envelope field
+read by production code. Rejected: a test backdoor in the shipped core (C16 D1, `docs/security.md`).
+
+### D5. Test-only arming
+
+`testing/host-entry.ts` reads `launch.forwardFault` (`"before" | "after"`, optional) from the raw
+envelope and passes hooks whose matching method calls `process.abort()` for the first write. The
+production `parseLaunch` (entry.ts L152–L183) only copies known keys, so the field could not reach
+production hooks even if sent. The fake agent gains `--recv-log <file>`: it appends each stdin line
+to the file with a synchronous append before handling it, and appends `{"eof":true}` when stdin
+ends, so the test can wait for the agent to finish (an `fs.watch` wait, no polling loop; ADR 0003
+§2.4) and then count receipts without racing the pipe.
+
+### D6. Crash test shape
+
+`apps/core/src/lanes/host/forward-hooks.test.ts`, following `restart.test.ts`: an in-process test
+core (`startTestCore`), a lane started through `startLane` with the test entry and
+`launch.forwardFault`, one `endpoint.write(LANE_A, {outboxId: R, claimEpoch: 1, line})`. The write
+resolves `no_lane_host`; the endpoint emits `closed`; the receipt log reaches its EOF marker; the
+journal reopened with `Journal.open` holds one `out` record for (R, 1). Then the core is stopped and
+a second `startTestCore` opens the same control directory: `probe(LANE_A, …)` returns `undefined`
+and the receipt log is unchanged. Unit-level cases (refused write, unavailable journal, failing
+stdin, argument shape) use the in-process `hostRig` (`testing/host.ts`) with recording hooks.
+
+### D7. Production no-op proof
+
+Three checks, in increasing reach: (1) `new LaneHost` and `runLaneHost` without hooks hold
+`NO_FORWARD_HOOKS` by identity; (2) on macOS, where `entry.test.ts` already runs the sandboxed
+production composition, `laneHostMain(async () => envelopeJson)` returns a lane host whose
+`forwardHooks` is `NO_FORWARD_HOOKS`, and a write through it is written once; (3) a source scan of
+`apps/core/src/lanes/host/*.ts` excluding `*.test.ts` finds neither failpoint name. C16's binary
+check (INV-SLICE1-004) is the end-to-end proof and stays C16's.
+
+## Risks / Trade-offs
+
+- [Deferred flush drops bytes in the after case] → exactly-1 test on every run; D3 fallback.
+- [C16 cannot arm a point inside a separate lane-host process] → C16's e2e entry composes the
+  lane-host subcommand itself (C16 D1) and can derive its control socket from `envelope.controlDir`;
+  no C7 change is needed, but the lead confirms the mapping (task 4.1).
+- [The macOS-only production test skips on Linux CI] → checks (1) and (3) run everywhere; the macOS
+  job already runs the lane suites (C7 task 8.9).
+- [A trailing positional parameter is easy to misuse] → typed `ForwardHooks`; only test and e2e
+  composition roots pass it.
+
+## Migration Plan
+
+None: additive, default no-op. Rollback is reverting the change; no data format changes.

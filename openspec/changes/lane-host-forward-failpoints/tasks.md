@@ -1,0 +1,32 @@
+# Tasks
+
+All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Scheduler, no wall clock,
+no sleeps or polling loops, fake agents only. Tests are colocated as `*.test.ts` under
+`apps/core/src/lanes/**` and name their invariant id in the test title. Red first (R11): every test
+of group 2 is written and run against the unchanged code before group 3, and its failure is quoted
+in the commit body and the PR. Paths touched: `apps/core/src/lanes/host/{forward-hooks.ts,
+lane-host.ts,run.ts,entry.ts}`, their tests, `apps/core/src/lanes/testing/{host-entry.ts,
+fake-agent.ts}` and this change directory. C6's `apps/core/src/main.ts` is not edited.
+
+## 1. Artifacts
+
+- [ ] 1.1 Write proposal, design, the `lane-host` spec delta and tasks. Verify: `openspec validate lane-host-forward-failpoints --strict`
+
+## 2. Red-first tests and test support
+
+- [ ] 2.1 Test support (design D5): the fake agent's `--recv-log <file>` option appends every stdin line synchronously before handling it and an EOF marker when stdin ends; the test lane-host entry reads an optional `launch.forwardFault` of `before` or `after`. Add a support test that a fake agent started with `--recv-log` records two written lines and the EOF marker in order. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "recv-log"`
+- [ ] 2.2 Crash tests (spec "Forward interruption points" scenarios one and two, "Interrupted writes are never resent"): with `forwardFault` set to `before`, then `after`, one write (R, 1) resolves `no_lane_host`, the endpoint emits `closed`, the receipt log holds 0, respectively exactly 1, copies of the line before its EOF marker, the reopened journal holds exactly one `out` record for (R, 1); after a second test core starts on the same control directory, its probe of the lane returns nothing and both counts are unchanged. Must fail before 3.2 (the fault is ignored, so the write resolves written). Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "INV-OUTBOX-002"`
+- [ ] 2.3 Unit tests on the in-process host rig with recording hooks (spec scenarios "Refused write reaches no point", "Points see no content", "Stdin write fails after the first point", critical error "Forward before journal"): a stale-epoch write and an unavailable-journal write call no hook; a write whose line carries an injected secret calls each hook once with exactly the outbox id and claim epoch; a launcher whose stdin write throws calls only the first hook and the core receives the failed result; inside the first hook the journal already holds the `out` record. Must fail before 3.1 (no hook is ever called). Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "INV-LANE-001|INV-LANE-002"`
+- [ ] 2.4 Production no-op tests (spec "Production never interrupts a forward", design D7): a lane host and a `runLaneHost` composition built without hooks hold the shared frozen no-op by identity; a scan of the non-test files in `apps/core/src/lanes/host/` finds neither `lane.before_forward` nor `lane.after_forward`; on macOS, the production entry driven in-process with an envelope from a reader returns a lane host holding the no-op, and one write through it reaches the stand-in agent once and is reported written once. Must fail before 3.3 (the entry takes no reader and returns nothing). Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts apps/core/src/lanes/host/entry.test.ts --test-name-pattern "INV-SLICE1-004"`
+
+## 3. Implementation
+
+- [ ] 3.1 Add `apps/core/src/lanes/host/forward-hooks.ts` with the hook port and the frozen no-op (design D1); add the optional option and the resolved property to the lane host and call the two hooks at the positions of design D2. If the exactly-1 case of 2.2 ever shows 0 receipts, apply the design D3 fallback in the same task. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "INV-LANE-001|INV-LANE-002" && bun test apps/core/src/lanes/host/writes.test.ts`
+- [ ] 3.2 Thread the hooks through the run composition and map `launch.forwardFault` to aborting hooks in the test lane-host entry only (design D4, D5). Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --test-name-pattern "INV-OUTBOX-002|recv-log"`
+- [ ] 3.3 Add the trailing optional hooks parameter to the sandboxed composition; give the production entry an input reader defaulting to stdin, return the running lane host, and pass no hooks (design D4). Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts apps/core/src/lanes/host/entry.test.ts --test-name-pattern "INV-SLICE1-004" && bunx tsc -p apps/core/tsconfig.json --noEmit`
+- [ ] 3.4 Prove the new suite deterministic and the lane suites unchanged. Verify: `bun test apps/core/src/lanes/host/forward-hooks.test.ts --rerun-each 10 && bun test apps/core/src/lanes apps/core/src/tt`
+
+## 4. Review and gates
+
+- [ ] 4.1 Consumer confirmation (design Risks, second item). manual: the lead confirms that C16's e2e entry can compose the lane-host subcommand with hooks mapped from `lane.before_forward` and `lane.after_forward`, and can arm them in the lane-host process without edits to C7 or C11 paths; the answer is recorded under this task.
+- [ ] 4.2 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
