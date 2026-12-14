@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
 import { fakePorts } from "../kernel/fakes.ts";
+import { runRecovery } from "../store/recovery.ts";
+import { fakeStore } from "../store/testing/fixture.ts";
 import * as lifecycle from "./lifecycle.ts";
 import { CoreRegistry } from "./registry.ts";
 
@@ -96,4 +98,41 @@ test.each([
   );
   expect(calls).toContain(code);
   expect(calls.at(-1)).toBe(code + detail);
+});
+
+test.each([[false], [true]])("ready only after recovery (failure=%s)", async (fail) => {
+  const { calls, startup } = harness();
+  const { store } = fakeStore();
+  const entered = Promise.withResolvers<void>(),
+    release = Promise.withResolvers<void>();
+  const boot = lifecycle.startCore({
+    ...startup,
+    open: () => store,
+    start() {
+      store.registry.registerRecoveryHook("barrier", 1, async () => {
+        entered.resolve();
+        await release.promise;
+        if (fail) throw new Error("environment");
+      });
+      return { close: () => calls.push("stopped") };
+    },
+    recover: runRecovery,
+  });
+  await Promise.race([entered.promise, boot]);
+  expect(calls.slice(-1)).toEqual(["check"]);
+  expect(calls).not.toContain("listen");
+  expect(calls).not.toContain("ready");
+  expect(calls).not.toContain("reset");
+  release.resolve();
+  const core = await boot;
+  if (fail) {
+    expect(core).toBe(1);
+    expect(calls.slice(-4)).toEqual(["recovery_failed", "stopped", "close lock", "recovery_failed"]);
+    expect(calls).not.toContain("listen");
+    expect(calls).not.toContain("ready");
+    expect(calls).not.toContain("reset");
+  } else {
+    expect(calls.slice(-6)).toEqual(["register A", "register B", "listen", "worker", "ready", "reset"]);
+    if (typeof core !== "number") await core.shutdown();
+  }
 });
