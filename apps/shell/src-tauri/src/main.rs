@@ -30,6 +30,7 @@ fn main() {
         ]);
 
     let builder = daemon::register(builder);
+    let builder = notifier::activation::register(builder);
     if let Err(error) = builder.run(app_context()) {
         eprintln!("talktalk shell failed to start: {error}");
         std::process::exit(1);
@@ -39,6 +40,28 @@ fn main() {
 #[cfg(test)]
 mod acl_tests {
     use tauri::ipc::Origin;
+
+    #[test]
+    fn dock_badge_grants_only_the_label_to_the_main_webview() {
+        let mut context = super::app_context();
+        let authority = context.runtime_authority_mut();
+        let label = "plugin:window|set_badge_label";
+        let count = "plugin:window|set_badge_count";
+        for (cmd, window, webview, allowed) in [
+            (label, "main", "main", true),
+            (label, "other", "other", false),
+            (label, "main", "secondary", false),
+            (count, "main", "main", false),
+        ] {
+            assert_eq!(
+                authority
+                    .resolve_access(cmd, window, webview, &Origin::Local)
+                    .is_some(),
+                allowed,
+                "{cmd} for ({window}, {webview})"
+            );
+        }
+    }
 
     #[test]
     fn custom_commands_require_main_capability_in_compiled_acl() {
