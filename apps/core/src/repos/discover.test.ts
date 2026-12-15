@@ -91,20 +91,24 @@ test("unknown on alternates, a missing repository or a replaced root", async () 
 test("hanging git is terminated with its helper and produces no changes", async () => {
   const { repo } = await repository();
   expect(Bun.spawnSync(["mkfifo", join(repo, "pipe")]).exitCode).toBe(0);
-  using probe = replaceFirstProcess(() => [
+  const probe = replaceFirstProcess(() => [
     "/bin/sh",
     "-c",
     '/bin/cat <"$1/pipe" & echo $! >"$1/child.pid"; wait',
     "hung",
     repo,
   ]);
-  const result = await discover(repo);
-  expect(probe).toHaveBeenCalled();
-  expect(result).toBeNull();
-  const pid = readFileSync(join(repo, "child.pid"), "utf8").trim();
-  expect(pid).toMatch(/^\d+$/);
-  const state = Bun.spawnSync(["/bin/ps", "-o", "state=", "-p", pid]).stdout.toString().trim();
-  expect(state === "" || state.startsWith("Z")).toBe(true);
+  try {
+    const result = await discover(repo);
+    expect(probe).toHaveBeenCalled();
+    expect(result).toBeNull();
+    const pid = readFileSync(join(repo, "child.pid"), "utf8").trim();
+    expect(pid).toMatch(/^\d+$/);
+    const state = Bun.spawnSync(["/bin/ps", "-o", "state=", "-p", pid]).stdout.toString().trim();
+    expect(state === "" || state.startsWith("Z")).toBe(true);
+  } finally {
+    probe[Symbol.dispose]();
+  }
 }, 12000);
 test("reject a Git config redirected outside the repository", async () => {
   const { repo } = await repository();
@@ -187,17 +191,21 @@ test.each(["stderr", "stdout"])(
   "rev-parse limit when extra bytes go to %s",
   async (stream) => {
     const { repo, baseSha } = await repository();
-    using probe = replaceFirstProcess((cmd) => [
+    const probe = replaceFirstProcess((cmd) => [
       "/bin/sh",
       "-c",
       `printf '%200s' '' ${stream === "stderr" ? ">&2" : ""}; exec "$@"`,
       "warning",
       ...cmd,
     ]);
-    const result = await discover(repo);
-    expect(probe).toHaveBeenCalled();
-    if (stream === "stderr") expect(result?.commitSha).toBe(baseSha);
-    else expect(result).toBeNull();
+    try {
+      const result = await discover(repo);
+      expect(probe).toHaveBeenCalled();
+      if (stream === "stderr") expect(result?.commitSha).toBe(baseSha);
+      else expect(result).toBeNull();
+    } finally {
+      probe[Symbol.dispose]();
+    }
   },
   15000,
 );
@@ -206,13 +214,17 @@ test("reject incomplete tree output even when Git exits successfully", async () 
   let injected = false;
   const result = await discover(repo, undefined, (root, args, ...rest) => {
     if (args[0] !== "ls-tree") return readGit(root, args, ...rest);
-    using probe = replaceFirstProcess(() => [
+    const probe = replaceFirstProcess(() => [
       "/usr/bin/printf",
       "040000 tree " + "a".repeat(40) + "\topenspec/changes/partial",
     ]);
-    const tree = readGit(root, args, ...rest);
-    injected = probe.mock.calls.length > 0;
-    return tree;
+    try {
+      const tree = readGit(root, args, ...rest);
+      injected = probe.mock.calls.length > 0;
+      return tree;
+    } finally {
+      probe[Symbol.dispose]();
+    }
   });
   expect(injected).toBe(true);
   expect(result).toBeNull();

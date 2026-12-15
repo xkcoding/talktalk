@@ -81,30 +81,34 @@ test("owner receipts order the rows, replays are silent and the snapshot survive
     changes: { ids: ["example"], commitSha: baseSha, truncated: false },
   });
   const draft = template({ repoId });
-  using log = spyOn(console, "warn");
-  const saved = await apply(
-    "template.save",
-    {
-      template: { ...draft, scope: { ...draft.scope, secrets: refs.map((ref) => ({ ...ref, value: marker })) } },
-      credentialConfirmation: { tier: 3, credentialIds: refs.map((ref) => ref.credentialId) },
-    },
-    "template",
-  );
-  expect(saved).toMatchObject({ repoId, version: 1 });
-  const second = await apply("repo.add", { path: project(owner.path) }, "repo");
-  const records = store.snapshot(["repos", "templates", "authz.templates", "verification"]).records;
-  const audits = records.flatMap((r) => store.auditTrail(r.kind, r.id));
-  expect(audits.length).toBeGreaterThan(0);
-  expect(JSON.stringify([records, audits, log.mock.calls, frames, results])).not.toContain(marker);
-  checkFrames([...frames, ...results], refs);
-  stream.close();
-  await owner.close();
-  const reopened = await graph(undefined, store.path);
-  const next = subscribe(reopened);
-  checkFrames(next.frames, refs);
-  const rows = next.frames.flatMap((frame) => (frame.type === "snapshot" ? frame.rows : []));
-  expect(rows).toHaveLength(3);
-  for (const row of [confirmed, second, saved]) expect(rows).toContainEqual(row);
-  next.stream.close();
-  await reopened.close();
+  const log = spyOn(console, "warn");
+  try {
+    const saved = await apply(
+      "template.save",
+      {
+        template: { ...draft, scope: { ...draft.scope, secrets: refs.map((ref) => ({ ...ref, value: marker })) } },
+        credentialConfirmation: { tier: 3, credentialIds: refs.map((ref) => ref.credentialId) },
+      },
+      "template",
+    );
+    expect(saved).toMatchObject({ repoId, version: 1 });
+    const second = await apply("repo.add", { path: project(owner.path) }, "repo");
+    const records = store.snapshot(["repos", "templates", "authz.templates", "verification"]).records;
+    const audits = records.flatMap((r) => store.auditTrail(r.kind, r.id));
+    expect(audits.length).toBeGreaterThan(0);
+    expect(JSON.stringify([records, audits, log.mock.calls, frames, results])).not.toContain(marker);
+    checkFrames([...frames, ...results], refs);
+    stream.close();
+    await owner.close();
+    const reopened = await graph(undefined, store.path);
+    const next = subscribe(reopened);
+    checkFrames(next.frames, refs);
+    const rows = next.frames.flatMap((frame) => (frame.type === "snapshot" ? frame.rows : []));
+    expect(rows).toHaveLength(3);
+    for (const row of [confirmed, second, saved]) expect(rows).toContainEqual(row);
+    next.stream.close();
+    await reopened.close();
+  } finally {
+    log[Symbol.dispose]();
+  }
 }, 30000);

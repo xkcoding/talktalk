@@ -39,13 +39,27 @@ function resolveHead(dir: string) {
 export async function readGit(repo: string, args: string[], limit: number, consume?: (chunk: Uint8Array) => void) {
   const { GIT_DIR: dir } = pinned(repo);
   const head = resolveHead(dir);
-  using scratch = mkdtempDisposableSync(join(tmpdir(), "repos-git-"));
-  mkdirSync(join(scratch.path, "refs"));
-  writeFileSync(join(scratch.path, "HEAD"), head + "\n");
+  const scratch = mkdtempDisposableSync(join(tmpdir(), "repos-git-"));
+  try {
+    mkdirSync(join(scratch.path, "refs"));
+    writeFileSync(join(scratch.path, "HEAD"), head + "\n");
+    return await runGit(scratch.path, join(dir, "objects"), args, limit, consume);
+  } finally {
+    scratch.remove();
+  }
+}
+
+async function runGit(
+  gitDir: string,
+  objects: string,
+  args: string[],
+  limit: number,
+  consume?: (chunk: Uint8Array) => void,
+) {
   // Keep cwd, HEAD, refs and config in an empty private directory. Only objects
   // come from the project. No includes, promisor remotes or command drivers.
   const child = Bun.spawn(["/usr/bin/git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", ...args], {
-    cwd: scratch.path,
+    cwd: gitDir,
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
@@ -59,9 +73,9 @@ export async function readGit(repo: string, args: string[], limit: number, consu
       GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_TERMINAL_PROMPT: "0",
       GIT_OPTIONAL_LOCKS: "0",
-      GIT_DIR: scratch.path,
-      GIT_COMMON_DIR: scratch.path,
-      GIT_OBJECT_DIRECTORY: join(dir, "objects"),
+      GIT_DIR: gitDir,
+      GIT_COMMON_DIR: gitDir,
+      GIT_OBJECT_DIRECTORY: objects,
       GIT_NO_LAZY_FETCH: "1",
       GIT_NO_REPLACE_OBJECTS: "1",
       GIT_ALLOW_PROTOCOL: "",
