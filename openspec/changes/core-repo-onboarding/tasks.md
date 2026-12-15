@@ -25,7 +25,7 @@ base commit, and its failure is quoted in the PR (AGENTS R11). In each task the 
 
 ## 4. `repo.confirmChecks`
 
-- [ ] 4.1 Implement the handler in `apps/core/src/repos/confirm-checks.ts` per design D6: `not_found` for an unknown repo, `invalid_args` for duplicate ids and for `sideEffects: "external"`, then C12's `confirmDefaults` writes plus the repo record's `confirmed` in one transaction, with POSIX quoting of `argv` that keeps `<id>` verbatim. Tests: the row shows `checksConfirmed: true`; `defaultsFor` over the store's `verification` records reports `confirmed` with the same commands; an empty list gives `none: true`; each refusal writes nothing; `/bin/sh -c` echoes back the same words for elements with spaces, quotes and `;`; `commandPolicy` does not report `external_program` for argv `bun run a;curl x`. Verify: `bun test apps/core/src/repos/confirm-checks.test.ts`
+- [x] 4.1 Implement the handler in `apps/core/src/repos/confirm-checks.ts` per design D6: `not_found` for an unknown repo, `invalid_args` for duplicate ids and for `sideEffects: "external"`, then C12's `confirmDefaults` writes plus the repo record's `confirmed` in one transaction, with POSIX quoting of `argv` that keeps `<id>` verbatim. Tests: the row shows `checksConfirmed: true`; `defaultsFor` over the store's `verification` records reports `confirmed` with the same commands; an empty list gives `none: true`; each refusal writes nothing; `/bin/sh -c` echoes back the same words for elements with spaces, quotes and `;`; `commandPolicy` does not report `external_program` for argv `bun run a;curl x`. Verify: `bun test apps/core/src/repos/confirm-checks.test.ts`
 
 ## 5. `template.save`
 
