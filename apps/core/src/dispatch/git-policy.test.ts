@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { appendFileSync, existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Redactor } from "../secrets/redaction.ts";
@@ -8,7 +8,7 @@ import { digest } from "./digest.ts";
 import { naming } from "./dispatch-txn.ts";
 import { fixture } from "./fixture.ts";
 import { validateBase } from "./gate.ts";
-import { GitConfigRefused, pinned } from "./git-identity.ts";
+import { GitConfigRefused, gitOperation, pinned } from "./git-identity.ts";
 import { git, run } from "./git.ts";
 import { projectLane } from "./projection.ts";
 import { repository } from "./testing.ts";
@@ -141,3 +141,23 @@ test.each(["credential", "includeIf"])(
   },
   15000,
 );
+
+test("LOW-7 listing cache detects a same-size rewrite with restored mtime", async () => {
+  const { repo } = await repository();
+  const file = config(repo);
+  appendFileSync(file, "\n[core]\n gitTrash = fixture\n");
+  const contents = readFileSync(file, "utf8");
+  const stamp = () => {
+    utimesSync(file, 1000000000, 1000000000);
+    return statSync(file, { bigint: true });
+  };
+  await gitOperation(async () => {
+    const { ino, size, mtimeNs, ctimeNs } = stamp();
+    expect((await run(repo, ["git", "status"])).ok).toBe(true);
+    writeFileSync(file, contents.replace("gitTrash", "gitProxy"));
+    const after = stamp();
+    expect(after).toMatchObject({ ino, size, mtimeNs });
+    expect(after.ctimeNs).not.toBe(ctimeNs);
+    expect(await run(repo, ["git", "status"]).catch(caught)).toBeInstanceOf(GitConfigRefused);
+  })();
+});

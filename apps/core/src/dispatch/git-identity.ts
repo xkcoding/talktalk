@@ -99,7 +99,7 @@ function regularIfPresent(file: string) {
 
 // A validation, snapshot or checkout owns its scans. A later or concurrent
 // operation starts fresh, including when it uses the same lane identity.
-type Listing = { ino: bigint; size: bigint; mtimeNs: bigint; flags: Promise<string[] | null> };
+type Listing = { ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint; flags: Promise<string[] | null> };
 const scans = new AsyncLocalStorage<{ checked: Set<string>; listings: Map<string, Listing> }>();
 export function gitOperation<A extends unknown[], R>(fn: (...args: A) => R) {
   return (...args: A): R =>
@@ -158,11 +158,12 @@ export async function configOverrides(common: string, list: (file: string) => Pr
     return [];
   }
   if (!stat.isFile()) throw new GitConfigRefused("config");
-  const { ino, size, mtimeNs } = stat;
+  const { ino, size, mtimeNs, ctimeNs } = stat;
   const prior = cache?.get(file);
-  if (prior && prior.ino === ino && prior.size === size && prior.mtimeNs === mtimeNs) return prior.flags;
+  if (prior && prior.ino === ino && prior.size === size && prior.mtimeNs === mtimeNs && prior.ctimeNs === ctimeNs)
+    return prior.flags;
   const flags = list(file);
-  cache?.set(file, { ino, size, mtimeNs, flags });
+  cache?.set(file, { ino, size, mtimeNs, ctimeNs, flags });
   return flags;
 }
 
