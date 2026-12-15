@@ -32,7 +32,7 @@ export type TtReply =
 /**
  * Handles a `tt` call forwarded by a lane host (C11/C13); must be idempotent per call id. `deferred`
  * (a `tt ask` waiting for the owner) sends nothing now: the answer goes out later via `deliver`,
- * which reports `delivered` or `no_waiter`.
+ * which distinguishes the host's reply from a disconnect before or after send.
  */
 export type TtHandler = (laneId: LaneId, call: TtFrame) => Promise<TtReply | "deferred">;
 
@@ -48,10 +48,14 @@ export interface EndpointOptions {
   readonly maxQueuedRecords?: number;
 }
 
+/** Check written explicitly. An unknown outcome may already have reached the agent. */
 export type WriteOutcome =
   | { readonly written: true }
   | { readonly written: false; readonly code: string }
-  | { readonly written: false; readonly code: "no_lane_host" };
+  | { readonly written: "unknown"; readonly code: "outcome_unknown" };
+
+type Disconnected = "no_lane_host" | "outcome_unknown";
+export type DeliveryOutcome = "delivered" | "no_waiter" | Disconnected;
 
 export type EndpointEvent =
   | { readonly kind: "connected" | "closed"; readonly laneId: LaneId; readonly hello: Hello }
@@ -220,18 +224,19 @@ export class LaneEndpoint {
         return;
       case "lane.writeResult":
         this.#writes.settle(
+          connection.port,
           `${frame.outboxId}:${frame.claimEpoch}`,
           frame.written ? { written: true } : { written: false, code: frame.error?.code ?? "internal" },
         );
         return;
       case "lane.status":
-        if (frame.nonce !== null) this.#statuses.settle(frame.nonce, frame);
+        if (frame.nonce !== null) this.#statuses.settle(connection.port, frame.nonce, frame);
         return;
       case "lane.processes":
-        this.#processes.settle(frame.requestId, frame.pids);
+        this.#processes.settle(connection.port, frame.requestId, frame.pids);
         return;
       case "lane.ttDelivery":
-        this.#deliveries.settle(frame.callId, frame.delivered);
+        this.#deliveries.settle(connection.port, frame.callId, frame.delivered);
         return;
       case "lane.tt":
         void this.#tt(connection, frame);
@@ -253,13 +258,30 @@ export class LaneEndpoint {
     if (reply !== "deferred") connection.port.send({ type: "lane.ttReply", callId: call.callId, ...reply });
   }
 
-  /** Sends a fenced write; resolves with the lane host's written / refused / failed result. */
-  write(laneId: LaneId, write: { outboxId: EffectId; claimEpoch: number; line: string }): Promise<WriteOutcome> {
-    const connection = this.#connections.get(laneId);
-    if (connection === undefined) return Promise.resolve({ written: false, code: "no_lane_host" });
-    const done = this.#writes.wait(`${write.outboxId}:${write.claimEpoch}`, connection.port);
-    connection.port.send({ type: "lane.write", ...write });
-    return done.then((outcome) => outcome ?? { written: false, code: "no_lane_host" });
+  /** Register before sending. Without a timeout, only close can settle the waiter without a reply. */
+  async #sendForReply<K, V>(laneId: LaneId, frame: object, pending: Pending<K, V>, key: K): Promise<V | Disconnected> {
+    const port = this.#connections.get(laneId)?.port;
+    if (!port || port.closed) return "no_lane_host";
+    const done = pending.wait(key, port);
+    let sent = false;
+    port.send(frame, () => {
+      sent = true;
+    });
+    const result = await done;
+    return result ?? (sent ? "outcome_unknown" : "no_lane_host");
+  }
+
+  /** A lost reply after send leaves delivery unknown and cannot authorize a retry. */
+  async write(laneId: LaneId, write: { outboxId: EffectId; claimEpoch: number; line: string }): Promise<WriteOutcome> {
+    const result = await this.#sendForReply(
+      laneId,
+      { type: "lane.write", ...write },
+      this.#writes,
+      `${write.outboxId}:${write.claimEpoch}`,
+    );
+    if (result === "no_lane_host") return { written: false, code: result };
+    if (result === "outcome_unknown") return { written: "unknown", code: result };
+    return result;
   }
 
   /** Probes a lane host; `undefined` when it does not answer within `boundMs` (lost or not connected). */
@@ -282,13 +304,16 @@ export class LaneEndpoint {
     return done;
   }
 
-  /** Delivers the reply to a waiting `tt` call (e.g. the owner's answer to `tt ask`). */
-  deliver(laneId: LaneId, callId: CallId, reply: TtReply): Promise<"delivered" | "no_waiter" | "no_lane_host"> {
-    const connection = this.#connections.get(laneId);
-    if (connection === undefined) return Promise.resolve("no_lane_host");
-    const done = this.#deliveries.wait(callId, connection.port);
-    connection.port.send({ type: "lane.ttReply", callId, ...reply });
-    return done.then((delivered) => (delivered === undefined ? "no_lane_host" : delivered ? "delivered" : "no_waiter"));
+  /** Only a matching lane.ttDelivery can confirm delivery or the absence of a waiter. */
+  async deliver(laneId: LaneId, callId: CallId, reply: TtReply): Promise<DeliveryOutcome> {
+    const result = await this.#sendForReply(
+      laneId,
+      { type: "lane.ttReply", callId, ...reply },
+      this.#deliveries,
+      callId,
+    );
+    if (typeof result === "boolean") return result ? "delivered" : "no_waiter";
+    return result;
   }
 
   /** Sends a frame without a reply (closeTt, stop, startAgent). False without a lane host. */

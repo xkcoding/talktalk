@@ -13,6 +13,7 @@ import { CODEX_HOSTS, startLaneProxy, type UpstreamProxy } from "../proxy/proxy.
 import { laneDir } from "../records.ts";
 import { laneEnv } from "./env.ts";
 import { parseEnvelope, type LaneEnvelope } from "./envelope.ts";
+import type { ForwardHooks } from "./forward-hooks.ts";
 import { lineRedactor } from "./redact.ts";
 import { runLaneHost, type RunningLaneHost } from "./run.ts";
 
@@ -76,6 +77,7 @@ export async function startSandboxedLaneHost(
   exit?: () => void,
   /** Resolves a process's controlling terminal (a port for tests; production: `controllingTty`). */
   terminalOf: (pid: number) => string | null = controllingTty,
+  forwardHooks?: ForwardHooks,
 ): Promise<RunningLaneHost> {
   const ports = systemPorts();
   // Per attempt: a process that outlives this lane cannot use a later lane's proxy (design D9).
@@ -116,6 +118,7 @@ export async function startSandboxedLaneHost(
   return runLaneHost({
     envelope,
     launcher,
+    ...(forwardHooks === undefined ? {} : { forwardHooks }),
     redact: lineRedactor({ ...envelope.secrets, TALKTALK_PROXY_CREDENTIAL: proxyCredential }),
     clock: ports.clock,
     scheduler: ports.scheduler,
@@ -125,11 +128,12 @@ export async function startSandboxedLaneHost(
   });
 }
 
-/** `talktalk-core lane-host`: exit 64 on a malformed envelope; the lane host otherwise runs until stopped. */
-export async function laneHostMain(): Promise<void> {
-  const envelope = parseEnvelope(await Bun.stdin.text());
+/** The CLI owns stdin, SIGTERM and process exit. An embedded reader leaves shutdown to its caller. */
+export async function laneHostMain(input?: () => Promise<string>): Promise<RunningLaneHost> {
+  const envelope = parseEnvelope(await (input === undefined ? Bun.stdin.text() : input()));
   const launch = envelope === undefined ? undefined : parseLaunch(envelope.launch);
   if (envelope === undefined || launch === undefined) process.exit(64);
-  const running = await startSandboxedLaneHost(envelope, launch);
-  process.on("SIGTERM", () => void running.stop("shutdown"));
+  const running = await startSandboxedLaneHost(envelope, launch, input === undefined ? undefined : () => undefined);
+  if (input === undefined) process.on("SIGTERM", () => void running.stop("shutdown"));
+  return running;
 }

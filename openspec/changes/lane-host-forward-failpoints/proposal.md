@@ -39,10 +39,19 @@ lane.before_forward" (`e2e/slice1/failpoints.ts` on `change/slice1-closed-loop-e
 
 ## What changes
 
+- **Owner-approved scope addition (2026-12-14).** C7's `LaneEndpoint.write` previously used
+  `no_lane_host` both before send and after losing a reply. Reopening a possibly delivered
+  answer can deliver it twice. Return `{ written: "unknown", code: "outcome_unknown" }`
+  for a complete write frame sent without a reply before disconnect.
+- **Lead addition to the same scope.** Apply the same boundary to deferred `tt` answers.
+  `LaneEndpoint.deliver` returns `"outcome_unknown"` if the answer was sent and the host
+  disconnected before confirming delivery. Reserve `no_lane_host` for unsent frames.
+  A downstream change owns C8, C11 and C13 handling of ambiguity (route to the owner,
+  never resend automatically).
 - A `ForwardHooks` port on the lane host with two synchronous methods, `beforeForward` and
   `afterForward`, each receiving the write's `outboxId` and `claimEpoch`. `beforeForward` runs after
   the write's `out` record is durable and before the agent's stdin is written; `afterForward` runs
-  after the stdin write returned and before `lane.writeResult` is sent.
+  after the stdin write and flush succeed and before `lane.writeResult` is sent.
 - A frozen no-op implementation `NO_FORWARD_HOOKS`, the default everywhere. The port is threaded
   through `LaneHostOptions`, `RunLaneHostOptions` and `startSandboxedLaneHost`; `laneHostMain` (the
   production `lane-host` entry wired by C6's `main.ts`) passes nothing and so always gets the no-op.
@@ -51,7 +60,7 @@ lane.before_forward" (`e2e/slice1/failpoints.ts` on `change/slice1-closed-loop-e
 - Test support only: the test lane-host entry (`apps/core/src/lanes/testing/host-entry.ts`) maps a
   test launch field to hooks that `process.abort()`, and the stdio fake agent
   (`apps/core/src/lanes/testing/fake-agent.ts`) can append every stdin line it receives to a file.
-- Crash tests proving 0 and exactly 1 agent receipts across a lane host abort and a core restart.
+- Crash tests proving 0 and exactly 1 agent receipts at EOF after a lane host abort.
 
 The method names carry no failpoint names. The names `lane.before_forward` and `lane.after_forward`
 stay in C16's table (`e2e/slice1/failpoints.ts`), whose e2e entry maps them onto these methods, so the
@@ -66,22 +75,23 @@ None.
 ### Modified Capabilities
 
 - `lane-host` (introduced by C7 `lane-host-sandbox`, not yet archived): adds the forward interruption
-  points and the production no-op guarantee.
+  points, the production no-op guarantee and a distinct endpoint outcome for lost replies.
 
 ## Scope and non-goals
 
-In scope: `apps/core/src/lanes/host/{lane-host.ts,run.ts,entry.ts}`, their tests, and the test-only
+In scope: `apps/core/src/lanes/{endpoint/endpoint.ts,endpoint/pending.ts,frames.ts}`,
+`apps/core/src/lanes/host/{agent.ts,lane-host.ts,run.ts,entry.ts}`, their tests, and the test-only
 helpers `apps/core/src/lanes/testing/{host-entry.ts,fake-agent.ts}`.
 
 Non-goals: arming failpoints across processes or the failpoint name table (C16); the core-side
 `outcome_unknown` / `delivery_failed` mapping (C11/C13); a project-wide failpoint port in
-`kernel/ports.ts` (C1's path); any change to fencing, journaling, forwarding order or write results;
+`kernel/ports.ts` (C1's path); changes to fencing, journal formats or wire schemas;
 owner-approved external checks (not in Slice 1).
 
 ## Guardrails and human review points
 
-- Production behaviour is unchanged: the default hooks are a frozen object whose methods return
-  `undefined`, and existing lane-host suites run unmodified.
+- Production uses a frozen no-op by default. Each agent handles one stdin write at a time
+  through flush completion. A failed flush after acceptance leaves the outcome unknown.
 - No environment variable, envelope field or socket in production code can arm a hook; the only way
   to get non-default hooks is a composition root other than `laneHostMain`.
 - Review point: the lead confirms C16 can map its two names onto the methods (task 4.1).
@@ -90,8 +100,11 @@ owner-approved external checks (not in Slice 1).
 
 - `beforeForward` aborting the lane host leaves exactly one durable `out` record for the write and
   0 receipts at the agent; `afterForward` leaves one `out` record and exactly 1 receipt; in both,
-  the core gets no `lane.writeResult` (its write resolves `no_lane_host`), and the count is unchanged
-  after the core restarts on the same control directory.
+  the core gets no `lane.writeResult` and the endpoint returns `written: "unknown"`. C16 task 4.3 verifies
+  the absence of automatic resends after core recovery.
+- For writes and deferred answers, disconnect before a complete send returns `no_lane_host`.
+  Losing the reply after send reports `outcome_unknown`. A matching reply on the sending connection before close
+  preserves the confirmed write result or the host's `delivered` / `no_waiter` response.
 - The production entry's lane host holds `NO_FORWARD_HOOKS` (identity check), and production source
   files contain neither failpoint name.
 - `openspec validate --all --strict` and `bun run check:fast` exit 0.
@@ -105,9 +118,7 @@ the environment in production (`docs/security.md`: no test backdoor in the shipp
 
 ## Risks and dependencies
 
-- Risk: `AgentProcess.write` (`host/agent.ts`) calls `stdin.write` then `stdin.flush` without awaiting
-  a returned promise. If Bun ever deferred the flush, an abort in `afterForward` could drop the bytes
-  and the "exactly 1" test would show 0. The test detects that deterministically; design D3 records
-  the fallback.
+- A write larger than the pipe buffer can still be pending when `afterForward` aborts.
+  Design D3 waits for both write and flush completion and tests large-line delivery.
 - Dependency: C7's current code on `main` (lane host, journal, test core and `startLane`). C16 task
   4.3 depends on this change; C11/C13 own the core-side outcome of a lost lane host.

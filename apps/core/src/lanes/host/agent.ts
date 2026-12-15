@@ -8,8 +8,8 @@ export interface AgentProcess {
   readonly pid: number;
   readonly stdout: ReadableStream<Uint8Array>;
   readonly stderr: ReadableStream<Uint8Array>;
-  /** Writes to the agent's stdin; throws when stdin is closed. */
-  write(text: string): void;
+  /** Throw only before accepting input. A rejected flush leaves delivery uncertain. */
+  write(text: string): void | { readonly flushed: Promise<number> };
   readonly exited: Promise<ExitStatus>;
 }
 
@@ -63,8 +63,14 @@ export function spawnAgent(spec: SpawnSpec): AgentProcess {
     stderr: proc.stderr,
     write(text) {
       if (!open) throw new Error("agent stdin is closed");
-      void stdin.write(text);
-      void stdin.flush();
+      const written = stdin.write(text);
+      try {
+        const flushed = typeof written === "number" ? stdin.flush() : written.then(() => stdin.flush());
+        return typeof flushed === "number" ? undefined : { flushed };
+      } catch (error) {
+        // Even a synchronous flush error occurs after write accepted the input.
+        return { flushed: Promise.reject(error) };
+      }
     },
     exited,
   };

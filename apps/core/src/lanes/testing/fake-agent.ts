@@ -1,5 +1,5 @@
 // A small stdio agent for lane-host tests: reads JSON commands on stdin, writes JSON lines on
-// stdout. It opens no files or sockets; `spawn` starts `/bin/sleep` grandchildren (optionally in a
+// stdout. With `--recv-log <file>` it records stdin through EOF. `spawn` starts grandchildren (optionally in a
 // new session, i.e. another process group, or ignoring SIGTERM) for the command tree tests.
 //   {"cmd":"emit","lines":[...]}  print each line      {"cmd":"env"}  print its environment
 //   {"cmd":"spawn","newGroup":b,"ignoreTerm":b}  start a grandchild
@@ -10,6 +10,8 @@
 //                        inherit that), appending each pid to `file`; prints {"forker": pid}
 //   {"cmd":"exit","code":n}  exit with n                anything else  print {"got": <line>}
 // argv: `--emit <n>` prints n numbered lines at start; `--later <ms> <n>` prints n lines after ms.
+
+import { appendFileSync } from "node:fs";
 
 import { DAEMON_ENTRY } from "./daemon.ts";
 
@@ -57,6 +59,8 @@ function parse(line: string): Obj | undefined {
 const out = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
 
 async function main(): Promise<void> {
+  const logAt = process.argv.indexOf("--recv-log");
+  const log = logAt === -1 ? undefined : process.argv[logAt + 1];
   const emitAt = process.argv.indexOf("--emit");
   const count = emitAt === -1 ? 0 : Number(process.argv[emitAt + 1] ?? 0);
   out({ ready: process.pid });
@@ -70,12 +74,14 @@ async function main(): Promise<void> {
   for (let n = 0; n < count; n += 1) out({ n });
   const children: Bun.Subprocess[] = [];
   const intermediates: Bun.Subprocess<"pipe", "pipe", "ignore">[] = [];
+  const decoder = new TextDecoder();
   let buffer = "";
   for await (const chunk of Bun.stdin.stream()) {
-    buffer += new TextDecoder().decode(chunk);
+    buffer += decoder.decode(chunk, { stream: true });
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {
+      if (log !== undefined) appendFileSync(log, `${line}\n`);
       const command = parse(line);
       if (command?.["cmd"] === "emit" && Array.isArray(command["lines"])) {
         for (const text of command["lines"]) process.stdout.write(`${String(text)}\n`);
@@ -103,6 +109,7 @@ async function main(): Promise<void> {
       } else out({ got: line });
     }
   }
+  if (log !== undefined) appendFileSync(log, '{"eof":true}\n');
   process.exit(0);
 }
 
