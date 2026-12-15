@@ -4,13 +4,19 @@ import { encodeRequestKey } from "@talktalk/protocol";
 
 import { startRun } from "../../../../packages/testkit/src/agents/scenarios.ts";
 import { script, emit, expectTurnStart } from "../../../../packages/testkit/src/agents/script.ts";
+import { type AgentSession, refuse } from "../adapters/contract.ts";
+import { tid } from "../authz/testing/builders.ts";
 import { Redactor } from "../secrets/redaction.ts";
+import { runRecovery } from "../store/recovery.ts";
+import { Store } from "../store/store.ts";
 import { OutboxWorker } from "../store/worker.ts";
 import { active } from "./active-fixture.ts";
+import { nextGeneration } from "./domain/owner-commands.ts";
 import { move } from "./domain/task-machine.ts";
 import { registerOutbound, enqueueAgentSend } from "./outbound.ts";
 import { review } from "./review-actions.ts";
-import { current, update } from "./rows.ts";
+import { current, decodeTask, update } from "./rows.ts";
+import { registerUnknown } from "./unknown.ts";
 import { verifying, sampleCandidate } from "./verification-fixture.ts";
 
 test("INV-DISPATCH-010 only registered dispatch executors perform adapter writes", async () => {
@@ -152,3 +158,119 @@ test.each(["fix", "sendBack"])("INV-DISPATCH-006 definitive %s turn refusal clea
     store.close();
   }
 });
+
+function unexpected(): never {
+  throw new Error("Unexpected session method or retry");
+}
+
+type SendCase = "outcome_unknown" | "response_write_unknown" | "write_outcome_unknown";
+
+async function sendOnce(outcome: SendCase) {
+  const f = await active();
+  const { a, registry, ports, origin, command, path } = f;
+  let store = f.store;
+  const calls: string[] = [];
+  const turn = outcome === "write_outcome_unknown";
+  const response = outcome === "response_write_unknown";
+  const session: AgentSession = {
+    identity: origin,
+    async send() {
+      calls.push("send");
+      return refuse("transport_lost", "write_outcome_unknown");
+    },
+    async respond() {
+      calls.push("respond");
+      return refuse("transport_lost", outcome);
+    },
+    interrupt: unexpected,
+    resume: unexpected,
+    close: unexpected,
+    snapshot: unexpected,
+  };
+  const method = turn ? "send" : response ? "respond" : "deliver";
+  const type = turn ? "agent.turn" : "agent.answer";
+  const rows = () => store.outbox.rows().filter((row) => row.type === type);
+  const task = () => decodeTask(store.snapshot(["tasks"]).rows[0])?.a;
+  const drain = async () => {
+    const worker = new OutboxWorker(store, { id: "answer" });
+    await worker.drain();
+    await worker.idle();
+    expect(worker.failures).toEqual([]);
+  };
+  try {
+    registerOutbound(
+      registry,
+      { redactor: new Redactor(), live: new Map([[a.attemptId, session]]), start: unexpected },
+      {
+        async deliver() {
+          if (response || turn) return unexpected();
+          calls.push("deliver");
+          return outcome;
+        },
+      },
+      { unknown: registerUnknown(registry, 50), result: () => ({}) },
+    );
+    const callId = tid("call", 1),
+      requestKey = encodeRequestKey(a.laneId, 1, 2);
+    const key = response ? requestKey : callId;
+    if (!turn) {
+      const opened = await store.commit(command("open"), (ctx) => {
+        const t = current(ctx, a.taskId);
+        if (!t) throw new Error("Missing attempt");
+        return {
+          result: {},
+          ...update(t, move(a, "blocked", "owner_input"), "fixture", {
+            requests: [{ key, kind: "question", owner: true, questionId: tid("question", 1) }],
+            reviewItemsOpen: 1,
+          }),
+        };
+      });
+      expect(opened.ok).toBe(true);
+    }
+    const result = await store.commit(command("queue"), (ctx) => {
+      const t = current(ctx, a.taskId);
+      if (!t) throw new Error("Missing attempt");
+      const effect = turn
+        ? enqueueAgentSend(t, "turn", { key: "turn", text: "fix" })
+        : enqueueAgentSend(
+            t,
+            "answer",
+            response
+              ? { key, answer: { kind: "answers", requestKey, answers: { question: ["ok"] } } }
+              : { key, callId, value: { answer: { text: "ok" } } },
+          );
+      return { result: {}, ...(turn ? update(t, a, "fixture", { turnPending: true }) : {}), effects: [effect] };
+    });
+    expect(result.ok).toBe(true);
+    await drain();
+    expect(calls).toEqual([method]);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ status: "unknown", class: "once", attempts: 1 });
+    expect(task()?.state).toBe(turn ? "running" : "blocked");
+    const id = rows()[0]?.id;
+    await drain();
+    store.close();
+    store = Store.open({ path, ports, registry });
+    await runRecovery(store);
+    await drain();
+    expect(task()?.state).toBe(turn ? "running" : "blocked");
+    ports.time.advance(51);
+    await store.settled();
+    const lost = task();
+    if (!lost) throw new Error("Missing task");
+    expect(lost).toMatchObject({ state: "outcome_unknown", reason: "lost_contact" });
+    expect(nextGeneration(lost, "owner", "retry", unexpected)).toMatchObject({
+      reject: { code: "invalid_transition" },
+    });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ id, status: "unknown", attempts: 1 });
+    expect(calls).toEqual([method]);
+  } finally {
+    store.close();
+  }
+}
+
+test.each(["outcome_unknown", "response_write_unknown", "write_outcome_unknown"] as const)(
+  "INV-OUTBOX-002 %s stays unknown across drains and recovery",
+  async (outcome) => sendOnce(outcome),
+);
