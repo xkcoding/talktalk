@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { TemplateScope } from "@talktalk/protocol";
 
@@ -77,3 +79,22 @@ test("refuse unknown repo, interpreter and missing or incomplete confirmations",
   expect((await save(patch)).result).toMatchObject({ ok: false, error: { code: "not_permitted" } });
   store.close();
 });
+test("single writer for private templates and their public mirrors", () => {
+  const root = join(import.meta.dir, "..");
+  const writers: string[] = [],
+    callers: string[] = [];
+  for (const file of new Bun.Glob("**/*.ts").scanSync({ cwd: root })) {
+    if (file.endsWith(".test.ts")) continue;
+    const source = readFileSync(join(root, file), "utf8");
+    if (/\bTEMPLATE_RECORD_KIND\b|["'`]authz\.template["'`]/.test(source)) writers.push(file);
+    // The dispatch test database seeds a private policy directly. Pin its sole call.
+    if (file === "dispatch/fixture.ts") {
+      expect(source.match(/\bsaveTemplateWrites\s*\(/g)).toHaveLength(1);
+      expect(source).toContain("saveTemplateWrites(ctx, policy,");
+      continue;
+    }
+    if (file !== "authz/templates/store.ts" && /\bsaveTemplateWrites\b/.test(source)) callers.push(file);
+  }
+  expect(writers).toEqual(["authz/templates/store.ts"]);
+  expect(callers).toEqual(["repos/template-save.ts"]);
+}, 20000);

@@ -30,7 +30,7 @@ base commit, and its failure is quoted in the PR (AGENTS R11). In each task the 
 ## 5. `template.save`
 
 - [x] 5.1 Implement the handler in `apps/core/src/repos/template-save.ts` per design D7: `not_found` for an unknown repo, the C9 draft with empty `tools` and `externalEffects`, `credentialConfirmation` passed as `{confirmationId: commandId, tier: 3, credentialIds}`, C9 errors mapped with `protocolCode` and `details.field` prefixed by `template.`, and the mirror record written in the same transaction with `templateVersion`. Tests: first and second save (versions 1 and 2, same id); credential refs without confirmation give `not_permitted` and write nothing; with confirmation the stored confirmation carries the command id; an interpreter prefix gives `invalid_args` at `template.scope.prefixAllowlist[0]`; after every case `templateInStore` equals the mirror row, or both are absent. Verify: `bun test apps/core/src/repos/template-save.test.ts`
-- [ ] 5.2 Single writer guard. Tests: a scan of `apps/core/src` (test files excluded) finds `authz.template` writes built only in `authz/templates/store.ts` and `saveTemplateWrites` called only from `repos/template-save.ts`. Verify: `bun test apps/core/src/repos/template-save.test.ts -t "single writer"`
+- [x] 5.2 Single writer guard. Tests: a scan of `apps/core/src` (test files excluded) finds `authz.template` writes built only in `authz/templates/store.ts` and `saveTemplateWrites` called only from `repos/template-save.ts`. Verify: `bun test apps/core/src/repos/template-save.test.ts -t "single writer"`
 
 ## 6. Discovery
 
