@@ -37,6 +37,14 @@ export function alternatesState(common: string) {
   if (!stat.isFile()) throw new Error(alternatesWarning);
   return "sha256:" + new Bun.CryptoHasher("sha256").update(readRegular(file, stat)).digest("hex");
 }
+export class GitConfigRefused extends Error {
+  override name = "GitConfigRefused";
+  readonly key: string;
+  constructor(key: string) {
+    super("Git configuration refused: " + key);
+    this.key = key;
+  }
+}
 export function gitFailure(error: unknown, fallback: string) {
   return error instanceof Error && error.message === alternatesWarning ? alternatesWarning : fallback;
 }

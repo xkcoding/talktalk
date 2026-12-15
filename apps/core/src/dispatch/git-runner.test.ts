@@ -1,5 +1,15 @@
 import { expect, spyOn, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -206,3 +216,53 @@ test("planted programs never run during dispatch work", async () => {
   expect(candidate.targetSha).toBe(lane.baseSha);
   expect(programs.filter((file) => existsSync(file + ".called"))).toEqual([]);
 }, 30000);
+
+test.each([
+  "include.path",
+  "includeif.gitdir:/.path",
+  "extensions.partialclone",
+  "remote.other.promisor",
+  "remote.other.uploadpack",
+  "remote.other.receivepack",
+  "remote.other.vcs",
+  "credential.https://example.invalid.helper",
+  "core.gitproxy",
+  "core.alternaterefscommand",
+  "merge.x.driver",
+  "diff.x.command",
+  "diff.x.textconv",
+  "extensions.worktreeconfig",
+  "config",
+])(
+  "refused configuration: %s",
+  async (key) => {
+    const { repo } = await repository();
+    const file = join(repo, ".git/config");
+    const value = "https://x:tok-123@example.invalid";
+    await withSentinel(async (fifo) => {
+      if (key !== "config")
+        expect(
+          (await run("/", ["git", "config", "--file", file, key, key.startsWith("include") ? fifo : value])).ok,
+        ).toBe(true);
+      appendFileSync(file, '\n[include]\n path = "' + fifo + '"\n');
+      if (key === "config") {
+        renameSync(file, repo + ".config");
+        symlinkSync(repo + ".config", file);
+      }
+      const spawn = spyOn(Bun, "spawn");
+      try {
+        const failure = await git(repo, ["rev-parse", "HEAD"]).catch((e: unknown) => e);
+        expect(failure).toMatchObject({ name: "GitConfigRefused", key, message: expect.stringContaining(key) });
+        expect(String(failure)).not.toContain("tok-123");
+        expect(spawn.mock.calls.map(([args, opts]) => [args, opts?.cwd])).toEqual(
+          key === "config"
+            ? []
+            : [[["/usr/bin/git", "config", "--file", file, "--no-includes", "--name-only", "--list", "-z"], "/"]],
+        );
+      } finally {
+        spawn.mockRestore();
+      }
+    });
+  },
+  15000,
+);

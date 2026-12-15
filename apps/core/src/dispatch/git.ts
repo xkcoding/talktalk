@@ -1,9 +1,10 @@
+import { lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type { ReadableStreamDefaultReader } from "node:stream/web";
 
 import { systemPorts } from "../kernel/ports.ts";
-import { verifyRemoval, checkedIndex, gitOperation, pinned, type GitRoot } from "./git-identity.ts";
+import { GitConfigRefused, verifyRemoval, checkedIndex, gitOperation, pinned, type GitRoot } from "./git-identity.ts";
 
 export class GitOutputLimit extends Error {}
 
@@ -214,16 +215,36 @@ const options = [
   "maintenance.auto=false",
 ];
 
-// Only the trusted repository may define drivers. Disable every configured driver
-// before commands which can consult lane-controlled attributes, including status.
-async function overrides(root: GitRoot) {
-  const env = pinned(root);
-  const result = await run(env.GIT_WORK_TREE, [...options, "config", "--includes", "--name-only", "--list", "-z"], env);
+const refusedKeys = [
+  /^include\.path$/,
+  /^includeif\..*\.path$/s,
+  /^extensions\.(partialclone|worktreeconfig)$/,
+  /^remote\..*\.(promisor|uploadpack|receivepack|vcs)$/s,
+  /^credential\..*\.helper$/s,
+  /^core\.(gitproxy|alternaterefscommand)$/,
+  /^merge\..*\.driver$/s,
+  /^diff\..*\.(command|textconv)$/s,
+];
+
+// Inspect only the common file. Even repository discovery can follow includes.
+async function overrides(common: string) {
+  const file = join(common, "config");
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (!stat) return [];
+  if (!stat.isFile()) throw new GitConfigRefused("config");
+  const result = await run(
+    "/",
+    ["git", "config", "--file", file, "--no-includes", "--name-only", "--list", "-z"],
+    {},
+    undefined,
+    5000,
+  );
   if (!result.ok) throw new Error("Cannot inspect Git configuration");
   const flags: string[] = [];
   for (const key of result.bytes.toString().split("\0")) {
-    if (key === "extensions.worktreeconfig") throw new Error("Worktree configuration unsupported");
-    if (/^filter\..+\.(clean|smudge|process|required)$/.test(key))
+    if (refusedKeys.some((pattern) => pattern.test(key))) throw new GitConfigRefused(key);
+    // Keep case-sensitive driver names intact.
+    if (/^filter\..*\.(clean|smudge|process|required)$/s.test(key))
       flags.push("-c", key + (key.endsWith(".required") ? "=false" : "="));
   }
   return flags;
@@ -237,9 +258,7 @@ async function invokeGit(
   input?: Uint8Array,
   maxBytes?: number,
 ) {
-  const flags = ["status", "worktree", "checkout", "add", "ls-files", "fetch"].includes(args[0] ?? "")
-    ? await overrides(root)
-    : [];
+  const flags = await overrides(pinned(root).GIT_COMMON_DIR);
   const identity = pinned(root);
   const index = ["status", "ls-files", "add", "checkout", "update-index", "write-tree"].includes(args[0] ?? "")
     ? { GIT_INDEX_FILE: checkedIndex(identity.GIT_DIR, env?.["GIT_INDEX_FILE"]) }
