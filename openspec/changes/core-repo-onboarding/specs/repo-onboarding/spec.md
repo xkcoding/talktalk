@@ -20,10 +20,10 @@ The core SHALL handle `repo.add{path}` from the owner by resolving `path` to its
 - **THEN** the result is the existing `{repoId}` and no row changes
 
 ### Requirement: Registration path rules
-A path SHALL be accepted only if its real path is a directory, `<real>/.git` is a directory (not a file and not a symlink), `<real>/openspec` is a directory, the real path is neither the core's data directory nor inside it, and its first component below the owner's home directory, if any, neither starts with `.` nor is `Library`. Every refusal SHALL be `invalid_args` with `details.field` `path` and SHALL write nothing.
+A path SHALL be accepted only if its real path is a directory, `<real>/.git` is a directory (not a file and not a symlink), `<real>/openspec` is a directory, the real path is neither home nor an ancestor of home (including `/`), it is neither the core's data directory nor inside it, and its first component below the owner's home directory, if any, neither starts with `.` nor is `Library`. Every refusal SHALL be `invalid_args` with `details.field` `path` and SHALL write nothing.
 
 #### Scenario: Refused paths
-- **WHEN** the path does not exist, is a file, has no `.git` directory, has a `.git` file (a linked worktree or submodule), has no `openspec/` directory, is the core's data directory or inside it, or lies under a hidden directory or `Library` directly below the home directory
+- **WHEN** the path does not exist, is a file, has no `.git` directory, has a `.git` file (a linked worktree or submodule), has no `openspec/` directory, is home or any ancestor of home, is the core's data directory or inside it, or lies under a hidden directory or `Library` directly below the home directory
 - **THEN** the result is `invalid_args` with `details.field: "path"` and no record is written
 
 #### Scenario: Ordinary project directory
@@ -57,11 +57,17 @@ The core SHALL handle `repo.confirmChecks{repoId, checks}` from the owner. In on
 - **THEN** `checksConfirmed` is true, `defaultChecks` is empty, and verification reports that no default check exists
 
 #### Scenario: Words survive storage
-- **WHEN** the owner confirms a check with argv `["bun", "run", "a;curl x"]`
-- **THEN** verification treats it as one `bun run` command with the single argument `a;curl x`, and never as a separate `curl` command
+- **WHEN** the owner submits a check with argv `["bun", "run", "a;curl x"]`
+- **THEN** verification sees one unclassified script name and no separate `curl` command, and the core refuses confirmation
 
 ### Requirement: Default check confirmation refusals
 `repo.confirmChecks` SHALL return `not_found` for an unknown `repoId`, `invalid_args` naming `checks[i].id` for duplicate check ids, and `invalid_args` naming `checks[i].sideEffects` for any check with `sideEffects: "external"`, because owner-approved external checks are not part of Slice 1. Every refusal SHALL write nothing.
+
+Any check that fails the verifier's runnable policy after change-id substitution SHALL be refused with `invalid_args` at `checks[i].argv`.
+
+#### Scenario: Mislabelled external check
+- **WHEN** the owner submits a direct curl command or a shell wrapper marked `sideEffects: "none"`
+- **THEN** the core refuses the command and neither record changes
 
 #### Scenario: External check refused
 - **WHEN** a confirmed list contains a check with `sideEffects: "external"`
@@ -117,7 +123,7 @@ For each registered repo the core SHALL determine the change list read-only from
 - **THEN** neither appears in `changes.ids`, and the symlink target is not read
 
 #### Scenario: More than 256 changes
-- **WHEN** 300 change directories are committed
+- **WHEN** 300 or 16,000 change directories are committed
 - **THEN** `changes.ids` holds the first 256 in sorted order and `changes.truncated` is true
 
 #### Scenario: Discovery fails
@@ -125,14 +131,18 @@ For each registered repo the core SHALL determine the change list read-only from
 - **THEN** the row carries no `changes`, and the core keeps serving other repos
 
 ### Requirement: Discovery runs git read-only and bounded
-Discovery SHALL use only git, with its git directory pinned to `<repo>/.git`, a bounded time per call, a bounded output size, hooks disabled and an explicit environment without user or system git configuration. It SHALL never modify the repository and never read outside the registered path or its `.git` directory.
+Discovery SHALL use only git, with a private Git directory, HEAD and objects pinned to the registered repo, an absolute executable, fixed PATH, no repository config or lazy fetching, a bounded time per call, a bounded output size, hooks disabled and an explicit environment without user or system git configuration. It SHALL never modify the repository and never read outside the registered path or its `.git` directory.
+
+#### Scenario: Repository configuration is isolated
+- **WHEN** a project config includes an outside file, or a promisor remote has a missing tree and a configured SSH command
+- **THEN** discovery reads no included file, invokes no remote command, and returns unknown for missing objects
 
 #### Scenario: Repository unchanged by discovery
 - **WHEN** discovery runs against a fixture repo
 - **THEN** the repo's working tree, index, refs and `.git/config` are byte-identical before and after
 
 #### Scenario: Hanging git
-- **WHEN** the `git` found on the core's `PATH` does not exit
+- **WHEN** the pinned Git process does not exit
 - **THEN** discovery gives up within the per-call bound, the process group is killed, and the row carries no `changes`
 
 ### Requirement: Discovery triggers
@@ -144,7 +154,7 @@ The core SHALL run discovery for a repo after it is registered, for every regist
 
 #### Scenario: Start after restart
 - **WHEN** the core restarts after a change was committed while it was down
-- **THEN** the row lists the change once registration of handlers completes, without waiting for the interval
+- **THEN** registration returns before startup Git reads begin, and the first scheduler turn starts discovery without waiting for the interval. The row lists the new change when discovery completes.
 
 ### Requirement: Discovery writes only on change
 Discovery SHALL skip the tree read when `HEAD` resolves to the recorded commit. It SHALL update the repo row only when the list, the commit or the truncation flag changed, and it SHALL patch only the change list, so a concurrent check confirmation is never overwritten.

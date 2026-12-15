@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  COMMANDS,
+  RepoRow,
+  decodeNode,
+  type Node,
   CLIENT_KINDS,
   CLIENT_MODES,
   ClientFrame,
@@ -16,7 +20,7 @@ import {
   type ClientFrame as ClientFrameType,
   type Schema,
 } from "../src/index.ts";
-import { AT, CLIENT_FRAMES, CORE_FRAMES, ROWS, id, invalidFixtures } from "./support/fixtures.ts";
+import { AT, COMMAND_ARGS, SHA, CLIENT_FRAMES, CORE_FRAMES, ROWS, id, invalidFixtures } from "./support/fixtures.ts";
 
 function channelSuite(side: string, schema: Schema<unknown>, fixtures: Readonly<Record<string, unknown>>) {
   describe(`${side} frames`, () => {
@@ -40,8 +44,9 @@ function channelSuite(side: string, schema: Schema<unknown>, fixtures: Readonly<
 channelSuite("client -> core", ClientFrame, CLIENT_FRAMES);
 channelSuite("core -> client", CoreFrame, CORE_FRAMES);
 
-test("protocol version is 1.1 (changed gained op and rowVersion); a different major is incompatible", () => {
-  expect(PROTOCOL_VERSION).toEqual({ major: 1, minor: 1 });
+test("protocol version is 1.2 (repo onboarding); a different major is incompatible", () => {
+  expect(PROTOCOL_VERSION).toEqual({ major: 1, minor: 2 });
+  expect(isCompatible({ major: 1, minor: 1 })).toBe(true);
   expect(isCompatible({ major: 1, minor: 7 })).toBe(true);
   expect(isCompatible({ major: 2, minor: 0 })).toBe(false);
 });
@@ -131,4 +136,20 @@ test.each([
 test("unknown topics are reported for a non-fatal invalid_args", () => {
   expect(invalidTopics(["tasks", "jobs", `evidence:${id("task")}`, "steps:lane_x"])).toEqual(["jobs", "steps:lane_x"]);
   expect(AT.endsWith("Z")).toBe(true);
+});
+
+function legacy(node: Node, field: string, base: object, value: unknown) {
+  if (node.kind !== "object") throw Error("expected object");
+  const fields = { ...node.fields };
+  delete fields[field];
+  const input = { ...base, [field]: value };
+  expect(decodeNode(node, input)).toEqual({ ok: true, value: input });
+  expect(decodeNode({ ...node, fields }, input)).toEqual({ ok: true, value: base });
+}
+test("1.1 receivers ignore the two optional onboarding fields", () => {
+  legacy(RepoRow.node, "changes", ROWS.repo, { ids: ["example"], commitSha: SHA, truncated: false });
+  legacy(COMMANDS["template.save"].args.node, "credentialConfirmation", COMMAND_ARGS["template.save"], {
+    tier: 3,
+    credentialIds: [id("cred")],
+  });
 });

@@ -95,7 +95,8 @@ returned. A record that fails decoding maps to no row and logs the kind and id o
 
 The handler resolves `realpathSync(path)`, then checks with `lstat`: the real path is a directory,
 `<real>/.git` is a directory (not a gitfile and not a symlink), and `<real>/openspec` is a
-directory. The real path must also not be the core's data root or inside it, and its first
+directory. Reject home and all its ancestors (including `/`) before probing project files.
+The real path must also not be the core's data root or inside it, and its first
 component below the home directory must not start with `.` and must not be `Library`. `root` and
 `home` are passed to the module factory by C16, from the same values `serve` receives. A path
 whose real path is already registered returns that repo's id and writes nothing. Otherwise the
@@ -122,12 +123,14 @@ with `details.field: "path"` and an English message. No `details.reason` slug is
 ### D4. Discovery reads the committed tree at `HEAD` with git
 
 For a repo, discovery runs `git rev-parse --verify HEAD^{commit}`. If the sha equals the stored
-`changes.commitSha`, it stops. Otherwise it runs `git ls-tree -z <sha> -- openspec/changes/` with an
-output cap of 1 MiB and keeps entries of type `tree` whose name is not `archive` and decodes as a
+`changes.commitSha`, it stops. Otherwise it runs `git ls-tree -z <sha> -- openspec/changes/` with a
+32 MiB stdout budget, streaming NUL-separated records of up to 1 MiB each and keeps entries of type `tree` whose name is not `archive` and decodes as a
 protocol `changeId`. The ids are sorted and de-duplicated, and at most 256 are kept with
-`truncated` set when more existed. Both commands go through `git()` from `dispatch/git.ts`: `GIT_DIR`
-pinned to `<repo>/.git`, alternates refused, hooks off, no global or system config, `LANG=C`, 5 s
-timeout. A failure (timeout, output cap, git error, unsafe storage) sets `changes` to null, which
+`truncated` set when more existed. Both commands run through `repos/git.ts` with an absolute executable, fixed
+`PATH`, hooks and lazy fetching disabled, no system or global configuration and a 5 s timeout.
+After `pinned()` rejects unsafe storage, the reader resolves HEAD from loose or packed refs
+and writes a detached HEAD to a disposable private Git directory. Only the validated object
+directory is shared. Git cannot read the project's config or follow its includes. A failure (timeout, output cap, git error, unsafe storage) sets `changes` to null, which
 means "unknown"; the shell then offers no change for that repo.
 
 The module commits the result as an internal command (`actor: "module:repos"`) only when `ids`,
@@ -135,7 +138,8 @@ The module commits the result as an internal command (`actor: "module:repos"`) o
 the transaction, so a concurrent `repo.confirmChecks` is not lost.
 
 Triggers: a `repos.repo` insert seen on the store change stream, once for every registered repo
-when `register` runs (after recovery), and every 60 s on the injected `Scheduler`. Runs are
+on the first scheduler turn after `register` (after recovery), and every 60 s on the injected
+`Scheduler`. Registration never awaits Git. Runs are
 serialized per module: one repo at a time, and a tick that finds a run in progress is skipped.
 
 - Alternative: `openspec list --json` with a timeout. Rejected: it lists working-tree changes,
@@ -163,12 +167,20 @@ optional field bumps minor). A 1.1 shell drops the field; a 1.2 shell treats an 
   contrary to C14 D1 (the shell renders projections), and it adds a command to the catalogue.
 - `commitSha` lets the shell and C16 tell which commit the list reflects; `truncated` keeps the
   1 MiB frame bound honest without silently dropping ids.
+- The 256-id limit applies to the sorted result of a successful scan. A 16,000-entry
+  tree can exceed 1 MiB of raw output, so the reader streams it and periodically keeps
+  only the smallest 257 ids. Git orders directories as if suffixed with a slash. Stopping
+  at the first 256 entries could produce the wrong list. On a timeout, incomplete entry,
+  oversized entry or exhaustion of the 32 MiB work budget, publish unknown because the
+  first 256 ids cannot be established from partial output.
 
 ### D6. `repo.confirmChecks` writes C12's record and the repo row together
 
 The handler refuses an unknown repo (`not_found`), duplicate check ids (`invalid_args`,
 `checks[i].id`) and any `sideEffects: "external"` (`invalid_args`, `checks[i].sideEffects`, message
-"external checks are not available in Slice 1"). It then returns the writes of
+"external checks are not available in Slice 1"). Before writing, it checks each quoted command with C12's
+`commandPolicy`, substituting a valid change id for `<id>`. Any status other than `runnable`
+returns `invalid_args` at `checks[i].argv`. It then returns the writes of
 `confirmDefaults(repoId, mapped)(ctx)` plus an update of the repo record's `confirmed`. C12's
 handler refuses non-owner actors, so its rejection passes through unchanged. Each `argv` becomes
 one command string by POSIX quoting: an element made only of `[A-Za-z0-9_@%+=:,./-]` is kept, the
@@ -202,8 +214,8 @@ The module factory takes `{ ports, root, home }` and returns:
 
 - `module: CoreModule` named `repos`. `declare(registry)` registers migration namespace `repos`
   with tables `repos_repos` and `repos_templates` and the two record kinds. `register({ store,
-  commands })` registers the three handlers, subscribes to the store topic `repos` for inserts, runs
-  the start discovery and arms the interval. `stop()` cancels the interval and the subscription and
+  commands })` registers the three handlers, subscribes to the store topic `repos` for inserts, schedules
+  discovery with zero delay and arms the interval. `stop()` cancels pending startup, the interval and the subscription and
   lets an in-flight git call finish under its own timeout.
 - `projection: { row, deleted }` for `ModuleGraph.ownerSurface().records`, composed by C16 with
   other modules' projections.

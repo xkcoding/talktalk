@@ -1,8 +1,8 @@
 // Protocol version (spec "Protocol version compatibility"): `{major, minor}`. Adding optional
 // fields, messages, commands or topics bumps minor; removing or changing a name bumps major.
 
-/** 1.1: `changed` gained optional `op` and `rowVersion` (change core-store-extensions). */
-export const PROTOCOL_VERSION = { major: 1, minor: 1 } as const;
+/** 1.2: optional repo changes and template credential confirmation (core-repo-onboarding). */
+export const PROTOCOL_VERSION = { major: 1, minor: 2 } as const;
 
 export interface ProtocolVersion {
   readonly major: number;

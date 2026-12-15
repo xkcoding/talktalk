@@ -11,6 +11,7 @@ import {
   note,
   options,
   requestKey,
+  sha,
   shortText,
   version,
 } from "../fields.ts";
@@ -289,6 +290,7 @@ export const RepoRow = s.object({
   label,
   defaultChecks: s.array(RepoCheck, { max: 64 }),
   checksConfirmed: s.boolean(),
+  changes: s.optional(s.object({ ids: s.array(changeId, { max: 256 }), commitSha: sha, truncated: s.boolean() })),
 });
 
 export const TemplateRow = s.object({
