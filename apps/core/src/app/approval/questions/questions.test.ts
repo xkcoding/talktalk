@@ -3,6 +3,7 @@ import { test, expect } from "bun:test";
 import { isIdOf } from "@talktalk/protocol";
 
 import type { EventOf } from "../../../adapters/contract.ts";
+import { readCandidate } from "../../../attention/candidate-records.ts";
 import { tid } from "../../../authz/testing/builders.ts";
 import type { Store } from "../../../store/store.ts";
 import { OutboxWorker } from "../../../store/worker.ts";
@@ -271,3 +272,43 @@ test("INV-APPROVAL-001: concurrent failures for repeated questions preserve both
     s.close();
   }
 });
+
+test.each([
+  ["outcome_unknown", "code:relay.tt_unknown", "outcome_unknown"],
+  ["no_lane_host", "code:relay.tt_failed", null],
+] as const)(
+  "INV-OUTBOX-002 tt delivery %s fails once without automatic redelivery",
+  async (delivery, decider, expectedResult) => {
+    const calls: string[] = [];
+    const h = await fixture(undefined, undefined, false, {
+      async deliver(_lane, callId) {
+        calls.push(callId);
+        return delivery;
+      },
+    });
+    const s = h.store;
+    try {
+      await call(s, 1);
+      const id = items(s)[0]!.subject.id;
+      expect((await reply(s)).ok).toBe(true);
+      await send(s);
+      await send(s);
+      expect(calls).toEqual([tid("call", 1)]);
+      const rows = effects(h).map(({ type, status, result, attempts }) => ({ type, status, result, attempts }));
+      expect({ rows, decider: s.auditTrail("question", id).at(-1)?.decider }).toEqual({
+        rows: [{ type: "relay.tt", status: "failed", result: expectedResult, attempts: 1 }],
+        decider,
+      });
+      expect(s.snapshot(["questions"]).rows).toMatchObject([
+        { id, state: "delivery_failed", reason: "agent_disconnected" },
+      ]);
+      const pending = s
+        .snapshot(["notification_candidates"])
+        .records.map(readCandidate)
+        .filter((c) => c.status === "pending");
+      expect(pending).toMatchObject([{ entity: "question", id, state: "delivery_failed" }]);
+    } finally {
+      s.close();
+    }
+  },
+);
