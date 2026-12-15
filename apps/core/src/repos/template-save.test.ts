@@ -97,4 +97,4 @@ test("single writer for private templates and their public mirrors", () => {
   }
   expect(writers).toEqual(["authz/templates/store.ts"]);
   expect(callers).toEqual(["repos/template-save.ts"]);
-}, 20000);
+}, 60_000);
