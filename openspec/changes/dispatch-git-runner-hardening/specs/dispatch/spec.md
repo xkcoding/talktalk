@@ -138,11 +138,11 @@ remote repository's own configuration. (vision U1)
 - **THEN** the push succeeds and the log records exactly one `committed` entry for it
 
 ### Requirement: Unknown answer deliveries and session writes go to the owner
-When an answer delivery's reply was lost after the reply frame was sent, or the agent session reports
-a lost turn write or a lost response write, the dispatch executor SHALL return an ambiguous result.
-The `once` send then becomes `unknown`, is never repeated automatically, and goes to the owner through
-the existing unknown-outcome rule. The task SHALL never become `failed` because of it, so only the
-owner's re-dispatch starts new work. (INV-OUTBOX-002; vision U2, P5)
+The executor SHALL treat a lost answer delivery reply and any `agent.turn` or `agent.answer`
+`transport_lost` refusal except `session_closed` or `lifecycle_closed` as ambiguous. The `once` row
+becomes `unknown` and goes to the owner through the unknown-outcome rule. The executor SHALL never
+retry automatically or fail the task for this reason. Only the owner's re-dispatch starts new work.
+(INV-OUTBOX-002; vision U2, P5)
 
 #### Scenario: Answer delivery reply lost
 - **GIVEN** a running attempt with an open `tt` question and an owner answer queued as `agent.answer`
@@ -163,13 +163,18 @@ owner's re-dispatch starts new work. (INV-OUTBOX-002; vision U2, P5)
 - **WHEN** the agent session refuses an answer with `transport_lost` and reason `response_write_unknown`
 - **THEN** the `agent.answer` row is `unknown`, never `failed`
 
-### Requirement: Sends that were not delivered keep failing definitively
-A delivery to which no lane host was connected, a delivery the lane host confirmed had no waiter, and
-every session refusal other than a lost turn or response write SHALL keep failing definitively with
-that error, as before. (INV-DISPATCH-010)
+#### Scenario: Connection already closed before a write
+- **GIVEN** the transport is already closed when a turn or answer reaches it
+- **WHEN** the session returns `transport_lost` with reason `connection_closed` before writing any bytes
+- **THEN** the row is `unknown` and follows the owner review path without automatic retry because the same reason can also arrive during an in-flight write
+
+### Requirement: Confirmed refusals keep failing definitively
+The executor SHALL record a definitive failure for `no_lane_host`, `no_waiter` and session refusals
+with codes other than `transport_lost`. For `transport_lost`, only the `session_closed` and
+`lifecycle_closed` guards establish that a write never started. (INV-DISPATCH-010)
 
 #### Scenario: Nothing was sent
-- **WHEN** the lane endpoint reports `no_lane_host` or `no_waiter` for a delivery, or the session refuses with any reason other than a lost turn or response write
+- **WHEN** the lane endpoint reports `no_lane_host` or `no_waiter`, the session refuses with `invalid_origin`, or a guard returns `transport_lost` with reason `session_closed` or `lifecycle_closed`
 - **THEN** the row is `failed` with that error
 
 ### Requirement: Critical errors of the git runner and unknown sends
