@@ -1,10 +1,23 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, readlinkSync, lstatSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  utimesSync,
+  statSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  lstatSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join, dirname } from "node:path";
 
-import { git } from "../dispatch/git.ts";
+import { git, run } from "../dispatch/git.ts";
 import { repository } from "../dispatch/testing.ts";
 import { discover } from "./discover.ts";
+import { readGit } from "./git.ts";
 
 function hashes(repo: string) {
   const files = new Bun.Glob("**/*").scanSync({ cwd: repo, dot: true, onlyFiles: false });
@@ -81,13 +94,10 @@ test("hanging git is terminated with its helper and produces no changes", async 
   const { repo } = await repository();
   expect(Bun.spawnSync(["mkfifo", join(repo, "pipe")]).exitCode).toBe(0);
   writeFileSync(join(repo, "git"), "#!/bin/sh\n/bin/cat <pipe &\necho $! >child.pid\nwait\n", { mode: 0o755 });
-  const previous = process.env["PATH"];
-  try {
-    process.env["PATH"] = repo;
-    expect(await discover(repo)).toBeNull();
-  } finally {
-    process.env["PATH"] = previous;
-  }
+  const result = await discover(repo, undefined, (root, args, limit) =>
+    readGit(root, args, limit, (_cwd, _cmd, ...options) => run(repo, [join(repo, "git")], ...options)),
+  );
+  expect(result).toBeNull();
   const pid = readFileSync(join(repo, "child.pid"), "utf8").trim();
   expect(pid).toMatch(/^\d+$/);
   const state = Bun.spawnSync(["/bin/ps", "-o", "state=", "-p", pid]).stdout.toString().trim();
@@ -99,5 +109,64 @@ test("reject a Git config redirected outside the repository", async () => {
     outside = repo + "-config";
   renameSync(file, outside);
   symlinkSync(outside, file);
+  expect(await discover(repo)).toBeNull();
+}, 15000);
+test("ignore include.path without reading the outside file", async () => {
+  const { repo, baseSha } = await repository();
+  const outside = repo + "-include";
+  writeFileSync(outside, "[malformed\n");
+  utimesSync(outside, 1, 1);
+  const before = statSync(outside).atimeMs;
+  appendFileSync(join(repo, ".git/config"), `\n[include]\n path = "${outside}"\n`);
+  const changes = await discover(repo);
+  expect(statSync(outside).atimeMs).toBe(before);
+  expect(changes?.commitSha).toBe(baseSha);
+}, 15000);
+
+test("a missing promisor tree cannot run repository sshCommand", async () => {
+  const { repo } = await repository();
+  const sha = (await git(repo, ["rev-parse", "HEAD:openspec/changes"])).toString().trim();
+  const tree = join(repo, ".git/objects", sha.slice(0, 2), sha.slice(2));
+  renameSync(tree, tree + "-missing");
+  const marker = join(repo, "invoked");
+  writeFileSync(join(repo, "local-probe"), "#!/bin/sh\n: > '" + marker + "'\nexit 1\n", { mode: 0o755 });
+  appendFileSync(
+    join(repo, ".git/config"),
+    `
+[core]
+ repositoryformatversion = 1
+ sshCommand = "'${repo}/local-probe'"
+[extensions]
+ partialClone = origin
+[remote "origin"]
+ url = ssh://invalid.invalid/fixture
+ promisor = true
+ partialclonefilter = tree:0
+`,
+  );
+  const changes = await discover(repo);
+  expect(existsSync(marker)).toBe(false);
+  expect(changes).toBeNull();
+}, 15000);
+
+test("an inherited PATH cannot select the discovery executable", async () => {
+  const { repo, baseSha } = await repository();
+  writeFileSync(join(repo, "git"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const previous = process.env["PATH"];
+  try {
+    process.env["PATH"] = repo;
+    expect((await discover(repo))?.commitSha).toBe(baseSha);
+  } finally {
+    process.env["PATH"] = previous;
+  }
+}, 15000);
+test("resolve packed HEAD and detached HEAD without trusting paths in refs", async () => {
+  const { repo, baseSha } = await repository();
+  await git(repo, ["pack-refs", "--all"]);
+  expect((await discover(repo))?.commitSha).toBe(baseSha);
+  const head = join(repo, ".git/HEAD");
+  writeFileSync(head, baseSha + "\n");
+  expect((await discover(repo))?.commitSha).toBe(baseSha);
+  writeFileSync(head, "ref: refs/heads/../../config\n");
   expect(await discover(repo)).toBeNull();
 }, 15000);

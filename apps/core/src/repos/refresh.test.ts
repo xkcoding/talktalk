@@ -8,6 +8,7 @@ import { repository } from "../dispatch/testing.ts";
 import { SnapshotStream, projection as projectRows } from "../transport/snapshot.ts";
 import { confirmChecks } from "./confirm-checks.ts";
 import { discover, type ChangeList } from "./discover.ts";
+import { readGit } from "./git.ts";
 import { projection } from "./projection.ts";
 import { watchRepos } from "./refresh.ts";
 import { setup, project } from "./testing.ts";
@@ -18,7 +19,7 @@ test("insert, unchanged ticks, new commit and restart", async () => {
   const watch = watchRepos(store, ports, (repo, previous) =>
     discover(repo, previous, (root, args, ...rest) => {
       reads.push(args[0] ?? "");
-      return git(root, args, ...rest);
+      return readGit(root, args, ...rest);
     }),
   );
   const { repo, baseSha } = await repository();

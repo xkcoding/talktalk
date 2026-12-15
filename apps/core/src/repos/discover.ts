@@ -2,7 +2,7 @@ import { realpathSync, lstatSync } from "node:fs";
 
 import { RepoRow, fields, type Infer } from "@talktalk/protocol";
 
-import { git } from "../dispatch/git.ts";
+import { readGit } from "./git.ts";
 
 export type ChangeList = NonNullable<Infer<typeof RepoRow>["changes"]>;
 const directory = "openspec/changes/";
@@ -28,16 +28,16 @@ function safeRoot(repo: string) {
   return !config || config.isFile();
 }
 
-export async function discover(repo: string, previous?: ChangeList, read = git): Promise<ChangeList | null> {
+export async function discover(repo: string, previous?: ChangeList, read = readGit): Promise<ChangeList | null> {
   try {
     // A registered directory may have been replaced with a symlink since onboarding.
     if (!safeRoot(repo)) return null;
-    const head = await read(repo, ["rev-parse", "--verify", "HEAD^{commit}"], undefined, undefined, 128);
+    const head = await read(repo, ["rev-parse", "--verify", "HEAD^{commit}"], 128);
     const commitSha = head.toString().trim();
     if (!fields.sha.decode(commitSha).ok) return null;
     if (previous?.commitSha === commitSha) return previous;
     if (!safeRoot(repo)) return null;
-    const tree = await read(repo, ["ls-tree", "-z", commitSha, "--", directory], undefined, undefined, maxBytes);
+    const tree = await read(repo, ["ls-tree", "-z", commitSha, "--", directory], maxBytes);
     const ids = committedIds(tree);
     return { ids: ids.slice(0, limit), commitSha, truncated: ids.length > limit };
   } catch {

@@ -125,9 +125,11 @@ For a repo, discovery runs `git rev-parse --verify HEAD^{commit}`. If the sha eq
 `changes.commitSha`, it stops. Otherwise it runs `git ls-tree -z <sha> -- openspec/changes/` with an
 output cap of 1 MiB and keeps entries of type `tree` whose name is not `archive` and decodes as a
 protocol `changeId`. The ids are sorted and de-duplicated, and at most 256 are kept with
-`truncated` set when more existed. Both commands go through `git()` from `dispatch/git.ts`: `GIT_DIR`
-pinned to `<repo>/.git`, alternates refused, hooks off, no global or system config, `LANG=C`, 5 s
-timeout. A failure (timeout, output cap, git error, unsafe storage) sets `changes` to null, which
+`truncated` set when more existed. Both commands run through `repos/git.ts` with an absolute executable, fixed
+`PATH`, hooks and lazy fetching disabled, no system or global configuration and a 5 s timeout.
+After `pinned()` rejects unsafe storage, the reader resolves HEAD from loose or packed refs
+and writes a detached HEAD to a disposable private Git directory. Only the validated object
+directory is shared. Git cannot read the project's config or follow its includes. A failure (timeout, output cap, git error, unsafe storage) sets `changes` to null, which
 means "unknown"; the shell then offers no change for that repo.
 
 The module commits the result as an internal command (`actor: "module:repos"`) only when `ids`,

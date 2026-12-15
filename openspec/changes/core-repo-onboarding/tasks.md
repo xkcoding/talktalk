@@ -34,7 +34,7 @@ base commit, and its failure is quoted in the PR (AGENTS R11). In each task the 
 
 ## 6. Discovery
 
-- [x] 6.1 Implement `apps/core/src/repos/discover.ts` per design D4 with `git()` from `dispatch/git.ts`: `rev-parse --verify HEAD^{commit}`, then `ls-tree -z <sha> -- openspec/changes/` with a 1 MiB output cap, keeping `tree` entries that decode as `changeId` and are not `archive`, sorted and unique, at most 256 with `truncated`; any failure returns "unknown". Tests, on repos built with `repository()` from `dispatch/testing.ts`: the spec scenarios "Committed changes only", "Invalid names and symlinks", "More than 256 changes", "Discovery fails" (deleted repo, alternates file, output over the cap) and "Hanging git" (a `PATH` whose `git` never exits), and "Repository unchanged by discovery" (hashes of the working tree, index, refs and `.git/config` before and after). Verify: `bun test apps/core/src/repos/discover.test.ts`
+- [x] 6.1 Implement `apps/core/src/repos/discover.ts` per design D4 with the isolated Git reader in `repos/git.ts` (9.1): `rev-parse --verify HEAD^{commit}`, then `ls-tree -z <sha> -- openspec/changes/` with a 1 MiB output cap, keeping `tree` entries that decode as `changeId` and are not `archive`, sorted and unique, at most 256 with `truncated`; any failure returns "unknown". Tests, on repos built with `repository()` from `dispatch/testing.ts`: the spec scenarios "Committed changes only", "Invalid names and symlinks", "More than 256 changes", "Discovery fails" (deleted repo, alternates file, output over the cap) and "Hanging git" (a hung child injected at the process boundary and a separate PATH override test), and "Repository unchanged by discovery" (hashes of the working tree, index, refs and `.git/config` before and after). Verify: `bun test apps/core/src/repos/discover.test.ts`
 - [x] 6.2 Implement the refresher in `apps/core/src/repos/refresh.ts`: triggers on a `repos.repo` insert, once at `register`, and every 60 s on the injected scheduler; skips the tree read when `HEAD` equals the recorded `commitSha`; commits as `module:repos` only when `ids`, `commitSha` or `truncated` changed, patching only `changes`; one discovery at a time; `stop()` cancels the timer and the subscription. Tests with `fakePorts`: "New commit picked up", "Start after restart", "Nothing changed" (no commit and no tree read over three ticks), "Confirmation during discovery", no tick after `stop()`, and a failing discovery leaving `changes` absent. Verify: `bun test apps/core/src/repos/refresh.test.ts`
 
 ## 7. Module and owner channel
@@ -44,4 +44,8 @@ base commit, and its failure is quoted in the PR (AGENTS R11). In each task the 
 
 ## 8. Gates
 
-- [x] 8.1 Final gate, with the `check:fast` summary table pasted in the PR (AGENTS R9). Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
+- [ ] 8.1 Final gate after review fixes, with the `check:fast` summary table in the local report (AGENTS R9). Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
+
+## 9. Independent review fixes
+
+- [x] 9.1 MED-1 Isolate Git discovery from repository configuration, lazy fetches and inherited PATH. Prove an outside include is ignored and a missing promisor object cannot invoke SSH. Verify: `bun test apps/core/src/repos/discover.test.ts`

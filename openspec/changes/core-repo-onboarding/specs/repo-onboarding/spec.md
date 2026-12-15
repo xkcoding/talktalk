@@ -125,14 +125,18 @@ For each registered repo the core SHALL determine the change list read-only from
 - **THEN** the row carries no `changes`, and the core keeps serving other repos
 
 ### Requirement: Discovery runs git read-only and bounded
-Discovery SHALL use only git, with its git directory pinned to `<repo>/.git`, a bounded time per call, a bounded output size, hooks disabled and an explicit environment without user or system git configuration. It SHALL never modify the repository and never read outside the registered path or its `.git` directory.
+Discovery SHALL use only git, with a private Git directory, HEAD and objects pinned to the registered repo, an absolute executable, fixed PATH, no repository config or lazy fetching, a bounded time per call, a bounded output size, hooks disabled and an explicit environment without user or system git configuration. It SHALL never modify the repository and never read outside the registered path or its `.git` directory.
+
+#### Scenario: Repository configuration is isolated
+- **WHEN** a project config includes an outside file, or a promisor remote has a missing tree and a configured SSH command
+- **THEN** discovery reads no included file, invokes no remote command, and returns unknown for missing objects
 
 #### Scenario: Repository unchanged by discovery
 - **WHEN** discovery runs against a fixture repo
 - **THEN** the repo's working tree, index, refs and `.git/config` are byte-identical before and after
 
 #### Scenario: Hanging git
-- **WHEN** the `git` found on the core's `PATH` does not exit
+- **WHEN** the pinned Git process does not exit
 - **THEN** discovery gives up within the per-call bound, the process group is killed, and the row carries no `changes`
 
 ### Requirement: Discovery triggers
