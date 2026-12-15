@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,7 +7,7 @@ import { Redactor } from "../secrets/redaction.ts";
 import { digest } from "./digest.ts";
 import { validateBase } from "./gate.ts";
 import { pinned } from "./git-identity.ts";
-import { git, run } from "./git.ts";
+import { git, run, GitUnavailable, requireLazyFetchSwitch } from "./git.ts";
 import { repository } from "./testing.ts";
 
 function script(path: string, body = 'touch "$0.called"') {
@@ -97,3 +97,14 @@ test.each(["include.path", "includeif.gitdir:/.path"])(
   },
   5000,
 );
+
+test("lazy-fetch switch is required and checked once per program", async () => {
+  const old = script(
+    join(mkdtempSync(join(tmpdir(), "git-")), "git"),
+    'echo "$*" >> "$0.calls"\n[ "$1" = --no-lazy-fetch ] && exit 129\nexit 0',
+  );
+  for (let i = 0; i < 2; i++)
+    expect(await requireLazyFetchSwitch(old).catch((error: unknown) => error)).toBeInstanceOf(GitUnavailable);
+  expect(readFileSync(old + ".calls", "utf8")).toBe("--no-lazy-fetch version\n");
+  await requireLazyFetchSwitch("/usr/bin/git");
+});

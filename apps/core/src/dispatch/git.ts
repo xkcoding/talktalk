@@ -20,6 +20,34 @@ async function drain(reader: ReadableStreamDefaultReader<Uint8Array>, remaining:
   }
 }
 
+const gitProgram = "/usr/bin/git";
+function baseEnvironment() {
+  return {
+    LANG: "C",
+    TMPDIR: tmpdir(),
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_OPTIONAL_LOCKS: "0",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+  };
+}
+function gitEnvironment() {
+  return { ...baseEnvironment(), PATH: "/usr/bin:/bin", GIT_NO_LAZY_FETCH: "1" };
+}
+export class GitUnavailable extends Error {}
+const capabilities = new Map<string, Promise<boolean>>();
+export async function requireLazyFetchSwitch(program: string) {
+  let supported = capabilities.get(program);
+  if (!supported) {
+    supported = execute("/", [program, "--no-lazy-fetch", "version"], gitEnvironment(), undefined, 5000, 8192).then(
+      (result) => result.ok,
+      () => false,
+    );
+    capabilities.set(program, supported);
+  }
+  if (!(await supported)) throw new GitUnavailable("Git must support --no-lazy-fetch");
+}
+
 export async function run(
   cwd: string,
   cmd: string[],
@@ -28,21 +56,24 @@ export async function run(
   timeoutMs = 30000,
   maxBytes = Infinity,
 ) {
+  if (cmd[0] === "git") await requireLazyFetchSwitch(gitProgram);
+  return execute(cwd, cmd, { ...baseEnvironment(), PATH: process.env["PATH"], ...extra }, input, timeoutMs, maxBytes);
+}
+
+async function execute(
+  cwd: string,
+  cmd: string[],
+  env: Record<string, string | undefined>,
+  input: Uint8Array | undefined,
+  timeoutMs: number,
+  maxBytes: number,
+) {
   const r = Bun.spawn(cmd, {
     cwd,
     detached: true,
     timeout: timeoutMs,
     killSignal: "SIGKILL",
-    env: {
-      PATH: process.env["PATH"],
-      LANG: "C",
-      TMPDIR: tmpdir(),
-      GIT_TERMINAL_PROMPT: "0",
-      GIT_OPTIONAL_LOCKS: "0",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      ...extra,
-    },
+    env,
     stdin: input ?? "ignore",
     stdout: "pipe",
     stderr: "pipe",
