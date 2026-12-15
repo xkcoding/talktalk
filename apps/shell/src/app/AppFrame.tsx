@@ -7,8 +7,9 @@ import type { ModuleRegistry } from "./module-registry.ts";
 
 import "./frame.css";
 
-interface NavigationRequest {
-  readonly moduleId: string;
+export interface NavigationRequest {
+  // Destinations registered by registerWorkSurfaces and the catalogue-only FrameDemo.
+  readonly moduleId: "needs-you" | "lanes" | "settings" | "demo-work" | "demo-tasks" | "demo-settings";
   readonly seq: number;
 }
 

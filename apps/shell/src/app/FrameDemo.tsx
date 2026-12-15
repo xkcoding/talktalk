@@ -8,7 +8,7 @@ import {
   visibleCoreBanner,
   type CoreConnectionState,
 } from "../transport/connection.ts";
-import { AppFrame } from "./AppFrame.tsx";
+import { AppFrame, type NavigationRequest } from "./AppFrame.tsx";
 import { BannerHost, type BannerItem } from "./BannerHost.tsx";
 import { createModuleRegistry } from "./module-registry.ts";
 import { StaleActionButton } from "./StaleActionButton.tsx";
@@ -165,12 +165,12 @@ function ConnectionDemo() {
 
 function ModuleDemo({ mode }: { readonly mode: string }) {
   const navigable = mode === "frame-navigate";
-  const [request, setRequest] = useState<{ moduleId: string; seq: number }>();
+  const [request, setRequest] = useState<NavigationRequest>();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!navigable) return undefined;
     Reflect.set(window, "__TALKTALK_FRAME_NAV__", {
-      navigate(moduleId: string) {
+      navigate(moduleId: NavigationRequest["moduleId"]) {
         setRequest((prev) => ({ moduleId, seq: (prev?.seq ?? 0) + 1 }));
       },
       rerender() {
