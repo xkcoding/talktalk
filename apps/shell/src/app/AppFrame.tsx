@@ -1,5 +1,5 @@
 import { Tooltip } from "@heroui/react";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { Icon } from "../icons/Icon.tsx";
 import { EmptyPoem, FIRST_LAUNCH_POEM, FIRST_LAUNCH_SLOGAN, FIRST_LAUNCH_SOURCE } from "./EmptyPoem.tsx";
@@ -7,8 +7,31 @@ import type { ModuleRegistry } from "./module-registry.ts";
 
 import "./frame.css";
 
+interface NavigationRequest {
+  readonly moduleId: string;
+  readonly seq: number;
+}
+
+interface Selection {
+  readonly selectedId: string | null;
+  readonly appliedSeq: number | null;
+}
+
+export function applyNavigation(
+  state: Selection,
+  request: NavigationRequest | undefined,
+  moduleIds: readonly string[],
+): Selection {
+  if (!request || Object.is(request.seq, state.appliedSeq)) return state;
+  return {
+    selectedId: moduleIds.includes(request.moduleId) ? request.moduleId : state.selectedId,
+    appliedSeq: request.seq,
+  };
+}
+
 export interface AppFrameProps {
   readonly registry: ModuleRegistry;
+  readonly navigate?: NavigationRequest | undefined;
   readonly banner?: ReactNode;
   readonly trailing?: ReactNode;
   readonly stale?: boolean;
@@ -18,6 +41,7 @@ export interface AppFrameProps {
 
 export function AppFrame({
   registry,
+  navigate,
   banner,
   trailing,
   stale = false,
@@ -29,10 +53,23 @@ export function AppFrame({
     () => registry.list(),
     () => registry.list(),
   );
-  const [selectedId, setSelectedId] = useState<string | null>(() => modules[0]?.id ?? null);
+  const moduleIds = modules.map((mod) => mod.id);
+  const [selection, setSelection] = useState(() =>
+    applyNavigation({ selectedId: moduleIds[0] ?? null, appliedSeq: null }, navigate, moduleIds),
+  );
+  const next = applyNavigation(selection, navigate, moduleIds);
+  if (next !== selection) setSelection(next);
 
-  const activeModule =
-    (selectedId !== null ? modules.find((m) => m.id === selectedId) : undefined) ?? modules[0] ?? null;
+  const activeModule = modules.find((m) => m.id === next.selectedId) ?? modules[0] ?? null;
+  const selectedTile = useRef<HTMLButtonElement>(null);
+  const previous = useRef(selection);
+  useEffect(() => {
+    const last = previous.current;
+    previous.current = selection;
+    if (last.appliedSeq === selection.appliedSeq || last.selectedId === selection.selectedId) return;
+    // Let the new pane take focus first. Only recover focus lost with the old pane.
+    if (document.activeElement === document.body || document.activeElement === null) selectedTile.current?.focus();
+  }, [selection]);
 
   return (
     <div className="shell-frame" data-testid="app-frame" data-stale={stale ? "true" : "false"}>
@@ -45,13 +82,14 @@ export function AppFrame({
               <Tooltip key={mod.id} delay={200}>
                 <Tooltip.Trigger>
                   <button
+                    ref={selected ? selectedTile : null}
                     type="button"
                     className="shell-rail__tile"
                     aria-label={mod.label}
                     aria-current={selected ? "page" : undefined}
                     data-selected={selected ? "true" : "false"}
                     data-module-id={mod.id}
-                    onClick={() => setSelectedId(mod.id)}
+                    onClick={() => setSelection((state) => ({ ...state, selectedId: mod.id }))}
                   >
                     <Icon name={mod.icon} size={20} />
                   </button>
