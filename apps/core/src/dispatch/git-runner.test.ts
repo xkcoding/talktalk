@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Redactor } from "../secrets/redaction.ts";
 import { digest } from "./digest.ts";
+import { validateBase } from "./gate.ts";
 import { pinned } from "./git-identity.ts";
 import { git, run } from "./git.ts";
 import { repository } from "./testing.ts";
@@ -63,3 +66,34 @@ test("lazy fetch never invokes a planted ssh command", async () => {
       reason: { name: "GitConfigRefused", key: "extensions.partialclone" },
     });
 });
+
+async function withSentinel(check: (fifo: string) => Promise<void>) {
+  const dir = mkdtempSync(join(tmpdir(), "include-"));
+  const fifo = join(dir, "config"),
+    marker = join(dir, "opened");
+  expect(Bun.spawnSync(["mkfifo", fifo]).success).toBe(true);
+  // The shell opens the FIFO before touching the marker. Invalid syntax stops a reader on its first read.
+  const writer = Bun.spawn(["/bin/sh", "-c", 'exec 3>"$1"; : >"$2"; echo "[" >&3', "writer", fifo, marker]);
+  try {
+    await check(fifo);
+  } finally {
+    writer.kill("SIGKILL");
+    await writer.exited;
+    expect(existsSync(marker)).toBe(false);
+  }
+}
+
+test.each(["include.path", "includeif.gitdir:/.path"])(
+  "include outside repository via %s is never read",
+  async (key) => {
+    const { repo } = await repository();
+    await withSentinel(async (fifo) => {
+      await git(repo, ["config", key, fifo]);
+      const result = await validateBase(repo, "example", "main", new Redactor());
+      expect(result).toMatchObject({
+        reject: { details: { reason: "change_invalid", output: expect.stringContaining(key) } },
+      });
+    });
+  },
+  5000,
+);
