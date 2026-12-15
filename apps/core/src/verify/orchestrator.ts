@@ -103,7 +103,7 @@ export function orchestrator(store: Store, redactor: Redactor, execute: Execute)
   };
 }
 
-export type VerificationSettings = Pick<Execution, "config" | "tools" | "sandbox"> & {
+export type VerificationSettings = Pick<Execution, "config" | "tools" | "sandbox" | "hooks"> & {
   control: string;
   cloneIgnored?: boolean;
   baseline: Baseline[];

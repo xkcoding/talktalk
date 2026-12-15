@@ -4,7 +4,7 @@ import { registerCandidates } from "../attention/candidate-records.ts";
 import { registerAttentionObserver } from "../attention/observer.ts";
 import { registerItems } from "../attention/records.ts";
 import { move, fence } from "../dispatch/domain/task-machine.ts";
-import { fixture } from "../dispatch/fixture.ts";
+import { testRegistry, fixture } from "../dispatch/fixture.ts";
 import { current, decodeTask, update } from "../dispatch/rows.ts";
 import { sampleCandidate } from "../dispatch/verification-fixture.ts";
 import { handoff } from "../dispatch/verification-port.ts";
@@ -12,6 +12,7 @@ import { registerFence } from "../dispatch/worktree.ts";
 import { Redactor } from "../secrets/redaction.ts";
 import type { Registry } from "../store/registry.ts";
 import type { StoreHooks } from "../store/sql.ts";
+import { Store } from "../store/store.ts";
 import { registerDefaults } from "./default-checks.ts";
 import { registerEvidence } from "./evidence.ts";
 import { verifyCandidate } from "./verify.ts";
@@ -24,12 +25,7 @@ export async function rig(
 ) {
   const redactor = new Redactor();
   const f = await fixture(hooks, (r) => {
-    registerFence(r);
-    registerItems(r);
-    registerCandidates(r);
-    registerAttentionObserver(r, redactor);
-    registerDefaults(r);
-    registerEvidence(r);
+    registerRig(r, redactor);
     extra?.(r);
   });
   const { store, command, ports } = f;
@@ -106,5 +102,20 @@ export async function rig(
       },
       new AbortController().signal,
     );
-  return { ...f, msg, read, control, redactor, seal, change };
+  function reopen() {
+    const registry = testRegistry();
+    registerRig(registry, redactor);
+    extra?.(registry);
+    return Store.open({ path: f.path, ports, registry });
+  }
+  return { ...f, reopen, msg, read, control, redactor, seal, change };
+}
+
+function registerRig(r: Registry, redactor: Redactor) {
+  registerFence(r);
+  registerItems(r);
+  registerCandidates(r);
+  registerAttentionObserver(r, redactor);
+  registerDefaults(r);
+  registerEvidence(r);
 }

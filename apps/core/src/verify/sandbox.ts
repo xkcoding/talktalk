@@ -190,6 +190,12 @@ export function seatbelt(control: string, scheduler: Scheduler, tools: readonly 
           if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
         }
       };
+      try {
+        input.onStart?.(child.pid);
+      } catch (error) {
+        stop();
+        throw error;
+      }
       input.signal.addEventListener("abort", stop, { once: true });
       const [code, out, err] = await Promise.all([child.exited, bounded(child.stdout), bounded(child.stderr)]).finally(
         () => {

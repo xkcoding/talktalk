@@ -62,7 +62,7 @@ onto them: `checkStarted → verify.mid_run`, `finalStep("archive","after") → 
 
 `SandboxInput` gains `onStart?: () => void`, symmetric with `onExit`. `seatbelt()` calls it once,
 synchronously, after `Bun.spawn` returned a child with a PID and before awaiting `child.exited`.
-`runChecks` passes `onStart: hooks.checkStarted` only for `phase === "check"`; prepare gets none.
+`runChecks` forwards only check starts to `hooks.checkStarted()`. The sandbox PID stays at the sandbox boundary.
 
 - Alternative: fire in `runChecks` before calling `sandbox(...)`. Rejected: the child may not exist yet,
   so a crash would not prove "after the real check child started" (gap row).
@@ -129,19 +129,28 @@ path, runs C1 recovery and `lifecycle.recover()`/`verificationService.recover()`
    canonical, a socket path of 104 bytes or more, a manifest digest that differs from the recomputed
    import closure (reusing `importInventory` from `apps/core/src/adapters/codex/run-plan.ts`), a Codex
    binary that differs from `generator-manifest.json`, and absent core wiring.
-2. **Wiring check**: `CoreModule` has no name (`daemon/module.ts`), so the entry declares and
-   registers the production module list (`apps/core/src/modules.ts`) against a throwaway store in a
-   private temp directory (no network, no child process) and requires the effect types
+2. **Wiring check**: after the import and binary pins pass, load the production `buildModules`
+   from `apps/core/src/modules.ts`. Use deterministic ports and a disposable private SQLite store.
+   Inspect only `declare` and `register` with an empty child environment. Never call `start`, recovery,
+   the owner surface or a worker. Executor readiness belongs to daemon startup, since checking it
+   offline would require running module code that may start processes. Require the effect types
    `dispatch.openLane` (`dispatch/termination.ts`), `dispatch.stop` (`dispatch/cancel.ts`),
    `verification.requested` (`dispatch/verification-port.ts`) and `verification.final`
    (`verify/finalize.ts`). Otherwise it refuses, naming `C16 slice1-closed-loop-e2e task 1.1 and the
-   C6 serve follow-up`. Today `modules` is empty, so it refuses. This lets the file merge now while
+   C6 serve follow-up`. Today the builder returns no modules, so it refuses. This lets the file merge now while
    RUN-PLAN's "stop before live execution until wiring is present" holds mechanically.
 3. **Live orchestration** (`--run` only): spawns the production core (`main.ts serve`) as a child with a
    private control directory and HOME under `target/u1/<run-id>/`, drives attempts A and B over the
    owner socket, signals only the verified core child PID (checked by PID plus `processStart`, as
    `lanes/records.ts` does for hosts), restarts it once against the same database and socket, and
    forwards Ctrl-C or SIGTERM once to its own children, waiting for cleanup.
+   The supervisor uses `verify/cli/owner.ts` to wrap `buildModules` with `buildE2E`. The wrapper
+   returns the unchanged graph alongside owner steps backed by a separate observer factory.
+   C16 supplies `createObservers(ports)` in `e2e/slice1/real/observers.ts`. Its entry and import
+   closure participate in the manifest whenever present. Only a pinned `--run` loads it, and
+   missing or invalid observers block startup. The daemon still runs `main.ts serve` with the
+   production builder. Adding observer properties to production modules would put fixture and
+   journal inspection in the shipping graph and violate INV-SLICE1-004.
 4. **Checkers** (pure, tested on hand-written records): binding (all four fields equal across the
    C11 pinned candidate, task, request, result, `evidence.bundle` record and file; candidate and target
    refs; bundle SHA-256), cancellation (every outbound journal offset after the pre-cancel barrier is the
@@ -157,8 +166,12 @@ path, runs C1 recovery and `lifecycle.recover()`/`verificationService.recover()`
   separately restartable core; the restart proof is meaningless in one process.
 - Knip: the file is reachable through its test file's imports of the gate and checker functions, as
   `print-checklist.ts` is today; no `knip.jsonc` edit.
-- N1: the supervisor passes the real HOME only into the Codex process environment through C7 and never
-  opens `~/.codex`; `talktalk/no-foreign-data-paths` (`.oxlintrc.json`) applies without an allowlist entry.
+- N1: `verify/cli/supervisor.ts` gives each core its own private HOME and rechecks the directory
+  on restart. The daemon writes logs relative to HOME (`daemon/serve.ts`), so inheriting the
+  owner's HOME could write outside the run root. The supervisor never passes the owner's HOME
+  or reads Codex state. C7 builds the agent environment separately (`lanes/host/env.ts`).
+  If retained login needs an owner home, stop until the owner authorizes a reviewed C7 profile
+  for that access under C12 RUN-PLAN. The foreign-data lint applies without exemptions.
 
 ## Risks / Trade-offs
 

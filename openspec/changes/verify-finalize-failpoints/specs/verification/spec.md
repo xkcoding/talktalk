@@ -83,6 +83,10 @@ The core SHALL provide the supervised real-lane entry named in C12 `RUN-PLAN.md`
 - **WHEN** the manifest digest differs from the recomputed import closure, the Codex binary differs from the pinned manifest, the run root already exists or is not canonical, a socket path is 104 bytes or longer, or the checkout has changes
 - **THEN** the entry exits non-zero naming the failed gate and leaves no new state
 
+#### Scenario: E2e observations stay outside the production graph
+- **WHEN** the supervisor wraps a production builder whose modules have no observation properties
+- **THEN** the e2e builder SHALL accept the unchanged graph and obtain fixture and journal observers only from a separate reviewed e2e factory. The import digest SHALL cover that factory and its dependencies. A missing factory SHALL block live startup, and offline checks SHALL never execute it.
+
 #### Scenario: Never in the default suites
 - **WHEN** `bun test` or `bun run check` runs
 - **THEN** no real agent is started by this entry

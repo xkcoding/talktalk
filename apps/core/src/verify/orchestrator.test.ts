@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { readFileSync } from "node:fs";
 
 import { digest } from "../dispatch/digest.ts";
 import { git } from "../dispatch/git.ts";
@@ -9,6 +10,7 @@ import { count } from "../store/testing/fixture.ts";
 import { OutboxWorker } from "../store/worker.ts";
 import { confirmDefaults } from "./default-checks.ts";
 import { evidenceFiles } from "./evidence.ts";
+import { noHooks } from "./hooks.ts";
 import { captureCheckouts } from "./inputs.ts";
 import { orchestrator, publish, verificationService } from "./orchestrator.ts";
 import { rig } from "./verification-rig.ts";
@@ -343,3 +345,55 @@ test.each([0, 1])(
   },
   30000,
 );
+
+test("a stopped check recovers on a fresh checkout of the bound candidate exactly once", async () => {
+  const { repo, baseSha } = await repository();
+  const candidate = { ...(await digest(repo)), candidateSha: baseSha, targetSha: baseSha };
+  const r = await rig({}, undefined, candidate, repo);
+  const results = () => count(r.path, "receipts", "name = 'verification.result'");
+  const dirs: string[] = [];
+  const heads: string[] = [];
+  const settings = { control: r.control, config: { timeoutMs: 1000 }, tools: {}, baseline: [], writes: [], logs: "" };
+  const service = (store: typeof r.store) =>
+    verificationService(
+      store,
+      r.redactor,
+      () => ({
+        ...settings,
+        hooks: {
+          ...noHooks,
+          checkStarted() {
+            if (store !== r.store) return;
+            store.close();
+            // Stop the in-memory retry loop too. No cancellation command goes to the store.
+            void original.handle("verification.cancel", r.msg, "shutdown");
+            throw new InjectedCrash();
+          },
+        },
+        sandbox: async (input) => {
+          dirs.push(input.dir);
+          heads.push(readFileSync(input.gitAccess!.metadata + "/HEAD", "utf8").trim());
+          input.onStart?.(1);
+          return { exit: 0, output: "", denials: 0 };
+        },
+      }),
+      repo + "-verify",
+    );
+  const original = service(r.store);
+  await original.handle("verification.requested", r.msg, "first");
+  await original.idle();
+  expect(results()).toBe(0);
+  const restored = r.reopen();
+  try {
+    const resumed = service(restored);
+    await resumed.recover();
+    await resumed.idle();
+    expect(heads).toEqual([baseSha, baseSha]);
+    expect(new Set(dirs).size).toBe(2);
+    expect(results()).toBe(1);
+    expect(restored.snapshot(["verification"]).records.map((row) => row.fields["candidate"])).toEqual([candidate]);
+    expect(restored.snapshot(["tasks"]).rows[0]?.fields["evidence"]).toMatchObject({ candidate, outcome: "pass" });
+  } finally {
+    restored.close();
+  }
+}, 30000);

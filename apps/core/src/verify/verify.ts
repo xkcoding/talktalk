@@ -8,12 +8,14 @@ import { planChecks, project } from "./checklist.ts";
 import { attempts, report, type Verdict } from "./classify.ts";
 import { defaultsFor } from "./default-checks.ts";
 import { evidenceFiles } from "./evidence.ts";
+import { hooksFor, type VerifyHooks } from "./hooks.ts";
 import type { gitInputs } from "./inputs.ts";
 import { scriptInputs } from "./runner-inputs.ts";
 import { runChecks, type RunConfig, type SandboxInput, type SandboxRun } from "./runner.ts";
 import { tamper } from "./tamper.ts";
 
 export type Execution = {
+  hooks?: VerifyHooks;
   ports: Ports;
   redactor: Redactor;
   control: string;
@@ -62,7 +64,7 @@ export async function verifyCandidate(ex: Execution, load: Source | (() => Promi
       const workspace = await ex.checkout(allowCache);
       try {
         ignoredFilesReused ||= workspace.ignoredFilesReused;
-        return await runChecks(ports, ex.sandbox, workspace, config, plan.commands, signal);
+        return await runChecks(ports, ex.sandbox, workspace, config, plan.commands, signal, hooksFor(ex));
       } finally {
         try {
           await workspace.dispose();
