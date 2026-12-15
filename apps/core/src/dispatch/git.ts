@@ -50,7 +50,6 @@ const forcedConfig = {
   "sequence.editor": "false",
   "core.pager": "cat",
   "credential.helper": "",
-  "diff.external": "",
   "commit.gpgSign": "false",
   "tag.gpgSign": "false",
   "push.gpgSign": "false",
@@ -59,6 +58,7 @@ const forcedConfig = {
   "gpg.openpgp.program": "/usr/bin/false",
   "gpg.x509.program": "/usr/bin/false",
   "gpg.ssh.program": "/usr/bin/false",
+  "gpg.ssh.defaultKeyCommand": "/usr/bin/false",
   "submodule.recurse": "false",
   "maintenance.auto": "false",
   "gc.auto": "0",
@@ -261,6 +261,7 @@ const refusedKeys: readonly [RegExp, string][] = [
   [/^core\.gitproxy$/, "core.gitproxy"],
   [/^core\.alternaterefscommand$/, "core.alternaterefscommand"],
   [/^merge\..*\.driver$/s, "merge.<driver>.driver"],
+  [/^diff\.external$/, "diff.external"],
   [/^diff\..*\.command$/s, "diff.<driver>.command"],
   [/^diff\..*\.textconv$/s, "diff.<driver>.textconv"],
 ];

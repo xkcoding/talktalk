@@ -161,3 +161,87 @@ test("LOW-7 listing cache detects a same-size rewrite with restored mtime", asyn
     expect(await run(repo, ["git", "status"]).catch(caught)).toBeInstanceOf(GitConfigRefused);
   })();
 });
+
+test("LOW-8 direct Git overrides local program, helper, editor, pager and signing values", async () => {
+  const { repo } = await repository();
+  appendFileSync(
+    config(repo),
+    `
+[gpg]
+ program = fixture
+[gpg "openpgp"]
+ program = fixture
+[gpg "x509"]
+ program = fixture
+[gpg "ssh"]
+ program = fixture
+ defaultKeyCommand = fixture
+[core]
+ askPass = fixture
+ editor = fixture
+ pager = fixture
+[sequence]
+ editor = fixture
+[credential]
+ helper = fixture
+[commit]
+ gpgSign = true
+[tag]
+ gpgSign = true
+[push]
+ gpgSign = true
+[log]
+ showSignature = true
+`,
+  );
+  const expected = {
+    "gpg.program": "/usr/bin/false",
+    "gpg.openpgp.program": "/usr/bin/false",
+    "gpg.x509.program": "/usr/bin/false",
+    "gpg.ssh.program": "/usr/bin/false",
+    "gpg.ssh.defaultKeyCommand": "/usr/bin/false",
+    "core.askPass": "",
+    "credential.helper": "",
+    "core.editor": "false",
+    "sequence.editor": "false",
+    "core.pager": "cat",
+    "commit.gpgSign": "false",
+    "tag.gpgSign": "false",
+    "push.gpgSign": "false",
+    "log.showSignature": "false",
+  };
+  const effective: Record<string, string> = {};
+  for (const key of Object.keys(expected)) {
+    const result = await run(repo, ["git", "config", "--get", key]);
+    expect(result.ok).toBe(true);
+    effective[key] = result.output.trimEnd();
+  }
+  expect(effective).toEqual(expected);
+}, 30000);
+
+test("LOW-8 explicit SSH signing never invokes a configured default key command", async () => {
+  const { repo } = await repository();
+  const command = marker(repo, "key-command");
+  appendFileSync(config(repo), `\n[gpg]\n format = ssh\n[gpg "ssh"]\n defaultKeyCommand = "'${command}'"\n`);
+  const result = await run(repo, ["git", "commit", "-S", "--allow-empty", "-m", "test: signing"]);
+  expect(existsSync(command + ".called")).toBe(false);
+  expect(result.ok).toBe(false);
+});
+
+test("LOW-8 plain git diff produces a patch", async () => {
+  const { repo, path } = await repository();
+  appendFileSync(join(path, "proposal.md"), "fixture edit\n");
+  const diff = await run(repo, ["git", "diff"]);
+  expect(diff.output).toContain("+fixture edit");
+  expect(diff.ok).toBe(true);
+});
+
+test("LOW-8 refuse configured diff.external before invoking Git", async () => {
+  const { repo, path } = await repository();
+  const tool = marker(repo, "external");
+  appendFileSync(join(path, "proposal.md"), "fixture edit\n");
+  appendFileSync(config(repo), `\n[diff]\n external = "'${tool}'"\n`);
+  const result = await run(repo, ["git", "diff"]).catch(caught);
+  expect(existsSync(tool + ".called")).toBe(false);
+  expect(result).toMatchObject({ name: "GitConfigRefused", key: "diff.external" });
+});
