@@ -1,4 +1,5 @@
 import { tmpdir } from "node:os";
+import { isAbsolute } from "node:path";
 import type { ReadableStreamDefaultReader } from "node:stream/web";
 
 import { systemPorts } from "../kernel/ports.ts";
@@ -122,7 +123,10 @@ export async function run(
     if (env["GIT_COMMON_DIR"] && listing.every((arg, i) => args.at(i - listing.length) === arg)) args.push("--local");
     return execute(cwd, args, env, input, timeoutMs, maxBytes);
   }
-  return execute(cwd, cmd, { ...baseEnvironment(), PATH: process.env["PATH"], ...extra }, input, timeoutMs, maxBytes);
+  const path = extra["PATH"] ?? process.env["PATH"] ?? "";
+  // An empty PATH is itself a lookup in cwd.
+  const PATH = path.split(":").filter(isAbsolute).join(":") || "/dev/null";
+  return execute(cwd, cmd, { ...baseEnvironment(), ...extra, PATH }, input, timeoutMs, maxBytes);
 }
 
 async function execute(
