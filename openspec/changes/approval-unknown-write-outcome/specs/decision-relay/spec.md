@@ -29,8 +29,9 @@ After an unknown answer outcome, nothing SHALL be queued or written again for th
 - **THEN** approval A made exactly one transition to `delivery_failed` and exactly one notification candidate is pending for it
 
 #### Scenario: Owner resend after an unknown write
-- **WHEN** the owner resends approval A while the adapter still lists request 41 as open on the same connection but holds it as sent
-- **THEN** the adapter refuses the queued answer before any write, no response bytes reach the agent, and approval A is `delivery_failed` again
+- **WHEN** the owner requests a resend for an approval or Codex question whose current answer is `unknown`, even if the adapter lists request 41 as open
+- **THEN** the relay SHALL refuse the command before queueing another effect, preserve the original effect id, and leave exactly one delivery failure and one pending notification
+- **AND** a subsequent journal `out` for that effect followed by `request.resolved` SHALL mark the effect `done` and the approval `allowed_once` for an allow-once decision or the question `answered`, with no second response
 
 ### Requirement: Answers that were not sent keep the failure path
 Every other refusal from the agent session, including a host refusal, a stale gate and a cleared request, SHALL keep today's behaviour: the `relay.answer` row is `failed`, the approval or question moves to `delivery_failed` with decider `code:relay.write_failed`, and the owner may resend while the request is open on a live connection. (INV-APPROVAL-003)

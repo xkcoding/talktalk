@@ -118,9 +118,9 @@ with no other code change:
 - if C11's lane-lost handling (`failure.ts` `lost`, L23–L29) moved the approval first, `failEffect`
   finds it no longer `sending` and changes nothing (L79–L81), so the owner still sees one
   transition;
-- an owner resend (`failure.ts` `resend`) queues a new effect, but C8 refuses it: the request is
-  still `sending` (or `ambiguous`) and `CodexResolution.queue` requires `open` (`resolution.ts`
-  L85–L87). No bytes are written.
+- both `delivery/failure.ts` and `questions/answer.ts` refuse a Codex resend when the current
+  effect is `unknown`. The session can list a sending request as open. Keeping `effectId` intact
+  lets `ack/journal.ts` match a late write and resolve it without a second failure notification.
 
 Matching `code` and `reason` (not `code` alone) keeps every other `transport_lost` refusal on today's
 `failed` path. `response_write_unknown` is the only `transport_lost` refusal `CodexResolution` emits

@@ -8,9 +8,11 @@ import { startStore } from "../../../store/recovery.ts";
 import type { Store } from "../../../store/store.ts";
 import { OutboxWorker } from "../../../store/worker.ts";
 import { answer } from "../answer/handle.ts";
+import { resendQuestion } from "../questions/answer.ts";
 import { questionAsked } from "../questions/intake.ts";
 import { ask, effects } from "../testing/actions.ts";
 import { apply, fixture, origin, opened } from "../testing/fixture.ts";
+import { ack, out } from "../testing/journal.ts";
 import { choose, items } from "../testing/owner.ts";
 import { lost, resend, type Connection } from "./failure.ts";
 import { registerRecovery } from "./recover.ts";
@@ -57,17 +59,19 @@ test.each(["write", "disconnect"])(
 
 async function refusedAnswer(first = refuse("transport_lost", "response_write_unknown"), loseDuringWrite = false) {
   const calls: RequestAnswer[] = [];
+  const epochs: number[] = [];
   const connection: Connection = () => ({
     identity: origin,
     snapshot: () => ({ state: "turn_active", openItems: [], openRequests: [opened().requestKey], inFlight: [] }),
-    async respond(response) {
+    async respond(response, context) {
+      epochs.push(context.claimEpoch);
       calls.push(response);
       if (loseDuringWrite) await apply(h.store, (ctx) => lost(ctx, origin));
       return calls.length === 1 ? first : refuse("invalid_origin", "request_not_open");
     },
   });
   const h = await fixture(connection);
-  return { ...h, calls, connection };
+  return { ...h, calls, connection, epochs };
 }
 
 async function drain(store: Store) {
@@ -152,23 +156,57 @@ test.each(["before", "during", "after"])("INV-OUTBOX-002 lane lost %s drain noti
   }
 });
 
-test("INV-OUTBOX-002 owner resend is refused when request 41 is listed open but held as sent", async () => {
-  const h = await refusedAnswer();
-  const s = h.store;
-  try {
-    const id = await allow(s);
-    await drain(s);
-    expect(outcomes(h)).toMatchObject([unknownAnswer]);
-    expect((await resend(s, h.ports.ids.id("cmd"), "owner", id, h.connection)).ok).toBe(true);
-    expect(items(s)).toMatchObject([{ displayState: "sending" }]);
-    await drain(s);
-    expect(h.calls.map((c) => c.requestKey)).toEqual([opened().requestKey, opened().requestKey]);
-    expect(outcomes(h)).toMatchObject([unknownAnswer, { status: "failed", result: "response_refused", attempts: 1 }]);
-    expect(items(s)).toMatchObject([{ displayState: "delivery_failed" }]);
-  } finally {
-    s.close();
-  }
-});
+test.each(["approval", "question"] as const)(
+  "INV-OUTBOX-002 owner resend preserves journal confirmation for %s",
+  async (entity) => {
+    const h = await refusedAnswer();
+    const s = h.store;
+    try {
+      const id = entity === "approval" ? await allow(s) : await answerCodexQuestion(s);
+      await drain(s);
+      expect(outcomes(h)).toMatchObject([unknownAnswer]);
+      const original = effects(h)[0]!;
+      expect(h.calls).toMatchObject([
+        { kind: entity === "approval" ? "decision" : "answers", requestKey: opened().requestKey },
+      ]);
+      expect(deliveryFailure(s, entity, id)).toBe("code:relay.unknown");
+      const command = h.ports.ids.id("cmd");
+      const retry = isIdOf("approval", id)
+        ? await resend(s, command, "owner", id, h.connection)
+        : await resendQuestion(s, command, "owner", id, h.connection);
+      await drain(s);
+      const pending = s
+        .snapshot(["notification_candidates"])
+        .records.map(readCandidate)
+        .filter((c) => c.status === "pending");
+      await out(s, { ...original, claimEpoch: h.epochs[0]! });
+      await ack(s);
+      expect({
+        resendAccepted: retry.ok,
+        calls: h.calls.length,
+        failures: s.auditTrail(entity, id).filter((row) => row.to === "delivery_failed").length,
+        status: s.outbox.row(original.id)?.status,
+        state: items(s)[0]?.displayState,
+      }).toEqual({
+        resendAccepted: false,
+        calls: 1,
+        failures: 1,
+        status: "done",
+        state: entity === "approval" ? "allowed_once" : "answered",
+      });
+      expect(pending).toMatchObject([{ entity, id, state: "delivery_failed" }]);
+      expect(effects(h)).toHaveLength(1);
+      expect(
+        s
+          .snapshot(["notification_candidates"])
+          .records.map(readCandidate)
+          .filter((c) => c.status === "pending"),
+      ).toHaveLength(0);
+    } finally {
+      s.close();
+    }
+  },
+);
 
 test("INV-OUTBOX-002 automatic accept with unknown outcome offers no task grant", async () => {
   const h = await refusedAnswer();
@@ -184,29 +222,22 @@ test("INV-OUTBOX-002 automatic accept with unknown outcome offers no task grant"
   }
 });
 
-test("INV-OUTBOX-002 unknown Codex question answer fails delivery once", async () => {
-  const h = await refusedAnswer();
-  const s = h.store;
-  try {
-    await apply(s, (ctx) =>
-      questionAsked(ctx, {
-        ...opened(),
-        type: "question.asked",
-        questions: [{ id: "q", text: "Use staging?", options: ["yes", "no"] }],
-      }),
-    );
-    const card = items(s)[0]!;
-    expect(
-      (await answer(s, h.ports.ids.id("cmd"), "owner", { attentionId: card.id, answer: { optionId: "option0" } })).ok,
-    ).toBe(true);
-    await drain(s);
-    expect(h.calls).toMatchObject([{ kind: "answers", requestKey: opened().requestKey }]);
-    expect(deliveryFailure(s, "question", card.subject.id)).toBe("code:relay.unknown");
-    expect(outcomes(h)).toMatchObject([unknownAnswer]);
-  } finally {
-    s.close();
-  }
-});
+async function answerCodexQuestion(s: Store) {
+  await apply(s, (ctx) =>
+    questionAsked(ctx, {
+      ...opened(),
+      type: "question.asked",
+      questions: [{ id: "q", text: "Use staging?", options: ["yes", "no"] }],
+    }),
+  );
+  const card = items(s)[0]!;
+  expect(
+    (await answer(s, s.ports.ids.id("cmd"), "owner", { attentionId: card.id, answer: { optionId: "option0" } })).ok,
+  ).toBe(true);
+  const id = card.subject.id;
+  if (!isIdOf("question", id)) throw Error("missing question");
+  return id;
+}
 
 test.each([
   ["invalid_origin", "host_response_refused"],
