@@ -41,6 +41,20 @@ export interface RuntimeOptions {
   readonly stop: () => void;
 }
 
+export function responseWriter(
+  transport: CodexTransport,
+  evidence: RuntimeOptions["evidence"],
+): DecisionPorts["write"] {
+  return async (entry, ctx, result) => {
+    const written = await transport.respond(entry.request.rpcId, result, ctx);
+    if (!written.ok) {
+      if (written.refusal.code === "transport_lost") throw new Error("response_outcome_unknown");
+      return { written: false };
+    }
+    return { written: true, evidence: await evidence(entry, ctx) };
+  };
+}
+
 /** The only production composition; contract harnesses use these same components and host fences. */
 export async function createCodexRuntime(options: RuntimeOptions) {
   if (!readinessValid(options.readiness, options.request.identity, options.policy))
@@ -112,14 +126,7 @@ export async function createCodexRuntime(options: RuntimeOptions) {
     identity,
     decisionPorts({
       ...options.decisions,
-      write: async (entry, ctx, result) => {
-        const written = await transport.respond(entry.request.rpcId, result, ctx);
-        if (!written.ok) {
-          if (written.refusal.code === "transport_lost") throw new Error("response_outcome_unknown");
-          return { written: false };
-        }
-        return { written: true, evidence: await options.evidence(entry, ctx) };
-      },
+      write: responseWriter(transport, options.evidence),
     }),
   );
   const protocol = new CodexProtocolGuard({

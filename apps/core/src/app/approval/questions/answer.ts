@@ -7,7 +7,7 @@ import { failure } from "../../../store/errors.ts";
 import type { Store } from "../../../store/store.ts";
 import type { ReadContext, EffectSpec, RecordOp, StateRow } from "../../../store/types.ts";
 import { move } from "../answer/move.ts";
-import { identity } from "../decide/gate.ts";
+import { hasUnknownAnswer, identity } from "../decide/gate.ts";
 import type { Connection } from "../delivery/failure.ts";
 import { currentTask } from "../requests/intake.ts";
 import { prepare, routeParts, routes, type Value } from "./routes.ts";
@@ -29,6 +29,7 @@ function send(ctx: ReadContext, q: StateRow, value: Value, connection?: Connecti
   for (const r of links) {
     if (r.fields["state"] !== "open") continue;
     if (connection && isRequestKey(r.id)) {
+      if (hasUnknownAnswer(ctx, r)) return { reject: stale };
       const session = connection(o);
       if (!session || !sameSession(o, session.identity) || !session.snapshot().openRequests.includes(r.id))
         return { reject: stale };

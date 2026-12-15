@@ -58,6 +58,12 @@ export async function deliver(
     preconditions: answer.kind === "answers" ? conditions : { ...conditions, approvalState: "sending" },
   };
   const result = await session.respond({ ...answer, requestKey: answer.requestKey }, context);
+  if (
+    !result.ok &&
+    result.refusal.code === "transport_lost" &&
+    (result.refusal.reason === "response_write_unknown" || result.refusal.reason === "write_outcome_unknown")
+  )
+    return { kind: "ambiguous" };
   return result.ok && result.value.outboxId === effect.id
     ? { kind: "completed" }
     : { kind: "failed", error: "response_refused" };

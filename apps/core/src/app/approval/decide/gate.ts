@@ -4,7 +4,7 @@ import type { SessionIdentity, AgentDecision } from "../../../adapters/contract.
 import { jsonFields } from "../../../attention/records.ts";
 import { MANDATE_VERSION_PRECONDITION } from "../../../authz/register.ts";
 import type { Registry } from "../../../store/registry.ts";
-import type { ReadContext, StateRow } from "../../../store/types.ts";
+import type { ReadContext, RecordRow, StateRow } from "../../../store/types.ts";
 import { currentTask, REQUEST } from "../requests/intake.ts";
 
 export const sessionSchema = s.object({
@@ -21,6 +21,12 @@ export function identity(row: { fields: unknown }): SessionIdentity {
   return result.value;
 }
 export const ANSWER = "relay.answer";
+// Replacing this id would disconnect the original write from late journal confirmation.
+export function hasUnknownAnswer(ctx: ReadContext, request: RecordRow) {
+  const id = request.fields["effectId"];
+  return typeof id === "string" && ctx.outbox(id)?.status === "unknown";
+}
+
 export function registerGate(registry: Registry) {
   registry.registerPrecondition("relay.effect", (ctx, key, id) =>
     ctx.record(REQUEST, key)?.fields["effectId"] === id ? { ok: true } : { ok: false, detail: "effect replaced" },

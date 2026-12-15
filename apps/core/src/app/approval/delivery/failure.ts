@@ -12,7 +12,7 @@ import type { ReadContext, Writes, OutboxRow } from "../../../store/types.ts";
 import { updateRequest } from "../ack/journal.ts";
 import { deliver, mapDecision } from "../answer/mapping.ts";
 import { move, failed } from "../answer/move.ts";
-import { ANSWER, identity, queue, sessionSchema } from "../decide/gate.ts";
+import { ANSWER, hasUnknownAnswer, identity, queue, sessionSchema } from "../decide/gate.ts";
 import { escalate } from "../decide/owner.ts";
 import { failQuestions } from "../questions/register.ts";
 import { REQUEST, currentTask } from "../requests/intake.ts";
@@ -121,6 +121,7 @@ export function resend(
       !sameSession(session.identity, o) ||
       !session.snapshot().openRequests.includes(key) ||
       !record ||
+      hasUnknownAnswer(ctx, record) ||
       record.fields["state"] !== "open" ||
       record.fields["approvalId"] !== approvalId
     )
