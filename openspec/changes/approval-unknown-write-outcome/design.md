@@ -163,6 +163,11 @@ unknown instead of being re-run), which C13 D8 chose deliberately (idempotent pi
   second `respond` for the same request records nothing. The not-sent counterpart resolves
   `no_lane_host`: the request is `open` again and a decline can be sent (as
   `session.test.ts` "real session transport permits decline after a host-refused accept").
+- Every recoveryFixture call now uses the production `responseWriter`, which throws on `transport_lost`.
+  This intentionally changes how the fixture handles a lost response even when its caller uses
+  the default `RecordingWritePort`. A definite refusal still reopens the request. Sharing the
+  writer with `createCodexRuntime` in `session-runtime.ts` makes the composed test detect a
+  missing throw in production.
 - C13, `apps/core/src/app/approval/delivery/failure.test.ts`: the approval fixture's connection
   (`testing/fixture.ts`) answers `respond` with the C8 unknown refusal; after the worker drains, the
   outbox row is `unknown` with reason `ambiguous`, the approval is `delivery_failed` with decider
@@ -173,8 +178,8 @@ unknown instead of being re-run), which C13 D8 chose deliberately (idempotent pi
   `deliver` returning `"outcome_unknown"`.
 - Red first (AGENTS R11): each test runs against the unchanged code first; the failure is quoted in
   the commit body and the PR. The C8 composed test fails before task 2.2 because the port does not
-  exist; the C13 tests fail because the row is `failed` and the decider is `code:relay.write_failed`
-  or `code:relay.tt_failed`.
+  exist. The original C13 tests observed `failed` with `code:relay.write_failed` for Codex and
+  `done` with `code:relay.tt` for an unknown tt delivery.
 
 ## Risks / Trade-offs
 
