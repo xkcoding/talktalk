@@ -19,10 +19,10 @@ Each native transport contract scenario SHALL run under a fresh real-path root w
 - **WHEN** a candidate base contains multi-byte UTF-8 characters so that its character count fits but its byte count does not
 - **THEN** that candidate is skipped
 
-#### Scenario: Probe refuses an unmarked root
+#### Scenario: Probe refuses an unmarked or malformed root
 
-- **WHEN** the native probe is started with a root whose base name lacks the marker
-- **THEN** it exits non-zero without binding anything
+- **WHEN** the native probe receives a relative root or a basename other than `.tp` followed by exactly six ASCII letters or digits
+- **THEN** it exits non-zero before dispatching the scenario or binding anything
 
 #### Scenario: Roots removed
 
@@ -36,26 +36,31 @@ Each native transport contract scenario SHALL run under a fresh real-path root w
 
 ### Requirement: A requested socket base is preferred, with temporary-directory fallbacks
 
-When `TT_TEST_SOCKET_ROOT` is set, the tests SHALL try it first and then the isolated temporary directory and the system temporary directory, in that order. When it is unset, only the two temporary directories SHALL be candidates, and the working directory SHALL never influence the root. A candidate SHALL be skipped when its real path cannot be resolved, the socket path would not fit, or the root cannot be created there. Invariants: INV-TRANSPORT-001.
+A nonempty `TT_TEST_SOCKET_ROOT` SHALL name an absolute, existing directory. Only an over-budget resolved socket path permits fallback. With no override or after a length rejection, the allocator SHALL try the isolated temporary directory and then `/private/tmp`, skipping resolution, length and creation failures. Invariants: INV-TRANSPORT-001.
 
 #### Scenario: Requested base too long
 
-- **WHEN** the requested base is 79 bytes or longer
+- **WHEN** the requested base resolves to an existing directory of 79 bytes or longer
 - **THEN** the requested base is skipped and the root is created in the first fallback candidate whose socket path fits and where creation succeeds
+
+#### Scenario: Invalid requested base
+
+- **WHEN** the requested base is relative, missing, unresolvable or a regular file, even if its name is over budget
+- **THEN** allocation fails before creation or fallback with an error naming `TT_TEST_SOCKET_ROOT`, the value and the reason
 
 #### Scenario: Requested base not writable
 
 - **WHEN** creating the root under the requested base fails (for example with `EPERM` under a sandbox)
-- **THEN** the next candidate is tried
+- **THEN** allocation fails with the variable, path and error code and tries no other directory
 
 #### Scenario: No base requested
 
-- **WHEN** `TT_TEST_SOCKET_ROOT` is unset and the working directory is deep
+- **WHEN** `TT_TEST_SOCKET_ROOT` is empty or unset and the working directory is deep
 - **THEN** the root is created under one of the two temporary directories
 
 ### Requirement: Socket root allocation fails before any probe when nothing fits
 
-When no candidate yields a root, the tests SHALL fail before any probe process starts, with one error that names every candidate and either its resulting socket path length in bytes or its creation error code, and SHALL leave no directory behind. Invariants: INV-TRANSPORT-001.
+When all eligible fallback candidates fail, the tests SHALL fail before any probe process starts, with one error that names every attempted candidate and either its resulting socket path length in bytes or its filesystem error code, and SHALL leave no directory behind. Invariants: INV-TRANSPORT-001.
 
 #### Scenario: No candidate works
 

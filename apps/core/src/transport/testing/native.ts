@@ -16,6 +16,7 @@ import { serveEndpoint, type ServerOptions } from "../server.ts";
 import { UnixClient } from "./client.ts";
 import { harness } from "./harness.ts";
 import { extraCheck } from "./native-extra.ts";
+import { SOCKET_ROOT_MARKER } from "./socket-root.ts";
 import { startupRace } from "./startup-race.ts";
 import { transportStore } from "./store.ts";
 
@@ -268,7 +269,9 @@ async function cleanupCheck(root: string) {
 }
 
 const root = process.argv[2];
-assert(root && path.isAbsolute(root) && path.basename(root).startsWith(".transport-"));
+assert(root && path.isAbsolute(root));
+const name = path.basename(root);
+assert(name.startsWith(SOCKET_ROOT_MARKER) && /^[A-Za-z0-9]{6}$/.test(name.slice(SOCKET_ROOT_MARKER.length)));
 if (process.argv[3] === "server") await serverCheck(root);
 else if (process.argv[3] === "unsupported") await serverCheck(root, "unsupported");
 else if (

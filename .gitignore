@@ -16,5 +16,9 @@ apps/shell/src-tauri/gen/
 # Test fixtures may be logs (synthetic data only).
 !**/fixtures/**/*.log
 
+# Native transport test roots left after an interrupted run.
+.tp*/
+.transport-*/
+
 # Agent lane worktrees (each is its own checkout with its own gates).
 .claude/worktrees/

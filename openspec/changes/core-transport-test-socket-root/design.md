@@ -61,12 +61,17 @@ from `bind.ts` as the fit test, so the test harness and production agree by cons
   fixtures interpret the variable differently and belong to other changes; moving them is a separate
   decision. The transport module can be promoted later without changing its behaviour.
 
-### D2. Override is preferred, not exclusive; fall back to the default candidates
+### D2. Validate the override before considering temporary directories
 
-Candidate order: `[override?, isolated tmpdir, /private/tmp]`. For each candidate the allocator
-resolves the real path, checks that `<base>/<marker>XXXXXX/run/lanes.sock` fits, then calls
-`mkdtemp`. A candidate that does not fit, does not exist, or where `mkdtemp` fails (for example
-`EPERM` under a sandbox) is recorded and the next one is tried. The first success is returned.
+Read `TT_TEST_SOCKET_ROOT` at each call unless the options explicitly supply `override`.
+An empty string or explicit `undefined` selects the temporary candidates. Reject relative
+values before resolution. Resolve and stat the directory before checking length so even a
+long typo or a regular file produces a configuration error. Only a real directory that
+would exceed the socket budget permits fallback. A creation error such as `EPERM` stops
+the run. Report the variable, the supplied value and the reason together.
+
+Try the isolated `os.tmpdir()` and then `/private/tmp` lazily. Record resolution, length
+and creation failures for these temporary candidates and return the first success.
 
 - Alternative: keep the override exclusive (current behaviour) and only shorten the marker. It fixes
   the reported 71-byte lane but leaves a hard limit at 78 bytes, which the owner's lane naming scheme
@@ -91,18 +96,21 @@ and so a leaked root is recognisable in a temp listing.
   with more machinery.
 - `run/` and `lanes.sock` are fixed by `endpointPath` (production) and cannot be shortened here.
 
-### D4. Fail before spawning, with every candidate in the message
+### D4. Report exhausted fallbacks before spawning
 
-When no candidate succeeds the allocator throws
+When all eligible temporary candidates fail the allocator throws
 `no socket root keeps <root>/run/lanes.sock under 104 bytes: <base> (<n> bytes) | <base> (<code>) …`
 and creates nothing. The 13 scenarios then fail with that message instead of a probe crash, which
 is what the C16 lane needed to diagnose the gap.
 
 ### D5. Regression test from a long working directory
 
-`apps/core/src/transport/socket-root.test.ts` builds real directories of exact byte lengths under
-`realpath("/private/tmp")` (the isolated tmpdir is too long to host a 71-byte path), and removes them
-in `finally`:
+`apps/core/src/transport/socket-root.test.ts` builds exact-length directories under private
+`.tpXXXXXX` scratch directories and removes them in `finally`. Prefer the configured base and
+then the isolated temporary directory. A fixture cannot be shorter than its ancestors. Only
+if neither parent can hold the requested byte length, resolve the system temporary directory
+(`/tmp` on Linux, canonical `/private/tmp` on macOS). A short writable override therefore
+needs no system temporary directory access.
 
 - 71-byte base as override: the old allocator throws (red); the new one returns a root directly
   inside the base with `lanes.sock` at 96 bytes.

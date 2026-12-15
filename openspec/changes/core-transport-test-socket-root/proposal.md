@@ -47,9 +47,10 @@ lane path is 80 bytes).
 - Shorten the per-run root name to a 3-byte marker plus the 6-byte random suffix (25 bytes of
   overhead instead of 33), raising the usable base length from 70 to 78 bytes. The native probe's
   argument guard accepts the new marker instead of `.transport-`.
-- Treat `TT_TEST_SOCKET_ROOT` as the preferred base instead of the only one: when the socket path
-  does not fit under it, or the root cannot be created there, try the isolated temp directory and
-  then `/private/tmp`, exactly the candidates used when the variable is unset.
+- Require a nonempty `TT_TEST_SOCKET_ROOT` to name an absolute, existing directory.
+  Reject configuration and creation failures immediately. Only a valid base over the socket
+  budget falls back to the isolated temp directory and then `/private/tmp`, the candidates used
+  when the variable is unset or empty.
 - When no candidate works, fail before spawning the probe with one message that lists every
   candidate, its resulting socket path length in bytes or its creation error code.
 - Add a regression test that runs the allocator and one native probe scenario from a deliberately long
