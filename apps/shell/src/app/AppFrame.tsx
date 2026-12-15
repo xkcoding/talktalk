@@ -22,7 +22,8 @@ export function applyNavigation(
   request: NavigationRequest | undefined,
   moduleIds: readonly string[],
 ): Selection {
-  if (!request || Object.is(request.seq, state.appliedSeq)) return state;
+  if (!request || !Number.isFinite(request.seq)) return state;
+  if (state.appliedSeq !== null && request.seq <= state.appliedSeq) return state;
   return {
     selectedId: moduleIds.includes(request.moduleId) ? request.moduleId : state.selectedId,
     appliedSeq: request.seq,

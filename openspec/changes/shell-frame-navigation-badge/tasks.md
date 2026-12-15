@@ -40,4 +40,4 @@ Red-first (AGENTS R11): each new or extended test is committed failing against t
 
 ## 5. Independent review fixes
 
-- [ ] 5.1 MED-1 Ignore stale and duplicate navigation sequences after a rail choice. Verify `bun test apps/shell/test/app/frame-navigation.test.ts`.
+- [x] 5.1 MED-1 Ignore stale and duplicate navigation sequences after a rail choice. Verify `bun test apps/shell/test/app/frame-navigation.test.ts`.
