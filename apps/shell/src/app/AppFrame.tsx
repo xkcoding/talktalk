@@ -30,6 +30,26 @@ export function applyNavigation(
   };
 }
 
+export function useFrameSelection(moduleIds: readonly string[], navigate: NavigationRequest | undefined) {
+  const [selection, setSelection] = useState(() =>
+    applyNavigation({ selectedId: moduleIds[0] ?? null, appliedSeq: null }, navigate, moduleIds),
+  );
+  const next = applyNavigation(selection, navigate, moduleIds);
+  if (next !== selection) setSelection(next);
+  return [next, setSelection] as const;
+}
+
+export function recoverNavigationFocus(
+  last: Selection,
+  selection: Selection,
+  tile: { ownerDocument: { activeElement: object | null; body: object }; focus(): void } | null,
+) {
+  if (!tile || last.appliedSeq === selection.appliedSeq || last.selectedId === selection.selectedId) return;
+  // Let the new pane take focus first. Only recover focus lost with the old pane.
+  const { activeElement, body } = tile.ownerDocument;
+  if (activeElement === body || activeElement === null) tile.focus();
+}
+
 export interface AppFrameProps {
   readonly registry: ModuleRegistry;
   readonly navigate?: NavigationRequest | undefined;
@@ -54,22 +74,17 @@ export function AppFrame({
     () => registry.list(),
     () => registry.list(),
   );
-  const moduleIds = modules.map((mod) => mod.id);
-  const [selection, setSelection] = useState(() =>
-    applyNavigation({ selectedId: moduleIds[0] ?? null, appliedSeq: null }, navigate, moduleIds),
+  const [selection, setSelection] = useFrameSelection(
+    modules.map((mod) => mod.id),
+    navigate,
   );
-  const next = applyNavigation(selection, navigate, moduleIds);
-  if (next !== selection) setSelection(next);
-
-  const activeModule = modules.find((m) => m.id === next.selectedId) ?? modules[0] ?? null;
+  const activeModule = modules.find((m) => m.id === selection.selectedId) ?? modules[0] ?? null;
   const selectedTile = useRef<HTMLButtonElement>(null);
   const previous = useRef(selection);
   useEffect(() => {
     const last = previous.current;
     previous.current = selection;
-    if (last.appliedSeq === selection.appliedSeq || last.selectedId === selection.selectedId) return;
-    // Let the new pane take focus first. Only recover focus lost with the old pane.
-    if (document.activeElement === document.body || document.activeElement === null) selectedTile.current?.focus();
+    recoverNavigationFocus(last, selection, selectedTile.current);
   }, [selection]);
 
   return (
