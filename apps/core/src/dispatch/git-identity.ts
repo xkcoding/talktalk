@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs, { lstatSync, realpathSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { fields, s, type Infer } from "@talktalk/protocol";
 
@@ -99,14 +99,57 @@ function regularIfPresent(file: string) {
 
 // A validation, snapshot or checkout owns its scans. A later or concurrent
 // operation starts fresh, including when it uses the same lane identity.
-type Listing = { ino: bigint; size: bigint; mtimeNs: bigint; flags: Promise<string[]> };
+type Listing = { ino: bigint; size: bigint; mtimeNs: bigint; flags: Promise<string[] | null> };
 const scans = new AsyncLocalStorage<{ checked: Set<string>; listings: Map<string, Listing> }>();
 export function gitOperation<A extends unknown[], R>(fn: (...args: A) => R) {
   return (...args: A): R =>
     scans.getStore() ? fn(...args) : scans.run({ checked: new Set(), listings: new Map() }, fn, ...args);
 }
 
-export async function configOverrides(common: string, list: (file: string) => Promise<string[]>) {
+// Resolve the configuration without asking Git to discover a repository first.
+// Callers with an attempt identity always give us the trusted common directory.
+function commonDirectory(dir: string) {
+  const link = join(dir, "commondir");
+  return statAt(link) ? resolve(dir, metadata(link).trimEnd()) : dir;
+}
+export function repositoryConfigRoot(cwd: string, env: Record<string, string>, cmd: readonly string[]) {
+  let gitDir = env["GIT_DIR"];
+  // Only global options select the repository. Subcommand options and paths
+  // (including a filename like "-C") do not change the lookup.
+  for (let i = 1; i < cmd.length; i++) {
+    const arg = cmd[i];
+    if (!arg?.startsWith("-")) break;
+    if (arg === "-C") cwd = resolve(cwd, cmd[++i] ?? "");
+    else if (arg === "--git-dir") gitDir = cmd[++i];
+    else if (arg.startsWith("--git-dir=")) gitDir = arg.slice("--git-dir=".length);
+    else if (arg === "--bare") gitDir = resolve(cwd);
+    else if (["-c", "--config-env", "--work-tree", "--namespace", "--super-prefix"].includes(arg)) i++;
+  }
+  if (env["GIT_COMMON_DIR"]) return resolve(cwd, env["GIT_COMMON_DIR"]);
+  if (gitDir) return commonDirectory(resolve(cwd, gitDir));
+  let dir = realpathSync(cwd);
+  for (;;) {
+    const entry = join(dir, ".git");
+    const stat = statAt(entry);
+    if (stat?.isDirectory()) return commonDirectory(entry);
+    if (stat) {
+      const match = /^gitdir: (.+)$/.exec(metadata(entry).trimEnd());
+      if (!match?.[1]) throw new GitConfigRefused("config");
+      return commonDirectory(resolve(dir, match[1]));
+    }
+    if (
+      statAt(join(dir, "HEAD")) &&
+      statAt(join(dir, "objects"))?.isDirectory() &&
+      statAt(join(dir, "refs"))?.isDirectory()
+    )
+      return commonDirectory(dir);
+    const parent = dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
+export async function configOverrides(common: string, list: (file: string) => Promise<string[] | null>) {
   const file = join(common, "config");
   const cache = scans.getStore()?.listings;
   const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false });

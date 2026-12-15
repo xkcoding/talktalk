@@ -1,10 +1,11 @@
 import { tmpdir } from "node:os";
-import { isAbsolute } from "node:path";
+import { basename, isAbsolute } from "node:path";
 import type { ReadableStreamDefaultReader } from "node:stream/web";
 
 import { systemPorts } from "../kernel/ports.ts";
 import {
   configOverrides,
+  repositoryConfigRoot,
   GitConfigRefused,
   verifyRemoval,
   checkedIndex,
@@ -131,15 +132,20 @@ export async function run(
   input?: Uint8Array,
   timeoutMs = 30000,
   maxBytes = Infinity,
+  beforeSpawn?: () => void,
 ) {
-  if (cmd[0] === "git") {
+  if (basename(cmd[0] ?? "") === "git") {
     const env = gitEnvironment(extra);
     requireLazyFetchSwitch(gitProgram);
-    const args = [gitProgram, ...cmd.slice(1)];
+    const common = repositoryConfigRoot(cwd, env, cmd);
+    const flags = common ? await configOverrides(common, (file) => listOverrides(file, timeoutMs, maxBytes)) : [];
+    if (!flags) return { ok: false, interrupted: true, bytes: Buffer.alloc(0), output: "" };
+    const args = [gitProgram, ...flags, ...cmd.slice(1)];
     // C12 checks repository keys, including includes. Exclude command scope so
     // our own forced gpg.*.program entries cannot trigger its refusal.
     const listing = ["config", "--includes", "--name-only", "-z", "--list"];
     if (env["GIT_COMMON_DIR"] && listing.every((arg, i) => args.at(i - listing.length) === arg)) args.push("--local");
+    beforeSpawn?.();
     return execute(cwd, args, env, input, timeoutMs, maxBytes);
   }
   const path = extra["PATH"] ?? process.env["PATH"] ?? "";
@@ -234,6 +240,7 @@ const options = [
 ];
 
 const refusedKeys = [
+  /^hook\./,
   /^include\.path$/,
   /^includeif\..*\.path$/s,
   /^extensions\.(partialclone|worktreeconfig)$/,
@@ -245,14 +252,16 @@ const refusedKeys = [
 ];
 
 // Inspect only the common file. Even repository discovery can follow includes.
-async function listOverrides(file: string) {
-  const result = await run(
+async function listOverrides(file: string, timeoutMs: number, maxBytes: number) {
+  const result = await execute(
     "/",
-    ["git", "config", "--file", file, "--no-includes", "--name-only", "--list", "-z"],
-    {},
+    [gitProgram, "config", "--file", file, "--no-includes", "--name-only", "--list", "-z"],
+    gitEnvironment(),
     undefined,
-    5000,
+    Math.min(5000, timeoutMs),
+    maxBytes,
   );
+  if (result.interrupted) return null;
   if (!result.ok) throw new Error("Cannot inspect Git configuration");
   const flags: string[] = [];
   for (const key of result.bytes.toString().split("\0")) {
@@ -272,24 +281,27 @@ async function invokeGit(
   input?: Uint8Array,
   maxBytes?: number,
 ) {
-  const flags = await configOverrides(pinned(root).GIT_COMMON_DIR, listOverrides);
   const identity = pinned(root);
   const index = ["status", "ls-files", "add", "checkout", "update-index", "write-tree"].includes(args[0] ?? "")
     ? { GIT_INDEX_FILE: checkedIndex(identity.GIT_DIR, env?.["GIT_INDEX_FILE"]) }
     : {};
-  if (args[0] === "worktree" && args[1] === "remove") {
-    const path = args.at(-1);
-    if (!path) throw new Error("Missing worktree path");
-    verifyRemoval(identity.GIT_COMMON_DIR, path);
-  }
   const checkout = args[0] === "worktree" && args[1] === "add";
   const result = await run(
     identity.GIT_WORK_TREE,
-    [...options, ...flags, ...args],
+    [...options, ...args],
     { ...env, ...identity, ...index, GIT_NO_REPLACE_OBJECTS: "1", GIT_ALLOW_PROTOCOL: "https:ssh:file" },
     input,
     checkout ? 90000 : args[0] === "fetch" ? 30000 : 5000,
     maxBytes,
+    () => {
+      pinned(root);
+      if (index.GIT_INDEX_FILE) checkedIndex(identity.GIT_DIR, index.GIT_INDEX_FILE);
+      if (args[0] === "worktree" && args[1] === "remove") {
+        const path = args.at(-1);
+        if (!path) throw new Error("Missing worktree path");
+        verifyRemoval(identity.GIT_COMMON_DIR, path);
+      }
+    },
   );
   if (result.interrupted && !checkout) throw new Error("Git command interrupted");
   return result;

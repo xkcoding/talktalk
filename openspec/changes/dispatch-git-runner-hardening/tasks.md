@@ -48,3 +48,7 @@ the PR. Tasks marked "Regression guard" pass before and after.
 - [x] 6.2 Determinism. Verify: `bun test apps/core/src/dispatch/git-runner.test.ts apps/core/src/dispatch/outbound.test.ts --rerun-each 10`
 - [ ] 6.3 Consumer confirmation. manual: the lead confirms that C16's fixture repository and local bare remote (C16 task 2.2) carry none of the refused keys, that the C16 hook log still records one push per branch, and records the result under this task; the lead also records the owner's answer to design Open Question 2 (`core-repo-onboarding` runner).
 - [x] 6.4 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
+
+## 7. Independent review follow-up (C11)
+
+- [x] 7.1 HIGH-1 Check repository configuration on every Git path through `run`, including pinned C12 callers, and refuse all `hook.*` keys and includes before use. Share listings within an operation. Verify: `bun test apps/core/src/dispatch/git-policy.test.ts apps/core/src/dispatch/git-runner.test.ts --test-name-pattern "HIGH-1|lazy fetch|listing cache"`

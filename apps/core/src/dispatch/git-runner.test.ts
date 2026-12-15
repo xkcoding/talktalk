@@ -70,10 +70,9 @@ test("lazy fetch never invokes a planted ssh command", async () => {
   unlinkSync(join(repo, ".git/objects", tree.slice(0, 2), tree.slice(2)));
   const args = ["ls-tree", "-r", "HEAD"];
   const errors = await Promise.allSettled([digest(repo), git(repo, args)]);
-  const direct = await run(repo, ["git", ...args], pinned(repo));
+  const direct = await run(repo, ["git", ...args], pinned(repo)).catch((e: unknown) => e);
   expect(existsSync(ssh + ".called")).toBe(false);
-  expect(direct.ok).toBe(false);
-  expect(direct.interrupted).toBeFalsy();
+  expect(direct).toMatchObject({ name: "GitConfigRefused", key: "extensions.partialclone" });
   for (const error of errors)
     expect(error).toMatchObject({
       status: "rejected",
