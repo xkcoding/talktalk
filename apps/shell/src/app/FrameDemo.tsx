@@ -163,6 +163,10 @@ function ConnectionDemo() {
   );
 }
 
+function focusOnMount(button: HTMLButtonElement | null) {
+  button?.focus();
+}
+
 function ModuleDemo({ mode }: { readonly mode: string }) {
   const navigable = mode === "frame-navigate";
   const [request, setRequest] = useState<NavigationRequest>();
@@ -197,7 +201,7 @@ function ModuleDemo({ mode }: { readonly mode: string }) {
         render: () => (
           <div className="flex flex-col gap-4 p-6" data-testid="pane-demo-tasks">
             {navigable && (
-              <button type="button" ref={(button) => button?.focus()}>
+              <button type="button" ref={focusOnMount}>
                 查看任务
               </button>
             )}
