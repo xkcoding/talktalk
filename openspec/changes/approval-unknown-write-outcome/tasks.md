@@ -108,3 +108,4 @@ check:fast: all green
 ## 6. Independent review follow-up
 
 - [x] 6.1 MED-1. Refuse an owner resend while the current Codex answer is unknown, preserving the original approval or question effect for journal confirmation. Verify: `bun test apps/core/src/app/approval/delivery/failure.test.ts --test-name-pattern 'journal confirmation'`
+- [x] 6.2 MED-2. Exercise the production response writer in the composed session test. Removing its transport-loss throw must reopen request 41 and fail the test. Restore the throw before committing. Verify: `bun test apps/core/src/adapters/codex/lane-write-port.test.ts --test-name-pattern INV-OUTBOX-002`

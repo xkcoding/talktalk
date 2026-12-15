@@ -16,6 +16,7 @@ import { CodexRecovery } from "./recovery.ts";
 import type { RequestSnapshot } from "./request-state.ts";
 import { CodexRequests } from "./requests.ts";
 import { CodexResolution } from "./resolution.ts";
+import { responseWriter } from "./session-runtime.ts";
 import { CodexSession } from "./session.ts";
 import { CodexTransport } from "./transport.ts";
 
@@ -190,6 +191,13 @@ export async function recoveryFixture(
       return { ok: true, value: true };
     },
   });
+  const writeResponse = responseWriter(transport, async (entry, ctx) => ({
+    requestKey: entry.requestKey,
+    outboxId: ctx.outboxId,
+    claimEpoch: ctx.claimEpoch,
+    requestVersion: entry.requestVersion,
+    source: source(),
+  }));
   const resolution = new CodexResolution(
     book.value,
     identity,
@@ -199,20 +207,7 @@ export async function recoveryFixture(
         Promise.resolve({ ok: true, value: { kind: "decision", by: "owner", decision: control.decision } }),
       write: async (entry, ctx, result) => {
         if (!control.answersCurrent) return { written: false };
-        const written = await transport.respond(entry.request.rpcId, result, ctx);
-        // Mirror session-runtime.ts: transport loss cannot prove the host refused the write.
-        if (!written.ok && written.refusal.code === "transport_lost") throw new Error("response_outcome_unknown");
-        if (!written.ok) return { written: false };
-        return {
-          written: true,
-          evidence: {
-            requestKey: entry.requestKey,
-            outboxId: ctx.outboxId,
-            claimEpoch: ctx.claimEpoch,
-            requestVersion: entry.requestVersion,
-            source: source(),
-          },
-        };
+        return writeResponse(entry, ctx, result);
       },
     }),
   );
