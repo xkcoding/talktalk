@@ -86,7 +86,12 @@ export class GitEnvRefused extends Error {
   override name = "GitEnvRefused";
 }
 function gitEnvironment(extra: Record<string, string> = {}) {
-  const env: Record<string, string> = { ...baseEnvironment(), PATH: "/usr/bin:/bin", GIT_NO_LAZY_FETCH: "1" };
+  const env: Record<string, string> = {
+    ...baseEnvironment(),
+    PATH: "/usr/bin:/bin",
+    GIT_NO_LAZY_FETCH: "1",
+    GIT_ALLOW_PROTOCOL: "https:ssh:file",
+  };
   const entries = Object.entries(forcedConfig);
   env["GIT_CONFIG_COUNT"] = String(entries.length);
   for (const [i, [key, value]] of entries.entries()) {

@@ -79,3 +79,23 @@ test("HIGH-2 reject an equals sign in the driver name before add and checkout", 
   expect(add).toBeInstanceOf(GitConfigRefused);
   expect(checkout).toBeInstanceOf(GitConfigRefused);
 }, 30000);
+
+test("MED-4 direct fetch denies external transports after URL rewriting", async () => {
+  const { repo } = await repository();
+  const tool = marker(repo, "transport");
+  appendFileSync(
+    config(repo),
+    `
+[protocol "ext"]
+ allow = always
+[url "ext::${tool} %S "]
+ insteadOf = fixture:
+[remote "origin"]
+ url = fixture:local
+`,
+  );
+  const result = await run(repo, ["git", "fetch", "origin"]);
+  expect(existsSync(tool + ".called")).toBe(false);
+  expect(result.ok).toBe(false);
+  expect(result.output).toContain("transport 'ext' not allowed");
+});
