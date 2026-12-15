@@ -30,7 +30,7 @@ Red-first (AGENTS R11): each new or extended test is committed failing against t
 
 ## 4. Gates
 
-- [ ] 4.1 Final gate: paste both outputs in the PR (AGENTS R6, R9). Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0
+- [x] 4.1 Final gate: paste both outputs in the PR (AGENTS R6, R9). Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0
 
 ## Workflow follow-up
 
