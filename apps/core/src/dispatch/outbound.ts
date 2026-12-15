@@ -105,13 +105,20 @@ function deliveryResult(outcome: DeliveryOutcome): ExecutorResult {
       return unhandledOutcome(outcome);
   }
 }
-function sessionRefusal({ code, reason }: Refusal, sessions: Sessions): ExecutorResult {
+function sessionRefusal(
+  type: "agent.turn" | "agent.answer",
+  { code, reason }: Refusal,
+  sessions: Sessions,
+): ExecutorResult {
   switch (code) {
     case "transport_lost":
-      // Only these session guards prove no write started. Transport.close
-      // forwards its reason to in-flight writes, even for connection_closed.
-      if (reason === "session_closed" || reason === "lifecycle_closed") break;
-      return { kind: "ambiguous" };
+      // respond normalizes uncertain writes to these reasons, as in approval/answer/mapping.ts.
+      if (reason === "response_write_unknown" || reason === "write_outcome_unknown") return { kind: "ambiguous" };
+      // send also forwards raw transport close reasons to pending writes.
+      // Only these two guards prove that the turn never reached the transport.
+      if (type === "agent.turn" && reason !== "session_closed" && reason !== "lifecycle_closed")
+        return { kind: "ambiguous" };
+      break;
     case "unsupported":
     case "invalid_origin":
     case "not_ready":
@@ -137,7 +144,7 @@ export function registerOutbound(
       ? { ok: true }
       : { ok: false, detail: "request cleared" };
   });
-  for (const type of ["agent.turn", "agent.answer", "agent.interrupt"]) {
+  for (const type of ["agent.turn", "agent.answer", "agent.interrupt"] as const) {
     registry.registerEffect({
       type,
       class: type === "agent.interrupt" ? "idempotent" : "once",
@@ -173,7 +180,7 @@ export function registerOutbound(
         const result = await write(session, ctx, e);
         if (!result) return { kind: "failed", error: "invalid_args" };
         if (result.ok) return { kind: "completed" };
-        if (type !== "agent.interrupt") return sessionRefusal(result.refusal, sessions);
+        if (type !== "agent.interrupt") return sessionRefusal(type, result.refusal, sessions);
         return result.refusal.reason === "write_outcome_unknown"
           ? { kind: "ambiguous" }
           : { kind: "failed", error: sessions.redactor.text(result.refusal.reason) };

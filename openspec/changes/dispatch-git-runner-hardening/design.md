@@ -252,7 +252,8 @@ Executor mapping, as exhaustive switches with a `never` default:
 | | `no_waiter`, `no_lane_host` | `failed` with that error (unchanged: nothing was delivered or sent) |
 | | `outcome_unknown` | `ambiguous` (new) |
 | session `send`/`respond` | ok | `completed` (unchanged) |
-| | refusal `transport_lost` with reason `write_outcome_unknown` or `response_write_unknown` | `ambiguous` (`write_outcome_unknown` unchanged; `response_write_unknown` new) |
+| session `respond` | `transport_lost` with `response_write_unknown` or `write_outcome_unknown` | `ambiguous` |
+| session `send` | `transport_lost` except `session_closed` or `lifecycle_closed` | `ambiguous` |
 | | any other refusal | `failed` (unchanged) |
 | any | thrown error | `ambiguous` (unchanged, L143–L145) |
 
@@ -270,9 +271,14 @@ is needed.
 `interrupt` is `idempotent`; an ambiguous interrupt is re-run automatically by design, which is safe
 for an interrupt. Its mapping is unchanged.
 
-Consistency with the sibling `approval-unknown-write-outcome`: its D3 maps C8's
-`transport_lost`/`response_write_unknown` on the `once` `relay.answer` effect to `ambiguous`, the same
-rule as here. Its D4 maps the `tt` unknown delivery to `failed` with a distinct error only because
+After #46, both answer executors use the session refusal contract in
+`app/approval/answer/mapping.ts`. Codex turns a transport loss during a response into
+`response_write_unknown` via `adapters/codex/session-runtime.ts` and `resolution.ts`, even if the
+transport was already closed. A raw `connection_closed` returned directly by `respond` remains a
+failure in both executors. For turns, `lifecycle.ts` forwards raw closure reasons from
+`transport.ts` even during a write. Only the session and lifecycle guards prove no send began.
+
+The approval relay maps the `tt` unknown delivery to `failed` with a distinct error only because
 `relay.tt` is `idempotent`; C11's `agent.answer` is `once`, so `ambiguous` is the matching choice.
 
 Alternative: `failed` with error `outcome_unknown`. Rejected: a failed `once` row reads as "not

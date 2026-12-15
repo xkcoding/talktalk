@@ -175,13 +175,14 @@ type SendCase =
   | "response_write_unknown"
   | "write_outcome_unknown";
 
-async function sendOnce(outcome: SendCase, expected: "failed" | "unknown") {
+async function sendOnce(outcome: SendCase, expected: "failed" | "unknown", asResponse = false) {
   const f = await active();
   const { a, registry, ports, origin, command, path } = f;
   let store = f.store;
   const calls: string[] = [];
-  const response = outcome === "response_write_unknown" || outcome === "host_response_refused";
-  const turn = !response && outcome !== "no_lane_host" && outcome !== "no_waiter" && outcome !== "outcome_unknown";
+  const response = asResponse || outcome === "response_write_unknown" || outcome === "host_response_refused";
+  const delivery = outcome === "no_lane_host" || outcome === "no_waiter" || outcome === "outcome_unknown";
+  const turn = !response && !delivery;
   const session: AgentSession = {
     identity: origin,
     async send() {
@@ -213,7 +214,7 @@ async function sendOnce(outcome: SendCase, expected: "failed" | "unknown") {
       { redactor: new Redactor(), live: new Map([[a.attemptId, session]]), start: unexpected },
       {
         async deliver() {
-          if (response || turn) return unexpected();
+          if (!delivery) return unexpected();
           calls.push("deliver");
           return outcome;
         },
@@ -284,6 +285,12 @@ async function sendOnce(outcome: SendCase, expected: "failed" | "unknown") {
   }
 }
 
+test.each([
+  ["connection_closed", "failed"],
+  ["write_outcome_unknown", "unknown"],
+] as const)("INV-OUTBOX-002 session response matches approval delivery for %s", async (reason, status) =>
+  sendOnce(reason, status, true),
+);
 test.each(closeReasons)(
   "MED-6 INV-OUTBOX-002 in-flight turn lost to %s stays unknown through recovery",
   async (outcome) => sendOnce(outcome, "unknown"),

@@ -138,11 +138,11 @@ remote repository's own configuration. (vision U1)
 - **THEN** the push succeeds and the log records exactly one `committed` entry for it
 
 ### Requirement: Unknown answer deliveries and session writes go to the owner
-The executor SHALL treat a lost answer delivery reply and any `agent.turn` or `agent.answer`
-`transport_lost` refusal except `session_closed` or `lifecycle_closed` as ambiguous. The `once` row
-becomes `unknown` and goes to the owner through the unknown-outcome rule. The executor SHALL never
-retry automatically or fail the task for this reason. Only the owner's re-dispatch starts new work.
-(INV-OUTBOX-002; vision U2, P5)
+The executor SHALL treat a lost delivery reply as ambiguous. A `transport_lost` refusal is ambiguous
+for turns unless the reason is `session_closed` or `lifecycle_closed`. For answers it is ambiguous
+only for `response_write_unknown` or `write_outcome_unknown`. The `once` row becomes `unknown` and goes to
+the owner. The executor SHALL never retry automatically or fail the task for this reason.
+Only the owner's re-dispatch starts new work. (INV-OUTBOX-002; vision U2, P5)
 
 #### Scenario: Answer delivery reply lost
 - **GIVEN** a running attempt with an open `tt` question and an owner answer queued as `agent.answer`
@@ -160,18 +160,27 @@ retry automatically or fail the task for this reason. Only the owner's re-dispat
 - **THEN** the task becomes `outcome_unknown` with reason `lost_contact`, or `lane_host_lost` when the lane host is gone, and an owner `task.retry` is rejected with `invalid_transition`
 
 #### Scenario: Session response write lost
-- **WHEN** the agent session refuses an answer with `transport_lost` and reason `response_write_unknown`
+- **WHEN** the agent session refuses an answer with `transport_lost` and reason `response_write_unknown` or `write_outcome_unknown`
 - **THEN** the `agent.answer` row is `unknown`, never `failed`
 
 #### Scenario: Connection already closed before a write
-- **GIVEN** the transport is already closed when a turn or answer reaches it
+- **GIVEN** the transport is already closed when a turn reaches it
 - **WHEN** the session returns `transport_lost` with reason `connection_closed` before writing any bytes
 - **THEN** the row is `unknown` and follows the owner review path without automatic retry because the same reason can also arrive during an in-flight write
 
+#### Scenario: Codex normalizes a closed transport during a response
+- **WHEN** the response transport reports `connection_closed` and Codex returns `transport_lost` with `response_write_unknown` to the executor
+- **THEN** the answer remains `unknown` and is never resent automatically
+
 ### Requirement: Confirmed refusals keep failing definitively
 The executor SHALL record a definitive failure for `no_lane_host`, `no_waiter` and session refusals
-with codes other than `transport_lost`. For `transport_lost`, only the `session_closed` and
-`lifecycle_closed` guards establish that a write never started. (INV-DISPATCH-010)
+with codes other than `transport_lost`. For `transport_lost`, it SHALL fail turns refused by
+the `session_closed` or `lifecycle_closed` guard and answers with any reason other than
+`response_write_unknown` or `write_outcome_unknown`. (INV-DISPATCH-010)
+
+#### Scenario: Session refuses a response without reporting an unknown write
+- **WHEN** the session's `respond` directly returns `transport_lost` with reason `connection_closed`
+- **THEN** the `agent.answer` row is `failed`, consistent with the approval relay
 
 #### Scenario: Nothing was sent
 - **WHEN** the lane endpoint reports `no_lane_host` or `no_waiter`, the session refuses with `invalid_origin`, or a guard returns `transport_lost` with reason `session_closed` or `lifecycle_closed`
