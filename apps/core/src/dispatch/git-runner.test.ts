@@ -299,3 +299,22 @@ test("LFS filters stay inert during validation and checkout", async () => {
   expect(await createTree(lane)).toEqual({ kind: "completed" });
   expect(drivers.filter((driver) => existsSync(join(dir, driver + ".called")))).toEqual([]);
 }, 30000);
+
+test("local transport fetches the target and preserves the remote transaction hook", async () => {
+  const { repo, baseSha } = await repository();
+  const remote = await origin(repo);
+  await git(repo, ["commit", "--allow-empty", "-m", "test: advance local branch"]);
+  const candidate = await makeCandidate(repo, tid("attempt", 1), 1, "main", await digest(repo));
+  expect(candidate.targetSha).toBe(baseSha);
+  expect(candidate.headSha).not.toBe(baseSha);
+  const hook = script(join(remote, "hooks/reference-transaction"), 'echo "$1" >> "$0.log"\ncat >/dev/null');
+  const ref = "refs/heads/change/example";
+  const push = await run(repo, ["git", "push", "origin", candidate.candidateSha + ":" + ref], pinned(repo));
+  expect(push.ok).toBe(true);
+  expect(
+    readFileSync(hook + ".log", "utf8")
+      .split("\n")
+      .filter((phase) => phase === "committed"),
+  ).toHaveLength(1);
+  expect((await run(remote, ["git", "rev-parse", ref])).output.trim()).toBe(candidate.candidateSha);
+}, 30000);
