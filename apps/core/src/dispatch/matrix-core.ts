@@ -142,7 +142,7 @@ async function main(root: string, stage: string) {
   const deliver: Parameters<typeof restartSession>[1] = async (line, ctx) => {
     const reply = nextEvent(endpoint, (e) => e.kind === "applied" && e.record.dir === "in");
     check(
-      (await endpoint.write(laneId, { outboxId: ctx.outboxId, claimEpoch: ctx.claimEpoch, line })).written,
+      (await endpoint.write(laneId, { outboxId: ctx.outboxId, claimEpoch: ctx.claimEpoch, line })).written === true,
       "write failed",
     );
     await reply;
