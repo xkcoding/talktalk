@@ -16,7 +16,7 @@ base commit, and its failure is quoted in the PR (AGENTS R11). In each task the 
 
 ## 2. Storage and projection
 
-- [ ] 2.1 Create `apps/core/src/repos/records.ts` (migration namespace `repos` version 1 with tables `repos_repos` and `repos_templates`; record kinds `repos.repo` on store topic `repos` and `repos.template` on store topic `templates`) and `apps/core/src/repos/projection.ts` (`row(record)` mapping to `RepoRow` and `TemplateRow` decoded with the protocol schema, no row for a record that fails decoding or for any other kind, and `deleted(kind, id, version)` yielding a delete change only for the two kinds). Tests: a repo with and without `changes`, `confirmed` null and set, a template row whose `version` is `templateVersion`, a corrupt `path`, a foreign kind, and both deletes. Verify: `bun test apps/core/src/repos/projection.test.ts`
+- [x] 2.1 Create `apps/core/src/repos/records.ts` (migration namespace `repos` version 1 with tables `repos_repos` and `repos_templates`; record kinds `repos.repo` on store topic `repos` and `repos.template` on store topic `templates`) and `apps/core/src/repos/projection.ts` (`row(record)` mapping to `RepoRow` and `TemplateRow` decoded with the protocol schema, no row for a record that fails decoding or for any other kind, and `deleted(kind, id, version)` yielding a delete change only for the two kinds). Tests: a repo with and without `changes`, `confirmed` null and set, a template row whose `version` is `templateVersion`, a corrupt `path`, a foreign kind, and both deletes. Verify: `bun test apps/core/src/repos/projection.test.ts`
 
 ## 3. `repo.add`
 
