@@ -119,7 +119,8 @@ test.each([
 const changes = { ids: ["add-greeting"], commitSha: SHA, truncated: false };
 test("repo rows distinguish unknown from committed changes", () => {
   for (const value of [ROWS.repo, { ...ROWS.repo, changes }]) {
-    expect(Row.decode(value)).toEqual({ ok: true, value });
+    const decoded: unknown = Row.decode(value);
+    expect(decoded).toEqual({ ok: true, value });
   }
 });
 test.each([

@@ -117,7 +117,8 @@ test("credential.set's result value is a ref only", () => {
 test("template.save accepts only tier 3 and at most 64 credential ids", () => {
   const name = "template.save";
   const args = { ...COMMAND_ARGS[name], credentialConfirmation: { tier: 3, credentialIds: [id("cred")] } };
-  expect(decodeCommand(name, args)).toEqual({ ok: true, command: { name, args } });
+  const decoded: unknown = decodeCommand(name, args);
+  expect(decoded).toEqual({ ok: true, command: { name, args } });
   for (const [confirmation, field] of [
     [{ tier: 2, credentialIds: [] }, "tier"],
     [{ tier: 3, credentialIds: [id("repo")] }, "credentialIds[0]"],

@@ -12,7 +12,7 @@ base commit, and its failure is quoted in the PR (AGENTS R11). In each task the 
 
 - [x] 1.1 Add optional `changes: {ids, commitSha, truncated}` to `RepoRow` (ids: `changeId`, at most 256; `commitSha`: `sha`). Tests: a fixture with `changes`, one rejected fixture per required field of `changes` (bad id, 257 ids, bad sha, missing `truncated`), and a decode case without `changes`. Verify: `bun test packages/protocol/test/rows.test.ts`
 - [x] 1.2 Add optional `credentialConfirmation: {tier: 3, credentialIds}` (at most 64 `cred` ids) to the `template.save` arguments. Tests: decode success, `invalid_args` naming `credentialConfirmation.tier` for tier 2, and the secret-field scan still finding exactly three fields. Verify: `bun test packages/protocol/test/commands.test.ts packages/protocol/test/secrets.test.ts`
-- [ ] 1.3 Raise `PROTOCOL_VERSION` to `{1, 2}` with a comment naming this change, and update the pin in `owner-messages.test.ts`. Tests: a 1.2 repo row decoded with a 1.1-shaped `RepoRow` copy and a 1.2 `template.save` decoded with a 1.1-shaped argument copy both drop the new field and succeed. Verify: `bun test packages/protocol` and `bun run typecheck`
+- [x] 1.3 Raise `PROTOCOL_VERSION` to `{1, 2}` with a comment naming this change, and update the pin in `owner-messages.test.ts`. Tests: a 1.2 repo row decoded with a 1.1-shaped `RepoRow` copy and a 1.2 `template.save` decoded with a 1.1-shaped argument copy both drop the new field and succeed. Verify: `bun test packages/protocol` and `bun run typecheck`
 
 ## 2. Storage and projection
 
