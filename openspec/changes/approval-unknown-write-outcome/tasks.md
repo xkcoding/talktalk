@@ -40,9 +40,11 @@ delivery/failure.test.ts,questions/questions.test.ts,testing/fixture.ts}` and th
 - [x] 5.3 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
 
 <details>
-<summary>5.3 local gate output at b97cbb64</summary>
+<summary>5.3 local gate output at bb6f4fe4</summary>
 
-Both commands exited 0. The lead will verify task 5.2 during the C16 run.
+Both commands exited 0. The lead authorized running `bun run check:fast` directly outside
+the sandbox so the existing tests could create and remove their own fixtures under `/tmp`
+and `/private/tmp`. The lead will verify task 5.2 during the C16 run.
 
 ```text
 $ openspec validate --all --strict
@@ -65,8 +67,6 @@ $ openspec validate --all --strict
 ✓ spec/protocol
 ✓ change/shell-dispatch-and-activation
 ✓ spec/shell-foundation
-  ℹ [INFO] closed-shell-notifications/spec.md: Archive would refuse this delta: closed-shell-notifications: target spec does not exist; only ADDED requirements are allowed for new specs. MODIFIED and RENAMED operations require an existing spec.
-  ℹ [INFO] work-surfaces/spec.md: Archive would refuse this delta: work-surfaces: target spec does not exist; only ADDED requirements are allowed for new specs. MODIFIED and RENAMED operations require an existing spec.
 ✓ change/shell-frame-navigation-badge
 ✓ change/shell-lanes-approvals
 ✓ change/slice1-closed-loop-e2e
@@ -76,6 +76,8 @@ $ openspec validate --all --strict
 ✓ change/u2-decision-relay
 ✓ change/verify-finalize-failpoints
 Totals: 27 passed, 0 failed (27 items)
+  ℹ [INFO] closed-shell-notifications/spec.md: Archive would refuse this delta: closed-shell-notifications: target spec does not exist; only ADDED requirements are allowed for new specs. MODIFIED and RENAMED operations require an existing spec.
+  ℹ [INFO] work-surfaces/spec.md: Archive would refuse this delta: work-surfaces: target spec does not exist; only ADDED requirements are allowed for new specs. MODIFIED and RENAMED operations require an existing spec.
 
 $ bun run check:fast
 $ scripts/gate
@@ -91,12 +93,12 @@ check:fast
 
 | step                  | status | time   | note
 | --------------------- | ------ | ------ | ----
-| format                | PASS   | 0.4s   | 13 changed file(s)
-| lint                  | PASS   | 5.2s   | 7 file(s)
+| format                | PASS   | 0.3s   | 13 changed file(s)
+| lint                  | PASS   | 4.5s   | 7 file(s)
 | css-motion            | SKIP   | 0.0s   | no changed CSS
-| typecheck             | PASS   | 4.9s   | 1 project(s)
-| tests                 | PASS   | 910.5s | @talktalk/core
-| tests --rerun-each 10 | PASS   | 33.1s  | 4 new/changed test file(s)
+| typecheck             | PASS   | 3.5s   | 1 project(s)
+| tests                 | PASS   | 736.8s | @talktalk/core
+| tests --rerun-each 10 | PASS   | 28.9s  | 4 new/changed test file(s)
 
 check:fast: all green
 ```
