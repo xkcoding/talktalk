@@ -25,7 +25,7 @@ Red-first (AGENTS R11): each new or extended test is committed failing against t
 ## 3. Activation plugin registration (after `notify-activation-signal` 3.3)
 
 - [x] 3.1 Add a structural test to `apps/shell/test/capabilities-csp.test.ts` (design D6): `main.rs` contains `notifier::activation::register(builder)` exactly once, after `tauri::Builder::default()`, before `builder.run(`, and with no closure opener between the builder chain and the call. Add fixtures that must be rejected: the line missing, duplicated, inside a setup closure, and after `run`. It must fail before 3.2 because the line is absent. Verify: `bun test apps/shell/test/capabilities-csp.test.ts`
-- [ ] 3.2 Add `let builder = notifier::activation::register(builder);` to `apps/shell/src-tauri/src/main.rs` directly after `daemon::register(builder)`, with no other `main.rs` change. Verify: `bun test apps/shell/test/capabilities-csp.test.ts` and `cargo clippy -p talktalk-shell --all-targets --locked -- -D warnings` and `cargo nextest run --profile ci -p talktalk-shell`
+- [x] 3.2 Add `let builder = notifier::activation::register(builder);` to `apps/shell/src-tauri/src/main.rs` directly after `daemon::register(builder)`, with no other `main.rs` change. Verify: `bun test apps/shell/test/capabilities-csp.test.ts` and `cargo clippy -p talktalk-shell --all-targets --locked -- -D warnings` and `cargo nextest run --profile ci -p talktalk-shell`
 - [x] 3.3 The registration leaves the frame visuals unchanged (design D3). Verify: `bunx playwright test -c apps/shell/playwright.config.ts frame shell baseline` and `git diff --exit-code -- apps/shell/test/baseline` both exit 0
 
 ## 4. Gates

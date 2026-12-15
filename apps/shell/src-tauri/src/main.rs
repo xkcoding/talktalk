@@ -30,6 +30,7 @@ fn main() {
         ]);
 
     let builder = daemon::register(builder);
+    let builder = notifier::activation::register(builder);
     if let Err(error) = builder.run(app_context()) {
         eprintln!("talktalk shell failed to start: {error}");
         std::process::exit(1);
