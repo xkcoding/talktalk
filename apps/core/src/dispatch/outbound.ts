@@ -1,7 +1,7 @@
 import { isIdOf, isRequestKey, parseRequestKey, type CallId, type RequestKey } from "@talktalk/protocol";
 
-import type { AgentSession, EffectContext, RequestAnswer } from "../adapters/contract.ts";
-import type { LaneEndpoint } from "../lanes/endpoint/endpoint.ts";
+import type { AgentSession, EffectContext, Refusal, RequestAnswer } from "../adapters/contract.ts";
+import type { DeliveryOutcome, LaneEndpoint } from "../lanes/endpoint/endpoint.ts";
 import { isRecord } from "../store/record.ts";
 import type { Registry, OutboxHook, ResultHook, EffectView, ExecutorResult } from "../store/registry.ts";
 import type { EffectSpec, Precondition } from "../store/types.ts";
@@ -88,6 +88,40 @@ async function write(session: AgentSession, ctx: EffectContext, e: EffectView) {
   return session.respond(answer, { ...ctx, preconditions: { ...ctx.preconditions, ...state, requestKey } });
 }
 
+function unhandledOutcome(_outcome: never): ExecutorResult {
+  // A new outcome must be classified before it can authorize another send.
+  return { kind: "ambiguous" };
+}
+function deliveryResult(outcome: DeliveryOutcome): ExecutorResult {
+  switch (outcome) {
+    case "delivered":
+      return { kind: "completed" };
+    case "outcome_unknown":
+      return { kind: "ambiguous" };
+    case "no_waiter":
+    case "no_lane_host":
+      return { kind: "failed", error: outcome };
+    default:
+      return unhandledOutcome(outcome);
+  }
+}
+function sessionRefusal({ code, reason }: Refusal, sessions: Sessions): ExecutorResult {
+  switch (code) {
+    case "transport_lost":
+      if (reason === "write_outcome_unknown" || reason === "response_write_unknown") return { kind: "ambiguous" };
+      break;
+    case "unsupported":
+    case "invalid_origin":
+    case "not_ready":
+    case "busy":
+    case "protocol_error":
+      break;
+    default:
+      return unhandledOutcome(code);
+  }
+  return { kind: "failed", error: sessions.redactor.text(reason) };
+}
+
 type SendHooks = { unknown: OutboxHook; result: ResultHook; inFlight?: OutboxHook };
 export function registerOutbound(
   registry: Registry,
@@ -130,13 +164,14 @@ export function registerOutbound(
       try {
         if (type === "agent.answer" && isRecord(p) && isIdOf("call", p["callId"])) {
           const outcome = await endpoint.deliver(origin.laneId, p["callId"], { ok: true, value: p["value"] });
-          return outcome === "delivered" ? { kind: "completed" } : { kind: "failed", error: outcome };
+          return deliveryResult(outcome);
         }
         const session = sessions.live.get(origin.attemptId);
         if (!session) return { kind: "failed", error: "session_ended" };
         const result = await write(session, ctx, e);
         if (!result) return { kind: "failed", error: "invalid_args" };
         if (result.ok) return { kind: "completed" };
+        if (type !== "agent.interrupt") return sessionRefusal(result.refusal, sessions);
         return result.refusal.reason === "write_outcome_unknown"
           ? { kind: "ambiguous" }
           : { kind: "failed", error: sessions.redactor.text(result.refusal.reason) };
