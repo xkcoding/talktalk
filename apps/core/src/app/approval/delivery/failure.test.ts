@@ -207,3 +207,24 @@ test("INV-OUTBOX-002 unknown Codex question answer fails delivery once", async (
     s.close();
   }
 });
+
+test.each([
+  ["invalid_origin", "host_response_refused"],
+  ["transport_lost", "connection_closed"],
+  ["invalid_origin", "response_write_unknown"],
+] as const)("INV-APPROVAL-003 %s / %s keeps explicit owner resend", async (code, reason) => {
+  const h = await refusedAnswer(refuse(code, reason));
+  const s = h.store;
+  try {
+    const id = await allow(s);
+    await drain(s);
+    expect(h.calls).toHaveLength(1);
+    expect(outcomes(h)).toMatchObject([{ type: "relay.answer", status: "failed", result: "response_refused" }]);
+    expect(deliveryFailure(s, "approval", id)).toBe("code:relay.write_failed");
+    expect((await resend(s, h.ports.ids.id("cmd"), "owner", id, h.connection)).ok).toBe(true);
+    expect(items(s)).toMatchObject([{ displayState: "sending" }]);
+    expect(outcomes(h)).toMatchObject([{ status: "failed" }, { type: "relay.answer", status: "pending", attempts: 0 }]);
+  } finally {
+    s.close();
+  }
+});
