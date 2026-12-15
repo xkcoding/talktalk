@@ -7,7 +7,7 @@ import { digest } from "./digest.ts";
 import { naming } from "./dispatch-txn.ts";
 import { validateBase } from "./gate.ts";
 import { GitConfigRefused, pinned } from "./git-identity.ts";
-import { run } from "./git.ts";
+import { git, run } from "./git.ts";
 import { repository } from "./testing.ts";
 import { createTree } from "./worktree.ts";
 
@@ -61,4 +61,21 @@ test("HIGH-1 direct Git checks include keys in linked, nested and pinned reposit
   expect(
     await run(repo, ["git", "config", "--includes", "--name-only", "-z", "--list"], pinned(repo)).catch(caught),
   ).toBeInstanceOf(GitConfigRefused);
+}, 30000);
+
+test("HIGH-2 reject an equals sign in the driver name before add and checkout", async () => {
+  const { repo } = await repository();
+  writeFileSync(join(repo, ".gitattributes"), "* filter=a=b\n");
+  await git(repo, ["add", ".gitattributes"]);
+  await git(repo, ["commit", "-m", "test: attributes"]);
+  const baseSha = (await git(repo, ["rev-parse", "HEAD"])).toString().trim();
+  const clean = marker(repo, "clean"),
+    smudge = marker(repo, "smudge");
+  appendFileSync(config(repo), `\n[filter "a=b"]\n clean = "'${clean}'"\n smudge = "'${smudge}'"\n`);
+  writeFileSync(join(repo, "new"), "content\n");
+  const add = await git(repo, ["add", "new"]).catch(caught);
+  const checkout = await createTree({ repo, baseSha, ...naming(repo, "example", 1) }).catch(caught);
+  expect([clean, smudge].map((file) => existsSync(file + ".called"))).toEqual([false, false]);
+  expect(add).toBeInstanceOf(GitConfigRefused);
+  expect(checkout).toBeInstanceOf(GitConfigRefused);
 }, 30000);

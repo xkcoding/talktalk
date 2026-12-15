@@ -52,3 +52,4 @@ the PR. Tasks marked "Regression guard" pass before and after.
 ## 7. Independent review follow-up (C11)
 
 - [x] 7.1 HIGH-1 Check repository configuration on every Git path through `run`, including pinned C12 callers, and refuse all `hook.*` keys and includes before use. Share listings within an operation. Verify: `bun test apps/core/src/dispatch/git-policy.test.ts apps/core/src/dispatch/git-runner.test.ts --test-name-pattern "HIGH-1|lazy fetch|listing cache"`
+- [x] 7.2 HIGH-2 Refuse filter driver names containing `=` before add and checkout. Verify: `bun test apps/core/src/dispatch/git-policy.test.ts --test-name-pattern HIGH-2`

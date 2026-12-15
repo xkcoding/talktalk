@@ -241,6 +241,8 @@ const options = [
 
 const refusedKeys = [
   /^hook\./,
+  // Both dispatch and verify use -c, which splits at the first equals sign.
+  /^filter\..*=.*\./s,
   /^include\.path$/,
   /^includeif\..*\.path$/s,
   /^extensions\.(partialclone|worktreeconfig)$/,
