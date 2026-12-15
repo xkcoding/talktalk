@@ -3,12 +3,16 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlin
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { tid } from "../authz/testing/builders.ts";
 import { Redactor } from "../secrets/redaction.ts";
+import { makeCandidate } from "./candidate.ts";
 import { digest } from "./digest.ts";
+import { naming } from "./dispatch-txn.ts";
 import { validateBase } from "./gate.ts";
 import { pinned } from "./git-identity.ts";
 import { git, run, GitUnavailable, requireLazyFetchSwitch } from "./git.ts";
 import { repository } from "./testing.ts";
+import { createTree } from "./worktree.ts";
 
 function script(path: string, body = 'touch "$0.called"') {
   writeFileSync(path, "#!/bin/sh\n" + body + "\n", { mode: 0o700 });
@@ -168,3 +172,37 @@ test("pinned environment keeps repository signing keys visible to the consumer's
   await git(repo, ["config", "gpg.program", "fixture"]);
   expect(await list()).toContain("gpg.program");
 });
+
+async function origin(repo: string) {
+  const remote = repo + ".git";
+  expect((await run(repo, ["git", "clone", "--bare", repo, remote])).ok).toBe(true);
+  await git(repo, ["remote", "add", "origin", remote]);
+  return remote;
+}
+async function attributes(driver: string) {
+  const { repo } = await repository();
+  writeFileSync(join(repo, ".gitattributes"), "*.md filter=" + driver + "\n");
+  await git(repo, ["add", ".gitattributes"]);
+  await git(repo, ["commit", "-m", "test: set attributes"]);
+  const baseSha = (await git(repo, ["rev-parse", "HEAD"])).toString().trim();
+  return { repo, baseSha, ...naming(repo, "example", 1) };
+}
+test("planted programs never run during dispatch work", async () => {
+  const lane = await attributes("x");
+  const { repo } = lane;
+  await origin(repo);
+  const dir = mkdtempSync(join(tmpdir(), "programs-"));
+  const programs = [script(join(dir, "post-checkout"))];
+  for (const key of ["core.fsmonitor", "filter.x.smudge", "gpg.program", "core.sshCommand"]) {
+    const file = script(join(dir, key));
+    programs.push(file);
+    await git(repo, ["config", key, file]);
+  }
+  await git(repo, ["config", "core.hooksPath", dir]);
+  await git(repo, ["config", "commit.gpgSign", "true"]);
+  expect((await digest(repo)).headSha).toBe(lane.baseSha);
+  expect(await createTree(lane)).toEqual({ kind: "completed" });
+  const candidate = await makeCandidate(lane, tid("attempt", 1), 1, "main", await digest(lane));
+  expect(candidate.targetSha).toBe(lane.baseSha);
+  expect(programs.filter((file) => existsSync(file + ".called"))).toEqual([]);
+}, 30000);
