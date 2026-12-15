@@ -23,6 +23,23 @@ const APP_PERMISSIONS = [
 ];
 const ALLOWED_PERMISSIONS = new Set([...CORE_PERMISSIONS, ...APP_PERMISSIONS]);
 
+const ACTIVATION = "notifier::activation::register(builder)";
+
+function registersActivationOnBuilder(mainRs: string): boolean {
+  const source = mainRs.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//gu, "");
+  const start = source.indexOf("tauri::Builder::default()");
+  const call = source.indexOf(ACTIVATION);
+  const run = source.indexOf("builder.run(");
+  return (
+    start >= 0 &&
+    start < call &&
+    call < run &&
+    source.lastIndexOf(ACTIVATION) === call &&
+    !source.slice(start, call).includes("|") &&
+    source.includes(`let builder = ${ACTIVATION};`)
+  );
+}
+
 function extractRegisteredCommands(mainRs: string): string[] {
   const match = /generate_handler!\s*\[([\s\S]*?)\]/u.exec(mainRs);
   if (match?.[1] === undefined) return [];
@@ -118,6 +135,25 @@ function auditCsp(csp: string | null | undefined): string[] {
 }
 
 describe("Tauri capabilities and CSP audit", () => {
+  test("registers notification activation on the builder before launch", () => {
+    const mainRs = readFileSync(path.join(TAURI_DIR, "src/main.rs"), "utf8");
+    expect(registersActivationOnBuilder(mainRs)).toBe(true);
+  });
+
+  const builder = "let builder = tauri::Builder::default();";
+  const register = `let builder = ${ACTIVATION};`;
+  const run = "builder.run(app_context());";
+  test.each([
+    ["missing", `${builder} ${run}`],
+    ["duplicated", `${builder} ${register} ${register} ${run}`],
+    ["inside setup", `${builder} builder.setup(|app| { ${register} Ok(()) }); ${run}`],
+    ["after run", `${builder} ${run} ${register}`],
+    ["before builder", `${register} ${builder} ${run}`],
+    ["commented out", `${builder} // ${register}\n${run}`],
+  ])("rejects activation registration %s", (_, source) => {
+    expect(registersActivationOnBuilder(source)).toBe(false);
+  });
+
   test("all capability files grant only allowed permissions", () => {
     const capDir = path.join(TAURI_DIR, "capabilities");
     const files = readdirSync(capDir).filter((name) => name.endsWith(".json"));
