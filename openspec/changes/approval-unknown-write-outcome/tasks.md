@@ -1,0 +1,40 @@
+# Tasks
+
+All tests run under the isolation preload (ADR 0003 §2.4): injected Clock/Scheduler, no wall clock,
+no sleeps or polling loops, fake endpoints and fake sessions only. Test titles name their invariant
+id. Red first (AGENTS R11): every test task marked "Must fail before" is written and run against
+the unchanged code before its implementation task, and the failure is quoted in the commit body
+and the PR; tasks 2.4, 3.2 and 5.1 are regression guards that pass before and after. Paths touched: `apps/core/src/adapters/codex/{lane-write-port.ts,lane-write-port.test.ts,
+recovery-fixture.test.ts}`, `apps/core/src/app/approval/{answer/mapping.ts,questions/register.ts,
+delivery/failure.test.ts,questions/questions.test.ts,testing/fixture.ts}` and this change directory.
+`apps/core/src/lanes/**` (C7) and `apps/core/src/dispatch/**` (C11) are not edited.
+
+## 1. Artifacts and dependency
+
+- [ ] 1.1 Write proposal, design, the `codex-adapter` and `decision-relay` spec deltas and tasks; after `lane-host-forward-failpoints` merges, confirm that `WriteOutcome` exports the unknown variant with the properties of design D1 and adapt the literal in design D2 and the tests if it differs. Verify: `openspec validate approval-unknown-write-outcome --strict && grep -nE "written: \"unknown\"" apps/core/src/lanes/endpoint/endpoint.ts`
+- [x] 1.2 Decision on `LaneEndpoint.deliver` (proposal, "Decisions recorded"). manual: decided 2026-12-14 by the lead under the owner-approved unknown-outcome scope (same root cause, C7-owned): `lane-host-forward-failpoints` also returns a distinct unknown outcome from `deliver`; task group 4 stays.
+
+## 2. C8: write port over the lane endpoint
+
+- [ ] 2.1 Red tests for the mapping (spec "Lane write outcomes keep their meaning at the write port", all five scenarios): `lane-write-port.test.ts` drives a table over a fake `Pick<LaneEndpoint, "write">` that records each call: written, `no_lane_host`, `stale_epoch`, `lane_closed`, `unavailable`, unknown, and a rejecting endpoint; it asserts the receipt or the rejection and the recorded lane id, outbox id, claim epoch and line without the trailing line feed. Must fail before 2.2 (the module does not exist). Verify: `bun test apps/core/src/adapters/codex/lane-write-port.test.ts --test-name-pattern "INV-ADAPTER-005"`
+- [ ] 2.2 Implement `apps/core/src/adapters/codex/lane-write-port.ts` (design D2): strip one trailing line feed, call `endpoint.write(ctx.laneId, …)`, switch on `written` with a `never` default, reject on unknown and on endpoint rejection. Verify: `bun test apps/core/src/adapters/codex/lane-write-port.test.ts --test-name-pattern "INV-ADAPTER-005" && bunx tsc -p apps/core/tsconfig.json --noEmit`
+- [ ] 2.3 Composed session tests (spec "An unknown response write is never reopened or resent", all four scenarios, and the critical-error negative control): give `recoveryFixture` in `recovery-fixture.test.ts` an optional write-port override (default unchanged); with `laneWritePort` over a fake endpoint that resolves unknown, `respond` for request 41 returns `transport_lost` / `response_write_unknown`, the fake recorded one line, the request map never shows 41 as `open`, a second `respond` (decline) records nothing, and a journaled `serverRequest/resolved` classifies 41 `ambiguous`; with `no_lane_host`, 41 is `open` again and a decline is recorded once; a test-local port that maps unknown to `lane_closed` makes the first assertion fail. Must fail before 2.2 (import of the missing module). Verify: `bun test apps/core/src/adapters/codex/lane-write-port.test.ts --test-name-pattern "INV-OUTBOX-002"`
+- [ ] 2.4 C8 suites unchanged. Verify: `bun test apps/core/src/adapters/codex`
+
+## 3. C13: answer executor routes unknown to the owner
+
+- [ ] 3.1 Red tests (spec "An answer with an unknown write outcome goes to the owner, never back to the agent" and "An unknown answer reaches the owner once and is never resent automatically", all six scenarios): in `delivery/failure.test.ts`, a fixture connection whose `respond` returns `transport_lost` / `response_write_unknown` and counts calls; after `ask`, `choose` and a worker drain, assert the `relay.answer` row is `unknown` with reason `ambiguous`, approval `delivery_failed` with audit decider `code:relay.unknown`, one pending notification candidate, `effects(h)` length 1 and one `respond` call; drain again and reopen the fixture on the same path with recovery, assert nothing changed; apply `lost(ctx, origin)` before, and in a second case after, the drain and assert one candidate; resend with a connection that lists 41 open but whose `respond` refuses `request_not_open`, assert no `respond` success and `delivery_failed` again; repeat for an automatic `accept` (escalation options `allow_once`, `deny`) and for a Codex question (question `delivery_failed`, decider `code:relay.unknown`). Must fail before 3.3 (the row is `failed` and the decider `code:relay.write_failed`). Verify: `bun test apps/core/src/app/approval/delivery/failure.test.ts --test-name-pattern "INV-OUTBOX-002"`
+- [ ] 3.2 Not-sent tests (spec "Answers that were not sent keep the failure path", both scenarios): `invalid_origin` / `host_response_refused` and `transport_lost` / `connection_closed` keep the row `failed` and decider `code:relay.write_failed`; the owner resend on a live connection moves to `sending` with one new effect. These pass before and after 3.3. Verify: `bun test apps/core/src/app/approval/delivery/failure.test.ts --test-name-pattern "INV-APPROVAL-003"`
+- [ ] 3.3 Implement design D3 in `answer/mapping.ts`: `transport_lost` with reason `response_write_unknown` returns `{ kind: "ambiguous" }`; every other result is unchanged. Verify: `bun test apps/core/src/app/approval/delivery/failure.test.ts apps/core/src/app/approval/answer/mapping.test.ts`
+- [ ] 3.4 Negative control (spec "Critical errors for unknown answer outcomes"): with the 3.3 mapping temporarily reverted locally, 3.1 fails on the row status and decider; the reverted run's failure output is pasted in the PR and the revert is not committed. manual: the reviewer checks the pasted failure names `failed` and `code:relay.write_failed`.
+
+## 4. C13: tt unknown delivery (only if 1.2 is yes)
+
+- [ ] 4.1 Red tests (spec "A tt answer with an unknown delivery is a distinct, final failure", both scenarios): in `questions/questions.test.ts`, the fixture endpoint's `deliver` returns `"unknown"` and counts calls; after the owner answers a `tt ask` question and the worker drains twice, the `relay.tt` row is `failed` with error `outcome_unknown`, the question is `delivery_failed` with decider `code:relay.tt_unknown`, `deliver` was called once and one candidate is pending; with `no_lane_host` the decider stays `code:relay.tt_failed`. Must fail before 4.2 (decider is `code:relay.tt_failed`). Verify: `bun test apps/core/src/app/approval/questions/questions.test.ts --test-name-pattern "INV-OUTBOX-002"`
+- [ ] 4.2 Implement design D4 in `questions/register.ts`: the executor maps `"unknown"` to `{ kind: "failed", error: "outcome_unknown" }`; `onResult` passes `tt_unknown` to `failQuestions` for that error and `tt_failed` otherwise; `testing/fixture.ts` accepts the widened `deliver` type. Verify: `bun test apps/core/src/app/approval/questions/questions.test.ts && bunx tsc -p apps/core/tsconfig.json --noEmit`
+
+## 5. Review and gates
+
+- [ ] 5.1 Determinism and unchanged suites. Verify: `bun test apps/core/src/adapters/codex/lane-write-port.test.ts apps/core/src/app/approval/delivery/failure.test.ts --rerun-each 10 && bun test apps/core/src/app/approval apps/core/src/adapters/codex`
+- [ ] 5.2 Consumer confirmation. manual: the lead confirms that C16 binds Codex sessions to lanes through `laneWritePort` for journey 4.3 and that the journey's two forward windows yield `delivery_failed` with 0 and 1 agent receipts; the answer is recorded under this task.
+- [ ] 5.3 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
