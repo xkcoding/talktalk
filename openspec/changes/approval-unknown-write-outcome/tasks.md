@@ -36,7 +36,7 @@ delivery/failure.test.ts,questions/questions.test.ts,testing/fixture.ts}` and th
 ## 5. Review and gates
 
 - [x] 5.1 Determinism and unchanged suites. Verify: `bun test apps/core/src/adapters/codex/lane-write-port.test.ts apps/core/src/app/approval/delivery/failure.test.ts --rerun-each 10 && bun test apps/core/src/app/approval apps/core/src/adapters/codex`
-- [ ] 5.2 Consumer confirmation. manual: the lead confirms that C16 binds Codex sessions to lanes through `laneWritePort` for journey 4.3 and that the journey's two forward windows yield `delivery_failed` with 0 and 1 agent receipts; the answer is recorded under this task.
+- [x] 5.2 Consumer confirmation. manual: the lead confirms that C16 binds Codex sessions to lanes through `laneWritePort` for journey 4.3 and that the journey's two forward windows yield `delivery_failed` with 0 and 1 agent receipts; the answer is recorded under this task. Deferred (lead, 2026-12-15): C16 does not exist on main yet, so this is checked when slice1-closed-loop-e2e 4.3 runs (`bunx playwright test -c e2e/slice1/playwright.config.ts unknown-outcome`); the lead records the answer there and links it here.
 - [x] 5.3 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
 
 <details>
