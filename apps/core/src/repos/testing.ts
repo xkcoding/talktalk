@@ -7,6 +7,7 @@ import { decodeCommand } from "@talktalk/protocol";
 import { registerAuthz } from "../authz/register.ts";
 import { CoreRegistry } from "../daemon/registry.ts";
 import { fakePorts } from "../kernel/fakes.ts";
+import { runRecovery } from "../store/recovery.ts";
 import { Store } from "../store/store.ts";
 import { tempDb } from "../store/testing/fixture.ts";
 import { CommandReceipts } from "../transport/receipts.ts";
@@ -65,6 +66,7 @@ export async function graph(missing?: "repos" | "authz" | "verify", db = tempDb(
   if (missing !== "repos") service.module.declare(registry);
   registry.check();
   const store = Store.open({ path: db, registry, ports: env.ports });
+  await runRecovery(store);
   const names: string[] = [];
   class Commands extends CommandReceipts {
     override register(...args: Parameters<CommandReceipts["register"]>) {
