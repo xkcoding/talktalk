@@ -236,3 +236,26 @@ test("INV-DISPATCH-008 a stale sibling target does not block lane removal", asyn
   expect(existsSync(lane.worktreePath)).toBe(false);
   expect(readFileSync(reverse)).toEqual(original);
 });
+
+test("configuration warning reaches the owner without creating a worktree", async () => {
+  const { repo, baseSha } = await repository();
+  const { store, start } = await fixture({}, (r) => {
+    registerFence(r);
+    registerWorktree(r);
+  });
+  try {
+    expect((await start(repo, baseSha)).ok).toBe(true);
+    await git(repo, ["config", "remote.origin.uploadpack", "fixture"]);
+    const worker = new OutboxWorker(store, { id: "setup" });
+    await worker.drain();
+    await worker.idle();
+    expect(worker.failures).toEqual([]);
+    const row = store.snapshot(["tasks"]).rows[0];
+    if (!row) throw new Error("No task");
+    expect(row).toMatchObject({ state: "failed", reason: "agent_start" });
+    expect(projectLane(row).lastProgress).toContain("remote.origin.uploadpack");
+    expect(existsSync(naming(repo, "example", 1).worktreePath)).toBe(false);
+  } finally {
+    store.close();
+  }
+});

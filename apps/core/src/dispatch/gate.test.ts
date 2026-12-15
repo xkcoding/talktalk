@@ -80,3 +80,13 @@ test("INV-DISPATCH-013 a confirmed credential must still be valid", () => {
   expect(check("valid")).toHaveProperty("template");
   expect(check("invalid")).toMatchObject({ reject: { details: { credentialId, reason: "credential_unavailable" } } });
 });
+
+test("configuration warning names the refused key and omits its value", async () => {
+  const { repo } = await repository();
+  await git(repo, ["config", "core.gitProxy", "https://x:tok-123@example.invalid"]);
+  const result = await validateBase(repo, "example", "main", new Redactor());
+  expect(result).toMatchObject({
+    reject: { details: { reason: "change_invalid", output: expect.stringContaining("core.gitproxy") } },
+  });
+  expect(JSON.stringify(result)).not.toContain("tok-123");
+});

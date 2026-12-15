@@ -45,7 +45,12 @@ export class GitConfigRefused extends Error {
     this.key = key;
   }
 }
+const configWarning = "无法安全使用 Git 配置，请检查 ";
+export function isGitWarning(value: unknown) {
+  return value === alternatesWarning || (typeof value === "string" && value.startsWith(configWarning));
+}
 export function gitFailure(error: unknown, fallback: string) {
+  if (error instanceof GitConfigRefused) return configWarning + error.key + "。";
   return error instanceof Error && error.message === alternatesWarning ? alternatesWarning : fallback;
 }
 

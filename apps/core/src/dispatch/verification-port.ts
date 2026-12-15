@@ -10,7 +10,7 @@ import { digest } from "./digest.ts";
 import { sameCandidate, type Candidate, type Evidence } from "./domain/done-guard.ts";
 import { repair } from "./domain/fix-rounds.ts";
 import { move, matches, fence } from "./domain/task-machine.ts";
-import { laneIdentity, alternatesWarning, gitFailure } from "./git-identity.ts";
+import { laneIdentity, isGitWarning, gitFailure } from "./git-identity.ts";
 import { enqueueAgentSend } from "./outbound.ts";
 import { available, registerSampling, trigger } from "./quiescence.ts";
 import { decodeTask, current, pastDeadline, update, type Current } from "./rows.ts";
@@ -124,9 +124,7 @@ export function registerVerification(registry: Registry, verify: Verifier, inter
             ...update(t, t.a, rule, {
               sample: undefined,
               trace: "candidate unavailable",
-              ...(result.kind === "failed" && result.error === alternatesWarning
-                ? { lastProgress: alternatesWarning }
-                : {}),
+              ...(result.kind === "failed" && isGitWarning(result.error) ? { lastProgress: result.error } : {}),
             }),
             ...trigger(t, "", ctx.nowMs + interval),
           };
