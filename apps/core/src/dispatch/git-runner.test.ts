@@ -286,3 +286,16 @@ test("listing cache shares only unchanged configuration within one operation", a
     spawn.mockRestore();
   }
 });
+
+test("LFS filters stay inert during validation and checkout", async () => {
+  const lane = await attributes("lfs");
+  const dir = mkdtempSync(join(tmpdir(), "lfs-"));
+  const drivers = ["clean", "smudge", "process"];
+  for (const driver of drivers) await git(lane.repo, ["config", "filter.lfs." + driver, script(join(dir, driver))]);
+  await git(lane.repo, ["config", "filter.lfs.required", "true"]);
+  expect(await validateBase(lane.repo, "example", "main", new Redactor())).toMatchObject({
+    base: { baseSha: lane.baseSha },
+  });
+  expect(await createTree(lane)).toEqual({ kind: "completed" });
+  expect(drivers.filter((driver) => existsSync(join(dir, driver + ".called")))).toEqual([]);
+}, 30000);
