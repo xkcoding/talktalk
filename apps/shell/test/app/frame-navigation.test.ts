@@ -19,6 +19,13 @@ test("each request selects once, preserving a later rail choice until the next s
   expect(applyNavigation(clicked, { ...settings, seq: 1 }, ids)).toEqual({ selectedId: "settings", appliedSeq: 1 });
 });
 
+test("a late signal cannot replace a rail choice or roll back the applied sequence", () => {
+  const first = applyNavigation(initial, { ...settings, seq: 1 }, ids);
+  const second = applyNavigation(first, { ...settings, seq: 2 }, ids);
+  const clicked = { ...second, selectedId: "tasks" };
+  expect(applyNavigation(clicked, { ...settings, seq: 1 }, ids)).toBe(clicked);
+});
+
 test("an unknown destination consumes its sequence even if it registers later", () => {
   const ignored = applyNavigation(initial, settings, ["tasks"]);
   expect(ignored).toEqual({ selectedId: "tasks", appliedSeq: 0 });

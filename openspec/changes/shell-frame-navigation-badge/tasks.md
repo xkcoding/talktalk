@@ -37,3 +37,7 @@ Red-first (AGENTS R11): each new or extended test is committed failing against t
 - `notify-activation-signal` task 3.5 is satisfied by task 3.2 here; its end-to-end click check (its task 4.1) is where a real cold-launch click is proven.
 - The lead updates `shell-dispatch-and-activation`: its tasks 2.4 and 3.3 and owner question Q4 become a dependency on this change instead of declared exceptions to C4 files.
 - After this change and `shell-dispatch-and-activation` have merged, C16 reruns its tasks 4.4 (`bunx playwright test -c e2e/slice1/playwright.config.ts notifications`) and 8.1 (`bun run e2e:slice1 --grep notification-activation`).
+
+## 5. Independent review fixes
+
+- [ ] 5.1 MED-1 Ignore stale and duplicate navigation sequences after a rail choice. Verify `bun test apps/shell/test/app/frame-navigation.test.ts`.
