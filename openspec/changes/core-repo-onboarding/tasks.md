@@ -50,3 +50,4 @@ base commit, and its failure is quoted in the PR (AGENTS R11). In each task the 
 
 - [x] 9.1 MED-1 Isolate Git discovery from repository configuration, lazy fetches and inherited PATH. Prove an outside include is ignored and a missing promisor object cannot invoke SSH. Verify: `bun test apps/core/src/repos/discover.test.ts`
 - [x] 9.2 MED-2 Refuse non-runnable checks at `checks[i].argv` after placeholder substitution, including curl and shell wrappers marked `none`. Neither store record may change. Verify: `bun test apps/core/src/repos/confirm-checks.test.ts`
+- [x] 9.3 LOW-4 Refuse the real home directory, every ancestor and the filesystem root, including aliases. Verify ordinary siblings still register. Verify: `bun test apps/core/src/repos/add.test.ts`

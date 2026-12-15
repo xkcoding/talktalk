@@ -82,3 +82,23 @@ test.each(["fifo", "oversized", "malformed"])(
     store.close();
   },
 );
+test.each(["home", "parent", "alias", "root"])("refuse a repository containing home: %s", async (kind) => {
+  const { store, home, run } = setup();
+  const parent = join(home, "..");
+  const alias = join(home, "alias");
+  project(home);
+  project(parent);
+  symlinkSync(parent, alias);
+  const path = kind === "root" ? "/" : kind === "alias" ? alias : kind === "home" ? home : parent;
+  expect(await run("repo.add", { path })).toMatchObject({
+    ok: false,
+    error: { code: "invalid_args", details: { field: "path" } },
+  });
+  expect(store.snapshot(["repos"]).records).toEqual([]);
+  store.close();
+});
+test("accept a sibling of the real home", async () => {
+  const { store, home, add } = setup();
+  expect((await add(project(join(home, "..", "owner-project")))).label).toBe("owner-project");
+  store.close();
+});

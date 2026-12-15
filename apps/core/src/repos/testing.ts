@@ -22,7 +22,9 @@ export function project(path: string) {
   return path;
 }
 function environment() {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "home-")));
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), "home-")));
+  const home = join(parent, "owner");
+  mkdirSync(home);
   const root = join(home, "data"),
     path = join(home, "code", "app");
   mkdirSync(root);

@@ -95,7 +95,8 @@ returned. A record that fails decoding maps to no row and logs the kind and id o
 
 The handler resolves `realpathSync(path)`, then checks with `lstat`: the real path is a directory,
 `<real>/.git` is a directory (not a gitfile and not a symlink), and `<real>/openspec` is a
-directory. The real path must also not be the core's data root or inside it, and its first
+directory. Reject home and all its ancestors (including `/`) before probing project files.
+The real path must also not be the core's data root or inside it, and its first
 component below the home directory must not start with `.` and must not be `Library`. `root` and
 `home` are passed to the module factory by C16, from the same values `serve` receives. A path
 whose real path is already registered returns that repo's id and writes nothing. Otherwise the

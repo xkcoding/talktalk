@@ -20,10 +20,10 @@ The core SHALL handle `repo.add{path}` from the owner by resolving `path` to its
 - **THEN** the result is the existing `{repoId}` and no row changes
 
 ### Requirement: Registration path rules
-A path SHALL be accepted only if its real path is a directory, `<real>/.git` is a directory (not a file and not a symlink), `<real>/openspec` is a directory, the real path is neither the core's data directory nor inside it, and its first component below the owner's home directory, if any, neither starts with `.` nor is `Library`. Every refusal SHALL be `invalid_args` with `details.field` `path` and SHALL write nothing.
+A path SHALL be accepted only if its real path is a directory, `<real>/.git` is a directory (not a file and not a symlink), `<real>/openspec` is a directory, the real path is neither home nor an ancestor of home (including `/`), it is neither the core's data directory nor inside it, and its first component below the owner's home directory, if any, neither starts with `.` nor is `Library`. Every refusal SHALL be `invalid_args` with `details.field` `path` and SHALL write nothing.
 
 #### Scenario: Refused paths
-- **WHEN** the path does not exist, is a file, has no `.git` directory, has a `.git` file (a linked worktree or submodule), has no `openspec/` directory, is the core's data directory or inside it, or lies under a hidden directory or `Library` directly below the home directory
+- **WHEN** the path does not exist, is a file, has no `.git` directory, has a `.git` file (a linked worktree or submodule), has no `openspec/` directory, is home or any ancestor of home, is the core's data directory or inside it, or lies under a hidden directory or `Library` directly below the home directory
 - **THEN** the result is `invalid_args` with `details.field: "path"` and no record is written
 
 #### Scenario: Ordinary project directory

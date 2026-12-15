@@ -13,13 +13,19 @@ interface Paths {
   home: string;
 }
 
+function containsPath(parent: string, child: string) {
+  const fromParent = relative(parent, child);
+  return fromParent !== ".." && !fromParent.startsWith("../");
+}
+
 function acceptedPath(input: string, { root, home }: Paths) {
   try {
     const path = realpathSync.native(input);
     if (!fields.absPath.decode(path).ok) return undefined;
-    const fromRoot = relative(realpathSync.native(root), path);
-    if (fromRoot !== ".." && !fromRoot.startsWith("../")) return undefined;
-    const first = relative(realpathSync.native(home), path).split("/")[0];
+    const ownerHome = realpathSync.native(home);
+    // This also rejects / before probing for project files there.
+    if (containsPath(path, ownerHome) || containsPath(realpathSync.native(root), path)) return undefined;
+    const first = relative(ownerHome, path).split("/")[0];
     if (first !== ".." && (first?.startsWith(".") || first === "Library")) return undefined;
     if ([path, join(path, ".git"), join(path, "openspec")].every((dir) => lstatSync(dir).isDirectory())) return path;
   } catch {
