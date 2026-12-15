@@ -236,6 +236,12 @@ this change (`credential.helper=` and `credential.*.helper` refusal in `git-safe
 work for C11's fetch either. A repository-local `core.sshCommand` is no longer honoured; host-specific
 keys belong in the account's ssh configuration.
 
+HIGH-3 is deferred to the origin-pin follow-up (owner decision 2026-12-15).
+Changing `remote.origin.url` can redirect a push to a local repository whose hooks then run.
+In separate changes, `repos` will pin the owner-confirmed origin URL at repository registration
+and `verify` (C12) will refuse a push if the URL has changed. This change preserves local-path
+remote hooks because C16 counts pushes using the remote's `reference-transaction` hook (D4).
+
 ### D8. Unknown outcomes in `outbound.ts`
 
 Executor mapping, as exhaustive switches with a `never` default:
