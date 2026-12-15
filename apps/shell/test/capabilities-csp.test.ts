@@ -205,7 +205,20 @@ describe("Tauri capabilities and CSP audit", () => {
 
   test.each([{ windows: ["main"] }, { webviews: ["main", "secondary"] }])("rejects badge match %j", (match) => {
     const id = "core:window:allow-set-badge-label";
-    expect(auditScope({ ...match, permissions: [id] })).toEqual([`${id}:${JSON.stringify(match)}`]);
+    expect(auditScope({ ...match, local: true, permissions: [id] })).toEqual([`${id}:${JSON.stringify(match)}`]);
+  });
+
+  test.each([
+    { local: true, remote: { urls: ["https://*"] } },
+    { local: true, remote: null },
+    { local: false },
+    { local: "true" },
+    {},
+  ])("rejects a main badge grant without an exclusively local origin %j", (origin) => {
+    const id = "core:window:allow-set-badge-label";
+    expect(auditScope({ webviews: ["main"], ...origin, permissions: [id] })).toEqual([
+      `${id}:invalid origin ${JSON.stringify(origin)}`,
+    ]);
   });
 
   test("audit rejects extra connect-src origins", () => {
