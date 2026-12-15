@@ -1,14 +1,26 @@
-import { expect, test } from "bun:test";
+import { expect, expectTypeOf, test } from "bun:test";
 
 import { createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AppFrame, applyNavigation, recoverNavigationFocus, useFrameSelection } from "../../src/app/AppFrame.tsx";
+import {
+  AppFrame,
+  type AppFrameProps,
+  applyNavigation,
+  recoverNavigationFocus,
+  useFrameSelection,
+} from "../../src/app/AppFrame.tsx";
 import { createModuleRegistry } from "../../src/app/module-registry.ts";
 
 const ids = ["tasks", "settings"];
 const initial = { selectedId: "tasks", appliedSeq: null };
-const settings = { moduleId: "settings", seq: 0 };
+const settings = { moduleId: "settings", seq: 0 } as const;
+
+test("navigation accepts registered destinations but not arbitrary strings", () => {
+  type Destination = NonNullable<AppFrameProps["navigate"]>["moduleId"];
+  expectTypeOf<"needs-you" | "lanes" | "settings">().toExtend<Destination>();
+  expectTypeOf<string>().not.toExtend<Destination>();
+});
 
 function Probe() {
   // Exercise mount, update and removal in a single server render with real React state.
