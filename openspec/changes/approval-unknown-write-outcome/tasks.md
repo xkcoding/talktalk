@@ -37,4 +37,68 @@ delivery/failure.test.ts,questions/questions.test.ts,testing/fixture.ts}` and th
 
 - [x] 5.1 Determinism and unchanged suites. Verify: `bun test apps/core/src/adapters/codex/lane-write-port.test.ts apps/core/src/app/approval/delivery/failure.test.ts --rerun-each 10 && bun test apps/core/src/app/approval apps/core/src/adapters/codex`
 - [ ] 5.2 Consumer confirmation. manual: the lead confirms that C16 binds Codex sessions to lanes through `laneWritePort` for journey 4.3 and that the journey's two forward windows yield `delivery_failed` with 0 and 1 agent receipts; the answer is recorded under this task.
-- [ ] 5.3 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
+- [x] 5.3 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
+
+<details>
+<summary>5.3 local gate output at b97cbb64</summary>
+
+Both commands exited 0. The lead will verify task 5.2 during the C16 run.
+
+```text
+$ openspec validate --all --strict
+✓ change/adapter-codex
+✓ spec/agent-adapters
+✓ change/approval-unknown-write-outcome
+✓ change/attention-notifications
+✓ change/authz-mandates
+✓ change/core-daemon-lifecycle
+✓ change/core-daemon-module-assembly
+✓ change/core-repo-onboarding
+✓ spec/core-store
+✓ change/core-transport
+✓ change/core-transport-test-socket-root
+✓ spec/credentials
+✓ change/lane-host-forward-failpoints
+✓ change/lane-host-sandbox
+✓ change/notify-activation-signal
+✓ change/notify-when-shell-closed
+✓ spec/protocol
+✓ change/shell-dispatch-and-activation
+✓ spec/shell-foundation
+  ℹ [INFO] closed-shell-notifications/spec.md: Archive would refuse this delta: closed-shell-notifications: target spec does not exist; only ADDED requirements are allowed for new specs. MODIFIED and RENAMED operations require an existing spec.
+  ℹ [INFO] work-surfaces/spec.md: Archive would refuse this delta: work-surfaces: target spec does not exist; only ADDED requirements are allowed for new specs. MODIFIED and RENAMED operations require an existing spec.
+✓ change/shell-frame-navigation-badge
+✓ change/shell-lanes-approvals
+✓ change/slice1-closed-loop-e2e
+✓ change/store-observer-field-updates
+✓ change/u1-dispatch-lanes
+✓ change/u1-verify-finalize
+✓ change/u2-decision-relay
+✓ change/verify-finalize-failpoints
+Totals: 27 passed, 0 failed (27 items)
+
+$ bun run check:fast
+$ scripts/gate
+check:fast: 6 step(s)
+  skip css-motion
+  ok   format
+  ok   typecheck
+  ok   lint
+  ok   tests --rerun-each 10
+  ok   tests
+
+check:fast
+
+| step                  | status | time   | note
+| --------------------- | ------ | ------ | ----
+| format                | PASS   | 0.4s   | 13 changed file(s)
+| lint                  | PASS   | 5.2s   | 7 file(s)
+| css-motion            | SKIP   | 0.0s   | no changed CSS
+| typecheck             | PASS   | 4.9s   | 1 project(s)
+| tests                 | PASS   | 910.5s | @talktalk/core
+| tests --rerun-each 10 | PASS   | 33.1s  | 4 new/changed test file(s)
+
+check:fast: all green
+```
+
+</details>
