@@ -49,8 +49,11 @@ test("navigation selects once per signal without reload, frame remount or IPC", 
 
   await tasks.click();
   await expect(tasks).toHaveAttribute("aria-current", "page");
+  await tasks.focus();
+  await expect(tasks).toBeFocused();
   await drive(null, "1:1");
   await expect(tasks).toHaveAttribute("aria-current", "page");
+  await expect(tasks).toBeFocused();
   await drive("demo-settings", "2:1");
   await expect(settings).toHaveAttribute("aria-current", "page");
   await drive("unknown", "3:1");
