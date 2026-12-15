@@ -47,4 +47,4 @@ the PR. Tasks marked "Regression guard" pass before and after.
   Local evidence (commit body): removing the SSH override and the refusal left lazy fetch disabled. The missing typed refusal failed first. Removing `GIT_NO_LAZY_FETCH=1` as well produced the marker. Reverting 5.2 produced two failed answers. After restoration all four checks passed.
 - [x] 6.2 Determinism. Verify: `bun test apps/core/src/dispatch/git-runner.test.ts apps/core/src/dispatch/outbound.test.ts --rerun-each 10`
 - [ ] 6.3 Consumer confirmation. manual: the lead confirms that C16's fixture repository and local bare remote (C16 task 2.2) carry none of the refused keys, that the C16 hook log still records one push per branch, and records the result under this task; the lead also records the owner's answer to design Open Question 2 (`core-repo-onboarding` runner).
-- [ ] 6.4 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).
+- [x] 6.4 Final gate. Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0; paste both outputs in the PR (AGENTS R6, R9).

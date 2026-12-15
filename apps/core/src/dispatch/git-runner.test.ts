@@ -20,7 +20,7 @@ import { digest } from "./digest.ts";
 import { naming } from "./dispatch-txn.ts";
 import { validateBase } from "./gate.ts";
 import { gitOperation, pinned } from "./git-identity.ts";
-import { git, run, GitUnavailable, requireLazyFetchSwitch } from "./git.ts";
+import { git, run, GitEnvRefused, GitUnavailable, requireLazyFetchSwitch } from "./git.ts";
 import { repository } from "./testing.ts";
 import { createTree } from "./worktree.ts";
 
@@ -146,7 +146,7 @@ test("pinned environment refuses caller overrides before spawn", async () => {
   try {
     for (const key of ["PATH", "GIT_SSH_COMMAND", "GIT_CONFIG_COUNT", "HOME", "GIT_NO_LAZY_FETCH"]) {
       const refusal = await run(tmpdir(), ["git", "version"], { [key]: "0" }).catch((e: unknown) => e);
-      expect(refusal).toMatchObject({ name: "GitEnvRefused" });
+      expect(refusal).toBeInstanceOf(GitEnvRefused);
     }
     expect(spawn).not.toHaveBeenCalled();
   } finally {
