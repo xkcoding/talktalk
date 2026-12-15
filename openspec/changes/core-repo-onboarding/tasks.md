@@ -44,7 +44,7 @@ base commit, and its failure is quoted in the PR (AGENTS R11). In each task the 
 
 ## 8. Gates
 
-- [ ] 8.1 Final gate after review fixes, with the `check:fast` summary table in the local report (AGENTS R9). Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
+- [x] 8.1 Final gate after review fixes, with the `check:fast` summary table in the local report (AGENTS R9). Verify: `openspec validate --all --strict` and `bun run check:fast` both exit 0.
 
 ## 9. Independent review fixes
 
