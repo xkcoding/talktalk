@@ -108,8 +108,10 @@ function deliveryResult(outcome: DeliveryOutcome): ExecutorResult {
 function sessionRefusal({ code, reason }: Refusal, sessions: Sessions): ExecutorResult {
   switch (code) {
     case "transport_lost":
-      if (reason === "write_outcome_unknown" || reason === "response_write_unknown") return { kind: "ambiguous" };
-      break;
+      // Only these session guards prove no write started. Transport.close
+      // forwards its reason to in-flight writes, even for connection_closed.
+      if (reason === "session_closed" || reason === "lifecycle_closed") break;
+      return { kind: "ambiguous" };
     case "unsupported":
     case "invalid_origin":
     case "not_ready":

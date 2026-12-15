@@ -163,7 +163,11 @@ function unexpected(): never {
   throw new Error("Unexpected session method or retry");
 }
 
+const closeReasons = ["write_timeout", "stdout_eof", "unterminated_frame", "connection_closed", "rpc_timeout"] as const;
+const beforeWrite = ["session_closed", "lifecycle_closed"] as const;
 type SendCase =
+  | (typeof closeReasons)[number]
+  | (typeof beforeWrite)[number]
   | "no_lane_host"
   | "no_waiter"
   | "host_response_refused"
@@ -176,13 +180,13 @@ async function sendOnce(outcome: SendCase, expected: "failed" | "unknown") {
   const { a, registry, ports, origin, command, path } = f;
   let store = f.store;
   const calls: string[] = [];
-  const turn = outcome === "write_outcome_unknown";
   const response = outcome === "response_write_unknown" || outcome === "host_response_refused";
+  const turn = !response && outcome !== "no_lane_host" && outcome !== "no_waiter" && outcome !== "outcome_unknown";
   const session: AgentSession = {
     identity: origin,
     async send() {
       calls.push("send");
-      return refuse("transport_lost", "write_outcome_unknown");
+      return refuse("transport_lost", outcome);
     },
     async respond() {
       calls.push("respond");
@@ -280,6 +284,13 @@ async function sendOnce(outcome: SendCase, expected: "failed" | "unknown") {
   }
 }
 
+test.each(closeReasons)(
+  "MED-6 INV-OUTBOX-002 in-flight turn lost to %s stays unknown through recovery",
+  async (outcome) => sendOnce(outcome, "unknown"),
+);
+test.each(beforeWrite)("MED-6 INV-DISPATCH-010 %s refuses a turn before writing", async (outcome) =>
+  sendOnce(outcome, "failed"),
+);
 test.each(["outcome_unknown", "response_write_unknown", "write_outcome_unknown"] as const)(
   "INV-OUTBOX-002 %s stays unknown across drains and recovery",
   async (outcome) => sendOnce(outcome, "unknown"),
