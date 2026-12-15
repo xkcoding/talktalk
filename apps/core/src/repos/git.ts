@@ -36,7 +36,7 @@ function resolveHead(dir: string) {
   throw Error("Unresolved HEAD");
 }
 
-export async function readGit(repo: string, args: string[], limit: number) {
+export async function readGit(repo: string, args: string[], limit: number, consume?: (chunk: Uint8Array) => void) {
   const { GIT_DIR: dir } = pinned(repo);
   const head = resolveHead(dir);
   using scratch = mkdtempDisposableSync(join(tmpdir(), "repos-git-"));
@@ -76,7 +76,8 @@ export async function readGit(repo: string, args: string[], limit: number) {
       if (part.done) return Buffer.concat(chunks);
       bytes += part.value.byteLength;
       if (bytes > limit) throw Error("Git output limit");
-      chunks.push(part.value);
+      if (consume) consume(part.value);
+      else chunks.push(part.value);
     }
   }
   // A helper may retain stdout after its parent exits. Bound the entire drain.

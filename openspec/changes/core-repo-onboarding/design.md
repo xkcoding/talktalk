@@ -123,8 +123,8 @@ with `details.field: "path"` and an English message. No `details.reason` slug is
 ### D4. Discovery reads the committed tree at `HEAD` with git
 
 For a repo, discovery runs `git rev-parse --verify HEAD^{commit}`. If the sha equals the stored
-`changes.commitSha`, it stops. Otherwise it runs `git ls-tree -z <sha> -- openspec/changes/` with an
-output cap of 1 MiB and keeps entries of type `tree` whose name is not `archive` and decodes as a
+`changes.commitSha`, it stops. Otherwise it runs `git ls-tree -z <sha> -- openspec/changes/` with a
+32 MiB stdout budget, streaming NUL-separated records of up to 1 MiB each and keeps entries of type `tree` whose name is not `archive` and decodes as a
 protocol `changeId`. The ids are sorted and de-duplicated, and at most 256 are kept with
 `truncated` set when more existed. Both commands run through `repos/git.ts` with an absolute executable, fixed
 `PATH`, hooks and lazy fetching disabled, no system or global configuration and a 5 s timeout.
@@ -166,6 +166,12 @@ optional field bumps minor). A 1.1 shell drops the field; a 1.2 shell treats an 
   contrary to C14 D1 (the shell renders projections), and it adds a command to the catalogue.
 - `commitSha` lets the shell and C16 tell which commit the list reflects; `truncated` keeps the
   1 MiB frame bound honest without silently dropping ids.
+- The 256-id limit applies to the sorted result of a successful scan. A 16,000-entry
+  tree can exceed 1 MiB of raw output, so the reader streams it and periodically keeps
+  only the smallest 257 ids. Git orders directories as if suffixed with a slash. Stopping
+  at the first 256 entries could produce the wrong list. On a timeout, incomplete entry,
+  oversized entry or exhaustion of the 32 MiB work budget, publish unknown because the
+  first 256 ids cannot be established from partial output.
 
 ### D6. `repo.confirmChecks` writes C12's record and the repo row together
 

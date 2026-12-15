@@ -17,6 +17,7 @@ import { join, dirname } from "node:path";
 import { git } from "../dispatch/git.ts";
 import { repository } from "../dispatch/testing.ts";
 import { discover } from "./discover.ts";
+import { readGit } from "./git.ts";
 
 function hashes(repo: string) {
   const files = new Bun.Glob("**/*").scanSync({ cwd: repo, dot: true, onlyFiles: false });
@@ -71,9 +72,7 @@ test.each([256, 300, 16000])(
     const root = await tree("040000 tree " + spec + "\topenspec\n");
     const commitSha = await object(["commit-tree", root, "-p", "HEAD", "-m", "test: wide"]);
     await git(repo, ["update-ref", "HEAD", commitSha]);
-    expect(await discover(repo)).toEqual(
-      count === 16000 ? null : { ids: ids.toSorted().slice(0, 256), truncated: count > 256, commitSha },
-    );
+    expect(await discover(repo)).toEqual({ ids: ids.toSorted().slice(0, 256), truncated: count > 256, commitSha });
   },
   30000,
 );
@@ -202,3 +201,26 @@ test.each(["stderr", "stdout"])(
   },
   15000,
 );
+test("reject incomplete tree output even when Git exits successfully", async () => {
+  const { repo } = await repository();
+  let injected = false;
+  const result = await discover(repo, undefined, (root, args, ...rest) => {
+    if (args[0] !== "ls-tree") return readGit(root, args, ...rest);
+    using probe = replaceFirstProcess(() => [
+      "/usr/bin/printf",
+      "040000 tree " + "a".repeat(40) + "\topenspec/changes/partial",
+    ]);
+    const tree = readGit(root, args, ...rest);
+    injected = probe.mock.calls.length > 0;
+    return tree;
+  });
+  expect(injected).toBe(true);
+  expect(result).toBeNull();
+}, 15000);
+test("a tree read over its byte budget cannot publish partial ids", async () => {
+  const { repo } = await repository();
+  const result = await discover(repo, undefined, (root, args, limit, consume) =>
+    readGit(root, args, args[0] === "ls-tree" ? 32 : limit, consume),
+  );
+  expect(result).toBeNull();
+}, 15000);

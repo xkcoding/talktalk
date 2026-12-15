@@ -123,7 +123,7 @@ For each registered repo the core SHALL determine the change list read-only from
 - **THEN** neither appears in `changes.ids`, and the symlink target is not read
 
 #### Scenario: More than 256 changes
-- **WHEN** 300 change directories are committed
+- **WHEN** 300 or 16,000 change directories are committed
 - **THEN** `changes.ids` holds the first 256 in sorted order and `changes.truncated` is true
 
 #### Scenario: Discovery fails
