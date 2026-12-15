@@ -100,10 +100,9 @@ expresses by rejection.
 
 ### D3. C13: the answer executor maps C8's unknown refusal to `ambiguous`
 
-In `answer/mapping.ts` `deliver`: `result.ok && result.value.outboxId === effect.id` → `completed`
-(unchanged); `!result.ok && result.refusal.code === "transport_lost" && result.refusal.reason ===
-"response_write_unknown"` → `{ kind: "ambiguous" }`; every other result → `failed` (unchanged). Then,
-with no other code change:
+In `answer/mapping.ts`, `deliver` returns `completed` for a matching successful outbox id.
+A `transport_lost` refusal with reason `response_write_unknown` or `write_outcome_unknown`
+returns `{ kind: "ambiguous" }`. All other results return `failed`. The relay then behaves as follows.
 
 - the `once` row becomes `unknown` with reason `ambiguous` (`outbox-rules.ts` L240–L241, L156) and
   never returns to `pending` (`store/README.md` L266–L267);
@@ -122,9 +121,9 @@ with no other code change:
   effect is `unknown`. The session can list a sending request as open. Keeping `effectId` intact
   lets `ack/journal.ts` match a late write and resolve it without a second failure notification.
 
-Matching `code` and `reason` (not `code` alone) keeps every other `transport_lost` refusal on today's
-`failed` path. `response_write_unknown` is the only `transport_lost` refusal `CodexResolution` emits
-for a response.
+`CodexResolution` reports `response_write_unknown`. The reference session and conformance
+case in `packages/testkit/src/agents/{session,families-identity}.ts` use `write_outcome_unknown`.
+Matching both the code and the reason keeps other transport losses on the existing failure path.
 
 Trade-off recorded: C8 also emits `response_write_unknown` when the transport was closed before any
 byte was sent (`transport.ts` L191 returns `transport_lost` / `connection_closed`, which the runtime

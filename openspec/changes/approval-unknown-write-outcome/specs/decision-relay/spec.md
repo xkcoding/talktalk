@@ -3,10 +3,10 @@
 ## ADDED Requirements
 
 ### Requirement: An answer with an unknown write outcome goes to the owner, never back to the agent
-When the session reports an answer's write outcome unknown (`transport_lost` / `response_write_unknown`), the `relay.answer` effect SHALL end `unknown`, never `failed` or `pending`, and its unknown hook SHALL move an owner approval or Codex question from `sending` to `delivery_failed(agent_disconnected)` with decider `code:relay.unknown`, or escalate an automatic answer to the owner without upgrading it. (INV-OUTBOX-002, INV-APPROVAL-003)
+When the session reports an answer's write outcome unknown (`transport_lost` with `response_write_unknown` or `write_outcome_unknown`), the `relay.answer` effect SHALL end `unknown`, never `failed` or `pending`, and its unknown hook SHALL move an owner approval or Codex question from `sending` to `delivery_failed(agent_disconnected)` with decider `code:relay.unknown`, or escalate an automatic answer to the owner without upgrading it. (INV-OUTBOX-002, INV-APPROVAL-003)
 
 #### Scenario: Owner answer lost with its lane host
-- **WHEN** the owner allows approval A for request 41 and the session's `respond` returns `transport_lost` / `response_write_unknown`
+- **WHEN** the owner allows approval A for request 41 and the session's `respond` returns `transport_lost` with reason `response_write_unknown` or `write_outcome_unknown`
 - **THEN** the `relay.answer` row is `unknown` with reason `ambiguous`, approval A is `delivery_failed` with decider `code:relay.unknown`, exactly one notification candidate is pending for A, and exactly one `relay.answer` effect exists
 
 #### Scenario: Automatic answer lost with its lane host
@@ -41,7 +41,7 @@ Every other refusal from the agent session, including a host refusal, a stale ga
 - **THEN** the row is `failed`, approval A is `delivery_failed` with decider `code:relay.write_failed`, and an owner resend on the live connection moves it to `sending` with one new effect
 
 #### Scenario: Other transport loss is not reclassified
-- **WHEN** the session's `respond` returns `transport_lost` with a reason other than `response_write_unknown`
+- **WHEN** the session's `respond` returns `transport_lost` with a reason other than `response_write_unknown` or `write_outcome_unknown`
 - **THEN** the row is `failed` as before
 
 ### Requirement: A tt answer with an unknown delivery is a distinct, final failure

@@ -109,33 +109,36 @@ function outcomes(h: Parameters<typeof effects>[0]) {
   return effects(h).map(({ type, status, reason, attempts, result }) => ({ type, status, reason, attempts, result }));
 }
 
-test("INV-OUTBOX-002 owner answer lost with its lane host stays unknown across drains and recovery", async () => {
-  const h = await refusedAnswer();
-  let store = h.store;
-  try {
-    const id = await allow(store);
-    const check = () => {
-      const rows = outcomes({ store, path: h.path });
-      expect(rows).toHaveLength(1);
-      expect({ row: rows[0], decider: deliveryFailure(store, "approval", id) }).toMatchObject({
-        row: unknownAnswer,
-        decider: "code:relay.unknown",
-      });
-      expect(h.calls).toEqual([{ kind: "decision", requestKey: opened().requestKey, decision: "accept" }]);
-    };
-    await drain(store);
-    check();
-    await drain(store);
-    check();
-    store.close();
-    registerRecovery(h.registry, () => h.ports.ids.id("cmd"));
-    store = await startStore(h);
-    await drain(store);
-    check();
-  } finally {
-    store.close();
-  }
-});
+test.each(["response_write_unknown", "write_outcome_unknown"])(
+  "INV-OUTBOX-002 owner answer lost with its lane host stays unknown across drains and recovery: %s",
+  async (reason) => {
+    const h = await refusedAnswer(refuse("transport_lost", reason));
+    let store = h.store;
+    try {
+      const id = await allow(store);
+      const check = () => {
+        const rows = outcomes({ store, path: h.path });
+        expect(rows).toHaveLength(1);
+        expect({ row: rows[0], decider: deliveryFailure(store, "approval", id) }).toMatchObject({
+          row: unknownAnswer,
+          decider: "code:relay.unknown",
+        });
+        expect(h.calls).toEqual([{ kind: "decision", requestKey: opened().requestKey, decision: "accept" }]);
+      };
+      await drain(store);
+      check();
+      await drain(store);
+      check();
+      store.close();
+      registerRecovery(h.registry, () => h.ports.ids.id("cmd"));
+      store = await startStore(h);
+      await drain(store);
+      check();
+    } finally {
+      store.close();
+    }
+  },
+);
 
 test.each(["before", "during", "after"])("INV-OUTBOX-002 lane lost %s drain notifies once", async (when) => {
   const h = await refusedAnswer(undefined, when === "during");
@@ -243,6 +246,7 @@ test.each([
   ["invalid_origin", "host_response_refused"],
   ["transport_lost", "connection_closed"],
   ["invalid_origin", "response_write_unknown"],
+  ["invalid_origin", "write_outcome_unknown"],
 ] as const)("INV-APPROVAL-003 %s / %s keeps explicit owner resend", async (code, reason) => {
   const h = await refusedAnswer(refuse(code, reason));
   const s = h.store;
