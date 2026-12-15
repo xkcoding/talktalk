@@ -164,13 +164,31 @@ function ConnectionDemo() {
 }
 
 function ModuleDemo({ mode }: { readonly mode: string }) {
+  const navigable = mode === "frame-navigate";
+  const [request, setRequest] = useState<{ moduleId: string; seq: number }>();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!navigable) return undefined;
+    Reflect.set(window, "__TALKTALK_FRAME_NAV__", {
+      navigate(moduleId: string) {
+        setRequest((prev) => ({ moduleId, seq: (prev?.seq ?? 0) + 1 }));
+      },
+      rerender() {
+        setRevision((n) => n + 1);
+      },
+    });
+    return () => {
+      Reflect.deleteProperty(window, "__TALKTALK_FRAME_NAV__");
+    };
+  }, [navigable]);
+
   const [logs] = useState<string[]>(() => []);
   const [registry] = useState(() => {
     const reg = createModuleRegistry([], (msg) => {
       logs.push(msg);
       console.error(msg);
     });
-    if (mode === "one-module") {
+    if (mode === "one-module" || navigable) {
       reg.register({
         id: "demo-tasks",
         label: "任务",
@@ -178,6 +196,11 @@ function ModuleDemo({ mode }: { readonly mode: string }) {
         order: 1,
         render: () => (
           <div className="flex flex-col gap-4 p-6" data-testid="pane-demo-tasks">
+            {navigable && (
+              <button type="button" ref={(button) => button?.focus()}>
+                查看任务
+              </button>
+            )}
             <div className="flex items-center justify-between gap-4">
               <StatusIndicator status="task.running" placement="row" />
               <time className="text-caption text-muted flex-none whitespace-nowrap">14:02</time>
@@ -217,8 +240,12 @@ function ModuleDemo({ mode }: { readonly mode: string }) {
   });
 
   return (
-    <div className="h-full" data-refusal-log={logs.join("|")}>
-      <AppFrame registry={registry} />
+    <div
+      className="h-full"
+      data-refusal-log={logs.join("|")}
+      data-navigation={navigable ? `${request?.seq ?? 0}:${revision}` : undefined}
+    >
+      <AppFrame registry={registry} navigate={request && { ...request }} />
     </div>
   );
 }
