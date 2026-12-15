@@ -9,7 +9,7 @@ import {
   decodeCommand,
   topicOfRow,
 } from "../src/index.ts";
-import { COMMAND_ARGS, REQUEST_KEY, ROWS, id, invalidFixtures, without } from "./support/fixtures.ts";
+import { COMMAND_ARGS, REQUEST_KEY, ROWS, SHA, id, invalidFixtures, without } from "./support/fixtures.ts";
 
 test("row entities", () => {
   expect(ROW_ENTITIES.toSorted()).toEqual(
@@ -114,4 +114,19 @@ test.each([
 ] as const)("%s rows belong to topic %s", (entity, topic) => {
   const decoded = Row.decode(ROWS[entity]);
   expect(decoded.ok && topicOfRow(decoded.value)).toBe(topic);
+});
+
+const changes = { ids: ["add-greeting"], commitSha: SHA, truncated: false };
+test("repo rows distinguish unknown from committed changes", () => {
+  for (const value of [ROWS.repo, { ...ROWS.repo, changes }]) {
+    expect(Row.decode(value)).toEqual({ ok: true, value });
+  }
+});
+test.each([
+  ["ids[0]", { ...changes, ids: ["Bad_Id"] }],
+  ["ids", { ...changes, ids: Array.from({ length: 257 }, (_, i) => String(i)) }],
+  ["commitSha", { ...changes, commitSha: SHA.toUpperCase() }],
+  ["truncated", { ids: [], commitSha: SHA }],
+] as const)("repo rejects malformed changes.%s", (field, invalid) => {
+  expect(Row.decode({ ...ROWS.repo, changes: invalid })).toMatchObject({ ok: false, path: `changes.${field}` });
 });
