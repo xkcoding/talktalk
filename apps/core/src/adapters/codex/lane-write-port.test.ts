@@ -4,6 +4,7 @@ import { effectContext, testIdentity } from "../../../../../packages/testkit/src
 import type { LaneEndpoint, WriteOutcome } from "../../lanes/endpoint/endpoint.ts";
 import type { WritePort } from "../contract.ts";
 import { laneWritePort } from "./lane-write-port.ts";
+import { activeRecovery, approvalContext, recoveryFixture } from "./recovery-fixture.test.ts";
 
 const unknownWrite = { written: "unknown", code: "outcome_unknown" } as const;
 const closed = { written: false, reason: "lane_closed" } as const;
@@ -48,4 +49,76 @@ test.each([
   const { endpoint, calls } = recordingEndpoint({ written: true });
   await laneWritePort(endpoint).write(input, effectContext(testIdentity()));
   expect(calls[0]?.[1].line).toBe(expected);
+});
+
+async function approval(first: WriteOutcome, map: typeof laneWritePort = laneWritePort) {
+  const h = await recoveryFixture();
+  await activeRecovery(h, true, 41);
+  const { endpoint, calls } = recordingEndpoint(first);
+  h.control.writePort = map(endpoint);
+  const { requestKey } = h.book.snapshot().requests[0]!;
+  const ctx = approvalContext(h.identity, requestKey);
+  const before = h.store.history.length;
+  const result = await h.session.respond({ kind: "decision", requestKey, decision: "accept" }, ctx);
+  const decline = () => {
+    h.control.decision = "decline";
+    return h.session.respond(
+      { kind: "decision", requestKey, decision: "decline" },
+      approvalContext(h.identity, requestKey),
+    );
+  };
+  const states = () => h.store.history.slice(before).map((s) => s.requests[0]?.state);
+  return { h, result, states, decline, calls, ctx, requestKey };
+}
+
+function checkNeverReopened(states: readonly (string | undefined)[]) {
+  expect(states).not.toContain("open");
+}
+
+test("INV-OUTBOX-002 unknown write fences request 41 until journal resolution classifies it ambiguous", async () => {
+  const { h, result, states, decline, calls, requestKey } = await approval(unknownWrite);
+  checkNeverReopened(states());
+  expect(result).toMatchObject({ ok: false, refusal: { code: "transport_lost", reason: "response_write_unknown" } });
+  expect(h.book.lookup(requestKey)?.state).toBe("sending");
+  expect(calls).toHaveLength(1);
+  expect(JSON.parse(calls[0]![1].line)).toEqual({ id: 41, result: { decision: "accept" } });
+  expect(await decline()).toMatchObject({ ok: false, refusal: { reason: "request_not_open" } });
+  expect(calls).toHaveLength(1);
+
+  // Replay the journal directly into the request map after the transport has closed.
+  const replay = await h.book.consume(
+    {
+      kind: "notification",
+      method: "serverRequest/resolved",
+      params: { threadId: "thread", requestId: 41 },
+    },
+    h.source(),
+  );
+  expect(replay.ok).toBe(true);
+  expect(h.book.lookup(requestKey)?.state).toBe("ambiguous");
+  expect(h.store.events.at(-1)).toMatchObject({ type: "request.resolved", requestKey, resolution: "ambiguous" });
+  checkNeverReopened(states());
+  expect(calls).toHaveLength(1);
+});
+
+test("INV-OUTBOX-002 no host reopens request 41 for one decline under a new effect", async () => {
+  const { h, result, decline, ctx, calls, requestKey } = await approval({ written: false, code: "no_lane_host" });
+  expect(result).toMatchObject({ ok: false, refusal: { code: "invalid_origin", reason: "host_response_refused" } });
+  expect(h.book.lookup(requestKey)).toMatchObject({ state: "open", refusedEffects: [ctx.outboxId] });
+  expect((await decline()).ok).toBe(true);
+  expect(calls.map(([, frame]) => JSON.parse(frame.line))).toEqual([
+    { id: 41, result: { decision: "accept" } },
+    { id: 41, result: { decision: "decline" } },
+  ]);
+});
+
+test("INV-OUTBOX-002 negative control catches unknown misclassified as lane_closed", async () => {
+  const { states } = await approval(unknownWrite, (endpoint) => ({
+    write: async (line, ctx) => {
+      const outcome = await endpoint.write(ctx.laneId, { outboxId: ctx.outboxId, claimEpoch: ctx.claimEpoch, line });
+      return outcome.written === "unknown" ? closed : { written: true };
+    },
+  }));
+  expect(states().at(-1)).toBe("open");
+  expect(() => checkNeverReopened(states())).toThrow();
 });

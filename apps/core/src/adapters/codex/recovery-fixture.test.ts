@@ -5,7 +5,7 @@ import {
   VirtualScheduler,
   virtualClock,
 } from "../../../../../packages/testkit/src/agents/ports.ts";
-import type { AgentEvent, EffectContext, SessionIdentity, SourceRef } from "../contract.ts";
+import type { AgentEvent, EffectContext, SessionIdentity, SourceRef, WritePort } from "../contract.ts";
 import { decisionPorts } from "./decisions.ts";
 import { JournalRpc } from "./journal-rpc.ts";
 import { CodexLifecycle } from "./lifecycle.ts";
@@ -21,6 +21,7 @@ import { CodexTransport } from "./transport.ts";
 
 class RecoveryStore {
   saved: RequestSnapshot | undefined;
+  readonly history: RequestSnapshot[] = [];
   readonly events: AgentEvent[] = [];
   load() {
     return Promise.resolve(structuredClone(this.saved));
@@ -28,6 +29,7 @@ class RecoveryStore {
   commit(revision: number, next: RequestSnapshot, events: readonly AgentEvent[]) {
     if (revision !== (this.saved?.revision ?? 0)) return Promise.resolve(false);
     this.saved = structuredClone(next);
+    this.history.push(this.saved);
     this.events.push(...structuredClone(events));
     return Promise.resolve(true);
   }
@@ -55,6 +57,7 @@ export async function recoveryFixture(
     answersCurrent: true,
     decision: "accept" as "accept" | "decline",
     isolation: true,
+    writePort: undefined as WritePort | undefined,
     onWrite: undefined as ((frame: Record<string, unknown>) => void) | undefined,
   };
   const order: string[] = [],
@@ -85,7 +88,7 @@ export async function recoveryFixture(
     scheduler,
     write: {
       write: (line, ctx) => {
-        const result = write.write(line, ctx);
+        const result = (control.writePort ?? write).write(line, ctx);
         const frame: Record<string, unknown> = JSON.parse(line);
         order.push(typeof frame["method"] === "string" ? frame["method"] : "response");
         waiting.get(write.attempts.length)?.();
@@ -197,6 +200,8 @@ export async function recoveryFixture(
       write: async (entry, ctx, result) => {
         if (!control.answersCurrent) return { written: false };
         const written = await transport.respond(entry.request.rpcId, result, ctx);
+        // Mirror session-runtime.ts: transport loss cannot prove the host refused the write.
+        if (!written.ok && written.refusal.code === "transport_lost") throw new Error("response_outcome_unknown");
         if (!written.ok) return { written: false };
         return {
           written: true,
@@ -273,7 +278,11 @@ export async function startRecovery(h: Awaited<ReturnType<typeof recoveryFixture
   await h.receive({ id: "lifecycle:0", result: recoveryThread });
   if (!(await started).ok) throw new Error("fixture_thread_failed");
 }
-export async function activeRecovery(h: Awaited<ReturnType<typeof recoveryFixture>>, pendingRequest = false) {
+export async function activeRecovery(
+  h: Awaited<ReturnType<typeof recoveryFixture>>,
+  pendingRequest = false,
+  requestId = 0,
+) {
   await startRecovery(h);
   const ctx = effectContext(h.identity);
   await h.session.send({ text: "work" }, ctx);
@@ -292,7 +301,7 @@ export async function activeRecovery(h: Awaited<ReturnType<typeof recoveryFixtur
       },
     });
     await h.receive({
-      id: 0,
+      id: requestId,
       method: "item/commandExecution/requestApproval",
       params: { threadId: "thread", turnId: "turn", itemId: "item", command: "echo ok", cwd: "/lane" },
     });
