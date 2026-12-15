@@ -78,6 +78,11 @@ function permissionIds(doc: unknown): string[] {
 
 function auditScope(doc: unknown): string[] {
   if (!isRecord(doc)) return ["invalid capability"];
+  if ("remote" in doc || doc["local"] !== true) {
+    const origin = JSON.stringify({ local: doc["local"], remote: doc["remote"] });
+    const ids = permissionIds(doc);
+    return (ids.length ? ids : ["capability"]).map((id) => `${id}:invalid origin ${origin}`);
+  }
   const webviews = doc["webviews"];
   // A window match would also grant every secondary webview in that window.
   if (!("windows" in doc) && Array.isArray(webviews) && webviews.length === 1 && webviews[0] === "main") return [];
