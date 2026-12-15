@@ -1,10 +1,11 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
-import { COMMANDS, fields } from "@talktalk/protocol";
+import { COMMANDS, fields, type Infer, type RepoCheck } from "@talktalk/protocol";
 
 import { failure } from "../store/errors.ts";
 import type { Handler, JsonObject } from "../store/types.ts";
+import { detectDefaults } from "../verify/default-checks.ts";
 import { REPO } from "./records.ts";
 
 interface Paths {
@@ -49,9 +50,30 @@ export function addRepo(paths: Paths): Handler<JsonObject> {
           kind: REPO,
           id: repoId,
           decider: "owner",
-          fields: { path, label, detected: [], confirmed: null, changes: null },
+          fields: { path, label, detected: detectedChecks(path), confirmed: null, changes: null },
         },
       ],
     };
   };
+}
+function detectedChecks(path: string): Infer<typeof RepoCheck>[] {
+  try {
+    const used = new Set<string>();
+    return detectDefaults(path).map(({ command }) => {
+      const base = command
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .slice(0, 64);
+      let id = base;
+      for (let index = 2; used.has(id); index++) {
+        const suffix = "-" + index;
+        id = base.slice(0, 64 - suffix.length) + suffix;
+      }
+      used.add(id);
+      return { id, argv: command.split(" "), source: "detected", sideEffects: "none" };
+    });
+  } catch {
+    // A broken definition file must not prevent manual check selection.
+    return [];
+  }
 }
