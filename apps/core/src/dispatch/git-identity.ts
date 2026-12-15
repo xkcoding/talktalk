@@ -37,7 +37,20 @@ export function alternatesState(common: string) {
   if (!stat.isFile()) throw new Error(alternatesWarning);
   return "sha256:" + new Bun.CryptoHasher("sha256").update(readRegular(file, stat)).digest("hex");
 }
+export class GitConfigRefused extends Error {
+  override name = "GitConfigRefused";
+  readonly key: string;
+  constructor(key: string) {
+    super("Git configuration refused: " + key);
+    this.key = key;
+  }
+}
+const configWarning = "无法安全使用 Git 配置，请检查 ";
+export function isGitWarning(value: unknown) {
+  return value === alternatesWarning || (typeof value === "string" && value.startsWith(configWarning));
+}
 export function gitFailure(error: unknown, fallback: string) {
+  if (error instanceof GitConfigRefused) return configWarning + error.key + "。";
   return error instanceof Error && error.message === alternatesWarning ? alternatesWarning : fallback;
 }
 
@@ -86,9 +99,79 @@ function regularIfPresent(file: string) {
 
 // A validation, snapshot or checkout owns its scans. A later or concurrent
 // operation starts fresh, including when it uses the same lane identity.
-const scans = new AsyncLocalStorage<Set<string>>();
+type Listing = { ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint; flags: Promise<string[] | null> };
+const scans = new AsyncLocalStorage<{ checked: Set<string>; listings: Map<string, Listing> }>();
 export function gitOperation<A extends unknown[], R>(fn: (...args: A) => R) {
-  return (...args: A): R => (scans.getStore() ? fn(...args) : scans.run(new Set<string>(), fn, ...args));
+  return (...args: A): R =>
+    scans.getStore() ? fn(...args) : scans.run({ checked: new Set(), listings: new Map() }, fn, ...args);
+}
+
+// Consume repository selectors once. The same cwd and explicit Git directory
+// are used for both configuration checks and execution.
+export function gitInvocation(cwd: string, cmd: readonly string[], env: Record<string, string>) {
+  const args: string[] = [];
+  let gitDir = env["GIT_DIR"];
+  let i = 1;
+  for (; i < cmd.length; i++) {
+    const arg = cmd[i];
+    if (!arg?.startsWith("-")) break;
+    if (arg === "--no-pager" || arg === "--version") args.push(arg);
+    else if (arg === "-c" || arg === "-C") {
+      const value = cmd[++i];
+      if (!value) throw new GitConfigRefused("global option");
+      if (arg === "-C") cwd = realpathSync(value.startsWith("/") ? value : cwd + "/" + value);
+      else args.push(arg, value);
+    } else if (arg === "--git-dir" || arg.startsWith("--git-dir=")) {
+      if (gitDir || env["GIT_COMMON_DIR"]) throw new GitConfigRefused("global option");
+      gitDir = arg === "--git-dir" ? cmd[++i] : arg.slice("--git-dir=".length);
+      if (!gitDir) throw new GitConfigRefused("global option");
+    } else throw new GitConfigRefused("global option");
+  }
+  const command = cmd[i];
+  args.push(...cmd.slice(i));
+  const common = env["GIT_COMMON_DIR"];
+  if (common) {
+    if (!gitDir) throw new GitConfigRefused("config");
+    env["GIT_COMMON_DIR"] = resolve(cwd, common);
+    return { cwd, args, common: env["GIT_COMMON_DIR"] };
+  }
+  if (
+    !gitDir &&
+    (command === "version" ||
+      (command === undefined && args.includes("--version")) ||
+      (cwd === "/" && command === "config" && cmd[i + 1] === "--file"))
+  )
+    return { cwd, args };
+
+  // No search up the tree. Require an explicit admin directory, a checkout
+  // root or a bare root and let Git validate it (including gitfiles).
+  const root = realpathSync(cwd);
+  const entry = join(root, ".git");
+  const candidate = gitDir ? resolve(root, gitDir) : statAt(entry) ? entry : root;
+  return { cwd, args, candidate, command };
+}
+
+export function commonDirectory(dir: string) {
+  const link = join(dir, "commondir");
+  return statAt(link) ? resolve(dir, metadata(link).trimEnd()) : dir;
+}
+
+export async function configOverrides(common: string, list: (file: string) => Promise<string[] | null>) {
+  const file = join(common, "config");
+  const cache = scans.getStore()?.listings;
+  const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+  if (!stat) {
+    cache?.delete(file);
+    return [];
+  }
+  if (!stat.isFile()) throw new GitConfigRefused("config");
+  const { ino, size, mtimeNs, ctimeNs } = stat;
+  const prior = cache?.get(file);
+  if (prior && prior.ino === ino && prior.size === size && prior.mtimeNs === mtimeNs && prior.ctimeNs === ctimeNs)
+    return prior.flags;
+  const flags = list(file);
+  cache?.set(file, { ino, size, mtimeNs, ctimeNs, flags });
+  return flags;
 }
 
 // Git follows alternates transitively. Reject even an empty file or dangling link.
@@ -97,7 +180,7 @@ function inspectTree(root: string, objects = false) {
   const stat = statAt(root);
   if (!stat) return;
   if (!stat.isDirectory()) throw new Error("Unsafe Git storage");
-  const checked = scans.getStore();
+  const checked = scans.getStore()?.checked;
   if (checked?.has(root)) return;
   const stack = [root];
   for (let dir = stack.pop(); dir; dir = stack.pop()) {

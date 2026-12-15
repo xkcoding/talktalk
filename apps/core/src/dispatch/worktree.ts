@@ -7,7 +7,7 @@ import type { Registry, ExecutorResult } from "../store/registry.ts";
 import type { Store } from "../store/store.ts";
 import type { OutboxRow, ReadContext, Writes } from "../store/types.ts";
 import { move, matches, fence } from "./domain/task-machine.ts";
-import { gitOperation, primary, gitFailure, alternatesWarning, laneFields, type GitRoot } from "./git-identity.ts";
+import { gitOperation, primary, gitFailure, isGitWarning, laneFields, type GitRoot } from "./git-identity.ts";
 import { git, tryGit } from "./git.ts";
 import { current, update, workBudgetApplies, pastDeadline, type Current } from "./rows.ts";
 
@@ -137,7 +137,7 @@ export function registerWorktree(registry: Registry, create = createTree) {
         : update(t, move(t.a, "failed", "agent_start"), "rule:dispatch.worktree", {
             failure: result.kind === "failed" ? result.error : undefined,
             ...(result.kind === "failed" &&
-            (result.error === alternatesWarning || result.error === unsafeCleanup + t.place.worktreePath)
+            (isGitWarning(result.error) || result.error === unsafeCleanup + t.place.worktreePath)
               ? { lastProgress: result.error }
               : {}),
           });
@@ -147,7 +147,8 @@ export function registerWorktree(registry: Registry, create = createTree) {
     try {
       return await create(e.payload);
     } catch (error) {
-      if (gitFailure(error, "") === alternatesWarning) return { kind: "failed", error: alternatesWarning };
+      const warning = gitFailure(error, "");
+      if (isGitWarning(warning)) return { kind: "failed", error: warning };
       throw error;
     }
   });
