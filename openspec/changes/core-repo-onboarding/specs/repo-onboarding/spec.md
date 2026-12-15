@@ -57,11 +57,17 @@ The core SHALL handle `repo.confirmChecks{repoId, checks}` from the owner. In on
 - **THEN** `checksConfirmed` is true, `defaultChecks` is empty, and verification reports that no default check exists
 
 #### Scenario: Words survive storage
-- **WHEN** the owner confirms a check with argv `["bun", "run", "a;curl x"]`
-- **THEN** verification treats it as one `bun run` command with the single argument `a;curl x`, and never as a separate `curl` command
+- **WHEN** the owner submits a check with argv `["bun", "run", "a;curl x"]`
+- **THEN** verification sees one unclassified script name and no separate `curl` command, and the core refuses confirmation
 
 ### Requirement: Default check confirmation refusals
 `repo.confirmChecks` SHALL return `not_found` for an unknown `repoId`, `invalid_args` naming `checks[i].id` for duplicate check ids, and `invalid_args` naming `checks[i].sideEffects` for any check with `sideEffects: "external"`, because owner-approved external checks are not part of Slice 1. Every refusal SHALL write nothing.
+
+Any check that fails the verifier's runnable policy after change-id substitution SHALL be refused with `invalid_args` at `checks[i].argv`.
+
+#### Scenario: Mislabelled external check
+- **WHEN** the owner submits a direct curl command or a shell wrapper marked `sideEffects: "none"`
+- **THEN** the core refuses the command and neither record changes
 
 #### Scenario: External check refused
 - **WHEN** a confirmed list contains a check with `sideEffects: "external"`

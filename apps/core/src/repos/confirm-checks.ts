@@ -3,12 +3,17 @@ import { COMMANDS } from "@talktalk/protocol";
 import { failure } from "../store/errors.ts";
 import type { Handler, JsonObject } from "../store/types.ts";
 import { confirmDefaults } from "../verify/default-checks.ts";
+import { commandPolicy } from "../verify/policy.ts";
 import { REPO } from "./records.ts";
 
 function quote(word: string) {
   // The verifier substitutes this placeholder before running the command.
   if (word === "<id>" || /^[A-Za-z0-9_@%+=:,./-]+$/.test(word)) return word;
   return "'" + word.replaceAll("'", "'\\''") + "'";
+}
+
+export function checkCommand(argv: readonly string[]) {
+  return argv.map(quote).join(" ");
 }
 
 export const confirmChecks: Handler<JsonObject> = (ctx) => {
@@ -29,7 +34,17 @@ export const confirmChecks: Handler<JsonObject> = (ctx) => {
         }),
       };
   }
-  const mapped = checks.map(({ argv, source }) => ({ command: argv.map(quote).join(" "), source }));
+  const mapped = checks.map(({ argv, source }) => ({ command: checkCommand(argv), source }));
+  for (const [index, { command }] of mapped.entries()) {
+    // Classify the exact shell text C12 will inspect, with a valid change-id stand-in.
+    if (commandPolicy(command.replaceAll("<id>", "example")).status !== "runnable") {
+      return {
+        reject: failure("invalid_args", "Check is not runnable under the verification policy", {
+          field: `checks[${index}].argv`,
+        }),
+      };
+    }
+  }
   const defaults = confirmDefaults(repoId, mapped)(ctx);
   if ("reject" in defaults) return defaults;
   return {

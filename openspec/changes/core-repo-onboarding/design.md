@@ -170,7 +170,9 @@ optional field bumps minor). A 1.1 shell drops the field; a 1.2 shell treats an 
 
 The handler refuses an unknown repo (`not_found`), duplicate check ids (`invalid_args`,
 `checks[i].id`) and any `sideEffects: "external"` (`invalid_args`, `checks[i].sideEffects`, message
-"external checks are not available in Slice 1"). It then returns the writes of
+"external checks are not available in Slice 1"). Before writing, it checks each quoted command with C12's
+`commandPolicy`, substituting a valid change id for `<id>`. Any status other than `runnable`
+returns `invalid_args` at `checks[i].argv`. It then returns the writes of
 `confirmDefaults(repoId, mapped)(ctx)` plus an update of the repo record's `confirmed`. C12's
 handler refuses non-owner actors, so its rejection passes through unchanged. Each `argv` becomes
 one command string by POSIX quoting: an element made only of `[A-Za-z0-9_@%+=:,./-]` is kept, the
