@@ -139,10 +139,10 @@ export async function run(
   maxBytes = Infinity,
   beforeSpawn?: () => void,
 ) {
-  if (basename(cmd[0] ?? "") === "git") {
+  if (basename(cmd[0] ?? "").toLowerCase() === "git") {
     const env = gitEnvironment(extra);
-    requireLazyFetchSwitch(gitProgram);
     const common = repositoryConfigRoot(cwd, env, cmd);
+    requireLazyFetchSwitch(gitProgram);
     const flags = common ? await configOverrides(common, (file) => listOverrides(file, timeoutMs, maxBytes)) : [];
     if (!flags) return { ok: false, interrupted: true, bytes: Buffer.alloc(0), output: "" };
     const args = [gitProgram, ...flags, ...cmd.slice(1)];

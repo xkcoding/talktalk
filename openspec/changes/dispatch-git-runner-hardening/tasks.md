@@ -59,3 +59,7 @@ the PR. Tasks marked "Regression guard" pass before and after.
 - [x] 7.6 LOW-7 Invalidate a cached config listing on ctime changes even if inode, size and mtime are unchanged. Verify: `bun test apps/core/src/dispatch/git-policy.test.ts apps/core/src/dispatch/git-runner.test.ts --test-name-pattern "LOW-7|listing cache"`
 - [x] 7.7 LOW-8 Verify effective Git program, signing, credential, editor and pager overrides. Disable SSH default key command, refuse diff.external and keep plain diff working. Run the review gates. Verify: `openspec validate --all --strict && bun test apps/core/src/dispatch && bun test apps/core/src/verify && bun test apps/core/src/adapters/codex && bun run check:fast`
 - [x] 7.8 HIGH-3 Document the owner’s deferral in D7 and preserve local-path remote hooks for C16. The repos and verify modules own the later implementation. Verify: `grep -F "deferred to the origin-pin follow-up (owner decision 2026-12-15)" openspec/changes/dispatch-git-runner-hardening/design.md && bun test apps/core/src/dispatch/git-runner.test.ts --test-name-pattern transport && openspec validate --all --strict && bun run check:fast`
+
+## 8. Re-review at 28770e4c (C11)
+
+- [x] 8.1 LOW-4 Pin mixed-case Git basenames, allow only supported global options and reject the --attr-source / -C combination (LOW-1 B) before spawn. Verify: `bun test apps/core/src/dispatch/git-policy.test.ts --test-name-pattern LOW-4`

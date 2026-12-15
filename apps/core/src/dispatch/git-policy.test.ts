@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
 import { appendFileSync, existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -244,4 +244,32 @@ test("LOW-8 refuse configured diff.external before invoking Git", async () => {
   const result = await run(repo, ["git", "diff"]).catch(caught);
   expect(existsSync(tool + ".called")).toBe(false);
   expect(result).toMatchObject({ name: "GitConfigRefused", key: "diff.external" });
+});
+
+test("LOW-4 mixed-case Git basenames use the pinned program", async () => {
+  const { repo } = await repository();
+  const fake = marker(repo, "GiT");
+  const result = await run(repo, [fake, "--version"]);
+  expect(existsSync(fake + ".called")).toBe(false);
+  expect(result.output).toMatch(/^git version /);
+});
+
+test("LOW-4 LOW-1 B refuses unknown global options before a later -C can change repositories", async () => {
+  const { repo } = await repository();
+  const hook = marker(repo, "transaction");
+  appendFileSync(config(repo), `\n[hook "fixture"]\n event = reference-transaction\n command = "'${hook}'"\n`);
+  const spawn = spyOn(Bun, "spawn");
+  spawn.mockClear();
+  try {
+    const results = [];
+    for (const args of [["--attr-source", "HEAD", "-C", repo], ["--unknown"], ["-C"], ["-c"]]) {
+      const cmd = args.length === 1 ? args : [...args, "commit", "--allow-empty", "-m", "test: fixture"];
+      results.push(await run("/", ["git", ...cmd]).catch(caught));
+    }
+    expect(existsSync(hook + ".called")).toBe(false);
+    expect(spawn).not.toHaveBeenCalled();
+    for (const result of results) expect(result).toBeInstanceOf(GitConfigRefused);
+  } finally {
+    spawn.mockRestore();
+  }
 });

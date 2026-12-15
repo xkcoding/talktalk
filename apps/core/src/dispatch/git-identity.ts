@@ -119,11 +119,15 @@ export function repositoryConfigRoot(cwd: string, env: Record<string, string>, c
   for (let i = 1; i < cmd.length; i++) {
     const arg = cmd[i];
     if (!arg?.startsWith("-")) break;
-    if (arg === "-C") cwd = resolve(cwd, cmd[++i] ?? "");
-    else if (arg === "--git-dir") gitDir = cmd[++i];
-    else if (arg.startsWith("--git-dir=")) gitDir = arg.slice("--git-dir=".length);
-    else if (arg === "--bare") gitDir = resolve(cwd);
-    else if (["-c", "--config-env", "--work-tree", "--namespace", "--super-prefix"].includes(arg)) i++;
+    if (arg === "--no-pager" || arg === "--version") continue;
+    if (arg === "-c" || arg === "-C" || arg === "--git-dir") {
+      const value = cmd[++i];
+      if (!value) throw new GitConfigRefused("global option");
+      if (arg === "-C") cwd = resolve(cwd, value);
+      if (arg === "--git-dir") gitDir = value;
+    } else if (arg.startsWith("--git-dir=") && arg !== "--git-dir=") {
+      gitDir = arg.slice("--git-dir=".length);
+    } else throw new GitConfigRefused("global option");
   }
   if (env["GIT_COMMON_DIR"]) return resolve(cwd, env["GIT_COMMON_DIR"]);
   if (gitDir) return commonDirectory(resolve(cwd, gitDir));
