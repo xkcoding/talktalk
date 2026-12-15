@@ -19,7 +19,7 @@ import { makeCandidate } from "./candidate.ts";
 import { digest } from "./digest.ts";
 import { naming } from "./dispatch-txn.ts";
 import { validateBase } from "./gate.ts";
-import { pinned } from "./git-identity.ts";
+import { gitOperation, pinned } from "./git-identity.ts";
 import { git, run, GitUnavailable, requireLazyFetchSwitch } from "./git.ts";
 import { repository } from "./testing.ts";
 import { createTree } from "./worktree.ts";
@@ -266,3 +266,23 @@ test.each([
   },
   15000,
 );
+
+test("listing cache shares only unchanged configuration within one operation", async () => {
+  const { repo } = await repository();
+  const spawn = spyOn(Bun, "spawn");
+  const read = () => git(repo, ["rev-parse", "HEAD"]);
+  const listings = () =>
+    spawn.mock.calls.filter(([args]) => Array.isArray(args) && args.includes("--no-includes")).length;
+  try {
+    await read();
+    await gitOperation(async () => {
+      await Promise.all([read(), read()]);
+      expect(listings()).toBe(2);
+      appendFileSync(join(repo, ".git/config"), "\n[core]\n gitProxy = fixture\n");
+      expect(await read().catch((e: unknown) => e)).toMatchObject({ name: "GitConfigRefused", key: "core.gitproxy" });
+      expect(listings()).toBe(3);
+    })();
+  } finally {
+    spawn.mockRestore();
+  }
+});

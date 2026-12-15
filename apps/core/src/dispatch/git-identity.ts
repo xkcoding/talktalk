@@ -94,9 +94,28 @@ function regularIfPresent(file: string) {
 
 // A validation, snapshot or checkout owns its scans. A later or concurrent
 // operation starts fresh, including when it uses the same lane identity.
-const scans = new AsyncLocalStorage<Set<string>>();
+type Listing = { ino: bigint; size: bigint; mtimeNs: bigint; flags: Promise<string[]> };
+const scans = new AsyncLocalStorage<{ checked: Set<string>; listings: Map<string, Listing> }>();
 export function gitOperation<A extends unknown[], R>(fn: (...args: A) => R) {
-  return (...args: A): R => (scans.getStore() ? fn(...args) : scans.run(new Set<string>(), fn, ...args));
+  return (...args: A): R =>
+    scans.getStore() ? fn(...args) : scans.run({ checked: new Set(), listings: new Map() }, fn, ...args);
+}
+
+export async function configOverrides(common: string, list: (file: string) => Promise<string[]>) {
+  const file = join(common, "config");
+  const cache = scans.getStore()?.listings;
+  const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+  if (!stat) {
+    cache?.delete(file);
+    return [];
+  }
+  if (!stat.isFile()) throw new GitConfigRefused("config");
+  const { ino, size, mtimeNs } = stat;
+  const prior = cache?.get(file);
+  if (prior && prior.ino === ino && prior.size === size && prior.mtimeNs === mtimeNs) return prior.flags;
+  const flags = list(file);
+  cache?.set(file, { ino, size, mtimeNs, flags });
+  return flags;
 }
 
 // Git follows alternates transitively. Reject even an empty file or dangling link.
@@ -105,7 +124,7 @@ function inspectTree(root: string, objects = false) {
   const stat = statAt(root);
   if (!stat) return;
   if (!stat.isDirectory()) throw new Error("Unsafe Git storage");
-  const checked = scans.getStore();
+  const checked = scans.getStore()?.checked;
   if (checked?.has(root)) return;
   const stack = [root];
   for (let dir = stack.pop(); dir; dir = stack.pop()) {

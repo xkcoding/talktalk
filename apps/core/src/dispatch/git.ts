@@ -1,10 +1,17 @@
-import { lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import type { ReadableStreamDefaultReader } from "node:stream/web";
 
 import { systemPorts } from "../kernel/ports.ts";
-import { GitConfigRefused, verifyRemoval, checkedIndex, gitOperation, pinned, type GitRoot } from "./git-identity.ts";
+import {
+  configOverrides,
+  GitConfigRefused,
+  verifyRemoval,
+  checkedIndex,
+  gitOperation,
+  pinned,
+  type GitRoot,
+} from "./git-identity.ts";
 
 export class GitOutputLimit extends Error {}
 
@@ -227,11 +234,7 @@ const refusedKeys = [
 ];
 
 // Inspect only the common file. Even repository discovery can follow includes.
-async function overrides(common: string) {
-  const file = join(common, "config");
-  const stat = lstatSync(file, { throwIfNoEntry: false });
-  if (!stat) return [];
-  if (!stat.isFile()) throw new GitConfigRefused("config");
+async function listOverrides(file: string) {
   const result = await run(
     "/",
     ["git", "config", "--file", file, "--no-includes", "--name-only", "--list", "-z"],
@@ -258,7 +261,7 @@ async function invokeGit(
   input?: Uint8Array,
   maxBytes?: number,
 ) {
-  const flags = await overrides(pinned(root).GIT_COMMON_DIR);
+  const flags = await configOverrides(pinned(root).GIT_COMMON_DIR, listOverrides);
   const identity = pinned(root);
   const index = ["status", "ls-files", "add", "checkout", "update-index", "write-tree"].includes(args[0] ?? "")
     ? { GIT_INDEX_FILE: checkedIndex(identity.GIT_DIR, env?.["GIT_INDEX_FILE"]) }
