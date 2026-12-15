@@ -2,8 +2,10 @@ import { expect, test, spyOn } from "bun:test";
 
 import { template, tid } from "../authz/testing/builders.ts";
 import { CoreRegistry } from "../daemon/registry.ts";
+import { repository } from "../dispatch/testing.ts";
+import { CommandReceipts } from "../transport/receipts.ts";
 import { reposModule } from "./module.ts";
-import { graph, project } from "./testing.ts";
+import { graph, project, setup } from "./testing.ts";
 
 const unavailable = { ok: false, error: { code: "unavailable" } };
 test("register exactly three commands, resolve paths, leave removals unavailable", async () => {
@@ -55,3 +57,30 @@ test("no module leaves empty topics and unavailable commands", async () => {
   for (const topic of ["repos", "templates"]) expect(store.snapshot([topic]).records).toEqual([]);
   await close();
 });
+test.each(["scan", "stop"])(
+  "startup registers without launching or awaiting Git: %s",
+  async (action) => {
+    const { store, home, root, ports, add, rows } = setup();
+    const { repo, baseSha } = await repository();
+    await add(repo);
+    const { module } = reposModule({ home, root, ports });
+    const commands = new CommandReceipts(store, () => true);
+    const updated = Promise.withResolvers<void>();
+    const close = store.subscribe(["repos"], () => updated.resolve());
+    using processes = spyOn(Bun, "spawn");
+    module.register({ store, commands, childEnv: () => ({}) });
+    expect(processes).not.toHaveBeenCalled();
+    if (action === "scan") {
+      ports.time.advance(0);
+      await updated.promise;
+      expect(rows()).toMatchObject([{ changes: { commitSha: baseSha } }]);
+    }
+    await module.stop();
+    ports.time.advance(60000);
+    if (action === "stop") expect(processes).not.toHaveBeenCalled();
+    expect(ports.time.pending()).toBe(0);
+    close();
+    store.close();
+  },
+  15000,
+);

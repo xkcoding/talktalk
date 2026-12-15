@@ -69,6 +69,7 @@ test("insert, unchanged ticks, new commit and restart", async () => {
   await watch.stop();
   await commit("later");
   const restart = watchRepos(store, ports);
+  ports.time.advance(0);
   await restart.idle();
   expect(rows()).toMatchObject([{ changes: { ids: ["added", "example", "later"] } }]);
   await restart.stop();
@@ -110,6 +111,7 @@ test("failed discovery removes stale changes once and keeps serving other repos"
   const watch = watchRepos(store, ports, async (path) =>
     failed && path === first.path ? null : { ids: [], commitSha: "a".repeat(40), truncated: false },
   );
+  ports.time.advance(0);
   await watch.idle();
   expect(rows().every((row) => "changes" in row)).toBe(true);
   failed = true;

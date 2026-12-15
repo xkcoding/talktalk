@@ -21,12 +21,11 @@ export function reposModule(options: { ports: Ports; root: string; home: string 
   const module = {
     name: "repos",
     declare: declareRepos,
-    async register({ store, commands }) {
+    register({ store, commands }) {
       commands.register("repo.add", addRepo(options));
       commands.register("repo.confirmChecks", confirmChecks);
       commands.register("template.save", saveTemplate);
       watcher = watchRepos(store, options.ports);
-      await watcher.idle();
     },
     async stop() {
       await watcher?.stop();

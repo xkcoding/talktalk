@@ -138,7 +138,8 @@ The module commits the result as an internal command (`actor: "module:repos"`) o
 the transaction, so a concurrent `repo.confirmChecks` is not lost.
 
 Triggers: a `repos.repo` insert seen on the store change stream, once for every registered repo
-when `register` runs (after recovery), and every 60 s on the injected `Scheduler`. Runs are
+on the first scheduler turn after `register` (after recovery), and every 60 s on the injected
+`Scheduler`. Registration never awaits Git. Runs are
 serialized per module: one repo at a time, and a tick that finds a run in progress is skipped.
 
 - Alternative: `openspec list --json` with a timeout. Rejected: it lists working-tree changes,
@@ -213,8 +214,8 @@ The module factory takes `{ ports, root, home }` and returns:
 
 - `module: CoreModule` named `repos`. `declare(registry)` registers migration namespace `repos`
   with tables `repos_repos` and `repos_templates` and the two record kinds. `register({ store,
-  commands })` registers the three handlers, subscribes to the store topic `repos` for inserts, runs
-  the start discovery and arms the interval. `stop()` cancels the interval and the subscription and
+  commands })` registers the three handlers, subscribes to the store topic `repos` for inserts, schedules
+  discovery with zero delay and arms the interval. `stop()` cancels pending startup, the interval and the subscription and
   lets an in-flight git call finish under its own timeout.
 - `projection: { row, deleted }` for `ModuleGraph.ownerSurface().records`, composed by C16 with
   other modules' projections.

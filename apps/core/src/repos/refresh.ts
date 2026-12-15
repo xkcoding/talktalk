@@ -77,11 +77,15 @@ export function watchRepos(store: Store, ports: Ports, scan: typeof discover = d
     });
   }
   let cancel = schedule();
-  enqueue(store.snapshot(["repos"]).records);
+  // Capture only pre-existing records. The insert subscription covers new repos
+  // even if an owner registers one before the first scheduler turn.
+  const initial = store.snapshot(["repos"]).records;
+  const cancelStart = initial.length ? ports.scheduler.after(0, () => enqueue(initial)) : undefined;
   return {
     idle: () => active ?? Promise.resolve(),
     async stop() {
       stopped = true;
+      cancelStart?.();
       cancel();
       unsubscribe();
       pending.length = 0;

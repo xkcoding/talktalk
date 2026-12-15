@@ -77,7 +77,7 @@ export async function graph(missing?: "repos" | "authz" | "verify", db = tempDb(
     }
   }
   const commands = new Commands(store, () => true);
-  if (missing !== "repos") await service.module.register({ store, commands, childEnv: () => ({}) });
+  if (missing !== "repos") service.module.register({ store, commands, childEnv: () => ({}) });
   async function close() {
     await service.module.stop();
     store.close();

@@ -154,7 +154,7 @@ The core SHALL run discovery for a repo after it is registered, for every regist
 
 #### Scenario: Start after restart
 - **WHEN** the core restarts after a change was committed while it was down
-- **THEN** the row lists the change once registration of handlers completes, without waiting for the interval
+- **THEN** registration returns before startup Git reads begin, and the first scheduler turn starts discovery without waiting for the interval. The row lists the new change when discovery completes.
 
 ### Requirement: Discovery writes only on change
 Discovery SHALL skip the tree read when `HEAD` resolves to the recorded commit. It SHALL update the repo row only when the list, the commit or the truncation flag changed, and it SHALL patch only the change list, so a concurrent check confirmation is never overwritten.
