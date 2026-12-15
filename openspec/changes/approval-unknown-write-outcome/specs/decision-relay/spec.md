@@ -47,7 +47,7 @@ Every other refusal from the agent session, including a host refusal, a stale ga
 When the lane endpoint reports a `tt` answer as sent with an unknown delivery outcome, the `relay.tt` effect SHALL end `failed` with error `outcome_unknown`, never `ambiguous` (which would re-run the idempotent effect automatically), and the question SHALL move to `delivery_failed(agent_disconnected)` with decider `code:relay.tt_unknown`; a "no lane host" result keeps `code:relay.tt_failed`. Only `question.resend` delivers again. Depends on an unknown `deliver` outcome. (INV-OUTBOX-002)
 
 #### Scenario: tt answer lost with its lane host
-- **WHEN** the owner answers a `tt ask` question and the endpoint's `deliver` returns `unknown`
+- **WHEN** the owner answers a `tt ask` question and the endpoint's `deliver` returns `outcome_unknown`
 - **THEN** the `relay.tt` row is `failed` with error `outcome_unknown`, the question is `delivery_failed` with decider `code:relay.tt_unknown`, `deliver` was called exactly once, and one notification candidate is pending for the question
 
 #### Scenario: tt answer with no lane host

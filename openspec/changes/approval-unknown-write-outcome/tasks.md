@@ -11,7 +11,7 @@ delivery/failure.test.ts,questions/questions.test.ts,testing/fixture.ts}` and th
 
 ## 1. Artifacts and dependency
 
-- [ ] 1.1 Write proposal, design, the `codex-adapter` and `decision-relay` spec deltas and tasks; after `lane-host-forward-failpoints` merges, confirm that `WriteOutcome` exports the unknown variant with the properties of design D1 and adapt the literal in design D2 and the tests if it differs. Verify: `openspec validate approval-unknown-write-outcome --strict && grep -nE "written: \"unknown\"" apps/core/src/lanes/endpoint/endpoint.ts`
+- [x] 1.1 Write proposal, design, the `codex-adapter` and `decision-relay` spec deltas and tasks; after `lane-host-forward-failpoints` merges, confirm that `WriteOutcome` exports the unknown variant with the properties of design D1 and adapt the literal in design D2 and the tests if it differs. Verify: `openspec validate approval-unknown-write-outcome --strict && grep -nE "written: \"unknown\"" apps/core/src/lanes/endpoint/endpoint.ts`
 - [x] 1.2 Decision on `LaneEndpoint.deliver` (proposal, "Decisions recorded"). manual: decided 2026-12-14 by the lead under the owner-approved unknown-outcome scope (same root cause, C7-owned): `lane-host-forward-failpoints` also returns a distinct unknown outcome from `deliver`; task group 4 stays.
 
 ## 2. C8: write port over the lane endpoint
@@ -30,8 +30,8 @@ delivery/failure.test.ts,questions/questions.test.ts,testing/fixture.ts}` and th
 
 ## 4. C13: tt unknown delivery (only if 1.2 is yes)
 
-- [ ] 4.1 Red tests (spec "A tt answer with an unknown delivery is a distinct, final failure", both scenarios): in `questions/questions.test.ts`, the fixture endpoint's `deliver` returns `"unknown"` and counts calls; after the owner answers a `tt ask` question and the worker drains twice, the `relay.tt` row is `failed` with error `outcome_unknown`, the question is `delivery_failed` with decider `code:relay.tt_unknown`, `deliver` was called once and one candidate is pending; with `no_lane_host` the decider stays `code:relay.tt_failed`. Must fail before 4.2 (decider is `code:relay.tt_failed`). Verify: `bun test apps/core/src/app/approval/questions/questions.test.ts --test-name-pattern "INV-OUTBOX-002"`
-- [ ] 4.2 Implement design D4 in `questions/register.ts`: the executor maps `"unknown"` to `{ kind: "failed", error: "outcome_unknown" }`; `onResult` passes `tt_unknown` to `failQuestions` for that error and `tt_failed` otherwise; `testing/fixture.ts` accepts the widened `deliver` type. Verify: `bun test apps/core/src/app/approval/questions/questions.test.ts && bunx tsc -p apps/core/tsconfig.json --noEmit`
+- [ ] 4.1 Red tests (spec "A tt answer with an unknown delivery is a distinct, final failure", both scenarios): in `questions/questions.test.ts`, the fixture endpoint's `deliver` returns `"outcome_unknown"` and counts calls; after the owner answers a `tt ask` question and the worker drains twice, the `relay.tt` row is `failed` with error `outcome_unknown`, the question is `delivery_failed` with decider `code:relay.tt_unknown`, `deliver` was called once and one candidate is pending; with `no_lane_host` the decider stays `code:relay.tt_failed`. Must fail before 4.2 (decider is `code:relay.tt_failed`). Verify: `bun test apps/core/src/app/approval/questions/questions.test.ts --test-name-pattern "INV-OUTBOX-002"`
+- [ ] 4.2 Implement design D4 in `questions/register.ts`: the executor maps `"outcome_unknown"` to `{ kind: "failed", error: "outcome_unknown" }`; `onResult` passes `tt_unknown` to `failQuestions` for that error and `tt_failed` otherwise; `testing/fixture.ts` accepts the widened `deliver` type. Verify: `bun test apps/core/src/app/approval/questions/questions.test.ts && bunx tsc -p apps/core/tsconfig.json --noEmit`
 
 ## 5. Review and gates
 

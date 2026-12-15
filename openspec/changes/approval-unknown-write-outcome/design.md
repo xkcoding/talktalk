@@ -59,7 +59,7 @@ type is exported from `endpoint.ts`. If C7 lands a different literal, task 1.1 a
 D2; the requirements in this change do not name the literal.
 
 For `deliver` (decided in the proposal, "Decisions recorded"), the analogous contract is
-`Promise<"delivered" | "no_waiter" | "no_lane_host" | "unknown">`, with `"unknown"` returned only when
+`Promise<"delivered" | "no_waiter" | "no_lane_host" | "outcome_unknown">`, with `"outcome_unknown"` returned only when
 the `lane.ttReply` frame was sent and the connection closed before `lane.ttDelivery` (today L291
 returns `no_lane_host` there).
 
@@ -140,7 +140,7 @@ behaviour the owner relies on (`decision-relay` "Owner resends after a failed wr
 
 `relay.tt` is `idempotent` (`questions/register.ts` L53–L58). An `ambiguous` result re-runs an
 idempotent row automatically up to its attempt bound (`outbox-rules.ts` L132–L146), which the owner
-rule forbids for an unknown outcome. The executor therefore maps `deliver`'s `"unknown"` to
+rule forbids for an unknown outcome. The executor therefore maps `deliver`'s `"outcome_unknown"` to
 `{ kind: "failed", error: "outcome_unknown" }`; `relay.tt` declares no retry policy, so a failed row
 is final (`outbox-rules.ts` L227–L237). Its `onResult` calls `failQuestions(…, "tt_unknown")` for that
 error and `failQuestions(…, "tt_failed")` for every other failure (today). The question moves
@@ -171,7 +171,7 @@ unknown instead of being re-run), which C13 D8 chose deliberately (idempotent pi
   and a racing `lost(ctx, origin)` before or after the drain leaves one candidate. The not-sent
   counterpart (`invalid_origin` / `host_response_refused`) keeps `failed` and `write_failed`.
 - C13 `tt`, `apps/core/src/app/approval/questions/questions.test.ts`, with the fixture endpoint's
-  `deliver` returning `"unknown"`.
+  `deliver` returning `"outcome_unknown"`.
 - Red first (AGENTS R11): each test runs against the unchanged code first; the failure is quoted in
   the commit body and the PR. The C8 composed test fails before task 2.2 because the port does not
   exist; the C13 tests fail because the row is `failed` and the decider is `code:relay.write_failed`
