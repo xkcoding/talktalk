@@ -104,7 +104,12 @@ test.each(["include.path", "includeif.gitdir:/.path"])(
       await git(repo, ["config", key, fifo]);
       const result = await validateBase(repo, "example", "main", new Redactor());
       expect(result).toMatchObject({
-        reject: { details: { reason: "change_invalid", output: expect.stringContaining(key) } },
+        reject: {
+          details: {
+            reason: "change_invalid",
+            output: expect.stringContaining(key === "include.path" ? key : "includeIf.<condition>.path"),
+          },
+        },
       });
     });
   },
@@ -218,24 +223,24 @@ test("planted programs never run during dispatch work", async () => {
 }, 30000);
 
 test.each([
-  "include.path",
-  "includeif.gitdir:/.path",
-  "extensions.partialclone",
-  "remote.other.promisor",
-  "remote.other.uploadpack",
-  "remote.other.receivepack",
-  "remote.other.vcs",
-  "credential.https://example.invalid.helper",
-  "core.gitproxy",
-  "core.alternaterefscommand",
-  "merge.x.driver",
-  "diff.x.command",
-  "diff.x.textconv",
-  "extensions.worktreeconfig",
-  "config",
+  ["include.path", "include.path"],
+  ["includeif.gitdir:/.path", "includeIf.<condition>.path"],
+  ["extensions.partialclone", "extensions.partialclone"],
+  ["remote.other.promisor", "remote.<name>.promisor"],
+  ["remote.other.uploadpack", "remote.<name>.uploadpack"],
+  ["remote.other.receivepack", "remote.<name>.receivepack"],
+  ["remote.other.vcs", "remote.<name>.vcs"],
+  ["credential.https://example.invalid.helper", "credential.<url>.helper"],
+  ["core.gitproxy", "core.gitproxy"],
+  ["core.alternaterefscommand", "core.alternaterefscommand"],
+  ["merge.x.driver", "merge.<driver>.driver"],
+  ["diff.x.command", "diff.<driver>.command"],
+  ["diff.x.textconv", "diff.<driver>.textconv"],
+  ["extensions.worktreeconfig", "extensions.worktreeconfig"],
+  ["config", "config"],
 ])(
   "refused configuration: %s",
-  async (key) => {
+  async (key, label) => {
     const { repo } = await repository();
     const file = join(repo, ".git/config");
     const value = "https://x:tok-123@example.invalid";
@@ -253,7 +258,11 @@ test.each([
       spawn.mockClear();
       try {
         const failure = await git(repo, ["rev-parse", "HEAD"]).catch((e: unknown) => e);
-        expect(failure).toMatchObject({ name: "GitConfigRefused", key, message: expect.stringContaining(key) });
+        expect(failure).toMatchObject({
+          name: "GitConfigRefused",
+          key: label,
+          message: expect.stringContaining(label),
+        });
         expect(String(failure)).not.toContain("tok-123");
         expect(spawn.mock.calls.map(([args, opts]) => [args, opts?.cwd])).toEqual(
           key === "config"

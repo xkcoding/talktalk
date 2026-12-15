@@ -244,18 +244,25 @@ const options = [
   "maintenance.auto=false",
 ];
 
-const refusedKeys = [
-  /^hook\./,
+// Refusals reach task progress and audit. Subsections are untrusted text.
+const refusedKeys: readonly [RegExp, string][] = [
+  [/^hook\./, "hook.<name>.*"],
   // Both dispatch and verify use -c, which splits at the first equals sign.
-  /^filter\..*=.*\./s,
-  /^include\.path$/,
-  /^includeif\..*\.path$/s,
-  /^extensions\.(partialclone|worktreeconfig)$/,
-  /^remote\..*\.(promisor|uploadpack|receivepack|vcs)$/s,
-  /^credential\..*\.helper$/s,
-  /^core\.(gitproxy|alternaterefscommand)$/,
-  /^merge\..*\.driver$/s,
-  /^diff\..*\.(command|textconv)$/s,
+  [/^filter\..*=.*\./s, "filter.<driver>.*"],
+  [/^include\.path$/, "include.path"],
+  [/^includeif\..*\.path$/s, "includeIf.<condition>.path"],
+  [/^extensions\.partialclone$/, "extensions.partialclone"],
+  [/^extensions\.worktreeconfig$/, "extensions.worktreeconfig"],
+  [/^remote\..*\.promisor$/s, "remote.<name>.promisor"],
+  [/^remote\..*\.uploadpack$/s, "remote.<name>.uploadpack"],
+  [/^remote\..*\.receivepack$/s, "remote.<name>.receivepack"],
+  [/^remote\..*\.vcs$/s, "remote.<name>.vcs"],
+  [/^credential\..*\.helper$/s, "credential.<url>.helper"],
+  [/^core\.gitproxy$/, "core.gitproxy"],
+  [/^core\.alternaterefscommand$/, "core.alternaterefscommand"],
+  [/^merge\..*\.driver$/s, "merge.<driver>.driver"],
+  [/^diff\..*\.command$/s, "diff.<driver>.command"],
+  [/^diff\..*\.textconv$/s, "diff.<driver>.textconv"],
 ];
 
 // Inspect only the common file. Even repository discovery can follow includes.
@@ -272,7 +279,8 @@ async function listOverrides(file: string, timeoutMs: number, maxBytes: number) 
   if (!result.ok) throw new Error("Cannot inspect Git configuration");
   const flags: string[] = [];
   for (const key of result.bytes.toString().split("\0")) {
-    if (refusedKeys.some((pattern) => pattern.test(key))) throw new GitConfigRefused(key);
+    const refused = refusedKeys.find(([pattern]) => pattern.test(key));
+    if (refused) throw new GitConfigRefused(refused[1]);
     // Keep case-sensitive driver names intact.
     if (/^filter\..*\.(clean|smudge|process|required)$/s.test(key))
       flags.push("-c", key + (key.endsWith(".required") ? "=false" : "="));
