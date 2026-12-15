@@ -42,3 +42,4 @@ Red-first (AGENTS R11): each new or extended test is committed failing against t
 
 - [x] 5.1 MED-1 Ignore stale and duplicate navigation sequences after a rail choice. Verify `bun test apps/shell/test/app/frame-navigation.test.ts`.
 - [x] 5.2 MED-2 Require explicit local-only capabilities without any remote key, including the main Dock label grant. Verify `bun test apps/shell/test/capabilities-csp.test.ts` and `cargo nextest run --profile ci -p talktalk-shell acl_tests`.
+- [ ] 5.3 LOW-1 Cover render-time selection updates and lost-focus recovery with Bun unit tests. Verify `bun test apps/shell/test/app/frame-navigation.test.ts`.

@@ -1,14 +1,49 @@
 import { expect, test } from "bun:test";
 
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AppFrame, applyNavigation } from "../../src/app/AppFrame.tsx";
+import { AppFrame, applyNavigation, recoverNavigationFocus, useFrameSelection } from "../../src/app/AppFrame.tsx";
 import { createModuleRegistry } from "../../src/app/module-registry.ts";
 
 const ids = ["tasks", "settings"];
 const initial = { selectedId: "tasks", appliedSeq: null };
 const settings = { moduleId: "settings", seq: 0 };
+
+function Probe() {
+  // Exercise mount, update and removal in a single server render with real React state.
+  const [phase, setPhase] = useState(0);
+  const [selection] = useFrameSelection(ids, phase === 1 ? settings : undefined);
+  if (phase < 2) setPhase(phase + 1);
+  return selection.selectedId;
+}
+
+test("a request on an update persists after its prop is removed, before effects run", () => {
+  expect(renderToStaticMarkup(createElement(Probe))).toBe("settings");
+});
+
+test("only a changed destination with lost focus focuses the selected tile", () => {
+  const body = {};
+  const ownerDocument: { body: object; activeElement: object | null } = { body, activeElement: null };
+  let calls = 0;
+  const tile = {
+    ownerDocument,
+    focus() {
+      calls += 1;
+    },
+  };
+  const selected = { selectedId: "settings", appliedSeq: 0 };
+  recoverNavigationFocus(initial, selected, tile);
+  expect(calls).toBe(1);
+  ownerDocument.activeElement = body;
+  recoverNavigationFocus(initial, selected, tile);
+  expect(calls).toBe(2);
+  recoverNavigationFocus(initial, { ...initial, appliedSeq: 1 }, tile);
+  recoverNavigationFocus(selected, { ...selected, selectedId: "tasks" }, tile);
+  ownerDocument.activeElement = {};
+  recoverNavigationFocus(initial, selected, tile);
+  expect(calls).toBe(2);
+});
 
 test("each request selects once, preserving a later rail choice until the next signal", () => {
   expect(applyNavigation(initial, undefined, ids)).toBe(initial);
