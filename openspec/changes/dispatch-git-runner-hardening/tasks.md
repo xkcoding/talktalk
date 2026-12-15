@@ -64,3 +64,4 @@ the PR. Tasks marked "Regression guard" pass before and after.
 
 - [x] 8.1 LOW-4 Pin mixed-case Git basenames, allow only supported global options and reject the --attr-source / -C combination (LOW-1 B) before spawn. Verify: `bun test apps/core/src/dispatch/git-policy.test.ts --test-name-pattern LOW-4`
 - [x] 8.2 LOW-1 Use Git to validate and pin the repository before inspecting config. Reject invalid bare roots without falling back to a parent, and never follow includes during resolution. Verify: `bun test apps/core/src/dispatch/git-policy.test.ts apps/core/src/dispatch/git-runner.test.ts apps/core/src/dispatch/git-safety.test.ts --test-name-pattern "LOW-1|HIGH-1|include|group EPERM|transport|listing cache"`
+- [x] 8.3 LOW-2 Require the runner-owned GIT_ALLOW_PROTOCOL value, including direct Git calls. Accept C12’s identical value and reject overrides before spawning. Verify: `bun test apps/core/src/dispatch/git-policy.test.ts --test-name-pattern LOW-2`

@@ -9,7 +9,7 @@ import { naming } from "./dispatch-txn.ts";
 import { fixture } from "./fixture.ts";
 import { validateBase } from "./gate.ts";
 import { GitConfigRefused, gitOperation, pinned } from "./git-identity.ts";
-import { git, run } from "./git.ts";
+import { git, run, GitEnvRefused } from "./git.ts";
 import { projectLane } from "./projection.ts";
 import { repository } from "./testing.ts";
 import { createTree, registerFence, registerWorktree } from "./worktree.ts";
@@ -83,7 +83,7 @@ test("HIGH-2 reject an equals sign in the driver name before add and checkout", 
   expect(checkout).toBeInstanceOf(GitConfigRefused);
 }, 30000);
 
-test("MED-4 direct fetch denies external transports after URL rewriting", async () => {
+async function transportFixture() {
   const { repo } = await repository();
   const tool = marker(repo, "transport");
   appendFileSync(
@@ -97,6 +97,11 @@ test("MED-4 direct fetch denies external transports after URL rewriting", async 
  url = fixture:local
 `,
   );
+  return { repo, tool };
+}
+
+test("MED-4 direct fetch denies external transports after URL rewriting", async () => {
+  const { repo, tool } = await transportFixture();
   const result = await run(repo, ["git", "fetch", "origin"]);
   expect(existsSync(tool + ".called")).toBe(false);
   expect(result.ok).toBe(false);
@@ -298,3 +303,21 @@ test("LOW-1 direct Git resolves explicit worktree, linked and bare roots", async
     expect(result.output.trim()).toBe(baseSha);
   }
 }, 30000);
+
+test("LOW-2 callers cannot widen the pinned protocol list on fetch", async () => {
+  const { repo, tool } = await transportFixture();
+  expect((await run(repo, ["git", "status"], { GIT_ALLOW_PROTOCOL: "https:ssh:file" })).ok).toBe(true);
+  const spawn = spyOn(Bun, "spawn");
+  spawn.mockClear();
+  try {
+    const env = { GIT_ALLOW_PROTOCOL: "ext:https" };
+    const direct = await run(repo, ["git", "fetch", "origin"], env).catch(caught);
+    const wrapped = await git(repo, ["status"], env).catch(caught);
+    expect(existsSync(tool + ".called")).toBe(false);
+    expect(direct).toBeInstanceOf(GitEnvRefused);
+    expect(wrapped).toBeInstanceOf(GitEnvRefused);
+    expect(spawn).not.toHaveBeenCalled();
+  } finally {
+    spawn.mockRestore();
+  }
+});

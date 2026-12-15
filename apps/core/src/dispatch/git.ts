@@ -71,7 +71,6 @@ const callerKeys = new Set([
   "GIT_INDEX_FILE",
   "GIT_OBJECT_DIRECTORY",
   "GIT_NO_REPLACE_OBJECTS",
-  "GIT_ALLOW_PROTOCOL",
   "GIT_LITERAL_PATHSPECS",
   "GIT_ATTR_NOSYSTEM",
   "GIT_EDITOR",
@@ -326,7 +325,7 @@ async function invokeGit(
   const result = await run(
     identity.GIT_WORK_TREE,
     [...options, ...args],
-    { ...env, ...identity, ...index, GIT_NO_REPLACE_OBJECTS: "1", GIT_ALLOW_PROTOCOL: "https:ssh:file" },
+    { ...env, ...identity, ...index, GIT_NO_REPLACE_OBJECTS: "1" },
     input,
     checkout ? 90000 : args[0] === "fetch" ? 30000 : 5000,
     maxBytes,
