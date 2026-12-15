@@ -102,6 +102,11 @@ test.each(["include.path", "includeif.gitdir:/.path"])(
     const { repo } = await repository();
     await withSentinel(async (fifo) => {
       await git(repo, ["config", key, fifo]);
+      const direct = await run(repo, ["git", "status"]).catch((error: unknown) => error);
+      expect(direct).toMatchObject({
+        name: "GitConfigRefused",
+        key: key === "include.path" ? key : "includeIf.<condition>.path",
+      });
       const result = await validateBase(repo, "example", "main", new Redactor());
       expect(result).toMatchObject({
         reject: {

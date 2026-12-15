@@ -5,7 +5,8 @@ import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { systemPorts } from "../kernel/ports.ts";
 import {
   configOverrides,
-  repositoryConfigRoot,
+  gitInvocation,
+  commonDirectory,
   GitConfigRefused,
   verifyRemoval,
   checkedIndex,
@@ -141,17 +142,37 @@ export async function run(
 ) {
   if (basename(cmd[0] ?? "").toLowerCase() === "git") {
     const env = gitEnvironment(extra);
-    const common = repositoryConfigRoot(cwd, env, cmd);
+    const invocation = gitInvocation(cwd, cmd, env);
     requireLazyFetchSwitch(gitProgram);
+    let common = invocation.common;
+    if (invocation.candidate) {
+      // --git-common-dir performs setup and follows includes. --resolve-git-dir
+      // validates one explicit path from outside the repo without loading config.
+      const probe = await execute(
+        "/",
+        [gitProgram, "rev-parse", "--resolve-git-dir", invocation.candidate],
+        gitEnvironment(),
+        undefined,
+        Math.min(5000, timeoutMs),
+        maxBytes,
+      );
+      if (probe.interrupted) return probe;
+      const dir = probe.bytes.toString().replace(/\n$/, "");
+      if (!probe.ok || !isAbsolute(dir) || /[\r\n]/.test(dir)) throw new GitConfigRefused("config");
+      env["GIT_DIR"] = dir;
+      common = commonDirectory(dir);
+      // clone creates a new common directory for its destination.
+      if (invocation.command !== "clone") env["GIT_COMMON_DIR"] = common;
+    }
     const flags = common ? await configOverrides(common, (file) => listOverrides(file, timeoutMs, maxBytes)) : [];
     if (!flags) return { ok: false, interrupted: true, bytes: Buffer.alloc(0), output: "" };
-    const args = [gitProgram, ...flags, ...cmd.slice(1)];
+    const args = [gitProgram, ...flags, ...invocation.args];
     // C12 checks repository keys, including includes. Exclude command scope so
     // our own forced gpg.*.program entries cannot trigger its refusal.
     const listing = ["config", "--includes", "--name-only", "-z", "--list"];
-    if (env["GIT_COMMON_DIR"] && listing.every((arg, i) => args.at(i - listing.length) === arg)) args.push("--local");
+    if (invocation.common && listing.every((arg, i) => args.at(i - listing.length) === arg)) args.push("--local");
     beforeSpawn?.();
-    return execute(cwd, args, env, input, timeoutMs, maxBytes);
+    return execute(invocation.cwd, args, env, input, timeoutMs, maxBytes);
   }
   const path = extra["PATH"] ?? process.env["PATH"] ?? "";
   // An empty PATH is itself a lookup in cwd.

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs, { lstatSync, realpathSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { fields, s, type Infer } from "@talktalk/protocol";
 
@@ -106,51 +106,54 @@ export function gitOperation<A extends unknown[], R>(fn: (...args: A) => R) {
     scans.getStore() ? fn(...args) : scans.run({ checked: new Set(), listings: new Map() }, fn, ...args);
 }
 
-// Resolve the configuration without asking Git to discover a repository first.
-// Callers with an attempt identity always give us the trusted common directory.
-function commonDirectory(dir: string) {
-  const link = join(dir, "commondir");
-  return statAt(link) ? resolve(dir, metadata(link).trimEnd()) : dir;
-}
-export function repositoryConfigRoot(cwd: string, env: Record<string, string>, cmd: readonly string[]) {
+// Consume repository selectors once. The same cwd and explicit Git directory
+// are used for both configuration checks and execution.
+export function gitInvocation(cwd: string, cmd: readonly string[], env: Record<string, string>) {
+  const args: string[] = [];
   let gitDir = env["GIT_DIR"];
-  // Only global options select the repository. Subcommand options and paths
-  // (including a filename like "-C") do not change the lookup.
-  for (let i = 1; i < cmd.length; i++) {
+  let i = 1;
+  for (; i < cmd.length; i++) {
     const arg = cmd[i];
     if (!arg?.startsWith("-")) break;
-    if (arg === "--no-pager" || arg === "--version") continue;
-    if (arg === "-c" || arg === "-C" || arg === "--git-dir") {
+    if (arg === "--no-pager" || arg === "--version") args.push(arg);
+    else if (arg === "-c" || arg === "-C") {
       const value = cmd[++i];
       if (!value) throw new GitConfigRefused("global option");
-      if (arg === "-C") cwd = resolve(cwd, value);
-      if (arg === "--git-dir") gitDir = value;
-    } else if (arg.startsWith("--git-dir=") && arg !== "--git-dir=") {
-      gitDir = arg.slice("--git-dir=".length);
+      if (arg === "-C") cwd = realpathSync(value.startsWith("/") ? value : cwd + "/" + value);
+      else args.push(arg, value);
+    } else if (arg === "--git-dir" || arg.startsWith("--git-dir=")) {
+      if (gitDir || env["GIT_COMMON_DIR"]) throw new GitConfigRefused("global option");
+      gitDir = arg === "--git-dir" ? cmd[++i] : arg.slice("--git-dir=".length);
+      if (!gitDir) throw new GitConfigRefused("global option");
     } else throw new GitConfigRefused("global option");
   }
-  if (env["GIT_COMMON_DIR"]) return resolve(cwd, env["GIT_COMMON_DIR"]);
-  if (gitDir) return commonDirectory(resolve(cwd, gitDir));
-  let dir = realpathSync(cwd);
-  for (;;) {
-    const entry = join(dir, ".git");
-    const stat = statAt(entry);
-    if (stat?.isDirectory()) return commonDirectory(entry);
-    if (stat) {
-      const match = /^gitdir: (.+)$/.exec(metadata(entry).trimEnd());
-      if (!match?.[1]) throw new GitConfigRefused("config");
-      return commonDirectory(resolve(dir, match[1]));
-    }
-    if (
-      statAt(join(dir, "HEAD")) &&
-      statAt(join(dir, "objects"))?.isDirectory() &&
-      statAt(join(dir, "refs"))?.isDirectory()
-    )
-      return commonDirectory(dir);
-    const parent = dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
+  const command = cmd[i];
+  args.push(...cmd.slice(i));
+  const common = env["GIT_COMMON_DIR"];
+  if (common) {
+    if (!gitDir) throw new GitConfigRefused("config");
+    env["GIT_COMMON_DIR"] = resolve(cwd, common);
+    return { cwd, args, common: env["GIT_COMMON_DIR"] };
   }
+  if (
+    !gitDir &&
+    (command === "version" ||
+      (command === undefined && args.includes("--version")) ||
+      (cwd === "/" && command === "config" && cmd[i + 1] === "--file"))
+  )
+    return { cwd, args };
+
+  // No search up the tree. Require an explicit admin directory, a checkout
+  // root or a bare root and let Git validate it (including gitfiles).
+  const root = realpathSync(cwd);
+  const entry = join(root, ".git");
+  const candidate = gitDir ? resolve(root, gitDir) : statAt(entry) ? entry : root;
+  return { cwd, args, candidate, command };
+}
+
+export function commonDirectory(dir: string) {
+  const link = join(dir, "commondir");
+  return statAt(link) ? resolve(dir, metadata(link).trimEnd()) : dir;
 }
 
 export async function configOverrides(common: string, list: (file: string) => Promise<string[] | null>) {

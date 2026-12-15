@@ -1,5 +1,5 @@
 import { test, expect, spyOn } from "bun:test";
-import { appendFileSync, existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Redactor } from "../secrets/redaction.ts";
@@ -273,3 +273,28 @@ test("LOW-4 LOW-1 B refuses unknown global options before a later -C can change 
     spawn.mockRestore();
   }
 });
+
+test("LOW-1 A an invalid bare root cannot fall back to a parent with configured hooks", async () => {
+  const { repo } = await repository();
+  const decoy = join(repo, "decoy");
+  mkdirSync(join(decoy, "objects"), { recursive: true });
+  mkdirSync(join(decoy, "refs"));
+  writeFileSync(join(decoy, "HEAD"), "garbage\n");
+  const hook = marker(repo, "parent");
+  appendFileSync(config(repo), `\n[hook "fixture"]\n event = reference-transaction\n command = "'${hook}'"\n`);
+  const result = await run(decoy, ["git", "commit", "--allow-empty", "-m", "test: fixture"]).catch(caught);
+  expect(existsSync(hook + ".called")).toBe(false);
+  expect(result).toBeInstanceOf(GitConfigRefused);
+});
+
+test("LOW-1 direct Git resolves explicit worktree, linked and bare roots", async () => {
+  const { repo, baseSha } = await repository();
+  const lane = naming(repo, "example", 1);
+  expect((await createTree({ repo, baseSha, ...lane })).kind).toBe("completed");
+  const bare = repo + ".git";
+  expect((await run(repo, ["git", "clone", "--bare", repo, bare])).ok).toBe(true);
+  for (const path of [repo, lane.worktreePath, bare]) {
+    const result = await run("/", ["git", "-C", path, "rev-parse", "HEAD"]);
+    expect(result.output.trim()).toBe(baseSha);
+  }
+}, 30000);
