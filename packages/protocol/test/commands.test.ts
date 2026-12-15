@@ -113,3 +113,19 @@ test("credential.set's result value is a ref only", () => {
   expect(value.decode({ credentialId: id("cred") }).ok).toBe(true);
   expect(value.node.kind === "object" ? Object.keys(value.node.fields) : []).toEqual(["credentialId"]);
 });
+
+test("template.save accepts only tier 3 and at most 64 credential ids", () => {
+  const name = "template.save";
+  const args = { ...COMMAND_ARGS[name], credentialConfirmation: { tier: 3, credentialIds: [id("cred")] } };
+  expect(decodeCommand(name, args)).toEqual({ ok: true, command: { name, args } });
+  for (const [confirmation, field] of [
+    [{ tier: 2, credentialIds: [] }, "tier"],
+    [{ tier: 3, credentialIds: [id("repo")] }, "credentialIds[0]"],
+    [{ tier: 3, credentialIds: Array(65).fill(id("cred")) }, "credentialIds"],
+  ] as const) {
+    expect(decodeCommand(name, { ...args, credentialConfirmation: confirmation })).toMatchObject({
+      ok: false,
+      error: { code: "invalid_args", details: { field: `credentialConfirmation.${field}` } },
+    });
+  }
+});

@@ -108,6 +108,9 @@ export const COMMANDS = {
   "repo.confirmChecks": def(s.object({ repoId: s.id("repo"), checks: s.array(RepoCheck, { max: 64 }) }), empty),
   "template.save": def(
     s.object({
+      credentialConfirmation: s.optional(
+        s.object({ tier: s.literal(3), credentialIds: s.array(s.id("cred"), { max: 64 }) }),
+      ),
       template: s.object({
         templateId: s.optional(s.id("template")),
         repoId: s.id("repo"),
