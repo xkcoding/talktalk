@@ -253,7 +253,7 @@ test("configuration warning reaches the owner without creating a worktree", asyn
     const row = store.snapshot(["tasks"]).rows[0];
     if (!row) throw new Error("No task");
     expect(row).toMatchObject({ state: "failed", reason: "agent_start" });
-    expect(projectLane(row).lastProgress).toContain("remote.origin.uploadpack");
+    expect(projectLane(row)?.lastProgress).toContain("remote.origin.uploadpack");
     expect(existsSync(naming(repo, "example", 1).worktreePath)).toBe(false);
   } finally {
     store.close();

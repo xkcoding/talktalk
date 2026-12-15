@@ -112,15 +112,14 @@ test.each(["include.path", "includeif.gitdir:/.path"])(
   5000,
 );
 
-test("lazy-fetch switch is required and checked once per program", async () => {
+test("lazy-fetch switch is required and checked once per program", () => {
   const old = script(
     join(mkdtempSync(join(tmpdir(), "git-")), "git"),
     'echo "$*" >> "$0.calls"\n[ "$1" = --no-lazy-fetch ] && exit 129\nexit 0',
   );
-  for (let i = 0; i < 2; i++)
-    expect(await requireLazyFetchSwitch(old).catch((error: unknown) => error)).toBeInstanceOf(GitUnavailable);
+  for (let i = 0; i < 2; i++) expect(() => requireLazyFetchSwitch(old)).toThrow(GitUnavailable);
   expect(readFileSync(old + ".calls", "utf8")).toBe("--no-lazy-fetch version\n");
-  await requireLazyFetchSwitch("/usr/bin/git");
+  requireLazyFetchSwitch("/usr/bin/git");
 });
 
 test("pinned environment ignores inherited Git variables", async () => {
@@ -143,6 +142,7 @@ test("pinned environment ignores inherited Git variables", async () => {
 
 test("pinned environment refuses caller overrides before spawn", async () => {
   const spawn = spyOn(Bun, "spawn");
+  spawn.mockClear();
   try {
     for (const key of ["PATH", "GIT_SSH_COMMAND", "GIT_CONFIG_COUNT", "HOME", "GIT_NO_LAZY_FETCH"]) {
       const refusal = await run(tmpdir(), ["git", "version"], { [key]: "0" }).catch((e: unknown) => e);
@@ -158,6 +158,7 @@ test("pinned environment fixes ssh and disables lazy fetch even for direct calle
   const { repo } = await repository();
   await git(repo, ["config", "core.sshCommand", script(join(repo, "ssh"))]);
   const spawn = spyOn(Bun, "spawn");
+  spawn.mockClear();
   try {
     const result = await run(repo, ["git", "config", "core.sshCommand"], {
       ...pinned(repo),
@@ -250,6 +251,7 @@ test.each([
         symlinkSync(repo + ".config", file);
       }
       const spawn = spyOn(Bun, "spawn");
+      spawn.mockClear();
       try {
         const failure = await git(repo, ["rev-parse", "HEAD"]).catch((e: unknown) => e);
         expect(failure).toMatchObject({ name: "GitConfigRefused", key, message: expect.stringContaining(key) });
@@ -270,6 +272,7 @@ test.each([
 test("listing cache shares only unchanged configuration within one operation", async () => {
   const { repo } = await repository();
   const spawn = spyOn(Bun, "spawn");
+  spawn.mockClear();
   const read = () => git(repo, ["rev-parse", "HEAD"]);
   const listings = () =>
     spawn.mock.calls.filter(([args]) => Array.isArray(args) && args.includes("--no-includes")).length;

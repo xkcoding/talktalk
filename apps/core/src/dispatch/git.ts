@@ -100,17 +100,28 @@ function gitEnvironment(extra: Record<string, string> = {}) {
   return env;
 }
 export class GitUnavailable extends Error {}
-const capabilities = new Map<string, Promise<boolean>>();
-export async function requireLazyFetchSwitch(program: string) {
+const capabilities = new Map<string, boolean>();
+// Keep the first probe bounded and synchronous: the caller's deadline must be
+// armed before run returns, and there is no yield after the final identity check.
+export function requireLazyFetchSwitch(program: string) {
   let supported = capabilities.get(program);
-  if (!supported) {
-    supported = execute("/", [program, "--no-lazy-fetch", "version"], gitEnvironment(), undefined, 5000, 8192).then(
-      (result) => result.ok,
-      () => false,
-    );
+  if (supported === undefined) {
+    try {
+      supported = Bun.spawnSync([program, "--no-lazy-fetch", "version"], {
+        cwd: "/",
+        env: gitEnvironment(),
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+        timeout: 5000,
+        killSignal: "SIGKILL",
+      }).success;
+    } catch {
+      supported = false;
+    }
     capabilities.set(program, supported);
   }
-  if (!(await supported)) throw new GitUnavailable("Git must support --no-lazy-fetch");
+  if (!supported) throw new GitUnavailable("Git must support --no-lazy-fetch");
 }
 
 export async function run(
@@ -123,7 +134,7 @@ export async function run(
 ) {
   if (cmd[0] === "git") {
     const env = gitEnvironment(extra);
-    await requireLazyFetchSwitch(gitProgram);
+    requireLazyFetchSwitch(gitProgram);
     const args = [gitProgram, ...cmd.slice(1)];
     // C12 checks repository keys, including includes. Exclude command scope so
     // our own forced gpg.*.program entries cannot trigger its refusal.

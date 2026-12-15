@@ -32,7 +32,7 @@ the PR. Tasks marked "Regression guard" pass before and after.
 ## 4. Transport and consumers
 
 - [x] 4.1 Fetch and push keep working (spec "Fetches and pushes keep the owner's transport"): candidate fetch from a local bare `origin` records the fetched target; a push through `run` to a local bare remote with a `reference-transaction` hook logs exactly one `committed` entry. Regression guard. Verify: `bun test apps/core/src/dispatch/git-runner.test.ts --test-name-pattern "transport" && bun test apps/core/src/dispatch/candidate.test.ts`
-- [ ] 4.2 Existing suites of the runner's consumers pass unmodified: C11 dispatch, C12 verify (which calls `run` and `git` from this module) and the crash matrix. Verify: `bun test apps/core/src/dispatch && bun test apps/core/src/verify`
+- [x] 4.2 Existing suites of the runner's consumers pass unmodified: C11 dispatch, C12 verify (which calls `run` and `git` from this module) and the crash matrix. Verify: `bun test apps/core/src/dispatch && bun test apps/core/src/verify`
 
 ## 5. Unknown outcomes in `outbound.ts`
 
