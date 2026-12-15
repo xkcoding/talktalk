@@ -56,7 +56,10 @@ export function registerQuestions(registry: Registry, endpoint: Pick<LaneEndpoin
     deadlineMs: 15000,
     onUnknown: (ctx, row) => failQuestions(ctx, row, "tt_lost"),
     onResult(ctx, row, result) {
-      if (result.kind !== "completed") return failQuestions(ctx, row, "tt_failed");
+      if (result.kind !== "completed") {
+        const unknown = result.kind === "failed" && result.error === "outcome_unknown";
+        return failQuestions(ctx, row, unknown ? "tt_unknown" : "tt_failed");
+      }
       const r = row.subject ? ctx.record(WAIT, row.subject) : undefined;
       if (!r || r.fields["state"] !== "open" || r.fields["effectId"] !== row.id) return {};
       const changes: Change[] = [];
@@ -86,6 +89,18 @@ export function registerQuestions(registry: Registry, endpoint: Pick<LaneEndpoin
       ok: true,
       value: { answer: p.value.value },
     });
-    return delivery === "no_lane_host" ? { kind: "failed" } : { kind: "completed", value: delivery };
+    switch (delivery) {
+      case "delivered":
+      case "no_waiter":
+        return { kind: "completed", value: delivery };
+      case "no_lane_host":
+        return { kind: "failed" };
+      case "outcome_unknown":
+        // An ambiguous idempotent effect would run again without an owner resend.
+        return { kind: "failed", error: delivery };
+      default:
+        delivery satisfies never;
+        return { kind: "failed", error: "outcome_unknown" };
+    }
   });
 }
