@@ -163,15 +163,21 @@ function unexpected(): never {
   throw new Error("Unexpected session method or retry");
 }
 
-type SendCase = "outcome_unknown" | "response_write_unknown" | "write_outcome_unknown";
+type SendCase =
+  | "no_lane_host"
+  | "no_waiter"
+  | "host_response_refused"
+  | "outcome_unknown"
+  | "response_write_unknown"
+  | "write_outcome_unknown";
 
-async function sendOnce(outcome: SendCase) {
+async function sendOnce(outcome: SendCase, expected: "failed" | "unknown") {
   const f = await active();
   const { a, registry, ports, origin, command, path } = f;
   let store = f.store;
   const calls: string[] = [];
   const turn = outcome === "write_outcome_unknown";
-  const response = outcome === "response_write_unknown";
+  const response = outcome === "response_write_unknown" || outcome === "host_response_refused";
   const session: AgentSession = {
     identity: origin,
     async send() {
@@ -180,7 +186,7 @@ async function sendOnce(outcome: SendCase) {
     },
     async respond() {
       calls.push("respond");
-      return refuse("transport_lost", outcome);
+      return refuse(outcome === "host_response_refused" ? "invalid_origin" : "transport_lost", outcome);
     },
     interrupt: unexpected,
     resume: unexpected,
@@ -245,6 +251,10 @@ async function sendOnce(outcome: SendCase) {
     await drain();
     expect(calls).toEqual([method]);
     expect(rows()).toHaveLength(1);
+    if (expected === "failed") {
+      expect(rows()[0]).toMatchObject({ status: "failed", result: outcome, attempts: 1 });
+      return;
+    }
     expect(rows()[0]).toMatchObject({ status: "unknown", class: "once", attempts: 1 });
     expect(task()?.state).toBe(turn ? "running" : "blocked");
     const id = rows()[0]?.id;
@@ -272,5 +282,9 @@ async function sendOnce(outcome: SendCase) {
 
 test.each(["outcome_unknown", "response_write_unknown", "write_outcome_unknown"] as const)(
   "INV-OUTBOX-002 %s stays unknown across drains and recovery",
-  async (outcome) => sendOnce(outcome),
+  async (outcome) => sendOnce(outcome, "unknown"),
+);
+test.each(["no_lane_host", "no_waiter", "host_response_refused"] as const)(
+  "INV-DISPATCH-010 not sent: %s is a definitive refusal",
+  async (outcome) => sendOnce(outcome, "failed"),
 );
