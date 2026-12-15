@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -107,4 +107,64 @@ test("lazy-fetch switch is required and checked once per program", async () => {
     expect(await requireLazyFetchSwitch(old).catch((error: unknown) => error)).toBeInstanceOf(GitUnavailable);
   expect(readFileSync(old + ".calls", "utf8")).toBe("--no-lazy-fetch version\n");
   await requireLazyFetchSwitch("/usr/bin/git");
+});
+
+test("pinned environment ignores inherited Git variables", async () => {
+  const { repo, baseSha } = await repository();
+  const file = script(join(repo, "fixture"));
+  const keys = ["GIT_DIR", "GIT_SSH_COMMAND", "GIT_CONFIG_PARAMETERS", "GIT_EXEC_PATH"];
+  const before = keys.map((key) => process.env[key]);
+  try {
+    for (const key of keys) process.env[key] = file;
+    expect((await git(repo, ["rev-parse", "HEAD"])).toString().trim()).toBe(baseSha);
+    expect(existsSync(file + ".called")).toBe(false);
+  } finally {
+    keys.forEach((key, i) => {
+      const value = before[i];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
+test("pinned environment refuses caller overrides before spawn", async () => {
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    for (const key of ["PATH", "GIT_SSH_COMMAND", "GIT_CONFIG_COUNT", "HOME", "GIT_NO_LAZY_FETCH"]) {
+      const refusal = await run(tmpdir(), ["git", "version"], { [key]: "0" }).catch((e: unknown) => e);
+      expect(refusal).toMatchObject({ name: "GitEnvRefused" });
+    }
+    expect(spawn).not.toHaveBeenCalled();
+  } finally {
+    spawn.mockRestore();
+  }
+});
+
+test("pinned environment fixes ssh and disables lazy fetch even for direct callers", async () => {
+  const { repo } = await repository();
+  await git(repo, ["config", "core.sshCommand", script(join(repo, "ssh"))]);
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    const result = await run(repo, ["git", "config", "core.sshCommand"], {
+      ...pinned(repo),
+      GIT_CONFIG_GLOBAL: "/dev/null",
+    });
+    expect(result.output.trim()).toBe("/usr/bin/ssh");
+    const call = spawn.mock.calls.at(-1);
+    expect(call?.[0]).toEqual(["/usr/bin/git", "config", "core.sshCommand"]);
+    expect(call?.[1]?.env).toMatchObject({ PATH: "/usr/bin:/bin", GIT_NO_LAZY_FETCH: "1" });
+  } finally {
+    spawn.mockRestore();
+  }
+});
+
+test("pinned environment keeps repository signing keys visible to the consumer's configuration check", async () => {
+  const { repo } = await repository();
+  const list = async () =>
+    (await run(repo, ["git", "config", "--includes", "--name-only", "-z", "--list"], pinned(repo))).bytes
+      .toString()
+      .split("\0");
+  expect(await list()).not.toContain("gpg.program");
+  await git(repo, ["config", "gpg.program", "fixture"]);
+  expect(await list()).toContain("gpg.program");
 });

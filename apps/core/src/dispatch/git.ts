@@ -31,8 +31,64 @@ function baseEnvironment() {
     GIT_CONFIG_GLOBAL: "/dev/null",
   };
 }
-function gitEnvironment() {
-  return { ...baseEnvironment(), PATH: "/usr/bin:/bin", GIT_NO_LAZY_FETCH: "1" };
+const forcedConfig = {
+  "core.sshCommand": "/usr/bin/ssh",
+  "core.fsmonitor": "false",
+  "core.hooksPath": "/dev/null",
+  "core.askPass": "",
+  "core.editor": "false",
+  "sequence.editor": "false",
+  "core.pager": "cat",
+  "credential.helper": "",
+  "diff.external": "",
+  "commit.gpgSign": "false",
+  "tag.gpgSign": "false",
+  "push.gpgSign": "false",
+  "log.showSignature": "false",
+  "gpg.program": "/usr/bin/false",
+  "gpg.openpgp.program": "/usr/bin/false",
+  "gpg.x509.program": "/usr/bin/false",
+  "gpg.ssh.program": "/usr/bin/false",
+  "submodule.recurse": "false",
+  "maintenance.auto": "false",
+  "gc.auto": "0",
+};
+const callerKeys = new Set([
+  "GIT_DIR",
+  "GIT_COMMON_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_ALLOW_PROTOCOL",
+  "GIT_LITERAL_PATHSPECS",
+  "GIT_ATTR_NOSYSTEM",
+  "GIT_EDITOR",
+  "GIT_PAGER",
+  "GIT_AUTHOR_NAME",
+  "GIT_AUTHOR_EMAIL",
+  "GIT_AUTHOR_DATE",
+  "GIT_COMMITTER_NAME",
+  "GIT_COMMITTER_EMAIL",
+  "GIT_COMMITTER_DATE",
+]);
+export class GitEnvRefused extends Error {
+  override name = "GitEnvRefused";
+}
+function gitEnvironment(extra: Record<string, string> = {}) {
+  const env: Record<string, string> = { ...baseEnvironment(), PATH: "/usr/bin:/bin", GIT_NO_LAZY_FETCH: "1" };
+  const entries = Object.entries(forcedConfig);
+  env["GIT_CONFIG_COUNT"] = String(entries.length);
+  for (const [i, [key, value]] of entries.entries()) {
+    env["GIT_CONFIG_KEY_" + i] = key;
+    env["GIT_CONFIG_VALUE_" + i] = value;
+  }
+  for (const [key, value] of Object.entries(extra)) {
+    if (callerKeys.has(key)) env[key] = value;
+    else if (!Object.hasOwn(env, key) || env[key] !== value)
+      throw new GitEnvRefused("Git environment variable refused: " + key);
+  }
+  return env;
 }
 export class GitUnavailable extends Error {}
 const capabilities = new Map<string, Promise<boolean>>();
@@ -56,7 +112,16 @@ export async function run(
   timeoutMs = 30000,
   maxBytes = Infinity,
 ) {
-  if (cmd[0] === "git") await requireLazyFetchSwitch(gitProgram);
+  if (cmd[0] === "git") {
+    const env = gitEnvironment(extra);
+    await requireLazyFetchSwitch(gitProgram);
+    const args = [gitProgram, ...cmd.slice(1)];
+    // C12 checks repository keys, including includes. Exclude command scope so
+    // our own forced gpg.*.program entries cannot trigger its refusal.
+    const listing = ["config", "--includes", "--name-only", "-z", "--list"];
+    if (env["GIT_COMMON_DIR"] && listing.every((arg, i) => args.at(i - listing.length) === arg)) args.push("--local");
+    return execute(cwd, args, env, input, timeoutMs, maxBytes);
+  }
   return execute(cwd, cmd, { ...baseEnvironment(), PATH: process.env["PATH"], ...extra }, input, timeoutMs, maxBytes);
 }
 
