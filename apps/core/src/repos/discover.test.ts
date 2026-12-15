@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test, spyOn } from "bun:test";
 import {
   appendFileSync,
   existsSync,
@@ -14,10 +14,9 @@ import {
 } from "node:fs";
 import { join, dirname } from "node:path";
 
-import { git, run } from "../dispatch/git.ts";
+import { git } from "../dispatch/git.ts";
 import { repository } from "../dispatch/testing.ts";
 import { discover } from "./discover.ts";
-import { readGit } from "./git.ts";
 
 function hashes(repo: string) {
   const files = new Bun.Glob("**/*").scanSync({ cwd: repo, dot: true, onlyFiles: false });
@@ -93,10 +92,15 @@ test("unknown on alternates, a missing repository or a replaced root", async () 
 test("hanging git is terminated with its helper and produces no changes", async () => {
   const { repo } = await repository();
   expect(Bun.spawnSync(["mkfifo", join(repo, "pipe")]).exitCode).toBe(0);
-  writeFileSync(join(repo, "git"), "#!/bin/sh\n/bin/cat <pipe &\necho $! >child.pid\nwait\n", { mode: 0o755 });
-  const result = await discover(repo, undefined, (root, args, limit) =>
-    readGit(root, args, limit, (_cwd, _cmd, ...options) => run(repo, [join(repo, "git")], ...options)),
-  );
+  using probe = replaceFirstProcess(() => [
+    "/bin/sh",
+    "-c",
+    '/bin/cat <"$1/pipe" & echo $! >"$1/child.pid"; wait',
+    "hung",
+    repo,
+  ]);
+  const result = await discover(repo);
+  expect(probe).toHaveBeenCalled();
   expect(result).toBeNull();
   const pid = readFileSync(join(repo, "child.pid"), "utf8").trim();
   expect(pid).toMatch(/^\d+$/);
@@ -170,3 +174,31 @@ test("resolve packed HEAD and detached HEAD without trusting paths in refs", asy
   writeFileSync(head, "ref: refs/heads/../../config\n");
   expect(await discover(repo)).toBeNull();
 }, 15000);
+function replaceFirstProcess(replace: (command: string[]) => string[]) {
+  const processes: {
+    spawn(
+      cmd: string[],
+      options: { stdin: "ignore"; stdout: "pipe"; stderr: "ignore" },
+    ): Bun.Subprocess<"ignore", "pipe", "ignore">;
+  } = Bun;
+  const original = processes.spawn.bind(processes);
+  return spyOn(processes, "spawn").mockImplementationOnce((cmd, options) => original(replace(cmd), options));
+}
+test.each(["stderr", "stdout"])(
+  "rev-parse limit when extra bytes go to %s",
+  async (stream) => {
+    const { repo, baseSha } = await repository();
+    using probe = replaceFirstProcess((cmd) => [
+      "/bin/sh",
+      "-c",
+      `printf '%200s' '' ${stream === "stderr" ? ">&2" : ""}; exec "$@"`,
+      "warning",
+      ...cmd,
+    ]);
+    const result = await discover(repo);
+    expect(probe).toHaveBeenCalled();
+    if (stream === "stderr") expect(result?.commitSha).toBe(baseSha);
+    else expect(result).toBeNull();
+  },
+  15000,
+);

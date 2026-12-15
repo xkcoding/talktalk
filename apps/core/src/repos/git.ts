@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { fields } from "@talktalk/protocol";
 
 import { pinned } from "../dispatch/git-identity.ts";
-import { run } from "../dispatch/git.ts";
 import { readRegular } from "../dispatch/regular-file.ts";
+import { systemPorts } from "../kernel/ports.ts";
 
 function readRef(path: string, max = 8192) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -36,7 +36,7 @@ function resolveHead(dir: string) {
   throw Error("Unresolved HEAD");
 }
 
-export async function readGit(repo: string, args: string[], limit: number, execute = run) {
+export async function readGit(repo: string, args: string[], limit: number) {
   const { GIT_DIR: dir } = pinned(repo);
   const head = resolveHead(dir);
   using scratch = mkdtempDisposableSync(join(tmpdir(), "repos-git-"));
@@ -44,11 +44,21 @@ export async function readGit(repo: string, args: string[], limit: number, execu
   writeFileSync(join(scratch.path, "HEAD"), head + "\n");
   // Keep cwd, HEAD, refs and config in an empty private directory. Only objects
   // come from the project. No includes, promisor remotes or command drivers.
-  const result = await execute(
-    scratch.path,
-    ["/usr/bin/git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", ...args],
-    {
+  const child = Bun.spawn(["/usr/bin/git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", ...args], {
+    cwd: scratch.path,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+    detached: true,
+    timeout: 5000,
+    killSignal: "SIGKILL",
+    env: {
       PATH: "/usr/bin:/bin",
+      LANG: "C",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_OPTIONAL_LOCKS: "0",
       GIT_DIR: scratch.path,
       GIT_COMMON_DIR: scratch.path,
       GIT_OBJECT_DIRECTORY: join(dir, "objects"),
@@ -56,10 +66,36 @@ export async function readGit(repo: string, args: string[], limit: number, execu
       GIT_NO_REPLACE_OBJECTS: "1",
       GIT_ALLOW_PROTOCOL: "",
     },
-    undefined,
-    5000,
-    limit,
-  );
-  if (!result.ok) throw Error("Git discovery failed");
-  return result.bytes;
+  });
+  const output = child.stdout.getReader();
+  async function read() {
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    for (;;) {
+      const part = await output.read();
+      if (part.done) return Buffer.concat(chunks);
+      bytes += part.value.byteLength;
+      if (bytes > limit) throw Error("Git output limit");
+      chunks.push(part.value);
+    }
+  }
+  // A helper may retain stdout after its parent exits. Bound the entire drain.
+  const deadline = Promise.withResolvers<never>();
+  const cancel = systemPorts().scheduler.after(5000, () => deadline.reject(Error("Git discovery timeout")));
+  try {
+    const [status, bytes] = await Promise.race([Promise.all([child.exited, read()]), deadline.promise]);
+    if (status !== 0 || child.signalCode) throw Error("Git discovery failed");
+    return bytes;
+  } catch (error) {
+    try {
+      if (child.pid > 1) process.kill(-child.pid, "SIGKILL");
+    } catch {
+      if (child.exitCode === null) child.kill("SIGKILL");
+    } finally {
+      void output.cancel().catch(() => {});
+    }
+    throw error;
+  } finally {
+    cancel();
+  }
 }
